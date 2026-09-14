@@ -1,0 +1,408 @@
+import copy, io, json, os
+import pytest
+from fastapi.testclient import TestClient
+from workspace.api import app
+from workspace import db,worker
+from workspace.models import URS
+
+@pytest.fixture
+def client(tmp_path,monkeypatch):
+    monkeypatch.setenv('SDLC_DATA_DIR',str(tmp_path))
+    for name in ['OPENAI_API_KEY','AZURE_OPENAI_ENDPOINT','AZURE_OPENAI_API_KEY','AZURE_OPENAI_GPT_MODEL','AZURE_OPENAI_TEXT_DEPLOYMENT','AZURE_OPENAI_TRANSCRIPTION_DEPLOYMENT']:
+        monkeypatch.delenv(name,raising=False)
+    with TestClient(app) as c:yield c
+
+@pytest.fixture
+def project(client):
+    r=client.post('/api/demo');assert r.status_code==200,r.text
+    return r.json()
+
+def ctx(client,p):return client.get(f'/api/projects/{p["id"]}/context').json()
+def current(client,p):return client.get(f'/api/projects/{p["id"]}').json()
+def save(client,p,u):return client.put(f'/api/projects/{p["id"]}/urs',json={'base_revision':p['revision'],'urs':u})
+def freeze(client,p):
+    r=client.post(f'/api/projects/{p["id"]}/baselines',json={'base_revision':p['revision'],'rationale':'Reviewed fictional requirements'})
+    assert r.status_code==200,r.text
+    return r.json()
+
+def draft_fixture(kind,payload):
+    if kind=='stage':
+        return {'title':payload['stage']+' draft','summary':'Fictional draft','sections':[{'term':'Scope','acronym':'','definition':'Derived from reviewed requirements.'}],'items':[{'id':'ITEM-001','title':'Verify routing','description':'Verify the queue behavior.','requirement_ids':['UR-001'],'acceptance_criteria':'Correct approver sees the request','expected_result':'Request appears in assigned queue','execution_status':'Not run'}],'assumptions':[],'open_issues':[],'diagram':''}
+    if kind=='draft':
+        u=copy.deepcopy(payload['urs']);u['purpose_and_scope']='Proposed scoped description'
+        return {'urs':u,'explanation':'Updated scope from evidence','findings':[],'questions':[]}
+    return {'findings':[{'target':'UR-002','message':'Two sources disagree about who may reassign requests.','severity':'error','evidence_ids':[],'id':''}],'questions':[]}
+
+def test_create_edit_stable_ids_and_conflict(client,project):
+    u=copy.deepcopy(project['urs']);u['user_requirements'].reverse()
+    u['user_requirements'].pop()
+    r=save(client,project,u);assert r.status_code==200
+    p=r.json();u=p['urs'];u['user_requirements'].append({'description':'New requirement'})
+    p=save(client,p,u).json();assert p['urs']['user_requirements'][-1]['id']=='UR-004'
+    assert save(client,project,project['urs']).status_code==409
+    assert current(client,project)['revision']==p['revision']
+
+def test_notes_files_and_fts(client,project):
+    pid=project['id']
+    r=client.post(f'/api/projects/{pid}/sources/upload',files={'file':('notes.txt',b'Only designated approvers can view assigned requests.','text/plain')});assert r.status_code==200,r.text
+    c=ctx(client,project);assert any('designated approvers' in e['text'] for e in c['evidence'])
+    with db.connect() as connection:assert connection.execute("SELECT COUNT(*) FROM evidence_fts WHERE evidence_fts MATCH 'designated'").fetchone()[0]>0
+    assert client.post(f'/api/projects/{pid}/sources/upload',files={'file':('bad.exe',b'no','text/plain')}).status_code==400
+    with db.connect() as connection:
+        assert db.project(connection,pid)['revision']>project['revision']
+
+def test_question_states_and_na_rationale(client,project):
+    q=ctx(client,project)['questions'][0];url=f'/api/projects/{project["id"]}/answers'
+    assert client.post(url,json={'question_id':q['id'],'status':'not_applicable','answer':''}).status_code==400
+    assert client.post(url,json={'question_id':q['id'],'status':'deferred','answer':''}).status_code==200
+    with db.connect() as c:worker.result_questions(c,project['id'],{'questions':[{'topic':q['topic'],'question':'Repeat this closed topic?','rationale':''}]})
+    assert len(ctx(client,project)['questions'])==8
+
+def test_transcript_requires_confirmation(client,project,monkeypatch):
+    monkeypatch.setattr('workspace.ai.transcribe',lambda path:'Uncorrected transcript')
+    r=client.post(f'/api/projects/{project["id"]}/recordings',files={'file':('answer.webm',b'fixture audio','audio/webm')});assert r.status_code==200
+    assert worker.process_one()
+    c=ctx(client,project);s=next(s for s in c['sources'] if s['kind']=='transcript')
+    assert not s['confirmed'];assert not any(e['source_id']==s['id'] for e in c['evidence'])
+    r=client.post(f'/api/projects/{project["id"]}/sources/{s["id"]}/confirm',json={'text':'Corrected by the user'});assert r.status_code==200
+    assert any(e['text']=='Corrected by the user' for e in ctx(client,project)['evidence'])
+
+def test_prompt_dictation_returns_editable_text_without_adding_evidence(client,project,monkeypatch):
+    monkeypatch.setattr('workspace.ai.transcribe',lambda path:'Dictated first draft instructions')
+    before=len(ctx(client,project)['sources'])
+    response=client.post(f'/api/projects/{project["id"]}/chat/recordings',files={'file':('prompt.webm',b'fixture audio','audio/webm')})
+    assert response.status_code==200,response.text
+    assert worker.process_one()
+    job=client.get(f'/api/projects/{project["id"]}/jobs/{response.json()["id"]}').json()
+    assert job['result']['text']=='Dictated first draft instructions'
+    assert len(ctx(client,project)['sources'])==before
+
+def test_proposals_reject_accept_and_race(client,project):
+    prefix=f'/api/projects/{project["id"]}'
+    client.post(prefix+'/runs',json={'kind':'draft'});assert worker.process_one(draft_fixture)
+    proposal=ctx(client,project)['proposals'][0]
+    assert current(client,project)['urs']==project['urs']
+    client.post(prefix+f'/proposals/{proposal["id"]}/decision',json={'action':'reject'})
+    assert current(client,project)['urs']==project['urs']
+    client.post(prefix+'/runs',json={'kind':'draft'});worker.process_one(draft_fixture)
+    proposal=ctx(client,project)['proposals'][0]
+    u=copy.deepcopy(project['urs']);u['purpose_and_scope']='Concurrent human edit';assert save(client,project,u).status_code==200
+    assert client.post(prefix+f'/proposals/{proposal["id"]}/decision',json={'action':'accept'}).status_code==409
+    client.post(prefix+'/runs',json={'kind':'draft'});worker.process_one(draft_fixture)
+    proposal=ctx(client,project)['proposals'][0]
+    assert client.post(prefix+f'/proposals/{proposal["id"]}/decision',json={'action':'accept'}).status_code==200
+    assert current(client,project)['urs']['purpose_and_scope']=='Proposed scoped description'
+
+def test_project_chat_answers_and_proposes_urs_changes(client,project):
+    prefix=f'/api/projects/{project["id"]}'
+    response=client.post(prefix+'/chat',json={'target':'ask','message':'Which requirement covers routing?'})
+    assert response.status_code==200,response.text
+    def answer(kind,payload):
+        assert kind=='chat'
+        assert payload['message']=='Which requirement covers routing?'
+        return {'answer':'UR-001 describes request routing.','citations':['UR-001']}
+    assert worker.process_one(answer)
+    messages=ctx(client,project)['chat_messages']
+    assert [message['role'] for message in messages]==['user','assistant']
+    assert messages[-1]['citations']==['UR-001']
+    assert messages[-1]['result_kind']=='answer'
+
+    response=client.post(prefix+'/chat',json={'target':'urs','message':'Clarify the purpose statement.'})
+    assert response.status_code==200,response.text
+    def propose(kind,payload):
+        assert kind=='chat_edit'
+        assert payload['chat_context']=={'page':'','section':'','requirement_id':''}
+        return {'answer':'Prepared a reviewable purpose update.','patches':[{'op':'replace','path':'/purpose_and_scope','value_json':json.dumps('Clarified through the assistant.'),'reason':'Clarify the stated purpose.','evidence_ids':[]}],'findings':[],'questions':[]}
+    assert worker.process_one(propose)
+    context=ctx(client,project)
+    assert context['chat_messages'][-1]['result_kind']=='proposal'
+    assert context['chat_messages'][-1]['result_id']==context['proposals'][0]['id']
+    assert current(client,project)['urs']==project['urs']
+
+def test_targeted_chat_context_semantic_decisions_and_apply(client,project):
+    prefix=f'/api/projects/{project["id"]}'
+    response=client.post(prefix+'/chat',json={'target':'urs','message':'Make this measurable.','context':{'page':'requirements','section':'User requirements','requirement_id':'UR-001'}})
+    assert response.status_code==200,response.text
+    def propose(kind,payload):
+        assert kind=='chat_edit'
+        assert payload['chat_context']['requirement_id']=='UR-001'
+        return {'answer':'Two focused changes are ready.','patches':[
+            {'op':'replace','path':'/user_requirements/UR-001/description','value_json':json.dumps('The system shall route each submitted request within 5 seconds.'),'reason':'Make routing measurable.','evidence_ids':[]},
+            {'op':'replace','path':'/purpose_and_scope','value_json':json.dumps('Unrelated purpose rewrite.'),'reason':'Optional wording.','evidence_ids':[]},
+        ],'findings':[],'questions':[]}
+    assert worker.process_one(propose)
+    proposal=ctx(client,project)['proposals'][0]
+    assert {change['kind'] for change in proposal['changes']}=={'modified'}
+    req_change=next(change for change in proposal['changes'] if change['path'][:2]==['user_requirements','UR-001'])
+    purpose_change=next(change for change in proposal['changes'] if change['path']==['purpose_and_scope'])
+    assert client.post(prefix+f'/proposals/{proposal["id"]}/changes/{req_change["id"]}',json={'action':'accept'}).status_code==200
+    assert client.post(prefix+f'/proposals/{proposal["id"]}/changes/{purpose_change["id"]}',json={'action':'reject'}).status_code==200
+    assert client.post(prefix+f'/proposals/{proposal["id"]}/apply').status_code==200
+    saved=current(client,project)['urs']
+    assert next(item for item in saved['user_requirements'] if item['id']=='UR-001')['description'].endswith('within 5 seconds.')
+    assert saved['purpose_and_scope']==project['urs']['purpose_and_scope']
+
+def test_source_inclusion_and_audio_retention(client,project,tmp_path):
+    prefix=f'/api/projects/{project["id"]}'
+    upload=client.post(prefix+'/sources/upload',files={'file':('temporary.txt',b'Temporarily excluded evidence.','text/plain')})
+    assert upload.status_code==200
+    source_id=upload.json()['id']
+    assert client.put(prefix+f'/sources/{source_id}/inclusion',json={'included':False}).status_code==200
+    with db.connect() as connection:
+        current_project=db.project(connection,project['id'])
+        selected=__import__('workspace.ai',fromlist=['context']).context(connection,project['id'],current_project['urs'])
+    assert all(evidence['source_id']!=source_id for evidence in selected['evidence'])
+    source=next(item for item in ctx(client,project)['sources'] if item['id']==source_id)
+    assert source['included'] is False
+
+    audio_dir=tmp_path/'recordings'/project['id'];audio_dir.mkdir(parents=True,exist_ok=True)
+    audio_path=audio_dir/'recorded.webm';audio_path.write_bytes(b'audio')
+    with db.connect() as connection:
+        transcript_id=db.add_source(connection,project['id'],'Recorded answer','transcript','A transcript',path=str(audio_path),confirmed=False)
+    assert client.delete(prefix+f'/sources/{transcript_id}/audio').status_code==200
+    assert not audio_path.exists()
+    assert next(item for item in ctx(client,project)['sources'] if item['id']==transcript_id)['has_file'] is False
+
+def test_azure_connection_action_is_queued_and_reported(client,project,monkeypatch):
+    prefix=f'/api/projects/{project["id"]}'
+    queued=client.post(prefix+'/validate-azure')
+    assert queued.status_code==200
+    monkeypatch.setattr('workspace.ai.validate_text_connection',lambda:{'provider':'Azure OpenAI','deployment':'fixture','response_received':True})
+    assert worker.process_one()
+    job=client.get(prefix+'/jobs/'+queued.json()['id']).json()
+    assert job['status']=='completed'
+    assert job['result']['response_received'] is True
+
+def test_quality_review_and_failed_jobs(client,project):
+    pid=project['id'];u=copy.deepcopy(project['urs']);u['non_functional_requirements'][0]['measurable_criteria']='';u['standards_not_applicable_reason']='';u['standards']=[{'title':'Unsupported regulation'}]
+    r=save(client,project,u);assert r.status_code==200
+    findings=ctx(client,project)['findings'];assert any('measurable' in f['message'] for f in findings);assert any('Confirm applicability' in f['message'] for f in findings)
+    p=r.json();assert client.post(f'/api/projects/{pid}/baselines',json={'base_revision':p['revision'],'rationale':'Not ready'}).status_code==409
+    client.post(f'/api/projects/{pid}/runs',json={'kind':'review'});worker.process_one(draft_fixture)
+    assert any('disagree' in f['message'] for f in ctx(client,project)['findings'])
+    client.post(f'/api/projects/{pid}/runs',json={'kind':'draft'});worker.process_one()
+    jobs=ctx(client,project)['jobs'];assert jobs[0]['status']=='failed';assert 'AZURE_OPENAI_ENDPOINT' in jobs[0]['error']
+    assert current(client,project)['urs']==p['urs']
+
+def test_draft_discards_hallucinated_traceability_instead_of_failing(client,project):
+    prefix=f'/api/projects/{project["id"]}'
+    def ungrounded(kind,payload):
+        assert kind=='draft'
+        urs=copy.deepcopy(payload['urs'])
+        urs['purpose_and_scope']='Grounded draft with invalid traceability removed.'
+        urs['user_requirements'].append({'id':'','description':'A proposed requirement','category':'','measurable_criteria':'','acceptance_criteria':'','evidence_ids':['EVIDENCE-DOES-NOT-EXIST'],'assumption':False})
+        urs['references'].append({'document_number':'FAKE','title':'Unsupported reference','source_id':'SOURCE-DOES-NOT-EXIST'})
+        return {'urs':urs,'explanation':'Drafted with an invalid citation.','findings':[{'id':'','severity':'warning','target':'review','message':'Check this point.','evidence_ids':['EVIDENCE-DOES-NOT-EXIST']}],'questions':[]}
+    queued=client.post(prefix+'/runs',json={'kind':'draft'})
+    assert queued.status_code==200
+    assert worker.process_one(ungrounded)
+    job=client.get(prefix+'/jobs/'+queued.json()['id']).json()
+    assert job['status']=='completed'
+    context=ctx(client,project)
+    proposed=context['proposals'][0]['urs']
+    added=proposed['user_requirements'][-1]
+    assert added['evidence_ids']==[] and added['assumption'] is True
+    assert all(reference['title']!='Unsupported reference' for reference in proposed['references'])
+    assert any(finding['target']=='AI grounding' for finding in context['findings'])
+    review_finding=next(finding for finding in context['findings'] if finding['target']=='review')
+    assert review_finding['evidence_ids']==[]
+    assert 'citation IDs were removed' in review_finding['message']
+
+def test_full_downstream_and_stale_propagation(client,project):
+    prefix=f'/api/projects/{project["id"]}'
+    b=freeze(client,project)
+    for stage in ['design','backlog','code','qa','documentation','handoff']:
+        r=client.post(prefix+'/runs',json={'kind':'stage','stage':stage});assert r.status_code==200,r.text
+        worker.process_one(draft_fixture)
+        c=ctx(client,project);a=next(a for a in c['artifacts'] if a['stage']==stage)
+        assert client.post(prefix+f'/artifacts/{a["id"]}/decision',json={'action':'accept'}).status_code==200
+        assert a['draft']['items'][0]['execution_status']=='Not run'
+    p=current(client,project);u=copy.deepcopy(p['urs']);u['purpose_and_scope']+=' Updated scope.'
+    assert save(client,p,u).status_code==200
+    assert all(a['stale'] for a in ctx(client,project)['artifacts'])
+    old=next(x for x in ctx(client,project)['baselines'] if x['id']==b['id']);assert old['urs']['purpose_and_scope']==project['urs']['purpose_and_scope']
+
+def test_downstream_stages_allow_missing_optional_inputs_and_track_used_dependencies(client,project):
+    prefix=f'/api/projects/{project["id"]}';freeze(client,project)
+    queued=client.post(prefix+'/runs',json={'kind':'stage','stage':'backlog'});assert queued.status_code==200,queued.text
+    assert worker.process_one(draft_fixture)
+    backlog=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='backlog')
+    assert backlog['upstream']==[]
+    assert client.post(prefix+f'/artifacts/{backlog["id"]}/decision',json={'action':'accept'}).status_code==200
+
+    client.post(prefix+'/runs',json={'kind':'stage','stage':'design'});worker.process_one(draft_fixture)
+    design=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='design')
+    assert client.post(prefix+f'/artifacts/{design["id"]}/decision',json={'action':'accept'}).status_code==200
+    assert next(a for a in ctx(client,project)['artifacts'] if a['id']==backlog['id'])['stale'] is False
+
+    client.post(prefix+'/runs',json={'kind':'stage','stage':'code'});worker.process_one(draft_fixture)
+    code=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='code')
+    assert set(code['upstream'])=={design['id'],backlog['id']}
+    assert client.post(prefix+f'/artifacts/{code["id"]}/decision',json={'action':'accept'}).status_code==200
+
+    revised=copy.deepcopy(design['draft']);revised['summary']='Revised design'
+    edited=client.put(prefix+f'/artifacts/{design["id"]}',json={'base_version':design['version'],'draft':revised});assert edited.status_code==200,edited.text
+    new_design=next(a for a in ctx(client,project)['artifacts'] if a['id']==edited.json()['id'])
+    assert client.post(prefix+f'/artifacts/{new_design["id"]}/decision',json={'action':'accept'}).status_code==200
+    artifacts=ctx(client,project)['artifacts']
+    assert next(a for a in artifacts if a['id']==code['id'])['stale'] is True
+    assert next(a for a in artifacts if a['id']==backlog['id'])['stale'] is False
+
+def test_stage_validation_and_review_revision(client,project):
+    prefix=f'/api/projects/{project["id"]}';freeze(client,project)
+    client.post(prefix+'/runs',json={'kind':'stage','stage':'design'});worker.process_one(draft_fixture)
+    a=ctx(client,project)['artifacts'][0];draft=copy.deepcopy(a['draft']);draft['items'][0]['requirement_ids']=['UR-999']
+    assert client.put(prefix+f'/artifacts/{a["id"]}',json={'base_version':a['version'],'draft':draft}).status_code==409
+    draft=copy.deepcopy(a['draft']);draft['summary']='Edited by user'
+    assert client.put(prefix+f'/artifacts/{a["id"]}',json={'base_version':a['version'],'draft':draft}).status_code==200
+    assert len(ctx(client,project)['artifacts'])==2
+
+def test_json_export_and_recovery(client,project):
+    prefix=f'/api/projects/{project["id"]}';b=freeze(client,project)
+    r=client.post(prefix+'/exports',json={'format':'json','baseline_id':b['id']});worker.process_one()
+    result=client.get(prefix+f'/exports/{r.json()["id"]}/download');assert result.status_code==200
+    value=result.json();assert value['formal_approval_status']=='unsigned';assert value['urs']['template_revision']=='AA'
+    assert all(not a['name'] for a in value['urs']['approvals'])
+    with db.connect() as c:
+        jid=db.enqueue(c,project['id'],'review',{});c.execute("UPDATE jobs SET status='running' WHERE id=?",(jid,))
+    worker.recover()
+    assert client.get(prefix+f'/jobs/{jid}').json()['status']=='interrupted'
+
+def test_local_only_and_evidence_isolation(client,project):
+    assert client.post('/api/projects',json={'system_name':'intrusion'},headers={'origin':'https://untrusted.example'}).status_code==403
+    other=client.post('/api/projects',json={'system_name':'Other project'}).json()
+    u=other['urs'];u['user_requirements']=[{'description':'Cannot borrow evidence','evidence_ids':[ctx(client,project)['evidence'][0]['id']]}]
+    assert save(client,other,u).status_code==409
+
+def test_live_openai_smoke(tmp_path,monkeypatch):
+    if os.getenv('SDLC_LIVE_TEST')!='1':pytest.skip('Opt-in: SDLC_LIVE_TEST=1 with Azure OpenAI configuration')
+    azure={name:os.getenv(name,'') for name in ['AZURE_OPENAI_ENDPOINT','AZURE_OPENAI_API_KEY','AZURE_OPENAI_GPT_MODEL','AZURE_OPENAI_TEXT_DEPLOYMENT']}
+    if not azure['AZURE_OPENAI_ENDPOINT'] or not azure['AZURE_OPENAI_API_KEY'] or not (azure['AZURE_OPENAI_GPT_MODEL'] or azure['AZURE_OPENAI_TEXT_DEPLOYMENT']):pytest.skip('Azure text settings are incomplete')
+    monkeypatch.setenv('SDLC_DATA_DIR',str(tmp_path))
+    db.init()
+    with db.connect() as connection:
+        from workspace.service import create_project
+        from workspace.models import ProjectInput
+        fictional=create_project(connection,ProjectInput(system_name='Fictional intake pilot',system_version='1.0',work_id='LIVE-TEST',author='Test Analyst',description='Route fictional intake requests to the correct review queue.'))
+        db.add_source(connection,fictional['id'],'Fictional discovery note','note','Requesters submit intake forms. Operations reviewers triage each submission and return incomplete requests to the requester.')
+    from workspace.api import chat
+    from workspace.models import ChatInput
+    queued=chat(fictional['id'],ChatInput(target='urs',message='Create a concise first URS draft for this fictional test project.'))
+    assert queued['id']
+    assert worker.process_one()
+    with db.connect() as connection:
+        job=connection.execute('SELECT * FROM jobs WHERE id=?',(queued['id'],)).fetchone()
+        proposals=connection.execute('SELECT COUNT(*) FROM proposals WHERE project_id=?',(fictional['id'],)).fetchone()[0]
+    assert job['status']=='completed',job['error']
+    assert proposals==1
+
+def test_baseline_keeps_original_evidence_snapshot(client,project):
+    prefix=f'/api/projects/{project["id"]}';b=freeze(client,project)
+    original=len(ctx(client,project)['evidence'])
+    client.post(prefix+'/sources/notes',json={'title':'Later evidence','text':'This arrived after the baseline.'})
+    r=client.post(prefix+'/exports',json={'format':'json','baseline_id':b['id']});worker.process_one()
+    exported=client.get(prefix+f'/exports/{r.json()["id"]}/download').json()
+    assert len(exported['traceability']['evidence'])==original
+    assert all('arrived after' not in e['text'] for e in exported['traceability']['evidence'])
+
+def test_export_failure_preserves_draft(client,project,monkeypatch):
+    def fail(*args):raise RuntimeError('Converter unavailable')
+    monkeypatch.setattr('workspace.exporter.export_urs',fail)
+    r=client.post(f'/api/projects/{project["id"]}/exports',json={'format':'pdf'})
+    worker.process_one()
+    assert ctx(client,project)['jobs'][0]['status']=='failed'
+    assert current(client,project)['urs']==project['urs']
+
+def test_accepted_proposal_keeps_review_findings(client,project):
+    def flagged(kind,payload):
+        r=draft_fixture(kind,payload);r['findings']=[{'id':'','severity':'error','target':'purpose_and_scope','message':'Unresolved contradiction','evidence_ids':[]}];return r
+    prefix=f'/api/projects/{project["id"]}'
+    client.post(prefix+'/runs',json={'kind':'draft'});worker.process_one(flagged)
+    proposal=ctx(client,project)['proposals'][0]
+    assert client.post(prefix+f'/proposals/{proposal["id"]}/decision',json={'action':'accept'}).status_code==200
+    assert any(f['message']=='Unresolved contradiction' for f in ctx(client,project)['findings'])
+
+def test_ai_extracts_supported_facts_before_drafting(project,monkeypatch):
+    from workspace import ai
+    from workspace.models import Extraction,DraftResult
+    from types import SimpleNamespace
+    calls=[]
+    def parse(**kwargs):
+        calls.append(kwargs)
+        result=Extraction(facts=[{'evidence_id':'e1','quote':'Only managers may reassign.','interpretation':'Reassignment is restricted.'}]) if kwargs['text_format']==Extraction else DraftResult(urs=URS.model_validate(project['urs']),explanation='Evidence-derived draft')
+        return SimpleNamespace(output_parsed=result)
+    monkeypatch.setattr(ai,'client',lambda:SimpleNamespace(responses=SimpleNamespace(parse=parse)))
+    monkeypatch.setenv('AZURE_OPENAI_ENDPOINT','https://test-resource.openai.azure.com')
+    monkeypatch.setenv('AZURE_OPENAI_API_KEY','fixture-key')
+    monkeypatch.setenv('AZURE_OPENAI_GPT_MODEL','requirements-model')
+    result=ai.generate('draft',{'urs':project['urs'],'evidence':[{'id':'e1','text':'Only managers may reassign.'}]})
+    assert len(calls)==2 and all(call['store'] is False for call in calls)
+    assert result['extracted_facts'][0]['evidence_id']=='e1'
+    assert 'extracted_evidence' in calls[1]['input'][1]['content']
+    unanchored=ai.generate('draft',{'urs':project['urs'],'evidence':[{'id':'e1','text':'Nobody may reassign.'}]})
+    assert unanchored['extracted_facts']==[]
+    assert any('could not be anchored' in finding['message'] for finding in unanchored['findings'])
+    assert ai._canonical_quote('The user said “save this.”','The user said "save this."')=='The user said “save this.”'
+
+def test_azure_openai_endpoint_and_deployment(monkeypatch):
+    from workspace import ai
+    captured={}
+    monkeypatch.setenv('AZURE_OPENAI_ENDPOINT','https://example.openai.azure.com/openai/v1/')
+    monkeypatch.setenv('AZURE_OPENAI_API_KEY','fixture-key')
+    monkeypatch.setenv('AZURE_OPENAI_GPT_MODEL','requirements-deployment')
+    monkeypatch.setattr(ai,'OpenAI',lambda **kwargs:captured.update(kwargs) or object())
+    ai.client()
+    assert captured['base_url']=='https://example.openai.azure.com/openai/v1/'
+    assert captured['api_key']=='fixture-key'
+    assert ai._settings()['text_deployment']=='requirements-deployment'
+    monkeypatch.setenv('AZURE_OPENAI_GPT_MODEL','')
+    monkeypatch.setenv('AZURE_OPENAI_TEXT_DEPLOYMENT','legacy-deployment')
+    assert ai._settings()['text_deployment']=='legacy-deployment'
+    monkeypatch.setenv('AZURE_OPENAI_TRANSCRIPTION_DEPLOYMENT','speech-deployment')
+    audio={}
+    monkeypatch.setattr(ai,'AzureOpenAI',lambda **kwargs:audio.update(kwargs) or object())
+    ai.transcription_client()
+    assert audio['azure_endpoint']=='https://example.openai.azure.com'
+    assert audio['api_version']=='2024-02-01'
+    monkeypatch.setenv('AZURE_OPENAI_ENDPOINT','http://insecure.example')
+    with pytest.raises(RuntimeError,match='full HTTPS'):ai.client()
+
+def test_word_working_copy_round_trip_preserves_internal_traceability(client,project,monkeypatch):
+    from docx import Document
+    from workspace import word_roundtrip
+    monkeypatch.setattr('workspace.exporter.render_diagram',lambda *args:None)
+    prefix=f'/api/projects/{project["id"]}'
+    created=client.post(prefix+'/word-working-copy',json={'base_revision':project['revision']})
+    assert created.status_code==200,created.text
+    assert created.json()['exists'] and not created.json()['modified']
+    path,_=word_roundtrip.paths(project['id']);document=Document(path)
+    purpose_index=next(i for i,p in enumerate(document.paragraphs) if p.text=='2. Purpose and Scope')
+    document.paragraphs[purpose_index+1].text='Edited and saved in Microsoft Word.'
+    requirements=next(table for table in document.tables if table.cell(0,0).text=='UR ID #')
+    original_evidence=project['urs']['user_requirements'][0]['evidence_ids']
+    requirements.cell(1,1).text='The Word-edited routing requirement.'
+    document.save(path);os.utime(path,(path.stat().st_atime,path.stat().st_mtime+2))
+    status=client.get(prefix+'/word-working-copy').json();assert status['modified']
+    synced=client.post(prefix+'/word-working-copy/sync')
+    assert synced.status_code==200,synced.text
+    saved=current(client,project)
+    assert saved['revision']==project['revision']+1
+    assert saved['urs']['purpose_and_scope']=='Edited and saved in Microsoft Word.'
+    assert saved['urs']['user_requirements'][0]['description']=='The Word-edited routing requirement.'
+    assert saved['urs']['user_requirements'][0]['evidence_ids']==original_evidence
+    assert client.get(prefix+'/word-working-copy').json()['modified'] is False
+
+def test_word_working_copy_matches_controlled_template_structure(client,project,monkeypatch):
+    from docx import Document
+    from workspace import word_roundtrip
+    from docx.shared import Inches
+    monkeypatch.setattr('workspace.exporter.render_diagram',lambda *args:None)
+    client.post(f'/api/projects/{project["id"]}/word-working-copy',json={'base_revision':project['revision']})
+    document=Document(word_roundtrip.paths(project['id'])[0]);section=document.sections[0]
+    assert abs(section.page_width-Inches(8.2677))<1000
+    assert document.settings.odd_and_even_pages_header_footer
+    assert 'ISSOP_SDM_001.T02' in section.header.tables[0].cell(0,1).text
+    assert not section.even_page_header.tables
+    headings=[p.text for p in document.paragraphs if p.style.name=='Heading 1']
+    assert headings==['1. Approvals','2. Purpose and Scope','3. Basic Business Process Description','4. Applicable Regulations and Standards','5. User Requirements','6. Non-Functional Requirements','7. Definitions','8. References','9. Version History','10. Attachments']
+    assert [table.cell(0,0).text for table in document.tables][-4:]==['UR ID #','NFR ID#','Term','Version']
