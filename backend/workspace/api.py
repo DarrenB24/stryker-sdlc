@@ -79,14 +79,12 @@ def get_context(pid:str):
             s['has_file']=bool(s.get('path'));s['confirmed']=bool(s['confirmed']);s['included']=bool(s.get('included',1));s.pop('path',None)
         artifacts=rows('artifacts','ORDER BY version DESC')
         for a in artifacts:a['draft']=db.decode(a['draft']);a['upstream']=db.decode(a['upstream'])
-        baselines=rows('baselines','ORDER BY created_at DESC')
-        for b in baselines:b['urs']=db.decode(b['urs'])
         proposals=rows('proposals','ORDER BY created_at DESC')
         for v in proposals:v['urs']=db.decode(v['urs']);v['changes']=db.decode(v.get('changes')) if v.get('changes') else changes.semantic_changes(p['urs'],v['urs'])
         messages=rows('chat_messages','ORDER BY created_at')
         for message in messages:
             message['citations']=db.decode(message['citations']);message['context']=db.decode(message.get('context')) if message.get('context') else {}
-        return {'sources':sources,'evidence':rows('evidence'),'questions':rows('questions'),'findings':service.all_findings(c,pid),'baselines':baselines,'proposals':proposals,'artifacts':artifacts,'jobs':[db.job_view(r) for r in c.execute('SELECT * FROM jobs WHERE project_id=? ORDER BY created_at DESC LIMIT 30',(pid,))],'revisions':[dict(r) for r in c.execute('SELECT revision,rationale,created_at FROM revisions WHERE project_id=? ORDER BY revision DESC',(pid,))],'chat_messages':messages}
+        return {'sources':sources,'evidence':rows('evidence'),'questions':rows('questions'),'findings':service.all_findings(c,pid),'proposals':proposals,'artifacts':artifacts,'jobs':[db.job_view(r) for r in c.execute('SELECT * FROM jobs WHERE project_id=? ORDER BY created_at DESC LIMIT 30',(pid,))],'revisions':[dict(r) for r in c.execute('SELECT revision,rationale,created_at FROM revisions WHERE project_id=? ORDER BY revision DESC',(pid,))],'chat_messages':messages}
 
 @app.get('/api/projects/{pid}/revisions/{revision}',response_model=URS)
 def revision(pid:str,revision:int):
@@ -226,7 +224,7 @@ def chat(pid:str,value:ChatInput):
         mid=db.uid()
         context=value.context.model_dump()
         c.execute('INSERT INTO chat_messages(id,project_id,role,content,base_revision,status,created_at,target,context) VALUES(?,?,?,?,?,?,?,?,?)',(mid,pid,'user',message,p['revision'],'queued',db.now(),value.target,db.dump(context)))
-        payload={'message':message,'message_id':mid,'chat_history':history,'chat_context':context,'chat_target':value.target,'urs':p['urs'],'base_revision':p['revision']}
+        payload={'message':message,'message_id':mid,'chat_history':history,'chat_context':context,'chat_target':value.target,'urs':p['urs'],'base_revision':p['revision'],'direct_user_input':value.target=='urs'}
         if value.target in STAGES:
             payload.update(service.stage_inputs(c,pid,value.target))
             kind='chat_stage'
@@ -305,10 +303,6 @@ def decide(pid:str,proposal_id:str,value:DecisionInput):
         c.execute('UPDATE proposals SET status=? WHERE id=?',('accepted' if value.action=='accept' else 'rejected',proposal_id))
     return {'status':value.action}
 
-@app.post('/api/projects/{pid}/baselines')
-def freeze(pid:str,value:BaselineInput):
-    with db.connect() as c:return service.baseline(c,pid,value.base_revision,value.rationale)
-
 @app.put('/api/projects/{pid}/artifacts/{aid}')
 def edit_artifact(pid:str,aid:str,value:StageEdit):
     with db.connect() as c:
@@ -341,13 +335,7 @@ def artifact_decision(pid:str,aid:str,value:DecisionInput):
 def export(pid:str,value:ExportInput):
     with db.connect() as c:
         p=db.project(c,pid)
-        urs=p['urs'];rev=p['revision']
-        if value.baseline_id:
-            b=c.execute('SELECT * FROM baselines WHERE id=? AND project_id=?',(value.baseline_id,pid)).fetchone()
-            if not b:raise LookupError('Baseline not found')
-            urs=db.decode(b['urs']);rev=b['revision']
-        trace=db.decode(b['traceability']) if value.baseline_id else service.traceability(c,pid)
-        return {'id':db.enqueue(c,pid,'export',{'urs':urs,'revision':rev,'format':value.format,'baseline_id':value.baseline_id,'traceability':trace})}
+        return {'id':db.enqueue(c,pid,'export',{'urs':p['urs'],'revision':p['revision'],'format':value.format,'baseline_id':None,'traceability':service.traceability(c,pid)})}
 
 @app.get('/api/projects/{pid}/word-working-copy',response_model=WordWorkingCopyView)
 def word_working_copy_status(pid:str):
@@ -375,3 +363,7 @@ def download(pid:str,jid:str):
 @app.get("/api/projects/{pid}/findings", response_model=list[Finding])
 def findings(pid: str):
     with db.connect() as c: return service.all_findings(c,pid)
+
+@app.post('/api/projects/{pid}/findings/{finding_id}/dismiss')
+def dismiss_finding(pid:str,finding_id:str):
+    with db.connect() as c:return service.dismiss_finding(c,pid,finding_id)

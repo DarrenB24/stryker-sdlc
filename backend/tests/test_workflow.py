@@ -2,7 +2,7 @@ import copy, io, json, os
 import pytest
 from fastapi.testclient import TestClient
 from workspace.api import app
-from workspace import db,worker
+from workspace import db,worker,service
 from workspace.models import URS
 
 @pytest.fixture
@@ -21,9 +21,9 @@ def ctx(client,p):return client.get(f'/api/projects/{p["id"]}/context').json()
 def current(client,p):return client.get(f'/api/projects/{p["id"]}').json()
 def save(client,p,u):return client.put(f'/api/projects/{p["id"]}/urs',json={'base_revision':p['revision'],'urs':u})
 def freeze(client,p):
-    r=client.post(f'/api/projects/{p["id"]}/baselines',json={'base_revision':p['revision'],'rationale':'Reviewed fictional requirements'})
-    assert r.status_code==200,r.text
-    return r.json()
+    with db.connect() as connection:
+        inputs=service.stage_inputs(connection,p['id'],'design')
+    return {'id':inputs['baseline_id'],'revision':p['revision']}
 
 def draft_fixture(kind,payload):
     if kind=='stage':
@@ -119,6 +119,19 @@ def test_project_chat_answers_and_proposes_urs_changes(client,project):
     assert context['chat_messages'][-1]['result_id']==context['proposals'][0]['id']
     assert current(client,project)['urs']==project['urs']
 
+def test_findings_can_be_dismissed_for_the_current_revision(client,project):
+    prefix=f'/api/projects/{project["id"]}'
+    urs=copy.deepcopy(project['urs']);urs['purpose_and_scope']=''
+    saved=save(client,project,urs)
+    assert saved.status_code==200,saved.text
+    findings=ctx(client,project)['findings']
+    assert findings
+    finding=findings[0]
+    response=client.post(prefix+'/findings/'+finding['id']+'/dismiss')
+    assert response.status_code==200,response.text
+    assert finding['id'] not in {item['id'] for item in ctx(client,project)['findings']}
+    assert client.post(prefix+'/findings/'+finding['id']+'/dismiss').status_code==404
+
 def test_targeted_chat_context_semantic_decisions_and_apply(client,project):
     prefix=f'/api/projects/{project["id"]}'
     response=client.post(prefix+'/chat',json={'target':'urs','message':'Make this measurable.','context':{'page':'requirements','section':'User requirements','requirement_id':'UR-001'}})
@@ -177,7 +190,7 @@ def test_quality_review_and_failed_jobs(client,project):
     pid=project['id'];u=copy.deepcopy(project['urs']);u['non_functional_requirements'][0]['measurable_criteria']='';u['standards_not_applicable_reason']='';u['standards']=[{'title':'Unsupported regulation'}]
     r=save(client,project,u);assert r.status_code==200
     findings=ctx(client,project)['findings'];assert any('measurable' in f['message'] for f in findings);assert any('Confirm applicability' in f['message'] for f in findings)
-    p=r.json();assert client.post(f'/api/projects/{pid}/baselines',json={'base_revision':p['revision'],'rationale':'Not ready'}).status_code==409
+    p=r.json()
     client.post(f'/api/projects/{pid}/runs',json={'kind':'review'});worker.process_one(draft_fixture)
     assert any('disagree' in f['message'] for f in ctx(client,project)['findings'])
     client.post(f'/api/projects/{pid}/runs',json={'kind':'draft'});worker.process_one()
@@ -220,7 +233,8 @@ def test_full_downstream_and_stale_propagation(client,project):
     p=current(client,project);u=copy.deepcopy(p['urs']);u['purpose_and_scope']+=' Updated scope.'
     assert save(client,p,u).status_code==200
     assert all(a['stale'] for a in ctx(client,project)['artifacts'])
-    old=next(x for x in ctx(client,project)['baselines'] if x['id']==b['id']);assert old['urs']['purpose_and_scope']==project['urs']['purpose_and_scope']
+    with db.connect() as connection:old=db.decode(connection.execute('SELECT urs FROM baselines WHERE id=?',(b['id'],)).fetchone()['urs'])
+    assert old['purpose_and_scope']==project['urs']['purpose_and_scope']
 
 def test_downstream_stages_allow_missing_optional_inputs_and_track_used_dependencies(client,project):
     prefix=f'/api/projects/{project["id"]}';freeze(client,project)
@@ -259,7 +273,7 @@ def test_stage_validation_and_review_revision(client,project):
 
 def test_json_export_and_recovery(client,project):
     prefix=f'/api/projects/{project["id"]}';b=freeze(client,project)
-    r=client.post(prefix+'/exports',json={'format':'json','baseline_id':b['id']});worker.process_one()
+    r=client.post(prefix+'/exports',json={'format':'json'});worker.process_one()
     result=client.get(prefix+f'/exports/{r.json()["id"]}/download');assert result.status_code==200
     value=result.json();assert value['formal_approval_status']=='unsigned';assert value['urs']['template_revision']=='AA'
     assert all(not a['name'] for a in value['urs']['approvals'])
@@ -296,14 +310,14 @@ def test_live_openai_smoke(tmp_path,monkeypatch):
     assert job['status']=='completed',job['error']
     assert proposals==1
 
-def test_baseline_keeps_original_evidence_snapshot(client,project):
+def test_automatic_stage_snapshot_keeps_original_evidence_snapshot(client,project):
     prefix=f'/api/projects/{project["id"]}';b=freeze(client,project)
     original=len(ctx(client,project)['evidence'])
     client.post(prefix+'/sources/notes',json={'title':'Later evidence','text':'This arrived after the baseline.'})
-    r=client.post(prefix+'/exports',json={'format':'json','baseline_id':b['id']});worker.process_one()
-    exported=client.get(prefix+f'/exports/{r.json()["id"]}/download').json()
-    assert len(exported['traceability']['evidence'])==original
-    assert all('arrived after' not in e['text'] for e in exported['traceability']['evidence'])
+    with db.connect() as connection:
+        snapshot=db.decode(connection.execute('SELECT traceability FROM baselines WHERE id=?',(b['id'],)).fetchone()['traceability'])
+    assert len(snapshot['evidence'])==original
+    assert all('arrived after' not in e['text'] for e in snapshot['evidence'])
 
 def test_export_failure_preserves_draft(client,project,monkeypatch):
     def fail(*args):raise RuntimeError('Converter unavailable')

@@ -25,7 +25,7 @@ def prepare_urs(conn,pid,payload,result):
             discarded.extend(sorted(unknown))
     for requirement in urs['user_requirements']+urs['non_functional_requirements']:
         if requirement['id'] not in known:requirement['id']=''
-        if not requirement['evidence_ids'] and requirement not in payload['urs']['user_requirements']+payload['urs']['non_functional_requirements']:
+        if not payload.get('direct_user_input') and not requirement['evidence_ids'] and requirement not in payload['urs']['user_requirements']+payload['urs']['non_functional_requirements']:
             requirement['assumption']=True
     old_references=payload['urs']['references'];old_attachments=payload['urs']['attachments']
     invalid_references=[item for item in urs['references'] if item not in old_references and item['source_id'] not in valid_sources]
@@ -68,7 +68,7 @@ def process_one(generator=None):
         r=c.execute("SELECT * FROM jobs WHERE status='queued' ORDER BY created_at LIMIT 1").fetchone()
         if not r:return False
         job=dict(r);payload=db.decode(r['input'])
-        progress={'chat_urs':'Extracting evidence for the first draft','chat_edit':'Preparing targeted edits','chat':'Answering from project context','chat_stage':'Drafting the selected deliverable','validate_ai':'Testing the Azure deployment','transcribe':'Transcribing interview audio','transcribe_prompt':'Transcribing draft instructions'}.get(job['kind'],'Working')
+        progress={'chat_urs':'Preparing the first draft','chat_edit':'Preparing targeted edits','chat':'Answering from project context','chat_stage':'Drafting the selected deliverable','validate_ai':'Testing the Azure deployment','transcribe':'Transcribing interview audio','transcribe_prompt':'Transcribing draft instructions'}.get(job['kind'],'Working')
         c.execute("UPDATE jobs SET status='running',progress=?,updated_at=? WHERE id=?",(progress,db.now(),job['id']))
         if job['kind'].startswith('chat'):
             c.execute("UPDATE chat_messages SET status='running' WHERE id=?",(payload['message_id'],))
@@ -115,7 +115,7 @@ def process_one(generator=None):
                     aid,stale=store_artifact(c,pid,payload,result)
                     output={'artifact_id':aid}
                     if kind=='chat_stage':
-                        output['message_id']=complete_chat(c,pid,payload,'I created a '+payload['stage']+' draft from the selected baseline and your instructions. Review it before accepting it for the next stage.',payload['stage'],aid,stale=stale)
+                        output['message_id']=complete_chat(c,pid,payload,'I created a '+payload['stage']+' draft from the latest saved URS and your instructions. Review it before accepting it for the next stage.',payload['stage'],aid,stale=stale)
                 elif kind=='chat':
                     valid={e['id'] for e in payload.get('evidence',[])}|{r['id'] for r in payload['urs']['user_requirements']+payload['urs']['non_functional_requirements']}
                     result['citations']=[citation for citation in result.get('citations',[]) if citation in valid]

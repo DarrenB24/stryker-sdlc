@@ -177,13 +177,8 @@ class RunInput(Model):
     kind: Literal['draft','review','questions','stage']
     stage: str = ''
 
-class BaselineInput(Model):
-    base_revision: int
-    rationale: str = Field(min_length=1)
-
 class ExportInput(Model):
     format: Literal['json','docx','pdf']
-    baseline_id: str | None = None
 
 class WordWorkingCopyInput(Model):
     base_revision: int
@@ -275,12 +270,6 @@ class ProposalView(RecordView):
     status: str
     changes: list[SemanticChange] = Field(default_factory=list)
 
-class BaselineView(RecordView):
-    revision: int
-    urs: URS
-    rationale: str
-    created_at: str
-
 class ArtifactView(RecordView):
     stage: str
     version: int
@@ -301,7 +290,6 @@ class ContextView(Model):
     questions: list[QuestionView]
     findings: list[Finding]
     proposals: list[ProposalView]
-    baselines: list[BaselineView]
     artifacts: list[ArtifactView]
     jobs: list[JobView]
     revisions: list[RevisionSummary]

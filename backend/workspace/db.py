@@ -41,6 +41,7 @@ def init():
         CREATE VIRTUAL TABLE IF NOT EXISTS evidence_fts USING fts5(id UNINDEXED, project_id UNINDEXED, text);
         CREATE TABLE IF NOT EXISTS questions(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),topic TEXT,question TEXT,rationale TEXT,status TEXT DEFAULT 'open',answer TEXT DEFAULT '', UNIQUE(project_id,topic,question));
         CREATE TABLE IF NOT EXISTS findings(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),revision INTEGER,data TEXT);
+        CREATE TABLE IF NOT EXISTS dismissed_findings(project_id TEXT REFERENCES projects(id),revision INTEGER,finding_id TEXT,created_at TEXT,PRIMARY KEY(project_id,revision,finding_id));
         CREATE TABLE IF NOT EXISTS proposals(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),base_revision INTEGER,urs TEXT,explanation TEXT,status TEXT DEFAULT 'pending',created_at TEXT,changes TEXT DEFAULT '[]');
         CREATE TABLE IF NOT EXISTS artifacts(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),stage TEXT,version INTEGER,baseline_id TEXT,upstream TEXT,draft TEXT,status TEXT,stale INTEGER DEFAULT 0,created_at TEXT, UNIQUE(project_id,stage,version));
         CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),kind TEXT,input TEXT,status TEXT,progress TEXT,result TEXT,error TEXT,created_at TEXT,updated_at TEXT);
@@ -51,6 +52,7 @@ def init():
         CREATE INDEX IF NOT EXISTS idx_artifacts_project_stage ON artifacts(project_id,stage,version);
         CREATE INDEX IF NOT EXISTS idx_baselines_project ON baselines(project_id,created_at);
         CREATE INDEX IF NOT EXISTS idx_chat_project_created ON chat_messages(project_id,created_at);
+        CREATE INDEX IF NOT EXISTS idx_dismissed_findings_project_revision ON dismissed_findings(project_id,revision);
         ''')
         if 'traceability' not in {r['name'] for r in db.execute('PRAGMA table_info(baselines)')}:
             db.execute("ALTER TABLE baselines ADD COLUMN traceability TEXT DEFAULT '{}'")

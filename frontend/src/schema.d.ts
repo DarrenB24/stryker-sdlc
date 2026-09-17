@@ -413,23 +413,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{pid}/baselines": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Freeze */
-        post: operations["freeze_api_projects__pid__baselines_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/projects/{pid}/artifacts/{aid}": {
         parameters: {
             query?: never;
@@ -567,6 +550,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{pid}/findings/{finding_id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dismiss Finding */
+        post: operations["dismiss_finding_api_projects__pid__findings__finding_id__dismiss_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -636,25 +636,6 @@ export interface components {
              * @default
              */
             title: string;
-        };
-        /** BaselineInput */
-        BaselineInput: {
-            /** Base Revision */
-            base_revision: number;
-            /** Rationale */
-            rationale: string;
-        };
-        /** BaselineView */
-        BaselineView: {
-            /** Id */
-            id: string;
-            /** Revision */
-            revision: number;
-            urs: components["schemas"]["URS"];
-            /** Rationale */
-            rationale: string;
-            /** Created At */
-            created_at: string;
         };
         /** Body_chat_recording_api_projects__pid__chat_recordings_post */
         Body_chat_recording_api_projects__pid__chat_recordings_post: {
@@ -745,8 +726,6 @@ export interface components {
             findings: components["schemas"]["Finding"][];
             /** Proposals */
             proposals: components["schemas"]["ProposalView"][];
-            /** Baselines */
-            baselines: components["schemas"]["BaselineView"][];
             /** Artifacts */
             artifacts: components["schemas"]["ArtifactView"][];
             /** Jobs */
@@ -811,8 +790,6 @@ export interface components {
              * @enum {string}
              */
             format: "json" | "docx" | "pdf";
-            /** Baseline Id */
-            baseline_id?: string | null;
         };
         /** Finding */
         Finding: {
@@ -2082,41 +2059,6 @@ export interface operations {
             };
         };
     };
-    freeze_api_projects__pid__baselines_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                pid: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BaselineInput"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     edit_artifact_api_projects__pid__artifacts__aid__put: {
         parameters: {
             query?: never;
@@ -2406,6 +2348,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Finding"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dismiss_finding_api_projects__pid__findings__finding_id__dismiss_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                finding_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
