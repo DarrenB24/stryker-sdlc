@@ -19,7 +19,7 @@ def check(urs: URS):
         if not key: add(req.id,'Requirement description is empty.')
         elif key in seen: add(req.id,f'Duplicates {seen[key]}; merge or clarify the distinction.')
         seen[key]=req.id
-        if req.assumption: add(req.id,'Confirm or remove the assumption before freezing this version.')
+        if req.assumption: add(req.id,'Confirm or remove the assumption before using this requirement downstream.')
         if re.search(r'\b(fast|user.friendly|as needed|adequate|appropriate|quickly|secure|reliable)\b',req.description,re.I): add(req.id,'Replace vague wording with an observable behavior or measurable criterion.','warning')
     for req in urs.non_functional_requirements:
         if not req.category.strip(): add(req.id,'Choose an NFR category.')

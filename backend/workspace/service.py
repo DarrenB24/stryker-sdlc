@@ -1,5 +1,4 @@
 import json
-from datetime import date
 from . import db
 from .models import URS, ProjectInput, STAGES, StageDraft
 from .quality import check
@@ -24,34 +23,24 @@ def all_findings(conn,pid):
     p=db.project(conn,pid)
     result=check(URS.model_validate(p['urs']))
     result += [db.decode(r['data']) for r in conn.execute('SELECT data FROM findings WHERE project_id=? AND revision=?',(pid,p['revision']))]
-    return result
+    dismissed={r['finding_id'] for r in conn.execute('SELECT finding_id FROM dismissed_findings WHERE project_id=? AND revision=?',(pid,p['revision']))}
+    return [finding for finding in result if finding['id'] not in dismissed]
 
-def baseline(conn,pid,base,rationale):
+def dismiss_finding(conn,pid,finding_id):
     p=db.project(conn,pid)
-    if p['revision']!=base: raise ValueError('The draft changed. Review the latest revision first.')
-    errors=[f for f in all_findings(conn,pid) if f['severity']=='error']
-    if errors: raise ValueError('Resolve blocking findings before freezing: '+'; '.join(f['message'] for f in errors[:4]))
-    existing=conn.execute('SELECT id FROM baselines WHERE project_id=? AND revision=?',(pid,base)).fetchone()
-    if existing: return dict(existing)
-    urs=p['urs']
-    old=conn.execute('SELECT urs FROM baselines WHERE project_id=? ORDER BY created_at DESC LIMIT 1',(pid,)).fetchone()
-    if old:
-        prev=db.decode(old['urs'])['document_version']
-        if urs['document_version']==prev:
-            try:
-                major,minor=prev.split('.');urs['document_version']=f'{major}.{int(minor)+1}'
-            except ValueError: urs['document_version']=prev+'.1'
-    urs['version_history'].append({'version':urs['document_version'],'date':date.today().isoformat(),'rationale':rationale,'author':urs['author']})
-    p=db.save_revision(conn,pid,base,urs,'Frozen baseline: '+rationale)
-    bid=db.uid()
-    conn.execute('INSERT INTO baselines(id,project_id,revision,urs,rationale,created_at,traceability) VALUES(?,?,?,?,?,?,?)',(bid,pid,p['revision'],db.dump(p['urs']),rationale,db.now(),db.dump(traceability(conn,pid))))
-    return {'id':bid,'revision':p['revision']}
+    finding=next((item for item in all_findings(conn,pid) if item['id']==finding_id),None)
+    if not finding:raise LookupError('Finding not found or already dismissed')
+    conn.execute('INSERT OR IGNORE INTO dismissed_findings(project_id,revision,finding_id,created_at) VALUES(?,?,?,?)',(pid,p['revision'],finding_id,db.now()))
+    return {'dismissed':finding_id,'revision':p['revision']}
 
 def stage_inputs(conn,pid,stage):
     if stage not in STAGES: raise ValueError('Unknown stage')
     p=db.project(conn,pid)
-    b=conn.execute('SELECT * FROM baselines WHERE project_id=? ORDER BY created_at DESC LIMIT 1',(pid,)).fetchone()
-    if not b or b['revision']!=p['revision']: raise ValueError('Freeze the current URS revision before generating downstream drafts.')
+    b=conn.execute('SELECT * FROM baselines WHERE project_id=? AND revision=? ORDER BY created_at DESC LIMIT 1',(pid,p['revision'])).fetchone()
+    if not b:
+        bid=db.uid()
+        conn.execute('INSERT INTO baselines(id,project_id,revision,urs,rationale,created_at,traceability) VALUES(?,?,?,?,?,?,?)',(bid,pid,p['revision'],db.dump(p['urs']),'Automatic stage snapshot',db.now(),db.dump(traceability(conn,pid))))
+        b=conn.execute('SELECT * FROM baselines WHERE id=?',(bid,)).fetchone()
     upstream=[]
     for earlier in STAGES[:STAGES.index(stage)]:
         row=conn.execute("SELECT * FROM artifacts WHERE project_id=? AND stage=? AND status='accepted' AND stale=0 AND baseline_id=? ORDER BY version DESC LIMIT 1",(pid,earlier,b['id'])).fetchone()
@@ -83,7 +72,7 @@ def validate_stage(draft,urs):
     parsed=StageDraft.model_validate(draft).model_dump()
     ids={r['id'] for r in urs['user_requirements']+urs['non_functional_requirements']}
     for item in parsed['items']:
-        if not item['requirement_ids'] or not set(item['requirement_ids'])<=ids: raise ValueError('Every stage item must reference actual requirements in the selected baseline.')
+        if not item['requirement_ids'] or not set(item['requirement_ids'])<=ids: raise ValueError('Every stage item must reference actual requirements in the latest saved URS.')
     return parsed
 
 

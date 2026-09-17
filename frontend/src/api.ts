@@ -9,7 +9,6 @@ export type Evidence=components['schemas']['EvidenceView'];
 export type Question=components['schemas']['QuestionView'];
 export type Job=components['schemas']['JobView'];
 export type Proposal=components['schemas']['ProposalView'];
-export type Baseline=components['schemas']['BaselineView'];
 export type Artifact=components['schemas']['ArtifactView'];
 export type ChatMessage=components['schemas']['ChatMessageView'];
 export type WordWorkingCopy=components['schemas']['WordWorkingCopyView'];
