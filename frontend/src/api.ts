@@ -4,6 +4,7 @@ export type Project=components['schemas']['ProjectView'];
 export type Requirement=components['schemas']['Requirement'];
 export type Finding=components['schemas']['Finding'];
 export type StageDraft=components['schemas']['StageDraft'];
+export type StageItem=components['schemas']['StageItem'];
 export type Source=components['schemas']['SourceView'];
 export type Evidence=components['schemas']['EvidenceView'];
 export type Question=components['schemas']['QuestionView'];

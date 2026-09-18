@@ -144,3 +144,23 @@ input[type=checkbox]{accent-color:#171717}
 .word-editor-toolbar{min-height:58px;padding:10px 16px;border-bottom-color:#e4e5e0}.word-editor-toolbar>div:last-child{gap:8px}.word-editor-toolbar .word-saved{padding:0 3px;color:#57705d}.urs-save-group{height:34px;overflow:visible;border:1px solid #d5d9d3;border-radius:8px;background:#fff;box-shadow:0 1px 2px #1111110c}.urs-save-group>.primary{height:32px!important;padding:0 12px!important;border:0!important;border-radius:7px 0 0 7px!important;background:#253e32!important;color:#fff!important;box-shadow:none!important;font-size:10px}.urs-save-group>.primary:hover:not(:disabled){background:#172d23!important}.urs-save-group>.primary:disabled{background:#f1f2ef!important;color:#989b96!important}.urs-save-menu>summary{height:32px;min-width:30px;border:0;border-left:1px solid #ffffff30;border-radius:0 7px 7px 0;background:#253e32;color:#fff}.urs-save-group>.primary:disabled+.urs-save-menu>summary{border-left-color:#dfe1dc;background:#f1f2ef;color:#a1a49f}.urs-save-menu>div{top:39px;width:168px;padding:5px;border-color:#d9dcd6;box-shadow:0 12px 30px #15201824}.urs-save-menu>div button{display:flex;height:34px;align-items:center;gap:7px;padding:0 9px;border-radius:5px;color:#343733;font-size:10px}.word-document-canvas{padding:18px 24px 36px;background:#f1f2ef}.word-template-document{gap:2px;max-width:900px;margin:0 auto;padding:12px 0 32px}.word-template-page{width:min(820px,100%);border:1px solid #dedfda;box-shadow:0 3px 12px #1d241d12}.word-template-page+ .word-template-page{border-top-color:#c8cac4}.document-view-tabs{height:42px;padding:0 18px;background:#fafbf9}.word-editor-footer{height:34px;background:#fafbf9}@media(max-width:850px){.word-document-canvas{padding:12px}.word-template-document{padding-top:4px}.word-editor-toolbar{flex-wrap:wrap;height:auto}.word-editor-toolbar>div:last-child{flex-wrap:wrap;justify-content:flex-end}}
 .controlled-cover{min-height:760px;place-content:start;padding-top:72px}.controlled-cover h1{margin-bottom:48px}.controlled-cover-fields{gap:13px}.controlled-cover-fields label{grid-template-columns:130px minmax(0,1fr)}
 .controlled-table-row.pending-addition>strong:empty::after{display:none}
+/* Stage deliverables that use a Word template: same split editor as Draft URS, without the flow tabs */
+.stage-doc-page .draft-workspace{height:calc(100vh - 69px);min-height:620px}
+.stage-doc-page .word-document-canvas>.empty-stage{width:min(794px,100%);margin:0 auto;background:#fff}
+.stage-doc-page .empty-stage .primary{margin:14px 0 12px;color:#171717}
+.cover-readonly{padding:3px 6px;border-bottom:1px solid #e4e4dd;font-size:11px;color:#333}
+.cover-note{display:block;margin-top:26px;font-size:8.5px;font-style:italic;color:#8a8a82}
+.stage-narrative{margin-bottom:12px}
+.stage-narrative>div{display:flex;align-items:flex-start;gap:4px}
+.stage-narrative>div .editable-doc-text{flex:1;min-height:22px;font-weight:700;font-size:11px}
+.stage-narrative>div .icon-button{width:22px;height:22px;flex-shrink:0;opacity:0;color:#9a5b53}
+.stage-narrative:hover>div .icon-button,.stage-narrative>div .icon-button:focus-visible{opacity:1}
+.stage-table .controlled-table-row>.icon-button{width:22px;height:100%;padding:0;border:0;border-radius:0;background:transparent;color:#9a5b53;opacity:0}
+.stage-table .controlled-table-row:hover>.icon-button,.stage-table .controlled-table-row>.icon-button:focus-visible{opacity:1}
+.stage-table .status-cell{align-self:center;font-size:8.5px;color:#666}
+.table-note{display:block;margin:5px 0 0;font-size:8.5px;font-style:italic;color:#8a8a82}
+.stage-editor-footer{gap:14px}
+.stage-footer-actions{display:flex;align-items:center;gap:7px}
+.stage-footer-actions button{height:26px;padding:0 10px;font-size:10px}
+@media(max-width:850px){.stage-doc-page .draft-workspace{height:auto}}
+
