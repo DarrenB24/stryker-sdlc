@@ -10,7 +10,7 @@ URS_TEMPLATE_CONTRACT='''Populate the supplied controlled User Requirements temp
 
 STAGE_INSTRUCTIONS={
  'design':'Architecture, components, interfaces, process/data flow, UI outline and design decisions. Include a Mermaid flowchart if supported by the evidence.',
- 'backlog':'Epics and actionable user stories with acceptance criteria and dependencies. Each item links to actual requirement IDs.',
+ 'backlog':'Create a strict Jira hierarchy in items, ordered as EPIC then its US items then each story\'s TASK items. Prefix every title exactly with EPIC:, US:, or TASK:. Epics describe major outcomes, user stories use the user-story form, and tasks are concrete implementation work that is clearly distinct from acceptance criteria. Requirement links are optional. Do not use sections for epics or stories; sections may contain only optional general backlog notes.',
  'code':'An implementation plan only: repository layout, modules, API contracts and implementation checklist. Do not claim files or repositories exist.',
  'qa':'Test cases and expected results covering user and non-functional requirements. Every execution_status must be Not run. No fabricated results.',
  'documentation':'Functional Design Document and Technical Design Document sections, covering intended behavior, interfaces and configuration.',
@@ -125,7 +125,7 @@ def generate(kind,payload):
         task=URS_TEMPLATE_CONTRACT+' Return only targeted edits needed to satisfy the user message. The user message itself is an authorized requirements source. Add every requirement or fact explicitly requested by the user even when the evidence array is empty. For a user-provided requirement, use an empty evidence_ids list and set assumption to false; never refuse an edit merely because no uploaded evidence exists. Do not return or rewrite the complete URS. Each patch uses add, replace, or remove and a validated path. Allowed text paths: /purpose_and_scope, /basic_business_process_description, /standards_not_applicable_reason. Allowed whole-list replace paths: /process_steps, /standards, /definitions, /references, /attachments. Requirement paths use stable IDs, for example /user_requirements/UR-004/description or /non_functional_requirements/NFR-001/measurable_criteria. Add a requirement with /user_requirements/- or /non_functional_requirements/- and a complete Requirement object. Remove one with its stable-ID path. Put the JSON-encoded new value in value_json; use an empty value_json for remove. Preserve unrelated fields. Evidence IDs, when supplied, must exist in the project context. Explain the proposed changes briefly. Current interface context: '+json.dumps(payload.get('chat_context',{}),ensure_ascii=False)+'. User message: '+payload['message']
     elif kind in ['stage','chat_stage']:
         model=StageDraft
-        task=STAGE_INSTRUCTIONS[payload['stage']]+' Use the latest saved URS snapshot as the required source. Incorporate any accepted upstream artifacts supplied in the context, but produce a useful standalone draft when some or all earlier stages are absent. Sections use term as heading and definition as body. Every item must link to at least one actual requirement ID. Assumptions and open issues must be explicit.'
+        task=STAGE_INSTRUCTIONS[payload['stage']]+' Use the latest saved URS snapshot as the required source. Incorporate any accepted upstream artifacts supplied in the context, but produce a useful standalone draft when some or all earlier stages are absent. Sections use term as heading and definition as body. Requirement links are optional, but any supplied IDs must be actual IDs from the saved URS. Assumptions and open issues must be explicit.'
         if kind=='chat_stage':task+=' Follow this additional user instruction: '+payload['message']
     result=structured(task,payload,model)
     if extraction:
@@ -134,6 +134,14 @@ def generate(kind,payload):
             for entry in extraction[key]:
                 if entry not in result[key]:result[key].append(entry)
     return result
+
+def generate_backlog_layer(payload,draft,layer):
+    if layer=='stories':
+        instruction='Preserve every EPIC item exactly as supplied, including the user-edited title and description. Remove any old US or TASK items. Generate actionable US items beneath each supplied epic. Do not generate tasks yet.'
+    else:
+        instruction='Preserve every EPIC and US item exactly as supplied, including all user edits. Remove any old TASK items. Generate concrete TASK items beneath each supplied user story. Tasks must be implementation work, not repetitions of the user story or acceptance criteria.'
+    task=STAGE_INSTRUCTIONS['backlog']+' '+instruction+' The current edited backlog is authoritative and must take precedence over older context. Return the complete StageDraft. Current edited backlog: '+json.dumps(draft,ensure_ascii=False)
+    return structured(task,payload,StageDraft)
 
 def transcribe(path):
     settings=_settings(True)

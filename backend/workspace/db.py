@@ -63,6 +63,8 @@ def init():
         chat_columns={r['name'] for r in db.execute('PRAGMA table_info(chat_messages)')}
         if 'target' not in chat_columns:db.execute("ALTER TABLE chat_messages ADD COLUMN target TEXT DEFAULT ''")
         if 'context' not in chat_columns:db.execute("ALTER TABLE chat_messages ADD COLUMN context TEXT DEFAULT '{}'")
+        project_columns={r['name'] for r in db.execute('PRAGMA table_info(projects)')}
+        if 'urs_approved_revision' not in project_columns:db.execute('ALTER TABLE projects ADD COLUMN urs_approved_revision INTEGER DEFAULT 0')
 
 def project(db,pid):
     row=db.execute('SELECT * FROM projects WHERE id=?',(pid,)).fetchone()
@@ -70,7 +72,7 @@ def project(db,pid):
     result=dict(row);result['urs']=decode(result['urs'])
     return result
 
-def save_revision(db,pid,base,urs,rationale):
+def save_revision(db,pid,base,urs,rationale,approve=False):
     from .models import URS
     p=project(db,pid)
     if p['revision']!=base: raise ValueError('This draft changed. Reload and review the newer revision before saving.')
@@ -93,7 +95,7 @@ def save_revision(db,pid,base,urs,rationale):
             seen.add(req['id'])
     validate_links(db,pid,urs)
     revision=base+1
-    updated=db.execute('UPDATE projects SET revision=?,urs=?,system_name=?,updated_at=?,ur_counter=?,nfr_counter=? WHERE id=? AND revision=?', (revision,dump(urs),urs['system_name'],now(),*counters,pid,base))
+    updated=db.execute('UPDATE projects SET revision=?,urs=?,system_name=?,updated_at=?,ur_counter=?,nfr_counter=?,urs_approved_revision=? WHERE id=? AND revision=?', (revision,dump(urs),urs['system_name'],now(),*counters,revision if approve else 0,pid,base))
     if updated.rowcount!=1: raise ValueError('Draft changed during save; reload first.')
     db.execute('INSERT INTO revisions VALUES(?,?,?,?,?,?)',(uid(),pid,revision,dump(urs),rationale,now()))
     db.execute('UPDATE artifacts SET stale=1 WHERE project_id=?',(pid,))

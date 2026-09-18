@@ -72,7 +72,7 @@ def validate_stage(draft,urs):
     parsed=StageDraft.model_validate(draft).model_dump()
     ids={r['id'] for r in urs['user_requirements']+urs['non_functional_requirements']}
     for item in parsed['items']:
-        if not item['requirement_ids'] or not set(item['requirement_ids'])<=ids: raise ValueError('Every stage item must reference actual requirements in the latest saved URS.')
+        if item['requirement_ids'] and not set(item['requirement_ids'])<=ids: raise ValueError('A linked requirement no longer exists in the latest saved URS.')
     return parsed
 
 

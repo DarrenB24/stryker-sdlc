@@ -66,7 +66,7 @@ def get_project(pid:str):
 
 @app.put('/api/projects/{pid}/urs',response_model=ProjectView)
 def edit_urs(pid:str,value:EditURS):
-    with db.connect() as c:return db.save_revision(c,pid,value.base_revision,value.urs.model_dump(),value.rationale)
+    with db.connect() as c:return db.save_revision(c,pid,value.base_revision,value.urs.model_dump(),value.rationale,value.approve)
 
 @app.get('/api/projects/{pid}/context',response_model=ContextView)
 def get_context(pid:str):
@@ -316,6 +316,22 @@ def edit_artifact(pid:str,aid:str,value:StageEdit):
         new_id=db.uid()
         c.execute('INSERT INTO artifacts VALUES(?,?,?,?,?,?,?,?,?,?)',(new_id,pid,r['stage'],latest+1,r['baseline_id'],r['upstream'],db.dump(draft),'draft',r['stale'],db.now()))
         return {'id':new_id}
+
+@app.post('/api/projects/{pid}/backlog/generate-layer',response_model=StageDraft)
+def generate_backlog_layer(pid:str,value:BacklogLayerInput):
+    with db.connect() as c:
+        payload=service.stage_inputs(c,pid,'backlog')
+        validated=service.validate_stage(value.draft.model_dump(),payload['urs'])
+    return ai.generate_backlog_layer(payload,validated,value.layer)
+
+@app.delete('/api/projects/{pid}/backlog')
+def delete_backlog(pid:str):
+    with db.connect() as c:
+        db.project(c,pid)
+        removed=[row['id'] for row in c.execute("SELECT id FROM artifacts WHERE project_id=? AND stage='backlog'",(pid,))]
+        service.mark_dependents_stale(c,pid,removed)
+        c.execute("DELETE FROM artifacts WHERE project_id=? AND stage='backlog'",(pid,))
+    return {'deleted':len(removed)}
 
 @app.post('/api/projects/{pid}/artifacts/{aid}/decision')
 def artifact_decision(pid:str,aid:str,value:DecisionInput):

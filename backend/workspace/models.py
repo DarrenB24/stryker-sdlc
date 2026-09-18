@@ -77,6 +77,7 @@ class EditURS(Model):
     base_revision: int
     urs: URS
     rationale: str = 'Manual edit'
+    approve: bool = False
 
 class NoteInput(Model):
     title: str = Field(min_length=1)
@@ -173,6 +174,10 @@ class StageEdit(Model):
     base_version: int
     draft: StageDraft
 
+class BacklogLayerInput(Model):
+    layer: Literal['stories','tasks']
+    draft: StageDraft
+
 class RunInput(Model):
     kind: Literal['draft','review','questions','stage']
     stage: str = ''
@@ -216,6 +221,7 @@ class ProjectView(Model):
     urs: URS
     created_at: str
     updated_at: str
+    urs_approved_revision: int = 0
 
 class RecordView(Model):
     model_config = ConfigDict(extra='ignore')
