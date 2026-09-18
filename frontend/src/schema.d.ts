@@ -790,6 +790,11 @@ export interface components {
              * @enum {string}
              */
             format: "json" | "docx" | "pdf";
+            /**
+             * Artifact Id
+             * @default
+             */
+            artifact_id: string;
         };
         /** Finding */
         Finding: {

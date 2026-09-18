@@ -127,3 +127,27 @@ input[type=checkbox]{accent-color:#171717}
 
 /* Consolidated Draft URS export menu */
 .document-export-popover{position:absolute;z-index:13;top:58px;right:12px;width:min(430px,calc(100% - 24px));max-height:calc(100% - 76px);overflow:auto;border:1px solid #d9ddd6;border-radius:10px;background:#fff;box-shadow:0 16px 42px #1822192b}.document-export-popover>header{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line);background:#fff}.document-export-popover>header strong,.document-export-popover>header small{display:block}.document-export-popover>section{padding:14px 16px;border-bottom:1px solid var(--line)}.document-export-popover>section:last-child{border-bottom:0}.document-export-popover h3{margin:0 0 9px;font-size:12px}.document-export-popover p{margin:0 0 10px;font-size:11px;line-height:1.5}.export-format-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}.export-format-grid button{padding:8px}.export-job{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:11px}.export-job:first-child{border-top:0}.export-job>span{min-width:0;overflow-wrap:anywhere}.export-job small{display:block;margin-top:2px}.export-job .button{flex-shrink:0}
+
+/* Stage deliverables that use a Word template: same split editor as Draft URS, without the flow tabs */
+.stage-doc-page .draft-workspace{height:calc(100vh - 69px);min-height:620px}
+.stage-doc-page .word-document-canvas>.empty-stage{width:min(794px,100%);margin:0 auto;background:#fff}
+.stage-doc-page .empty-stage .primary{margin:14px 0 12px;color:#171717}
+.cover-readonly{padding:3px 6px;border-bottom:1px solid #e4e4dd;font-size:11px;color:#333}
+.cover-note{display:block;margin-top:26px;font-size:8.5px;font-style:italic;color:#8a8a82}
+.stage-narrative{margin-bottom:12px}
+.stage-narrative>div{display:flex;align-items:flex-start;gap:4px}
+.stage-narrative>div .editable-doc-text{flex:1;min-height:22px;font-weight:700;font-size:11px}
+.stage-narrative>div .icon-button{width:22px;height:22px;flex-shrink:0;opacity:0;color:#9a5b53}
+.stage-narrative:hover>div .icon-button,.stage-narrative>div .icon-button:focus-visible{opacity:1}
+.stage-table .controlled-table-row>.icon-button{width:22px;height:100%;padding:0;border:0;border-radius:0;background:transparent;color:#9a5b53;opacity:0}
+.stage-table .controlled-table-row:hover>.icon-button,.stage-table .controlled-table-row>.icon-button:focus-visible{opacity:1}
+.stage-table .status-cell{align-self:center;font-size:8.5px;color:#666}
+.table-note{display:block;margin:5px 0 0;font-size:8.5px;font-style:italic;color:#8a8a82}
+.stage-editor-footer{gap:14px}
+.stage-footer-actions{display:flex;align-items:center;gap:7px}
+.stage-footer-actions button{height:26px;padding:0 10px;font-size:10px}
+@media(max-width:850px){.stage-doc-page .draft-workspace{height:auto}}
+/* chat-collapsed hides the chat panel and resizer with display:none, which pulled the document panel
+   into the first (0px) grid track and blanked it. Pin it to its own column. */
+.draft-workspace.chat-collapsed .draft-preview-panel{grid-column:3}
+@media(max-width:850px){.draft-workspace.chat-collapsed .draft-preview-panel{grid-column:auto}}

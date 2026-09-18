@@ -28,7 +28,8 @@ On first launch select **Explore a fictional project**, or **Create your first p
 6. Run **Check gaps** for AI consistency review. Rule-based completeness checks always run locally. Resolve blocking findings; use an explicit rationale for inapplicable standards.
 7. **Freeze reviewed version** to preserve a baseline. This means selected for downstream drafting, not formally signed. Word/PDF signature and signing-date fields remain empty.
 8. Generate, edit and accept Design, Backlog, Code planning, QA, Documentation, and Support handoff in the order that fits the project. Each stage can start from the frozen URS alone and automatically uses accepted earlier drafts when they are available. Missing upstream drafts do not block generation. These are planning documents: no external Jira/repository writes, code execution or actual test execution occurs. All QA results remain **Not run**.
-9. Export the current saved draft or a preserved baseline to Word, PDF or JSON. Download completed files from **Review & export**.
+9. **QA**, **Documentation** and **Support handoff** open in the same live document editor as Draft URS: the stage agent on the left, and on the right an editable Word page in that stage's controlled form. Edit the summary, narrative sections, item table and assumptions in place, then **Save** to record a new stage revision; requirement traceability is recomputed from the requirement IDs each row cites. Switch to **Structured editor** for field-by-field editing of the same draft. The other three stages keep the plain form editor.
+10. Export the current saved draft or a preserved baseline to Word, PDF or JSON. Download completed files from **Review & export**. QA, Documentation and Support handoff export the saved stage draft to Word, PDF or JSON from the toolbar's export menu.
 
 ### Editing the controlled URS in Microsoft Word
 
@@ -42,7 +43,7 @@ Changing requirements or source evidence marks downstream work stale. Editing an
 
 - `frontend/`: React, TypeScript, Vite, Lucide icons and Mermaid previews. Generated `schema.d.ts` comes from FastAPI's OpenAPI schema.
 - `backend/workspace/`: FastAPI routes, Pydantic models, SQLite transactions, FTS evidence retrieval, Azure OpenAI generation, persistent job worker and URS document renderer.
-- `templates/`: original logo extracted from the supplied PDF and a reconstructed Word template. The deterministic template builder preserves the header, ten URS sections, approval statements, table columns and confidentiality footer.
+- `templates/`: original logo extracted from the supplied PDF and a reconstructed Word template. The deterministic template builder preserves the header, ten URS sections, approval statements, table columns and confidentiality footer. Only the URS form was supplied. The QA, Documentation and Support handoff forms in `STAGE_TEMPLATES` (`backend/workspace/exporter.py`, mirrored by `stageTemplates` in `frontend/src/main.tsx`) reuse its page furniture with placeholder document numbers; replace the numbers and table columns when the real controlled forms arrive.
 - `data/`: local database, uploads, recordings, exports, generated schema and worker state. It is excluded from Git, as are `.env` and the virtual environment.
 
 The SQLite job queue runs one paid task at a time. Failed requests preserve prior content and expose a manual retry. The worker marks interrupted requests after restart; it does not automatically repeat paid calls. Model name and API key are read only on the server. The model sees bounded, relevant evidence and structured task data; source text cannot grant tool permissions. No arbitrary execution tools are exposed to the model.
@@ -51,7 +52,7 @@ Document generation uses python-docx and local LibreOffice conversion. The rende
 
 Process diagrams are rendered locally with Mermaid CLI and its pinned headless browser. User process labels are escaped and rendered with Mermaid's strict security settings. Non-image attachments appear by title in the document and remain available as original files in the source library; PNG/JPEG attachments are embedded.
 
-Formal electronic signatures, authentication, multiple users, cloud deployment, OCR, and live SDLC integrations are outside this prototype. External signing details must be completed by the actual approvers. A regulations checklist is not a regulatory determination.
+Editing in Microsoft Word and synchronizing back covers the URS only; stage deliverables are edited in the application and exported read-only. Formal electronic signatures, authentication, multiple users, cloud deployment, OCR, and live SDLC integrations are outside this prototype. External signing details must be completed by the actual approvers. A regulations checklist is not a regulatory determination.
 
 ## Configuration
 

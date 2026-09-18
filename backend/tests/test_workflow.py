@@ -1,9 +1,11 @@
 import copy, io, json, os
+from pathlib import Path
+from docx import Document
 import pytest
 from fastapi.testclient import TestClient
 from workspace.api import app
-from workspace import db,worker,service
-from workspace.models import URS
+from workspace import db,worker,service,exporter
+from workspace.models import URS, StageDraft
 
 @pytest.fixture
 def client(tmp_path,monkeypatch):
@@ -270,6 +272,35 @@ def test_stage_validation_and_review_revision(client,project):
     draft=copy.deepcopy(a['draft']);draft['summary']='Edited by user'
     assert client.put(prefix+f'/artifacts/{a["id"]}',json={'base_version':a['version'],'draft':draft}).status_code==200
     assert len(ctx(client,project)['artifacts'])==2
+
+def test_stage_export_uses_the_stage_template(client,project):
+    prefix=f'/api/projects/{project["id"]}';freeze(client,project)
+    client.post(prefix+'/runs',json={'kind':'stage','stage':'qa'});worker.process_one(draft_fixture)
+    a=ctx(client,project)['artifacts'][0]
+    r=client.post(prefix+'/exports',json={'format':'json','artifact_id':a['id']});assert r.status_code==200,r.text
+    worker.process_one()
+    result=client.get(prefix+f'/exports/{r.json()["id"]}/download');assert result.status_code==200
+    value=result.json()
+    assert value['stage']=='qa' and value['formal_approval_status']=='unsigned'
+    assert value['draft']['items'][0]['execution_status']=='Not run'
+    assert value['traceability']==[['UR-001','ITEM-001']]
+    assert value['meta']['system_name']==project['urs']['system_name']
+    assert any((Path(db.data_dir())/'exports'/project['id']).iterdir())
+
+def test_stage_docx_renders_every_heading(client,project,tmp_path):
+    prefix=f'/api/projects/{project["id"]}';freeze(client,project)
+    client.post(prefix+'/runs',json={'kind':'stage','stage':'handoff'});worker.process_one(draft_fixture)
+    a=ctx(client,project)['artifacts'][0]
+    out=tmp_path/'handoff.docx'
+    exporter.create_stage_docx(StageDraft.model_validate(a['draft']),out,'handoff',{'system_name':'Fictional System','version':a['version'],'revision':project['revision']})
+    d=Document(out)
+    assert [x.text for x in d.paragraphs if x.style.name=='Heading 1']==exporter.stage_headings('handoff')
+
+def test_stage_export_rejects_a_stage_without_a_template(client,project):
+    prefix=f'/api/projects/{project["id"]}';freeze(client,project)
+    client.post(prefix+'/runs',json={'kind':'stage','stage':'design'});worker.process_one(draft_fixture)
+    a=ctx(client,project)['artifacts'][0]
+    assert client.post(prefix+'/exports',json={'format':'docx','artifact_id':a['id']}).status_code==409
 
 def test_json_export_and_recovery(client,project):
     prefix=f'/api/projects/{project["id"]}';b=freeze(client,project)

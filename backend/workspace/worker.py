@@ -75,8 +75,8 @@ def process_one(generator=None):
     try:
         kind=job['kind'];pid=job['project_id']
         if kind=='export':
-            from .exporter import export_urs
-            output=export_urs(pid,job['id'],payload)
+            from . import exporter
+            output=exporter.export_stage(pid,job['id'],payload) if payload.get('artifact_id') else exporter.export_urs(pid,job['id'],payload)
         elif kind=='validate_ai':output=ai.validate_text_connection()
         elif kind in ['transcribe','transcribe_prompt']:
             text=ai.transcribe(payload['path'])

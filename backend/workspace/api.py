@@ -8,7 +8,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from pypdf import PdfReader
 from docx import Document
 from PIL import Image
-from . import db, service, ai, changes, word_roundtrip
+from . import db, service, ai, changes, word_roundtrip, exporter
 from .models import *
 
 @asynccontextmanager
@@ -335,6 +335,15 @@ def artifact_decision(pid:str,aid:str,value:DecisionInput):
 def export(pid:str,value:ExportInput):
     with db.connect() as c:
         p=db.project(c,pid)
+        if value.artifact_id:
+            r=c.execute('SELECT * FROM artifacts WHERE id=? AND project_id=?',(value.artifact_id,pid)).fetchone()
+            if not r:raise LookupError('Artifact not found')
+            if r['stage'] not in exporter.STAGE_TEMPLATES:raise ValueError('No document template is defined for the '+r['stage']+' stage.')
+            baseline=c.execute('SELECT urs,revision FROM baselines WHERE id=?',(r['baseline_id'],)).fetchone()
+            urs=db.decode(baseline['urs'])
+            meta={k:urs.get(k,'') for k in ['system_name','system_version','work_id','author','document_version']}
+            meta.update({'version':r['version'],'revision':baseline['revision'],'stage':r['stage'],'status':r['status']})
+            return {'id':db.enqueue(c,pid,'export',{'stage':r['stage'],'artifact_id':r['id'],'draft':db.decode(r['draft']),'meta':meta,'format':value.format})}
         return {'id':db.enqueue(c,pid,'export',{'urs':p['urs'],'revision':p['revision'],'format':value.format,'baseline_id':None,'traceability':service.traceability(c,pid)})}
 
 @app.get('/api/projects/{pid}/word-working-copy',response_model=WordWorkingCopyView)

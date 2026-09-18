@@ -179,6 +179,7 @@ class RunInput(Model):
 
 class ExportInput(Model):
     format: Literal['json','docx','pdf']
+    artifact_id: str = ''
 
 class WordWorkingCopyInput(Model):
     base_revision: int
