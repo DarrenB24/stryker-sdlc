@@ -8,9 +8,11 @@ SYSTEM='''You help a business analyst prepare a User Requirements Specification.
 
 URS_TEMPLATE_CONTRACT='''Populate the supplied controlled User Requirements template exactly. Preserve this order and meaning: Cover; 1. Approvals; 2. Purpose and Scope; 3. Basic Business Process Description; 4. Applicable Regulations and Standards; 5. User Requirements; 6. Non-Functional Requirements; 7. Definitions; 8. References; 9. Version History; 10. Attachments. User Requirements contain only stable UR ID and requirement description in the formal table. Non-Functional Requirements contain stable NFR ID, category, description, and measurable criteria. Definitions contain term, acronym, and definition. References contain actual document identifier and title. Approval signatures and dates remain blank. The application owns cover metadata, approver identities, document version, and version history. Acceptance criteria, evidence links, assumptions, and findings stay as internal structured metadata and must not alter the controlled table columns.'''
 
+BACKLOG_HIERARCHY='Use a strict Jira hierarchy in items, ordered as EPIC then its US items then each story\'s TASK items. Prefix every title exactly with EPIC:, US:, or TASK:. Epics describe major outcomes, user stories use the user-story form, and tasks are concrete implementation work that is clearly distinct from acceptance criteria. Requirement links are optional. Do not use sections for epics or stories; sections may contain only optional general backlog notes.'
+
 STAGE_INSTRUCTIONS={
  'design':'Architecture, components, interfaces, process/data flow, UI outline and design decisions. Include a Mermaid flowchart if supported by the evidence.',
- 'backlog':'Create a strict Jira hierarchy in items, ordered as EPIC then its US items then each story\'s TASK items. Prefix every title exactly with EPIC:, US:, or TASK:. Epics describe major outcomes, user stories use the user-story form, and tasks are concrete implementation work that is clearly distinct from acceptance criteria. Requirement links are optional. Do not use sections for epics or stories; sections may contain only optional general backlog notes.',
+ 'backlog':BACKLOG_HIERARCHY+' This is the initial backlog generation: create EPIC items only. Do not generate any US or TASK items yet. The user will generate those layers in later steps.',
  'code':'An implementation plan only: repository layout, modules, API contracts and implementation checklist. Do not claim files or repositories exist.',
  'qa':'Test cases and expected results covering user and non-functional requirements. Every execution_status must be Not run. No fabricated results.',
  'documentation':'Functional Design Document and Technical Design Document sections, covering intended behavior, interfaces and configuration.',
@@ -140,7 +142,7 @@ def generate_backlog_layer(payload,draft,layer):
         instruction='Preserve every EPIC item exactly as supplied, including the user-edited title and description. Remove any old US or TASK items. Generate actionable US items beneath each supplied epic. Do not generate tasks yet.'
     else:
         instruction='Preserve every EPIC and US item exactly as supplied, including all user edits. Remove any old TASK items. Generate concrete TASK items beneath each supplied user story. Tasks must be implementation work, not repetitions of the user story or acceptance criteria.'
-    task=STAGE_INSTRUCTIONS['backlog']+' '+instruction+' The current edited backlog is authoritative and must take precedence over older context. Return the complete StageDraft. Current edited backlog: '+json.dumps(draft,ensure_ascii=False)
+    task=BACKLOG_HIERARCHY+' '+instruction+' The current edited backlog is authoritative and must take precedence over older context. Return the complete StageDraft. Current edited backlog: '+json.dumps(draft,ensure_ascii=False)
     return structured(task,payload,StageDraft)
 
 def transcribe(path):
