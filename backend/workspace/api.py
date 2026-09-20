@@ -8,7 +8,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from pypdf import PdfReader
 from docx import Document
 from PIL import Image
-from . import db, service, ai, changes, word_roundtrip, exporter
+from . import db, service, ai, changes, word_roundtrip, stage_word_roundtrip, exporter
 from .models import *
 
 @asynccontextmanager
@@ -78,7 +78,7 @@ def get_context(pid:str):
         for s in sources:
             s['has_file']=bool(s.get('path'));s['confirmed']=bool(s['confirmed']);s['included']=bool(s.get('included',1));s.pop('path',None)
         artifacts=rows('artifacts','ORDER BY version DESC')
-        for a in artifacts:a['draft']=db.decode(a['draft']);a['upstream']=db.decode(a['upstream'])
+        for a in artifacts:a['draft']=db.decode(a['draft']);a['upstream']=db.decode(a['upstream']);a['reviewed']=bool(a.get('reviewed',1))
         proposals=rows('proposals','ORDER BY created_at DESC')
         for v in proposals:v['urs']=db.decode(v['urs']);v['changes']=db.decode(v.get('changes')) if v.get('changes') else changes.semantic_changes(p['urs'],v['urs'])
         messages=rows('chat_messages','ORDER BY created_at')
@@ -314,7 +314,7 @@ def edit_artifact(pid:str,aid:str,value:StageEdit):
         baseline=c.execute('SELECT urs FROM baselines WHERE id=?',(r['baseline_id'],)).fetchone()
         draft=service.validate_stage(value.draft.model_dump(),db.decode(baseline['urs']))
         new_id=db.uid()
-        c.execute('INSERT INTO artifacts VALUES(?,?,?,?,?,?,?,?,?,?)',(new_id,pid,r['stage'],latest+1,r['baseline_id'],r['upstream'],db.dump(draft),'draft',r['stale'],db.now()))
+        c.execute('INSERT INTO artifacts(id,project_id,stage,version,baseline_id,upstream,draft,status,stale,created_at,reviewed) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(new_id,pid,r['stage'],latest+1,r['baseline_id'],r['upstream'],db.dump(draft),'draft',r['stale'],db.now(),1))
         return {'id':new_id}
 
 @app.post('/api/projects/{pid}/backlog/generate-layer',response_model=StageDraft)
@@ -344,7 +344,18 @@ def artifact_decision(pid:str,aid:str,value:DecisionInput):
             replaced=[row['id'] for row in c.execute("SELECT id FROM artifacts WHERE project_id=? AND stage=? AND status='accepted' AND stale=0 AND id!=?",(pid,r['stage'],aid))]
             c.execute("UPDATE artifacts SET stale=1 WHERE project_id=? AND stage=? AND id!=?",(pid,r['stage'],aid))
             service.mark_dependents_stale(c,pid,replaced)
-        c.execute('UPDATE artifacts SET status=? WHERE id=?',('accepted' if value.action=='accept' else 'rejected',aid))
+        c.execute('UPDATE artifacts SET status=?,reviewed=? WHERE id=?',('accepted' if value.action=='accept' else 'rejected',1 if value.action=='accept' else r['reviewed'],aid))
+    return {'status':value.action}
+
+@app.post('/api/projects/{pid}/artifacts/{aid}/changes/decision')
+def artifact_change_decision(pid:str,aid:str,value:DecisionInput):
+    with db.connect() as c:
+        row=c.execute('SELECT * FROM artifacts WHERE id=? AND project_id=?',(aid,pid)).fetchone()
+        if not row:raise LookupError('Artifact not found')
+        latest=c.execute('SELECT MAX(version) FROM artifacts WHERE project_id=? AND stage=?',(pid,row['stage'])).fetchone()[0]
+        if row['version']!=latest:raise ValueError('A newer document version is already available.')
+        if value.action=='accept':c.execute('UPDATE artifacts SET reviewed=1 WHERE id=?',(aid,))
+        else:c.execute("UPDATE artifacts SET status='rejected' WHERE id=?",(aid,))
     return {'status':value.action}
 
 @app.post('/api/projects/{pid}/exports')
@@ -378,6 +389,28 @@ def open_word_working_copy(pid:str,value:WordWorkingCopyInput):
 @app.post('/api/projects/{pid}/word-working-copy/sync')
 def sync_word_working_copy(pid:str):
     return word_roundtrip.sync(pid)
+
+@app.get('/api/projects/{pid}/artifacts/{aid}/word-working-copy',response_model=StageWordWorkingCopyView)
+def stage_word_working_copy_status(pid:str,aid:str):
+    with db.connect() as c:
+        row=c.execute('SELECT stage FROM artifacts WHERE id=? AND project_id=?',(aid,pid)).fetchone()
+        if not row:raise LookupError('Artifact not found')
+    return stage_word_roundtrip.status(pid,row['stage'])
+
+@app.post('/api/projects/{pid}/artifacts/{aid}/word-working-copy',response_model=StageWordWorkingCopyView)
+def create_stage_word_working_copy(pid:str,aid:str):
+    return stage_word_roundtrip.create(pid,aid)
+
+@app.post('/api/projects/{pid}/artifacts/{aid}/word-working-copy/open',response_model=StageWordWorkingCopyView)
+def open_stage_word_working_copy(pid:str,aid:str):
+    return stage_word_roundtrip.open_in_word(pid,aid)
+
+@app.post('/api/projects/{pid}/artifacts/{aid}/word-working-copy/sync',response_model=StageWordWorkingCopyView)
+def sync_stage_word_working_copy(pid:str,aid:str):
+    with db.connect() as c:
+        row=c.execute('SELECT stage FROM artifacts WHERE id=? AND project_id=?',(aid,pid)).fetchone()
+        if not row:raise LookupError('Artifact not found')
+    return stage_word_roundtrip.sync(pid,row['stage'])
 
 @app.get('/api/projects/{pid}/exports/{jid}/download')
 def download(pid:str,jid:str):

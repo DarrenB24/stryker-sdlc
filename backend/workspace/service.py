@@ -45,7 +45,12 @@ def stage_inputs(conn,pid,stage):
     for earlier in STAGES[:STAGES.index(stage)]:
         row=conn.execute("SELECT * FROM artifacts WHERE project_id=? AND stage=? AND status='accepted' AND stale=0 AND baseline_id=? ORDER BY version DESC LIMIT 1",(pid,earlier,b['id'])).fetchone()
         if row: upstream.append({'id':row['id'],'stage':earlier,'version':row['version'],'draft':db.decode(row['draft'])})
-    return {'stage':stage,'baseline_id':b['id'],'urs':db.decode(b['urs']),'upstream':upstream}
+    # Downstream drafting uses the same confirmed, included source excerpts as the URS.
+    # Accepted upstream artifacts remain explicit dependencies so replacing one correctly
+    # marks every document that used it stale.
+    from . import ai
+    project_context=ai.context(conn,pid,db.decode(b['urs']))
+    return {'stage':stage,'baseline_id':b['id'],'urs':db.decode(b['urs']),'upstream':upstream,**project_context}
 
 def stage_snapshot_is_current(conn,pid,baseline_id,upstream_ids):
     """Check the inputs a stage used without requiring newly available optional inputs."""

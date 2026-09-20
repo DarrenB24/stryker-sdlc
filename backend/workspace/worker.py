@@ -53,7 +53,7 @@ def store_artifact(conn,pid,payload,result):
     stale=not service.stage_snapshot_is_current(conn,pid,payload['baseline_id'],[x['id'] for x in payload['upstream']])
     version=conn.execute('SELECT COALESCE(MAX(version),0)+1 FROM artifacts WHERE project_id=? AND stage=?',(pid,stage)).fetchone()[0]
     aid=db.uid()
-    conn.execute('INSERT INTO artifacts VALUES(?,?,?,?,?,?,?,?,?,?)',(aid,pid,stage,version,payload['baseline_id'],db.dump([x['id'] for x in payload['upstream']]),db.dump(draft),'draft',int(stale),db.now()))
+    conn.execute('INSERT INTO artifacts(id,project_id,stage,version,baseline_id,upstream,draft,status,stale,created_at,reviewed) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(aid,pid,stage,version,payload['baseline_id'],db.dump([x['id'] for x in payload['upstream']]),db.dump(draft),'draft',int(stale),db.now(),0))
     return aid,stale
 
 def complete_chat(conn,pid,payload,content,result_kind='',result_id='',citations=None,stale=False):

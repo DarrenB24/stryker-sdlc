@@ -43,7 +43,7 @@ def init():
         CREATE TABLE IF NOT EXISTS findings(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),revision INTEGER,data TEXT);
         CREATE TABLE IF NOT EXISTS dismissed_findings(project_id TEXT REFERENCES projects(id),revision INTEGER,finding_id TEXT,created_at TEXT,PRIMARY KEY(project_id,revision,finding_id));
         CREATE TABLE IF NOT EXISTS proposals(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),base_revision INTEGER,urs TEXT,explanation TEXT,status TEXT DEFAULT 'pending',created_at TEXT,changes TEXT DEFAULT '[]');
-        CREATE TABLE IF NOT EXISTS artifacts(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),stage TEXT,version INTEGER,baseline_id TEXT,upstream TEXT,draft TEXT,status TEXT,stale INTEGER DEFAULT 0,created_at TEXT, UNIQUE(project_id,stage,version));
+        CREATE TABLE IF NOT EXISTS artifacts(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),stage TEXT,version INTEGER,baseline_id TEXT,upstream TEXT,draft TEXT,status TEXT,stale INTEGER DEFAULT 0,created_at TEXT,reviewed INTEGER DEFAULT 1, UNIQUE(project_id,stage,version));
         CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),kind TEXT,input TEXT,status TEXT,progress TEXT,result TEXT,error TEXT,created_at TEXT,updated_at TEXT);
         CREATE TABLE IF NOT EXISTS chat_messages(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),role TEXT,content TEXT,base_revision INTEGER,status TEXT,result_kind TEXT DEFAULT '',result_id TEXT DEFAULT '',citations TEXT DEFAULT '[]',error TEXT DEFAULT '',created_at TEXT,target TEXT DEFAULT '',context TEXT DEFAULT '{}');
         CREATE INDEX IF NOT EXISTS idx_sources_project ON sources(project_id);
@@ -65,6 +65,8 @@ def init():
         if 'context' not in chat_columns:db.execute("ALTER TABLE chat_messages ADD COLUMN context TEXT DEFAULT '{}'")
         project_columns={r['name'] for r in db.execute('PRAGMA table_info(projects)')}
         if 'urs_approved_revision' not in project_columns:db.execute('ALTER TABLE projects ADD COLUMN urs_approved_revision INTEGER DEFAULT 0')
+        artifact_columns={r['name'] for r in db.execute('PRAGMA table_info(artifacts)')}
+        if 'reviewed' not in artifact_columns:db.execute('ALTER TABLE artifacts ADD COLUMN reviewed INTEGER DEFAULT 1')
 
 def project(db,pid):
     row=db.execute('SELECT * FROM projects WHERE id=?',(pid,)).fetchone()

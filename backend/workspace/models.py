@@ -1,5 +1,5 @@
 from typing import Literal, Any
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import AliasChoices, BaseModel, Field, ConfigDict
 
 class Model(BaseModel):
     model_config = ConfigDict(extra='forbid')
@@ -32,7 +32,8 @@ class Definition(Model):
     definition: str = ''
 
 class Reference(Model):
-    document_number: str = ''
+    # Accept the legacy/model shorthand while always serializing the canonical field.
+    document_number: str = Field(default='',validation_alias=AliasChoices('document_number','document_id'))
     title: str = ''
     source_id: str = ''
 
@@ -196,6 +197,15 @@ class WordWorkingCopyView(Model):
     filename: str = ''
     updated_at: str = ''
 
+class StageWordWorkingCopyView(Model):
+    exists: bool = False
+    modified: bool = False
+    artifact_id: str = ''
+    stage: str = ''
+    base_version: int = 0
+    filename: str = ''
+    updated_at: str = ''
+
 class DecisionInput(Model):
     action: Literal['accept','reject']
 
@@ -285,6 +295,7 @@ class ArtifactView(RecordView):
     draft: StageDraft
     status: str
     stale: bool
+    reviewed: bool = True
 
 class RevisionSummary(Model):
     revision: int
