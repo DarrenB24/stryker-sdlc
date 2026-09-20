@@ -9,7 +9,7 @@ from docx.oxml.ns import qn
 from pypdf import PdfReader
 from PIL import Image
 from . import db
-from .models import URS
+from .models import URS, StageDraft
 
 HEADINGS=['1. Approvals','2. Purpose and Scope','3. Basic Business Process Description','4. Applicable Regulations and Standards','5. User Requirements','6. Non-Functional Requirements','7. Definitions','8. References','9. Version History','10. Attachments']
 CONFIDENTIAL='Stryker Confidential - This document contains information that is confidential and proprietary. Neither this document nor the information herein may be reproduced, used, or disclosed to or for the benefit of any third party without the prior written consent of Stryker.'
@@ -57,7 +57,8 @@ def render_diagram(code,directory):
     if p.returncode or not out.exists():raise RuntimeError('Process diagram rendering failed. Install the Mermaid browser with pnpm exec puppeteer browsers install chrome-headless-shell. '+p.stderr[-400:])
     return out
 
-def create_docx(urs:URS,path:Path,toc=None,diagram=None,attachments=None,draft=True):
+def controlled_document(doc_name,doc_number='ISSOP_SDM_001.T02',revision='AA'):
+    """Shared Stryker controlled-form shell: A4 page set-up, odd/even document-control header and confidentiality footer."""
     d=Document();s=d.sections[0]
     # The supplied controlled form is A4 with the document-control header on odd pages.
     s.page_width=Inches(8.2677);s.page_height=Inches(11.6929)
@@ -79,7 +80,7 @@ def create_docx(urs:URS,path:Path,toc=None,diagram=None,attachments=None,draft=T
     logo=db.ROOT/'templates/stryker-logo.png'
     if logo.exists():ht.cell(0,0).paragraphs[0].add_run().add_picture(str(logo),width=Inches(1.13))
     else:ht.cell(0,0).text='stryker'
-    ht.cell(0,1).text='Document number:          ISSOP_SDM_001.T02\nName:                            User Requirements\nRevision:                         AA'
+    ht.cell(0,1).text=f'Document number:          {doc_number}\nName:                            {doc_name}\nRevision:                         {revision}'
     for cell in ht.rows[0].cells:
         for p in cell.paragraphs:
             p.paragraph_format.space_after=Pt(0)
@@ -104,6 +105,10 @@ def create_docx(urs:URS,path:Path,toc=None,diagram=None,attachments=None,draft=T
         placeholder=footer.paragraphs[0]
         placeholder._element.getparent().remove(placeholder._element)
     build_footer(s.footer);build_footer(s.even_page_footer)
+    return d
+
+def create_docx(urs:URS,path:Path,toc=None,diagram=None,attachments=None,draft=True):
+    d=controlled_document('User Requirements',revision=urs.template_revision or 'AA')
     d.core_properties.title='User Requirements';d.core_properties.author=urs.author
     p=d.add_paragraph('User Requirements','Title');p.alignment=WD_ALIGN_PARAGRAPH.CENTER
     d.add_paragraph();d.add_paragraph();d.add_paragraph()
@@ -167,12 +172,12 @@ def to_pdf(path):
     if p.returncode or not result.exists():raise RuntimeError('LibreOffice conversion failed: '+(p.stderr or p.stdout)[-700:])
     return result
 
-def page_map(pdf):
+def page_map(pdf,headings=None):
     result={}
     for index,page in enumerate(PdfReader(pdf).pages):
         text=page.extract_text() or ''
         if 'Contents' in text:continue
-        for h in HEADINGS:
+        for h in headings or HEADINGS:
             if h in text and h not in result:result[h]=index+1
     return result
 
@@ -200,3 +205,87 @@ def export_urs(pid,jid,payload):
         else:raise RuntimeError('Document pagination did not stabilize; review the document size and retry.')
         if len(toc)!=len(HEADINGS):raise RuntimeError('Could not verify every section in the exported document.')
     return {'path':str(output),'filename':filename,'format':fmt,'revision':payload['revision']}
+
+# Downstream stage forms. Only the URS template above was supplied as a controlled form; these three
+# reuse its page furniture with placeholder document numbers so a prototype draft looks like the real
+# deliverable. Replace the numbers and columns when the actual controlled forms arrive.
+# The frontend mirrors this table in frontend/src/main.tsx (stageTemplates) for the live editor.
+STAGE_TEMPLATES={
+ 'qa':{'doc_number':'ISSOP_SDM_001.T05','doc_name':'Quality Assurance Test Plan','slug':'QA-Test-Plan','sections':'Test Approach','items':'Test Cases',
+       'columns':[('Test ID','id',.62),('Test Objective','title',1.25),('Requirement ID(s)','requirement_ids',.95),('Test Steps','description',1.75),('Expected Result','expected_result',1.53),('Result','execution_status',.6)]},
+ 'documentation':{'doc_number':'ISSOP_SDM_001.T06','doc_name':'Design Documentation','slug':'Design-Documentation','sections':'Design Narrative','items':'Documented Behaviour',
+       'columns':[('Item ID','id',.62),('Feature / Interface','title',1.4),('Requirement ID(s)','requirement_ids',.95),('Described Behaviour','description',2.53),('Verification','acceptance_criteria',1.2)]},
+ 'handoff':{'doc_number':'ISSOP_SDM_001.T07','doc_name':'Support Handoff Runbook','slug':'Support-Handoff-Runbook','sections':'Operational Overview','items':'Runbook Procedures',
+       'columns':[('Item ID','id',.62),('Procedure','title',1.4),('Requirement ID(s)','requirement_ids',.95),('Operational Detail','description',2.53),('Completion Check','acceptance_criteria',1.2)]}}
+
+def stage_headings(stage):
+    t=STAGE_TEMPLATES[stage]
+    return ['1. Purpose and Summary','2. '+t['sections'],'3. '+t['items'],'4. Requirement Traceability','5. Assumptions','6. Open Issues']
+
+def stage_traceability_rows(draft):
+    """One row per requirement referenced by the draft, listing the items that cover it."""
+    order=[];covered={}
+    for item in draft.items:
+        for rid in item.requirement_ids:
+            if rid not in covered:order.append(rid);covered[rid]=[]
+            covered[rid].append(item.id or 'Unnumbered')
+    return [[rid,', '.join(covered[rid])] for rid in sorted(order)]
+
+def create_stage_docx(draft:StageDraft,path:Path,stage,meta,toc=None,diagram=None):
+    t=STAGE_TEMPLATES[stage];headings=stage_headings(stage)
+    d=controlled_document(t['doc_name'],t['doc_number'])
+    d.core_properties.title=draft.title or t['doc_name'];d.core_properties.author=meta.get('author','')
+    p=d.add_paragraph(t['doc_name'],'Title');p.alignment=WD_ALIGN_PARAGRAPH.CENTER
+    p=d.add_paragraph(draft.title);p.alignment=WD_ALIGN_PARAGRAPH.CENTER;p.paragraph_format.space_after=Pt(30)
+    for run in p.runs:run.bold=True;run.font.size=Pt(13)
+    d.add_paragraph();d.add_paragraph()
+    for label,value in [('System Name',meta.get('system_name','')),('System Version',meta.get('system_version','')),('Document Number',meta.get('work_id','')),('Draft Version',str(meta.get('version',''))),('Source URS Revision',str(meta.get('revision',''))),('Document Author',meta.get('author',''))]:
+        p=d.add_paragraph();p.alignment=WD_ALIGN_PARAGRAPH.CENTER;p.paragraph_format.space_after=Pt(11);p.add_run(label+': ').bold=True;p.add_run(value)
+    d.add_page_break();contents=d.add_paragraph();contents.paragraph_format.space_after=Pt(4)
+    run=contents.add_run('Contents');run.bold=True;run.font.size=Pt(14);run.font.color.rgb=RGBColor(91,115,153)
+    for h in headings:
+        p=d.add_paragraph();p.paragraph_format.tab_stops.add_tab_stop(Inches(6.65),WD_ALIGN_PARAGRAPH.RIGHT,WD_TAB_LEADER.DOTS)
+        p.add_run(h+'\t'+str((toc or {}).get(h,'')))
+    d.add_page_break()
+    d.add_heading(headings[0],1);d.add_paragraph(draft.summary)
+    d.add_heading(headings[1],1)
+    for part in draft.sections:
+        d.add_heading(part.term,2);d.add_paragraph(part.definition)
+    if diagram:
+        with Image.open(diagram) as asset:width,height=asset.size
+        scale=min(6/width,5.3/height)
+        d.add_picture(str(diagram),width=Inches(width*scale),height=Inches(height*scale))
+    d.add_heading(headings[2],1)
+    table(d,[label for label,_,_ in t['columns']],[[', '.join(getattr(item,key)) if key=='requirement_ids' else getattr(item,key) for _,key,_ in t['columns']] for item in draft.items],[width for _,_,width in t['columns']])
+    d.add_heading(headings[3],1)
+    d.add_paragraph('Requirements below are taken from the frozen URS snapshot this draft was generated from. Requirements with no covering item are not listed.')
+    table(d,['Requirement ID','Covered By'],stage_traceability_rows(draft),[1.6,5.1],True)
+    d.add_heading(headings[4],1)
+    for line in draft.assumptions:d.add_paragraph(line,style='List Bullet')
+    if not draft.assumptions:d.add_paragraph('None recorded.')
+    d.add_heading(headings[5],1)
+    for line in draft.open_issues:d.add_paragraph(line,style='List Bullet')
+    if not draft.open_issues:d.add_paragraph('None recorded.')
+    d.save(path)
+
+def export_stage(pid,jid,payload):
+    draft=StageDraft.model_validate(payload['draft']);stage=payload['stage'];fmt=payload['format'];meta=payload['meta']
+    if stage not in STAGE_TEMPLATES:raise RuntimeError('No document template is defined for the '+stage+' stage.')
+    t=STAGE_TEMPLATES[stage];headings=stage_headings(stage)
+    directory=db.data_dir()/'exports'/pid/jid;directory.mkdir(parents=True,exist_ok=True)
+    slug=re.sub(r'[^A-Za-z0-9_-]+','-',meta.get('system_name','')).strip('-') or 'system'
+    filename=f'{slug}-{t["slug"]}-v{meta.get("version","")}.{fmt}'
+    output=directory/filename
+    if fmt=='json':
+        output.write_text(json.dumps({'stage':stage,'draft':draft.model_dump(),'meta':meta,'traceability':stage_traceability_rows(draft),'formal_approval_status':'unsigned'},ensure_ascii=False,indent=2))
+    else:
+        diagram=render_diagram(draft.diagram,directory) if draft.diagram.strip() else None
+        docx=output.with_suffix('.docx');toc={}
+        for attempt in range(4):
+            create_stage_docx(draft,docx,stage,meta,toc,diagram)
+            updated=page_map(to_pdf(docx),headings)
+            if updated==toc:break
+            toc=updated
+        else:raise RuntimeError('Document pagination did not stabilize; review the document size and retry.')
+        if len(toc)!=len(headings):raise RuntimeError('Could not verify every section in the exported document.')
+    return {'path':str(output),'filename':filename,'format':fmt,'stage':stage,'version':meta.get('version')}

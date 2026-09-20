@@ -1,5 +1,5 @@
 from typing import Literal, Any
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import AliasChoices, BaseModel, Field, ConfigDict
 
 class Model(BaseModel):
     model_config = ConfigDict(extra='forbid')
@@ -32,7 +32,8 @@ class Definition(Model):
     definition: str = ''
 
 class Reference(Model):
-    document_number: str = ''
+    # Accept the legacy/model shorthand while always serializing the canonical field.
+    document_number: str = Field(default='',validation_alias=AliasChoices('document_number','document_id'))
     title: str = ''
     source_id: str = ''
 
@@ -77,6 +78,7 @@ class EditURS(Model):
     base_revision: int
     urs: URS
     rationale: str = 'Manual edit'
+    approve: bool = False
 
 class NoteInput(Model):
     title: str = Field(min_length=1)
@@ -173,12 +175,17 @@ class StageEdit(Model):
     base_version: int
     draft: StageDraft
 
+class BacklogLayerInput(Model):
+    layer: Literal['stories','tasks']
+    draft: StageDraft
+
 class RunInput(Model):
     kind: Literal['draft','review','questions','stage']
     stage: str = ''
 
 class ExportInput(Model):
     format: Literal['json','docx','pdf']
+    artifact_id: str = ''
 
 class WordWorkingCopyInput(Model):
     base_revision: int
@@ -187,6 +194,15 @@ class WordWorkingCopyView(Model):
     exists: bool = False
     modified: bool = False
     base_revision: int = 0
+    filename: str = ''
+    updated_at: str = ''
+
+class StageWordWorkingCopyView(Model):
+    exists: bool = False
+    modified: bool = False
+    artifact_id: str = ''
+    stage: str = ''
+    base_version: int = 0
     filename: str = ''
     updated_at: str = ''
 
@@ -216,6 +232,7 @@ class ProjectView(Model):
     urs: URS
     created_at: str
     updated_at: str
+    urs_approved_revision: int = 0
 
 class RecordView(Model):
     model_config = ConfigDict(extra='ignore')
@@ -278,6 +295,7 @@ class ArtifactView(RecordView):
     draft: StageDraft
     status: str
     stale: bool
+    reviewed: bool = True
 
 class RevisionSummary(Model):
     revision: int

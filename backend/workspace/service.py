@@ -45,7 +45,12 @@ def stage_inputs(conn,pid,stage):
     for earlier in STAGES[:STAGES.index(stage)]:
         row=conn.execute("SELECT * FROM artifacts WHERE project_id=? AND stage=? AND status='accepted' AND stale=0 AND baseline_id=? ORDER BY version DESC LIMIT 1",(pid,earlier,b['id'])).fetchone()
         if row: upstream.append({'id':row['id'],'stage':earlier,'version':row['version'],'draft':db.decode(row['draft'])})
-    return {'stage':stage,'baseline_id':b['id'],'urs':db.decode(b['urs']),'upstream':upstream}
+    # Downstream drafting uses the same confirmed, included source excerpts as the URS.
+    # Accepted upstream artifacts remain explicit dependencies so replacing one correctly
+    # marks every document that used it stale.
+    from . import ai
+    project_context=ai.context(conn,pid,db.decode(b['urs']))
+    return {'stage':stage,'baseline_id':b['id'],'urs':db.decode(b['urs']),'upstream':upstream,**project_context}
 
 def stage_snapshot_is_current(conn,pid,baseline_id,upstream_ids):
     """Check the inputs a stage used without requiring newly available optional inputs."""
@@ -72,7 +77,7 @@ def validate_stage(draft,urs):
     parsed=StageDraft.model_validate(draft).model_dump()
     ids={r['id'] for r in urs['user_requirements']+urs['non_functional_requirements']}
     for item in parsed['items']:
-        if not item['requirement_ids'] or not set(item['requirement_ids'])<=ids: raise ValueError('Every stage item must reference actual requirements in the latest saved URS.')
+        if item['requirement_ids'] and not set(item['requirement_ids'])<=ids: raise ValueError('A linked requirement no longer exists in the latest saved URS.')
     return parsed
 
 
