@@ -1,5 +1,9 @@
 {
-  "config_version": "0.2.0",
+  "config_version": "0.3.0",
+  "target_repo": {
+    "kind": "local_path",
+    "path": null
+  },
   "limits": {
     "max_parallel": 4,
     "max_retries": 3,

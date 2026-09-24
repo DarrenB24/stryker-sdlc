@@ -63,6 +63,26 @@ def test_engineering_limits_are_defaulted():
     cfg = config.load()
     assert cfg.limit('cohort_size') == 5
     assert cfg.limit('max_parallel') == 4
+
+def test_target_repo_path_unset_by_default_raises():
+    cfg = config.load()
+    with pytest.raises(config.ConfigError):
+        cfg.target_repo_path()
+
+def test_target_repo_path_resolves_once_set(tmp_path):
+    custom = tmp_path / 'custom.json'
+    custom.write_text(config.DEFAULT_PATH.read_text().replace(
+        '"path": null', f'"path": "{tmp_path}"'))
+    cfg = config.load(custom)
+    assert cfg.target_repo_path() == tmp_path
+
+def test_target_repo_kind_other_than_local_path_is_rejected(tmp_path):
+    custom = tmp_path / 'custom.json'
+    custom.write_text(config.DEFAULT_PATH.read_text().replace(
+        '"kind": "local_path"', '"kind": "github_link"'))
+    cfg = config.load(custom)
+    with pytest.raises(config.ConfigError):
+        cfg.target_repo_path()
     assert cfg.limit('max_retries') == 3
 
 

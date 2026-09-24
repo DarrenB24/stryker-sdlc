@@ -35,6 +35,22 @@ class Config:
                 f"set it explicitly rather than assuming a value.")
         return value
 
+    def target_repo_path(self) -> Path:
+        """The local filesystem path to the codebase the factory operates on.
+        Only 'local_path' is supported so far — a GitHub-link target was
+        deferred (build plan discussion, Sep 24, 2026) and isn't implemented."""
+        target = self.data.get('target_repo', {})
+        kind = target.get('kind')
+        if kind != 'local_path':
+            raise ConfigError(
+                f"target_repo.kind is '{kind}' in {self.path}; only 'local_path' is supported for now.")
+        path = target.get('path')
+        if not path:
+            raise ConfigError(
+                f"target_repo.path is not set in {self.path}. Set it to the local checkout the factory "
+                f"should operate on before running any task against a real repo.")
+        return Path(path)
+
     def safety_class_policy(self, safety_class: str) -> dict:
         try:
             policy = self.data['safety_class_policy'][safety_class]
@@ -54,7 +70,8 @@ class Config:
 def load(path: str | Path | None = None) -> Config:
     resolved = Path(path or os.getenv('FACTORY_CONFIG_PATH', DEFAULT_PATH)).resolve()
     data = json.loads(resolved.read_text())
-    required_top_level = {'config_version', 'roles', 'limits', 'safety_class_policy', 'sandbox', 'starting_policy'}
+    required_top_level = {'config_version', 'roles', 'limits', 'safety_class_policy', 'sandbox',
+                          'starting_policy', 'target_repo'}
     missing = required_top_level - data.keys()
     if missing:
         raise ConfigError(f"{resolved} is missing required keys: {sorted(missing)}")
