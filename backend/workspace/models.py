@@ -170,6 +170,7 @@ class StageDraft(Model):
     assumptions: list[str] = Field(default_factory=list)
     open_issues: list[str] = Field(default_factory=list)
     diagram: str = ''
+    terraform: str = ''
 
 class StageEdit(Model):
     base_version: int

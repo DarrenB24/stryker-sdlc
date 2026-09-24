@@ -1203,6 +1203,11 @@ export interface components {
              * @default
              */
             diagram: string;
+            /**
+             * Terraform
+             * @default
+             */
+            terraform: string;
         };
         /** StageEdit */
         StageEdit: {

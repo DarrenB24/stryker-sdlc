@@ -11,12 +11,12 @@ URS_TEMPLATE_CONTRACT='''Populate the supplied controlled User Requirements temp
 BACKLOG_HIERARCHY='Use a strict Jira hierarchy in items, ordered as EPIC then its US items then each story\'s TASK items. Prefix every title exactly with EPIC:, US:, or TASK:. Epics describe major outcomes, user stories use the user-story form, and tasks are concrete implementation work that is clearly distinct from acceptance criteria. Requirement links are optional. Do not use sections for epics or stories; sections may contain only optional general backlog notes.'
 
 STAGE_INSTRUCTIONS={
- 'design':'Architecture, components, interfaces, process/data flow, UI outline and design decisions. Include a Mermaid flowchart if supported by the evidence.',
+ 'design':'Architecture, components, interfaces, process/data flow, UI outline and design decisions. Describe process/data flow as prose in a section; the diagram field itself must instead be a Mermaid diagram of the proposed system/infrastructure architecture, showing the concrete components, services, data stores and networking boundaries from the Core Components and Interfaces sections and how they connect. The terraform field must be Terraform for that same architecture: provider and resource blocks (default to the azurerm provider unless the evidence points to another) for the compute, data store, networking and integration pieces the diagram shows. Architecture and infrastructure are this stage'"'"'s design decisions, not facts to extract from evidence: propose specific, reasonable resources sized to the requirements, and record an assumed service tier, region or technology choice as an assumption rather than leaving diagram or terraform empty. Mermaid syntax must parse: wrap every node and edge label that contains punctuation such as parentheses, colons or hyphens in double quotes, for example A["Azure App Service: orh-ui (HTTPS)"] and A -->|"TDS (Private Link)"| B, since an unquoted label containing punctuation is a syntax error.',
  'backlog':BACKLOG_HIERARCHY+' This is the initial backlog generation: create EPIC items only. Do not generate any US or TASK items yet. The user will generate those layers in later steps.',
- 'code':'An implementation plan only: repository layout, modules, API contracts and implementation checklist. Do not claim files or repositories exist.',
+ 'code':'An implementation plan only: repository layout, modules, API contracts and implementation checklist. If an accepted upstream design artifact supplies Terraform, treat it as the authoritative infrastructure baseline: reference its resources by name and note any module or environment configuration the implementation plan depends on, and extend rather than restate it in this stage'"'"'s own terraform field only if new infrastructure is required. Do not claim files or repositories exist.',
  'qa':'Test cases and expected results covering user and non-functional requirements. Every execution_status must be Not run. No fabricated results.',
- 'documentation':'Functional Design Document and Technical Design Document sections, covering intended behavior, interfaces and configuration.',
- 'handoff':'Runbook, configuration checklist, troubleshooting, operational ownership and open issues. Leave unconfirmed details unresolved.'}
+ 'documentation':'Functional Design Document and Technical Design Document sections, covering intended behavior, interfaces and configuration. Summarize the architecture, Mermaid diagram and Terraform infrastructure from any accepted upstream design artifact rather than repeating its raw source.',
+ 'handoff':'Runbook, configuration checklist, troubleshooting, operational ownership and open issues. When an accepted upstream design or code artifact supplies Terraform, ground configuration checklist and troubleshooting steps in its actual resource names. Leave unconfirmed details unresolved.'}
 
 def azure_endpoint():
     endpoint=os.getenv('AZURE_OPENAI_ENDPOINT','').strip().rstrip('/')
@@ -70,6 +70,24 @@ def context(db,pid,urs):
         selected.append(r);size+=len(r['text'])
     questions=[dict(r) for r in db.execute('SELECT * FROM questions WHERE project_id=?',(pid,))]
     return {'evidence':selected,'questions_and_answers':questions,'evidence_selection':{'included':len(selected),'total':len(all_rows)}}
+
+def _mermaid_escape(text):
+    return text.replace('"',"'").strip()
+
+def sanitize_mermaid(code):
+    """Quote every bracket/pipe label so the model's Mermaid always parses, regardless of embedded punctuation."""
+    if not code or not code.strip():return code
+    code=code.replace('\\n','<br/>')
+    lines=[]
+    for line in code.split('\n'):
+        stripped=line.strip()
+        if not stripped or stripped.startswith('%%'):
+            lines.append(line);continue
+        fixed=re.sub(r'(\w+)\[\((?!")([^)]*?)\)\]',lambda m:m.group(1)+'[("'+_mermaid_escape(m.group(2))+'")]',line)
+        fixed=re.sub(r'(\w+)\[(?!\()(?!")([^\]]*?)\]',lambda m:m.group(1)+'["'+_mermaid_escape(m.group(2))+'"]',fixed)
+        fixed=re.sub(r'\|(?!")([^|]*?)\|',lambda m:'|"'+_mermaid_escape(m.group(1))+'"|',fixed)
+        lines.append(fixed)
+    return '\n'.join(lines)
 
 def structured(task,payload,model):
     response=client().responses.parse(model=_settings()['text_deployment'],input=[{'role':'system','content':SYSTEM},{'role':'user','content':task+'\nPROJECT DATA\n'+json.dumps(payload,ensure_ascii=False)}],text_format=model,store=False)
@@ -135,6 +153,7 @@ def generate(kind,payload):
         for key in ['findings','questions']:
             for entry in extraction[key]:
                 if entry not in result[key]:result[key].append(entry)
+    if kind in ['stage','chat_stage']:result['diagram']=sanitize_mermaid(result.get('diagram',''))
     return result
 
 def generate_backlog_layer(payload,draft,layer):
