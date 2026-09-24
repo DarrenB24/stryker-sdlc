@@ -15,7 +15,7 @@ def build_tools(wt: Worktree, writable: bool = True) -> dict:
     def write_file(path: str, content: str) -> str:
         if not writable:
             raise PermissionError('this role is read-only')
-        p = wt.resolve(path)
+        p = wt.resolve_writable(path)
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(content)
         return f'wrote {len(content)} chars to {path}'

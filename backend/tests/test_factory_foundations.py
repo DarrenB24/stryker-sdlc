@@ -114,6 +114,21 @@ def test_worktree_allowlist_restricts_to_assigned_unit(factory_env, git_repo):
     finally:
         worktree.remove(wt)
 
+def test_allowlist_restricts_writes_but_not_reads(factory_env, git_repo):
+    # build plan: "Implementers can edit only files in their assigned unit" —
+    # edit, not read. An implementer must still be able to see context outside
+    # its own unit; only write_file is unit-restricted.
+    repo, head = git_repo
+    wt = worktree.create(repo, 'task-2b', head, allowed_globs=['unit_a.py'])
+    try:
+        registry = tools.build_tools(wt)
+        assert registry['read_file'][0]('unit_b.py') == '# unit b\n'
+        assert 'unit_b.py' in registry['list_files'][0]('.')
+        with pytest.raises(SandboxViolation):
+            registry['write_file'][0]('unit_b.py', 'not allowed')
+    finally:
+        worktree.remove(wt)
+
 
 # ── Provenance: every agent call is logged ─────────────────────────────────
 

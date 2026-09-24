@@ -16,14 +16,25 @@ class Worktree:
     allowed_globs: list = field(default_factory=list)  # relative to path; empty = anything inside the worktree
 
     def resolve(self, relative_path: str) -> Path:
+        """Escape check only: the path must stay inside the worktree. Reading
+        outside your assigned unit is expected — an implementer needs to see
+        interfaces and context it doesn't own (build plan: 'Implementers can
+        edit only files in their assigned unit', edit, not read)."""
         root = self.path.resolve()
         candidate = (root / relative_path).resolve()
         try:
             candidate.relative_to(root)
         except ValueError:
             raise SandboxViolation(f"path escapes worktree: {relative_path}")
+        return candidate
+
+    def resolve_writable(self, relative_path: str) -> Path:
+        """Escape check plus the assigned-unit allowlist. Only writes go
+        through this — this is where 'can only edit its own unit' is
+        actually enforced."""
+        candidate = self.resolve(relative_path)
         if self.allowed_globs:
-            rel = str(candidate.relative_to(root))
+            rel = str(candidate.relative_to(self.path.resolve()))
             if not any(fnmatch.fnmatch(rel, pattern) for pattern in self.allowed_globs):
                 raise SandboxViolation(f"path is outside the assigned unit's allowlist: {relative_path}")
         return candidate
