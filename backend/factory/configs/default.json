@@ -1,0 +1,25 @@
+{
+  "config_version": "0.1.0",
+  "limits": {
+    "max_parallel": 4,
+    "max_retries": 3,
+    "cohort_size": null,
+    "cohort_close_policy": null
+  },
+  "starting_policy": "class_a_only",
+  "sandbox": {
+    "mode": "worktree_path_allowlist"
+  },
+  "roles": {
+    "task_worker": {"provider": "azure", "model": null, "prompt_version": "v1"},
+    "implementer": {"provider": "azure", "model": null, "prompt_version": "v1"},
+    "test_author": {"provider": "azure", "model": null, "prompt_version": "v1"},
+    "per_task_checker": {"provider": "azure", "model": null, "prompt_version": "v1"},
+    "integration_checker": {"provider": "azure", "model": null, "prompt_version": "v1"}
+  },
+  "safety_class_policy": {
+    "A": {"coverage_min": null, "mutation_min": null, "wait_for_certification": false},
+    "B": {"coverage_min": null, "mutation_min": null, "wait_for_certification": true},
+    "C": {"coverage_min": null, "mutation_min": null, "wait_for_certification": true}
+  }
+}
