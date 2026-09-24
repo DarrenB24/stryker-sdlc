@@ -1,22 +1,24 @@
 {
-  "config_version": "0.1.0",
+  "config_version": "0.2.0",
   "limits": {
     "max_parallel": 4,
     "max_retries": 3,
-    "cohort_size": null,
-    "cohort_close_policy": null
+    "cohort_size": 5,
+    "cohort_close_policy": "count"
   },
   "starting_policy": "class_a_only",
   "sandbox": {
     "mode": "worktree_path_allowlist"
   },
   "roles": {
+    "architecture_mapper": {"provider": "azure", "model": null, "prompt_version": "v1"},
     "task_worker": {"provider": "azure", "model": null, "prompt_version": "v1"},
     "implementer": {"provider": "azure", "model": null, "prompt_version": "v1"},
     "test_author": {"provider": "azure", "model": null, "prompt_version": "v1"},
     "per_task_checker": {"provider": "azure", "model": null, "prompt_version": "v1"},
     "integration_checker": {"provider": "azure", "model": null, "prompt_version": "v1"}
   },
+  "safety_class_policy_status": "pending_qa_approval — coverage_min/mutation_min stay null until QA sets them; do not default these",
   "safety_class_policy": {
     "A": {"coverage_min": null, "mutation_min": null, "wait_for_certification": false},
     "B": {"coverage_min": null, "mutation_min": null, "wait_for_certification": true},

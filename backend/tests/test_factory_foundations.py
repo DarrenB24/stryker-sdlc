@@ -34,7 +34,7 @@ def test_schema_creates_every_table(factory_env):
     with db.connect() as conn:
         names = {r['name'] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     expected = {'tasks', 'deps', 'locks', 'verdicts', 'merges', 'integration_checks',
-                'baseline', 'findings', 'change_requests', 'provenance'}
+                'baseline', 'findings', 'change_requests', 'provenance', 'units'}
     assert expected <= names
 
 def test_schema_migration_is_idempotent(factory_env):
@@ -57,10 +57,13 @@ def test_unset_safety_threshold_raises_instead_of_defaulting():
     with pytest.raises(config.ConfigError):
         cfg.require_threshold('A', 'coverage_min')
 
-def test_unset_open_decision_limit_raises():
+def test_engineering_limits_are_defaulted():
+    # cohort_size/max_parallel/max_retries are ours to default (not QA-owned);
+    # only the safety-class thresholds above stay unset pending QA sign-off.
     cfg = config.load()
-    with pytest.raises(config.ConfigError):
-        cfg.limit('cohort_size')
+    assert cfg.limit('cohort_size') == 5
+    assert cfg.limit('max_parallel') == 4
+    assert cfg.limit('max_retries') == 3
 
 
 # ── Sandboxed worktrees: can't write outside the worktree or the unit ──────

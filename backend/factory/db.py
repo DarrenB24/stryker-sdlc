@@ -89,6 +89,16 @@ def init():
             certified_commit TEXT DEFAULT '',
             integration_head TEXT DEFAULT ''
         );
+        CREATE TABLE IF NOT EXISTS units(
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            description TEXT DEFAULT '',
+            file_globs TEXT NOT NULL DEFAULT '[]',
+            safety_class TEXT,
+            status TEXT NOT NULL DEFAULT 'pending_human_approval',
+            source TEXT NOT NULL DEFAULT 'factory_proposed',
+            created_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS findings(
             id TEXT PRIMARY KEY,
             task_id TEXT NOT NULL REFERENCES tasks(id),
