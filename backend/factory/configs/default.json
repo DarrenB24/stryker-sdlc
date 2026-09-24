@@ -12,6 +12,8 @@
   },
   "roles": {
     "architecture_mapper": {"provider": "azure", "model": null, "prompt_version": "v1"},
+    "task_unit_assigner": {"provider": "azure", "model": null, "prompt_version": "v1"},
+    "dependency_mapper": {"provider": "azure", "model": null, "prompt_version": "v1"},
     "task_worker": {"provider": "azure", "model": null, "prompt_version": "v1"},
     "implementer": {"provider": "azure", "model": null, "prompt_version": "v1"},
     "test_author": {"provider": "azure", "model": null, "prompt_version": "v1"},

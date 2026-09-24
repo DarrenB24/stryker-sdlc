@@ -1,7 +1,7 @@
-import fnmatch, json, re
+import fnmatch
 from pathlib import Path
 from pydantic import BaseModel, Field
-from . import db, worktree, tools, agent
+from . import db, worktree, tools, agent, jsonreply
 
 EXCLUDED_DIR_NAMES = {'.git', 'node_modules', '.venv', 'venv', '__pycache__', 'dist', 'build',
                       '.pytest_cache', '.mypy_cache', 'data'}
@@ -44,12 +44,6 @@ def uncovered_files(file_list: list[str], units: list[UnitProposal]) -> list[str
     globs = [g for u in units for g in u.file_globs]
     return [f for f in file_list if not any(fnmatch.fnmatch(f, g) for g in globs)]
 
-def _extract_json(text: str) -> dict:
-    match = re.search(r'```json\s*(\{.*?\})\s*```', text, re.DOTALL)
-    if not match:
-        raise ValueError(f"architecture_mapper did not return a ```json block. Full reply:\n{text}")
-    return json.loads(match.group(1))
-
 async def propose(conn, run_id: str, config, repo_root, base_commit: str):
     """Have the factory scan a target repo and propose architecture units.
     Safety class is left unset (status stays 'pending_human_approval') —
@@ -65,7 +59,7 @@ async def propose(conn, run_id: str, config, repo_root, base_commit: str):
                 '\n\nPropose the architecture units.')
         reply = await agent.run_agent(conn, run_id, 'architecture_mapper', config, SYSTEM, task,
                                        registry, max_turns=12)
-        parsed = UnitProposals.model_validate(_extract_json(reply))
+        parsed = UnitProposals.model_validate(jsonreply.extract(reply))
         return parsed.units, uncovered_files(file_list, parsed.units)
     finally:
         worktree.remove(wt)
