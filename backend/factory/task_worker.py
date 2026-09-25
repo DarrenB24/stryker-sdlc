@@ -44,20 +44,28 @@ def _context_pack(task_row, unit_rows) -> str:
             f"Requirement IDs: {', '.join(db.decode(task_row['req_ids']) or []) or 'none'}\n\n"
             f"Units you may touch:\n{unit_lines or '(none assigned)'}")
 
-async def _propose_change_plan(conn, run_id, config, task_row, unit_rows, wt: worktree.Worktree) -> ChangePlan:
+async def _propose_change_plan(run_id, config, task_row, unit_rows, wt: worktree.Worktree) -> ChangePlan:
     """Read-only access to the real current code, bound to the same worktree
     the implementer will use — the planner needs to see the actual interface
     to freeze an accurate contract; only the test author is kept fully blind."""
     registry = {k: v for k, v in tools.build_tools(wt, writable=False).items() if k in ('list_files', 'read_file')}
     prompt = _context_pack(task_row, unit_rows) + "\n\nPropose the change plan."
-    reply = await agent.run_agent(conn, run_id, 'task_worker', config, PLAN_SYSTEM, prompt, registry, max_turns=8)
+    reply = await agent.run_agent(run_id, 'task_worker', config, PLAN_SYSTEM, prompt, registry, max_turns=8)
     return ChangePlan.model_validate(jsonreply.extract(reply))
 
-def _unit_rows_for(conn, unit_ids: list[str]) -> list:
-    if not unit_ids:
-        return []
-    placeholders = ','.join('?' * len(unit_ids))
-    return conn.execute(f'SELECT * FROM units WHERE id IN ({placeholders})', unit_ids).fetchall()
+def _fetch_task_and_units(task_id: str):
+    """One short read-only connection — safe to call while other tasks hold
+    their own connections concurrently, since nothing here writes."""
+    with db.connect() as conn:
+        row = conn.execute('SELECT * FROM tasks WHERE id=?', (task_id,)).fetchone()
+        if not row:
+            raise LookupError(f'Task {task_id} not found')
+        unit_ids = db.decode(row['units']) or []
+        unit_rows = []
+        if unit_ids:
+            placeholders = ','.join('?' * len(unit_ids))
+            unit_rows = conn.execute(f'SELECT * FROM units WHERE id IN ({placeholders})', unit_ids).fetchall()
+        return dict(row), [dict(u) for u in unit_rows]
 
 def _merge_test_files(test_wt: worktree.Worktree, impl_wt: worktree.Worktree, base_commit: str) -> list[str]:
     """Copy every file the (blind) test author touched into the implementer's
@@ -94,7 +102,7 @@ def _diff_text(wt: worktree.Worktree, base_commit: str) -> str:
     diff = subprocess.run(['git', 'diff', '--cached', base_commit], cwd=wt.path, capture_output=True, text=True)
     return diff.stdout
 
-async def run_task(conn, run_id: str, config, task_id: str, repo_root, base_commit: str,
+async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: str,
                     build_command: str | None = None, test_command: str | None = None) -> verdict_module.Verdict:
     """Take one task from a fresh worktree to a saved, structured verdict.
 
@@ -105,30 +113,34 @@ async def run_task(conn, run_id: str, config, task_id: str, repo_root, base_comm
     diff against the task text and gate results alone, never the
     implementer's reasoning (which was never persisted anywhere it could see
     it in the first place).
+
+    Opens its own short-lived DB connection per discrete read/write rather
+    than taking one connection for its whole (multi-minute, LLM-bound)
+    execution — several of these run concurrently from Phase 4 on, and one
+    long-held writer transaction per task would serialize them against each
+    other and roll back an unrelated task's work if this one raised.
     """
-    row = conn.execute('SELECT * FROM tasks WHERE id=?', (task_id,)).fetchone()
-    if not row:
-        raise LookupError(f'Task {task_id} not found')
+    row, unit_rows = _fetch_task_and_units(task_id)
     attempt = row['retries'] + 1
-    unit_ids = db.decode(row['units']) or []
-    unit_rows = _unit_rows_for(conn, unit_ids)
     allowed_globs = [g for u in unit_rows for g in (db.decode(u['file_globs']) or [])]
 
     impl_wt = worktree.create(repo_root, task_id, base_commit, allowed_globs=allowed_globs)
 
-    plan = await _propose_change_plan(conn, run_id, config, row, unit_rows, impl_wt)
+    plan = await _propose_change_plan(run_id, config, row, unit_rows, impl_wt)
     if plan.needs_change_request:
-        conn.execute(
-            'INSERT INTO change_requests(id, task_id, reason, quoted_source_text, status, created_at) '
-            'VALUES(?,?,?,?,?,?)',
-            (db.uid(), task_id, plan.change_request_reason, row['backlog_text'], 'open', db.now()))
-        conn.execute("UPDATE tasks SET status='change_request', updated_at=? WHERE id=?", (db.now(), task_id))
+        with db.connect() as conn:
+            conn.execute(
+                'INSERT INTO change_requests(id, task_id, reason, quoted_source_text, status, created_at) '
+                'VALUES(?,?,?,?,?,?)',
+                (db.uid(), task_id, plan.change_request_reason, row['backlog_text'], 'open', db.now()))
+            conn.execute("UPDATE tasks SET status='change_request', updated_at=? WHERE id=?", (db.now(), task_id))
         worktree.remove(impl_wt)
         return verdict_module.Verdict(task_id=task_id, attempt=attempt, result='change_request')
 
     contracts_text = plan.contracts or plan.approach
-    conn.execute("UPDATE tasks SET status='running', worktree=?, branch_base_commit=?, updated_at=? WHERE id=?",
-                 (str(impl_wt.path), base_commit, db.now(), task_id))
+    with db.connect() as conn:
+        conn.execute("UPDATE tasks SET status='running', worktree=?, branch_base_commit=?, updated_at=? WHERE id=?",
+                     (str(impl_wt.path), base_commit, db.now(), task_id))
 
     implementer_prompt = (
         _context_pack(row, unit_rows) +
@@ -137,7 +149,7 @@ async def run_task(conn, run_id: str, config, task_id: str, repo_root, base_comm
 
     async def run_implementer():
         registry = tools.build_tools(impl_wt, writable=True)
-        await agent.run_agent(conn, run_id, 'implementer', config, IMPLEMENTER_SYSTEM, implementer_prompt,
+        await agent.run_agent(run_id, 'implementer', config, IMPLEMENTER_SYSTEM, implementer_prompt,
                                registry, max_turns=20)
 
     async def run_test_author():
@@ -147,7 +159,7 @@ async def run_task(conn, run_id: str, config, task_id: str, repo_root, base_comm
         # restricts it to test-named files regardless.
         module_hint = ', '.join(plan.files_to_change) or ', '.join(allowed_globs)
         return await test_author_module.write_tests(
-            conn, run_id, config, repo_root, base_commit, task_id, row, contracts_text, module_hint)
+            run_id, config, repo_root, base_commit, task_id, row, contracts_text, module_hint)
 
     _, test_wt = await asyncio.gather(run_implementer(), run_test_author())
     _merge_test_files(test_wt, impl_wt, base_commit)
@@ -158,14 +170,15 @@ async def run_task(conn, run_id: str, config, task_id: str, repo_root, base_comm
     gate_findings = gates_module.findings_from_gates(gate_results, raw)
 
     diff_text = _diff_text(impl_wt, base_commit)
-    checker_findings = await checker_module.check(conn, run_id, config, row, diff_text, gate_results)
+    checker_findings = await checker_module.check(run_id, config, row, diff_text, gate_results)
 
     all_findings = gate_findings + [f.model_dump() for f in checker_findings]
     passed = gates_module.gates_pass(gate_results) and not all_findings
     result = verdict_module.Verdict(
         task_id=task_id, attempt=attempt, result='pass' if passed else 'fail',
         findings=[verdict_module.Finding(**f) for f in all_findings], gates=gate_results)
-    verdict_module.save(conn, result)
-    conn.execute("UPDATE tasks SET status=?, retries=?, updated_at=? WHERE id=?",
-                 ('checked' if passed else 'failed', attempt, db.now(), task_id))
+    with db.connect() as conn:
+        verdict_module.save(conn, result)
+        conn.execute("UPDATE tasks SET status=?, retries=?, updated_at=? WHERE id=?",
+                     ('checked' if passed else 'failed', attempt, db.now(), task_id))
     return result

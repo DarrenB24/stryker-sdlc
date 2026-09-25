@@ -17,7 +17,7 @@ SYSTEM = (
     '{"assignments": [{"task_id": "...", "unit_ids": ["..."]}]}, exactly one entry per task supplied.'
 )
 
-async def assign(conn, run_id, config, tasks: list[dict], units: list[dict]) -> dict:
+async def assign(run_id, config, tasks: list[dict], units: list[dict]) -> dict:
     """tasks: [{'id','backlog_text','req_ids'}]. units: [{'id','name','description'}].
     Returns {task_id: [unit_id,...]} — any unit id the model names that isn't
     in the known set is dropped, not trusted (code validates, not the prompt).
@@ -28,6 +28,6 @@ async def assign(conn, run_id, config, tasks: list[dict], units: list[dict]) -> 
     unit_lines = '\n'.join(f"- {u['id']}: {u['name']} — {u['description']}" for u in units)
     prompt = f"Units:\n{unit_lines}\n\nTasks:\n{task_lines}\n\nAssign units to each task."
 
-    reply = await agent.run_agent(conn, run_id, 'task_unit_assigner', config, SYSTEM, prompt, {}, max_turns=4)
+    reply = await agent.run_agent(run_id, 'task_unit_assigner', config, SYSTEM, prompt, {}, max_turns=4)
     parsed = TaskUnitAssignments.model_validate(jsonreply.extract(reply))
     return {a.task_id: [u for u in a.unit_ids if u in known_unit_ids] for a in parsed.assignments}

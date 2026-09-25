@@ -40,7 +40,8 @@ def test_propose_returns_valid_edges(factory_env, monkeypatch):
     cfg = config.load()
     with db.connect() as conn:
         backlog.save(conn, TASKS)  # deps has FK references to tasks; the referenced tasks must exist first
-        edges = asyncio.run(deps.propose(conn, db.uid(), cfg, TASKS))
+    edges = asyncio.run(deps.propose(db.uid(), cfg, TASKS))
+    with db.connect() as conn:
         deps.save(conn, edges)
         rows = conn.execute('SELECT * FROM deps').fetchall()
 
@@ -58,8 +59,7 @@ def test_propose_drops_edges_referencing_unknown_or_self_tasks(factory_env, monk
 ```'''
     monkeypatch.setattr(ai, 'client', lambda: _fake_client(reply))
     cfg = config.load()
-    with db.connect() as conn:
-        edges = asyncio.run(deps.propose(conn, db.uid(), cfg, TASKS))
+    edges = asyncio.run(deps.propose(db.uid(), cfg, TASKS))
     assert len(edges) == 1
     assert (edges[0].task_id, edges[0].depends_on_task_id) == ('bl-2', 'bl-1')
 
@@ -72,8 +72,7 @@ def test_a_cycle_in_the_proposal_is_caught_by_graph_not_silently_accepted(factor
 ```'''
     monkeypatch.setattr(ai, 'client', lambda: _fake_client(reply))
     cfg = config.load()
-    with db.connect() as conn:
-        edges = asyncio.run(deps.propose(conn, db.uid(), cfg, TASKS))
+    edges = asyncio.run(deps.propose(db.uid(), cfg, TASKS))
 
     task_ids = [t['id'] for t in TASKS]
     edge_pairs = [(e.task_id, e.depends_on_task_id) for e in edges]

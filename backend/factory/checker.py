@@ -30,10 +30,10 @@ SYSTEM = (
     "preserved."
 )
 
-async def check(conn, run_id: str, config, task_row, diff_text: str, gate_results: dict) -> list[CheckerFinding]:
+async def check(run_id: str, config, task_row, diff_text: str, gate_results: dict) -> list[CheckerFinding]:
     prompt = (f"Task (verbatim):\n{task_row['backlog_text']}\n\n"
               f"Requirement IDs: {', '.join(db.decode(task_row['req_ids']) or []) or 'none'}\n\n"
               f"Gate results: {gate_results}\n\n"
               f"Diff:\n{diff_text[:20000]}\n\nCheck this diff against the task.")
-    reply = await agent.run_agent(conn, run_id, 'per_task_checker', config, SYSTEM, prompt, {}, max_turns=4)
+    reply = await agent.run_agent(run_id, 'per_task_checker', config, SYSTEM, prompt, {}, max_turns=4)
     return CheckerReport.model_validate(jsonreply.extract(reply)).findings

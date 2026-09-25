@@ -44,8 +44,7 @@ def test_assign_maps_tasks_to_known_units(factory_env, monkeypatch):
 ```'''
     monkeypatch.setattr(ai, 'client', lambda: _fake_client(reply))
     cfg = config.load()
-    with db.connect() as conn:
-        result = asyncio.run(task_units.assign(conn, db.uid(), cfg, TASKS, UNITS))
+    result = asyncio.run(task_units.assign(db.uid(), cfg, TASKS, UNITS))
     assert result == {'bl-1': ['pump'], 'bl-2': ['ui']}
 
 def test_assign_drops_unit_ids_the_model_invented(factory_env, monkeypatch):
@@ -54,8 +53,7 @@ def test_assign_drops_unit_ids_the_model_invented(factory_env, monkeypatch):
 ```'''
     monkeypatch.setattr(ai, 'client', lambda: _fake_client(reply))
     cfg = config.load()
-    with db.connect() as conn:
-        result = asyncio.run(task_units.assign(conn, db.uid(), cfg, TASKS, UNITS))
+    result = asyncio.run(task_units.assign(db.uid(), cfg, TASKS, UNITS))
     assert result == {'bl-1': ['pump']}
 
 def test_assign_leaves_task_unmapped_when_model_finds_no_fit(factory_env, monkeypatch):
@@ -64,6 +62,5 @@ def test_assign_leaves_task_unmapped_when_model_finds_no_fit(factory_env, monkey
 ```'''
     monkeypatch.setattr(ai, 'client', lambda: _fake_client(reply))
     cfg = config.load()
-    with db.connect() as conn:
-        result = asyncio.run(task_units.assign(conn, db.uid(), cfg, TASKS, UNITS))
+    result = asyncio.run(task_units.assign(db.uid(), cfg, TASKS, UNITS))
     assert result['bl-1'] == []

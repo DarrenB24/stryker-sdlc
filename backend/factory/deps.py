@@ -25,7 +25,7 @@ SYSTEM = (
     "An empty edges list is a valid answer when nothing depends on anything else."
 )
 
-async def propose(conn, run_id, config, tasks: list[dict], architecture_context: str = '') -> list[DependencyEdge]:
+async def propose(run_id, config, tasks: list[dict], architecture_context: str = '') -> list[DependencyEdge]:
     """tasks: [{'id','backlog_text','req_ids'}]. Returns edges filtered to
     only reference task ids that were actually supplied, with no self-loops —
     validated in code, not trusted from the reply as-is. Cycle checking is
@@ -35,7 +35,7 @@ async def propose(conn, run_id, config, tasks: list[dict], architecture_context:
     prompt = (f"Architecture context:\n{architecture_context or '(none supplied)'}\n\n"
               f"Tasks:\n{task_lines}\n\nPropose dependency edges.")
 
-    reply = await agent.run_agent(conn, run_id, 'dependency_mapper', config, SYSTEM, prompt, {}, max_turns=4)
+    reply = await agent.run_agent(run_id, 'dependency_mapper', config, SYSTEM, prompt, {}, max_turns=4)
     parsed = DependencyEdges.model_validate(jsonreply.extract(reply))
     known_ids = {t['id'] for t in tasks}
     return [e for e in parsed.edges

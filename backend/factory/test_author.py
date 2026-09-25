@@ -31,7 +31,7 @@ def _test_author_tools(wt) -> dict:
         'run_command': all_tools['run_command'],
     }
 
-async def write_tests(conn, run_id: str, config, repo_root, base_commit: str, task_id: str,
+async def write_tests(run_id: str, config, repo_root, base_commit: str, task_id: str,
                        task_row, contracts_text: str = '', module_hint: str = '',
                        allowed_globs=None) -> worktree.Worktree:
     """Runs in its OWN worktree, checked out from base_commit — before any
@@ -52,7 +52,7 @@ async def write_tests(conn, run_id: str, config, repo_root, base_commit: str, ta
               f"Interface contracts:\n{contracts_text or '(none supplied)'}\n\n"
               f"Target file(s) to import from (location only, not contents): {module_hint or '(not supplied)'}\n\n"
               "Write tests for this requirement.")
-    await agent.run_agent(conn, run_id, 'test_author', config, SYSTEM, prompt, registry, max_turns=20)
+    await agent.run_agent(run_id, 'test_author', config, SYSTEM, prompt, registry, max_turns=20)
     return wt
 
 def changed_test_files(wt: worktree.Worktree, base_commit: str) -> list[str]:

@@ -174,9 +174,9 @@ def test_every_agent_call_is_logged_to_provenance(factory_env, git_repo, monkeyp
         cfg = config.load()
         registry = tools.build_tools(wt)
         run_id = db.uid()
+        result = asyncio.run(
+            agent.run_agent(run_id, 'implementer', cfg, 'system prompt', 'list the files', registry))
         with db.connect() as conn:
-            result = asyncio.run(
-                agent.run_agent(conn, run_id, 'implementer', cfg, 'system prompt', 'list the files', registry))
             entries = provenance.for_run(conn, run_id)
 
         assert result == 'done'
@@ -203,9 +203,9 @@ def test_agent_cannot_use_a_tool_outside_its_registry(factory_env, git_repo, mon
         registry = tools.build_tools(wt)
         del registry['run_command']  # this role wasn't handed the tool
         run_id = db.uid()
+        asyncio.run(
+            agent.run_agent(run_id, 'implementer', cfg, 'system prompt', 'run a command', registry))
         with db.connect() as conn:
-            asyncio.run(
-                agent.run_agent(conn, run_id, 'implementer', cfg, 'system prompt', 'run a command', registry))
             entries = provenance.for_run(conn, run_id)
         # the harness reports the permission error back to the model as a tool result rather than crashing
         assert entries[0]['tool_calls'] == [{'name': 'run_command', 'args': {'command': 'echo hi'}}]

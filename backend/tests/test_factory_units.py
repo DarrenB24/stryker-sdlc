@@ -81,10 +81,10 @@ def test_propose_covers_every_file_and_saves_without_a_safety_class(factory_env,
     monkeypatch.setattr(ai, 'client', lambda: fake_client)
 
     cfg = config.load()
+    run_id = db.uid()
+    proposed, gaps = asyncio.run(units.propose(run_id, cfg, repo, head))
+    assert gaps == []
     with db.connect() as conn:
-        run_id = db.uid()
-        proposed, gaps = asyncio.run(units.propose(conn, run_id, cfg, repo, head))
-        assert gaps == []
         units.save(conn, proposed)
         rows = conn.execute('SELECT * FROM units ORDER BY id').fetchall()
 
@@ -100,8 +100,7 @@ def test_propose_flags_files_the_model_left_uncovered(factory_env, multi_unit_re
     monkeypatch.setattr(ai, 'client', lambda: _fake_client([turn1]))
 
     cfg = config.load()
-    with db.connect() as conn:
-        proposed, gaps = asyncio.run(units.propose(conn, db.uid(), cfg, repo, head))
+    proposed, gaps = asyncio.run(units.propose(db.uid(), cfg, repo, head))
 
     assert set(gaps) == {'README.md', 'ui/screen.py'}
 
@@ -111,6 +110,5 @@ def test_propose_raises_on_malformed_reply(factory_env, multi_unit_repo, monkeyp
     monkeypatch.setattr(ai, 'client', lambda: _fake_client([turn1]))
 
     cfg = config.load()
-    with db.connect() as conn:
-        with pytest.raises(ValueError):
-            asyncio.run(units.propose(conn, db.uid(), cfg, repo, head))
+    with pytest.raises(ValueError):
+        asyncio.run(units.propose(db.uid(), cfg, repo, head))

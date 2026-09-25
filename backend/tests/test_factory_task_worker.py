@@ -125,8 +125,8 @@ def test_one_task_goes_from_start_to_a_passing_verdict(factory_env, calc_repo, c
     monkeypatch.setattr(ai, 'client', lambda: fake_client)
 
     cfg = config.load()
+    result = asyncio.run(task_worker.run_task(db.uid(), cfg, calc_task, repo, head, test_command=TEST_CMD))
     with db.connect() as conn:
-        result = asyncio.run(task_worker.run_task(conn, db.uid(), cfg, calc_task, repo, head, test_command=TEST_CMD))
         task_row = conn.execute("SELECT * FROM tasks WHERE id=?", (calc_task,)).fetchone()
 
     assert result.result == 'pass'
@@ -148,8 +148,8 @@ def test_a_deliberately_broken_change_fails_with_a_specific_finding(factory_env,
     monkeypatch.setattr(ai, 'client', lambda: fake_client)
 
     cfg = config.load()
+    result = asyncio.run(task_worker.run_task(db.uid(), cfg, calc_task, repo, head, test_command=TEST_CMD))
     with db.connect() as conn:
-        result = asyncio.run(task_worker.run_task(conn, db.uid(), cfg, calc_task, repo, head, test_command=TEST_CMD))
         task_row = conn.execute("SELECT * FROM tasks WHERE id=?", (calc_task,)).fetchone()
 
     assert result.result == 'fail'
@@ -162,8 +162,8 @@ def test_an_ambiguous_task_raises_a_change_request_instead_of_guessing(factory_e
     monkeypatch.setattr(ai, 'client', lambda: fake_client)
 
     cfg = config.load()
+    result = asyncio.run(task_worker.run_task(db.uid(), cfg, calc_task, repo, head, test_command=TEST_CMD))
     with db.connect() as conn:
-        result = asyncio.run(task_worker.run_task(conn, db.uid(), cfg, calc_task, repo, head, test_command=TEST_CMD))
         task_row = conn.execute("SELECT * FROM tasks WHERE id=?", (calc_task,)).fetchone()
         cr = conn.execute("SELECT * FROM change_requests WHERE task_id=?", (calc_task,)).fetchone()
 
@@ -203,8 +203,7 @@ def test_seeded_defect_missing_from_implementation_is_caught_by_the_test_authors
 
     cfg = config.load()
     run_id = db.uid()
-    with db.connect() as conn:
-        result = asyncio.run(task_worker.run_task(conn, run_id, cfg, calc_task, repo, head, test_command=TEST_CMD))
+    result = asyncio.run(task_worker.run_task(run_id, cfg, calc_task, repo, head, test_command=TEST_CMD))
 
     assert result.result == 'fail'
     assert any('test_extra.py::test_add_rejects_non_numeric_input' in f.location for f in result.findings)

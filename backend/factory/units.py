@@ -44,7 +44,7 @@ def uncovered_files(file_list: list[str], units: list[UnitProposal]) -> list[str
     globs = [g for u in units for g in u.file_globs]
     return [f for f in file_list if not any(fnmatch.fnmatch(f, g) for g in globs)]
 
-async def propose(conn, run_id: str, config, repo_root, base_commit: str):
+async def propose(run_id: str, config, repo_root, base_commit: str):
     """Have the factory scan a target repo and propose architecture units.
     Safety class is left unset (status stays 'pending_human_approval') —
     that classification is a human/QA call, not the factory's to make.
@@ -57,7 +57,7 @@ async def propose(conn, run_id: str, config, repo_root, base_commit: str):
         file_list = scan_files(wt.path)
         task = ('Repo file listing (relative paths):\n' + '\n'.join(file_list) +
                 '\n\nPropose the architecture units.')
-        reply = await agent.run_agent(conn, run_id, 'architecture_mapper', config, SYSTEM, task,
+        reply = await agent.run_agent(run_id, 'architecture_mapper', config, SYSTEM, task,
                                        registry, max_turns=12)
         parsed = UnitProposals.model_validate(jsonreply.extract(reply))
         return parsed.units, uncovered_files(file_list, parsed.units)

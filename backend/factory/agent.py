@@ -1,14 +1,22 @@
 import asyncio
-from . import provenance
+from . import db, provenance
 from .provider import BACKENDS
 
-async def run_agent(conn, run_id: str, role: str, config, system: str, task: str,
+async def run_agent(run_id: str, role: str, config, system: str, task: str,
                      tools: dict, max_turns: int = 20) -> str:
     """Generic single-agent tool-calling loop. Every step is logged to the
     provenance table before its tool calls run, so any run can be
     reconstructed from the state store alone. Tool permissions are enforced
     by only exposing the caller's `tools` registry — a role can't reach a
     tool it wasn't handed, regardless of what the model asks for.
+
+    Opens its own short-lived connection per provenance write rather than
+    taking one from the caller: several of these run concurrently (an
+    implementer and a test author in parallel, and from Phase 4 on, several
+    unrelated tasks at once), and SQLite allows only one writer transaction
+    at a time. A connection held open for an entire multi-turn agent run
+    would serialize unrelated tasks against each other and roll back
+    everything in that transaction if any one of them raised.
     """
     role_cfg = config.role(role)
     provider = role_cfg['provider']
@@ -20,8 +28,9 @@ async def run_agent(conn, run_id: str, role: str, config, system: str, task: str
 
     for _ in range(max_turns):
         text, calls, usage = await backend.step(tool_specs)
-        provenance.record(conn, run_id, role, backend.model, role_cfg['prompt_version'],
-                           [{'name': c.name, 'args': c.args} for c in calls], usage)
+        with db.connect() as conn:
+            provenance.record(conn, run_id, role, backend.model, role_cfg['prompt_version'],
+                               [{'name': c.name, 'args': c.args} for c in calls], usage)
         if not calls:
             return text
         results = []
