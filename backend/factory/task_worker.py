@@ -36,20 +36,29 @@ IMPLEMENTER_SYSTEM = (
     "a short summary of what you changed and make no further tool calls."
 )
 
-def _context_pack(task_row, unit_rows) -> str:
+def _context_pack(task_row, unit_rows, prior_findings=None) -> str:
     unit_lines = '\n'.join(
         f"- {u['id']}: {u['name']} — allowed files: {', '.join(db.decode(u['file_globs']) or [])}"
         for u in unit_rows)
-    return (f"Task (verbatim):\n{task_row['backlog_text']}\n\n"
+    pack = (f"Task (verbatim):\n{task_row['backlog_text']}\n\n"
             f"Requirement IDs: {', '.join(db.decode(task_row['req_ids']) or []) or 'none'}\n\n"
             f"Units you may touch:\n{unit_lines or '(none assigned)'}")
+    if prior_findings:
+        # build plan: "send the task back with the checker's findings" — a
+        # retry that doesn't see why it failed just tends to fail the same
+        # way again.
+        findings_lines = '\n'.join(f"- {f}" for f in prior_findings)
+        pack += (f"\n\nThis is a retry. A previous attempt at this task failed for these reasons — "
+                 f"address them, don't repeat them:\n{findings_lines}")
+    return pack
 
-async def _propose_change_plan(run_id, config, task_row, unit_rows, wt: worktree.Worktree) -> ChangePlan:
+async def _propose_change_plan(run_id, config, task_row, unit_rows, wt: worktree.Worktree,
+                                prior_findings=None) -> ChangePlan:
     """Read-only access to the real current code, bound to the same worktree
     the implementer will use — the planner needs to see the actual interface
     to freeze an accurate contract; only the test author is kept fully blind."""
     registry = {k: v for k, v in tools.build_tools(wt, writable=False).items() if k in ('list_files', 'read_file')}
-    prompt = _context_pack(task_row, unit_rows) + "\n\nPropose the change plan."
+    prompt = _context_pack(task_row, unit_rows, prior_findings) + "\n\nPropose the change plan."
     reply = await agent.run_agent(run_id, 'task_worker', config, PLAN_SYSTEM, prompt, registry,
                                    max_turns=8, cwd=wt.path)
     return ChangePlan.model_validate(jsonreply.extract(reply))
@@ -66,7 +75,8 @@ def _fetch_task_and_units(task_id: str):
         if unit_ids:
             placeholders = ','.join('?' * len(unit_ids))
             unit_rows = conn.execute(f'SELECT * FROM units WHERE id IN ({placeholders})', unit_ids).fetchall()
-        return dict(row), [dict(u) for u in unit_rows]
+        prior = verdict_module.prior_findings(conn, task_id)
+        return dict(row), [dict(u) for u in unit_rows], prior
 
 def _merge_test_files(test_wt: worktree.Worktree, impl_wt: worktree.Worktree, base_commit: str) -> list[str]:
     """Copy every file the (blind) test author touched into the implementer's
@@ -121,13 +131,17 @@ async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: st
     long-held writer transaction per task would serialize them against each
     other and roll back an unrelated task's work if this one raised.
     """
-    row, unit_rows = _fetch_task_and_units(task_id)
+    row, unit_rows, prior_findings = _fetch_task_and_units(task_id)
     attempt = row['retries'] + 1
     allowed_globs = [g for u in unit_rows for g in (db.decode(u['file_globs']) or [])]
 
-    impl_wt = worktree.create(repo_root, task_id, base_commit, allowed_globs=allowed_globs)
+    # Attempt-specific name: a failed attempt's worktree is deliberately left
+    # on disk (only a 'pass' verdict removes it) so a human can inspect why
+    # it failed -- a retry of the same task_id would otherwise collide with
+    # its own previous attempt's directory.
+    impl_wt = worktree.create(repo_root, f'{task_id}-a{attempt}', base_commit, allowed_globs=allowed_globs)
 
-    plan = await _propose_change_plan(run_id, config, row, unit_rows, impl_wt)
+    plan = await _propose_change_plan(run_id, config, row, unit_rows, impl_wt, prior_findings)
     if plan.needs_change_request:
         with db.connect() as conn:
             conn.execute(
@@ -144,7 +158,7 @@ async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: st
                      (str(impl_wt.path), base_commit, db.now(), task_id))
 
     implementer_prompt = (
-        _context_pack(row, unit_rows) +
+        _context_pack(row, unit_rows, prior_findings) +
         f"\n\nApproved change plan — approach: {plan.approach}\nFiles to change: {', '.join(plan.files_to_change)}\n\n"
         "Implement the change.")
 

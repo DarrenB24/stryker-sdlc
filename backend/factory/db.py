@@ -135,3 +135,10 @@ def init():
         CREATE INDEX IF NOT EXISTS idx_provenance_run ON provenance(run_id, created_at);
         INSERT OR IGNORE INTO baseline(id, certified_commit, integration_head) VALUES(1, '', '');
         ''')
+        baseline_columns = {r['name'] for r in db.execute('PRAGMA table_info(baseline)')}
+        if 'merges_paused' not in baseline_columns:
+            db.execute('ALTER TABLE baseline ADD COLUMN merges_paused INTEGER NOT NULL DEFAULT 0')
+        if 'pending_fix_task_id' not in baseline_columns:
+            db.execute("ALTER TABLE baseline ADD COLUMN pending_fix_task_id TEXT NOT NULL DEFAULT ''")
+        if 'fix_attempts' not in baseline_columns:
+            db.execute('ALTER TABLE baseline ADD COLUMN fix_attempts INTEGER NOT NULL DEFAULT 0')

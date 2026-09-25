@@ -1,5 +1,5 @@
 import asyncio, subprocess
-from . import db, graph, task_worker, merge_queue, integration
+from . import db, graph, task_worker, merge_queue, integration, recovery
 
 def _load_state(conn):
     """One snapshot of everything readiness needs."""
@@ -54,6 +54,47 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
     merge_lock = asyncio.Lock()
     integration_lock = asyncio.Lock()
 
+    async def attempt_merge(task_id: str, wt_path: str):
+        with db.connect() as conn:
+            _, pending_fix_task_id = recovery.merges_are_paused(conn)
+        merge_queue.commit_worktree(wt_path, task_id)
+        outcome = await merge_queue.merge_task(merge_lock, repo_root, task_id, wt_path, base_commit, test_command)
+        if outcome['status'] == 'merged':
+            subprocess.run(['git', 'worktree', 'remove', '--force', wt_path],
+                           cwd=repo_root, capture_output=True, text=True)
+            if task_id == pending_fix_task_id:
+                # Checked immediately, not batched into the normal
+                # cohort-size accounting — see integration.check_task_now.
+                await integration.check_task_now(integration_lock, db.uid(), config, repo_root, task_id,
+                                                 build_command, test_command)
+            else:
+                # "Trigger: when a cohort's last task merges, pin that merge
+                # commit as the snapshot." Cheap to call after every merge —
+                # it's a no-op unless a full cohort has actually just closed.
+                await integration.maybe_run_check(integration_lock, db.uid(), config, repo_root,
+                                                   build_command, test_command)
+        # a rebase conflict or failed re-test leaves the worktree in place and
+        # the task at status='merge_conflict' -- there's no automatic retry
+        # for that path (unlike a per-task failure): a merge-time conflict
+        # usually means the plan itself is stale against a moved integration
+        # head, which re-running the same attempt wouldn't fix.
+
+    async def drain_queued():
+        """A task that passed while merges were paused sits at 'queued' —
+        nothing re-attempts its merge on its own once the pause lifts, since
+        the main loop below only ever looks at 'pending' tasks. Runs once
+        per outer iteration; stops early if a drained merge's own
+        integration check re-pauses things mid-sweep."""
+        with db.connect() as conn:
+            queued = [r['id'] for r in conn.execute("SELECT id FROM tasks WHERE status='queued'")]
+        for task_id in queued:
+            with db.connect() as conn:
+                paused, _ = recovery.merges_are_paused(conn)
+                if paused:
+                    return
+                wt_path = conn.execute('SELECT worktree FROM tasks WHERE id=?', (task_id,)).fetchone()['worktree']
+            await attempt_merge(task_id, wt_path)
+
     async def launch(task_id: str):
         run_id = db.uid()
         try:
@@ -61,30 +102,38 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
                                                   build_command, test_command)
         finally:
             _release_locks(task_id)
+
+        if verdict.result == 'fail':
+            # Per-task failure (build plan): retry under the cap, with the
+            # findings already recorded for the next attempt to read
+            # (verdict_module.prior_findings, wired into task_worker's
+            # context pack); escalate to a human once the cap is hit. This
+            # overrides the 'failed' status task_worker.run_task just set.
+            with db.connect() as conn:
+                recovery.apply_retry_or_escalate(conn, task_id, config)
+            return verdict
+
         if verdict.result == 'pass':
             with db.connect() as conn:
                 wt_path = conn.execute('SELECT worktree FROM tasks WHERE id=?', (task_id,)).fetchone()['worktree']
-            merge_queue.commit_worktree(wt_path, task_id)
-            outcome = await merge_queue.merge_task(merge_lock, repo_root, task_id, wt_path, base_commit, test_command)
-            if outcome['status'] == 'merged':
-                subprocess.run(['git', 'worktree', 'remove', '--force', wt_path],
-                               cwd=repo_root, capture_output=True, text=True)
-                # "Trigger: when a cohort's last task merges, pin that merge
-                # commit as the snapshot." Cheap to call after every merge —
-                # it's a no-op unless a full cohort has actually just closed.
-                await integration.maybe_run_check(integration_lock, run_id, config, repo_root,
-                                                   build_command, test_command)
-            # a rebase conflict or failed re-test leaves the worktree in place and
-            # the task at status='merge_conflict' — Phase 7 (Recovery) decides what
-            # happens next; this scheduler doesn't retry or escalate on its own.
+                paused, pending_fix_task_id = recovery.merges_are_paused(conn)
+            if paused and task_id != pending_fix_task_id:
+                # "Pause merges into the integration head" — everything
+                # except the fix task itself waits at 'queued' until the
+                # fix passes an integration check and lifts the pause.
+                with db.connect() as conn:
+                    conn.execute("UPDATE tasks SET status='queued', updated_at=? WHERE id=?", (db.now(), task_id))
+                return verdict
+            await attempt_merge(task_id, wt_path)
         return verdict
 
     while True:
+        await drain_queued()
+
         with db.connect() as conn:
             tasks, edges, merged_ids, certified_ids = _load_state(conn)
             running_ids = set(running)
             ready = graph.ready_tasks(tasks, edges, merged_ids, certified_ids, running_ids, config)
-            ready -= results.keys()
             launchable = []
             for task_id in _prioritize(ready, edges, tasks):
                 if len(running) + len(launchable) >= max_parallel:

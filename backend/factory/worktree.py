@@ -54,6 +54,14 @@ def create(repo_root, task_id: str, base_commit: str, allowed_globs=None) -> Wor
 def remove(wt: Worktree):
     subprocess.run(['git', 'worktree', 'remove', '--force', str(wt.path)],
                     cwd=wt.repo_root, check=True, capture_output=True, text=True)
+    # 'git worktree remove' only removes the working directory; the branch
+    # ref survives it and would collide if this same name (e.g. a fixed,
+    # non-attempt-qualified name like the test author's '<task_id>-tests')
+    # is ever reused by a later call — these branches are purely internal
+    # bookkeeping with no purpose once the worktree is gone, so always clean
+    # both up together. Not check=True: harmless if the branch is somehow
+    # already gone.
+    subprocess.run(['git', 'branch', '-D', wt.branch], cwd=wt.repo_root, capture_output=True, text=True)
 
 def changed_files(path, base_commit: str) -> list[str]:
     """Every file that differs from base_commit in this worktree's current

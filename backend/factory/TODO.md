@@ -109,6 +109,33 @@ What changes about the safety guarantees when a role moves to a
   0–3) has been against synthetic throwaway repos created for the occasion.
   Nothing here has run against actual product code.
 
+## Phase 7 (Recovery) notes
+
+- **A merged task's own branch/worktree name isn't cleaned up on success.**
+  `scheduler.py`'s post-merge cleanup calls `git worktree remove` directly on
+  a path string (not `worktree.remove()`, since only a path survives across
+  the async boundary by then), so it doesn't delete the branch the way
+  `worktree.remove()` now does. Harmless today — attempt-qualified naming
+  means it's never reused — but it's a cosmetic ref leak worth folding into
+  the same cleanup eventually.
+- **A "running" task can't be caught mid-flight for the recheck sweep.**
+  `recovery.mark_descendants_needs_recheck()` only looks at merged tasks,
+  by real git ancestry. The build plan's phrasing ("every running or merged
+  task") assumes a persistent scheduler daemon that could interrupt an
+  in-flight task; this one is single-pass per call, so there's nothing to
+  interrupt — a real limitation of the current scheduler shape, not
+  something silently skipped.
+- **Fix-attempt cap is a defensive addition, not something the build plan
+  states explicitly.** Only the per-task failure path has a stated retry
+  cap; nothing in the doc says what happens if a fix task's *own*
+  integration check also fails. Discovered as a real, reproduced bug during
+  testing (an unmocked live agent call plus no cap meant a failing fix
+  spawned another fix, forever, and hung a test run for ~4.5 minutes before
+  being killed for memory pressure) — `baseline.fix_attempts`, capped at
+  `max_retries` the same as per-task retries, then escalates and leaves
+  merges paused for a human. Applying the same principle to both paths was
+  a judgment call, not something the plan asked for.
+
 ## Engineering follow-ups (not blocking, just not built)
 
 - **`gates.py`'s `build` and `static_analysis` gates are `not_configured`

@@ -1,0 +1,128 @@
+import subprocess
+from . import db, worktree, gates as gates_module
+
+def apply_retry_or_escalate(conn, task_id: str, config):
+    """Per-task failure (build plan): after MAX_RETRIES, escalate to a
+    human instead of retrying forever. A task under the cap goes back to
+    'pending' so the scheduler picks it up again — with the findings that
+    made it fail (verdict.prior_findings) already recorded for its next
+    attempt to read. Returns the status it was set to.
+    """
+    row = conn.execute('SELECT retries FROM tasks WHERE id=?', (task_id,)).fetchone()
+    max_retries = config.limit('max_retries')
+    status = 'pending' if row['retries'] < max_retries else 'escalated'
+    conn.execute("UPDATE tasks SET status=?, updated_at=? WHERE id=?", (status, db.now(), task_id))
+    return status
+
+def is_ancestor(repo_root, ancestor_commit: str, commit: str) -> bool:
+    result = subprocess.run(['git', 'merge-base', '--is-ancestor', ancestor_commit, commit],
+                            cwd=repo_root, capture_output=True, text=True)
+    return result.returncode == 0
+
+async def bisect_cohort(config, repo_root, cohort_merges: list[dict],
+                        build_command=None, test_command=None) -> str:
+    """Binary search over the cohort's own ordered merge commits (build
+    plan: 'Bisect between the certified baseline and the snapshot to find
+    the task or combination responsible') to find the earliest one whose
+    own snapshot already fails full gates. This is a real bisection — a
+    search that halves its candidate range each step — simplified from raw
+    `git bisect` only in that the candidate commits are already known
+    (the cohort's own merges) rather than needing to be discovered by
+    walking history.
+    """
+    lo, hi = 0, len(cohort_merges) - 1
+    blamed = cohort_merges[-1]['task_id']  # fail-safe: blame the last if nothing narrower is found
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        commit = cohort_merges[mid]['merge_commit']
+        wt = worktree.create(repo_root, f'bisect-{commit[:12]}', commit)
+        try:
+            gate_results, _ = gates_module.run_gates(wt, commit, config, None, build_command, test_command)
+            ok = gates_module.gates_pass(gate_results)
+        finally:
+            worktree.remove(wt)
+        if not ok:
+            blamed = cohort_merges[mid]['task_id']
+            hi = mid - 1
+        else:
+            lo = mid + 1
+    return blamed
+
+def mark_descendants_needs_recheck(conn, repo_root, blamed_task_id: str, blamed_commit: str) -> list[str]:
+    """Every merged task built on top of the defect (build plan: 'Mark
+    every running or merged task that branched from a commit containing
+    the defect. Each must rebase and pass its check again after the fix').
+    Determined by real git ancestry, not just dependency edges — a task
+    with no declared dependency on the blamed one can still have merged on
+    top of it in queue order and inherited the defect either way.
+
+    Scoped to merged tasks: a 'running' task in the sense the build plan
+    means (physically executing right now) can't be caught mid-flight by
+    this single-pass scheduler design, since there's no persistent daemon
+    yet to interrupt one — a known limitation, not silently ignored.
+    """
+    flagged = []
+    for row in conn.execute("SELECT task_id FROM merges WHERE task_id != ?", (blamed_task_id,)):
+        task_id = row['task_id']
+        merge_row = conn.execute('SELECT merge_commit FROM merges WHERE task_id=?', (task_id,)).fetchone()
+        if is_ancestor(repo_root, blamed_commit, merge_row['merge_commit']):
+            conn.execute("UPDATE tasks SET status='needs_recheck', updated_at=? WHERE id=?", (db.now(), task_id))
+            flagged.append(task_id)
+    return flagged
+
+def create_fix_task(conn, blamed_task_id: str, findings_summary: str) -> str:
+    """One new task to actually resolve the seeded defect, carrying the
+    blamed task's units/requirements forward so it lands in the same
+    scope. Goes through the exact same task_worker pipeline as any other
+    task — the retry cap and escalation apply to it too, not a separate
+    mechanism (build plan: 'The retry cap and escalation apply to it')."""
+    blamed = conn.execute('SELECT units, req_ids FROM tasks WHERE id=?', (blamed_task_id,)).fetchone()
+    fix_id = f'fix-{db.uid()}'
+    conn.execute(
+        "INSERT INTO tasks(id, backlog_text, req_ids, units, safety_class, status, retries, "
+        "branch_base_commit, worktree, created_at, updated_at) VALUES(?,?,?,?,NULL,'pending',0,'','',?,?)",
+        (fix_id,
+         f"TASK: fix the integration defect introduced by {blamed_task_id}. "
+         f"Integration check findings:\n{findings_summary}",
+         blamed['req_ids'], blamed['units'], db.now(), db.now()))
+    return fix_id
+
+def handle_integration_failure(conn, repo_root, blamed_task_id: str, blamed_commit: str,
+                                findings_summary: str, config):
+    """Steps 1, 3, 4 of the build plan's integration failure sequence (2 is
+    bisect_cohort, called separately since it's async): pause merges,
+    create the fix task, flag descendants, and remember which task lifts
+    the pause once it merges and its own integration check passes.
+
+    Capped at max_retries fix attempts (build plan doesn't say this
+    explicitly for the integration path, only the per-task one, but the
+    principle is the same and the alternative is a real bug: if a fix
+    task's own integration check also fails, bisecting its own single-task
+    cohort blames the fix task itself, which would otherwise spawn another
+    fix task, forever). Once the cap is hit, no new fix task is created —
+    merges stay paused and the blamed task is escalated for a human to
+    actually resolve, rather than looping.
+    """
+    fix_attempts = conn.execute('SELECT fix_attempts FROM baseline WHERE id=1').fetchone()['fix_attempts']
+    if fix_attempts >= config.limit('max_retries'):
+        conn.execute("UPDATE baseline SET merges_paused=1 WHERE id=1")
+        conn.execute("UPDATE tasks SET status='escalated', updated_at=? WHERE id=?", (db.now(), blamed_task_id))
+        flagged = mark_descendants_needs_recheck(conn, repo_root, blamed_task_id, blamed_commit)
+        return None, flagged
+
+    conn.execute("UPDATE baseline SET merges_paused=1, fix_attempts=? WHERE id=1", (fix_attempts + 1,))
+    fix_id = create_fix_task(conn, blamed_task_id, findings_summary)
+    conn.execute("UPDATE baseline SET pending_fix_task_id=? WHERE id=1", (fix_id,))
+    flagged = mark_descendants_needs_recheck(conn, repo_root, blamed_task_id, blamed_commit)
+    return fix_id, flagged
+
+def merges_are_paused(conn) -> bool:
+    row = conn.execute('SELECT merges_paused, pending_fix_task_id FROM baseline WHERE id=1').fetchone()
+    return bool(row['merges_paused']), row['pending_fix_task_id']
+
+def resume_merges(conn):
+    """Build plan: 'Resume merges once the fix passes an integration
+    check.' Called from integration.maybe_run_check on a pass, unconditionally
+    — a no-op if merges weren't paused. Resets fix_attempts too: a fix that
+    actually worked shouldn't count against some later, unrelated failure."""
+    conn.execute("UPDATE baseline SET merges_paused=0, pending_fix_task_id='', fix_attempts=0 WHERE id=1")

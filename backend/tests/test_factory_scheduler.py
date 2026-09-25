@@ -1,6 +1,31 @@
 import asyncio, subprocess
 import pytest
 from factory import db, config, scheduler, task_worker, worktree, verdict as verdict_module
+from workspace import ai
+
+NO_FINDINGS_JSON = '```json\n{"findings": []}\n```'
+
+class _FakeResponse:
+    def __init__(self, output_text):
+        self.output = []
+        self.output_text = output_text
+        self.usage = None
+
+def _fake_integration_checker_client():
+    """Every scheduler test that closes a real cohort (default cohort_size,
+    enough merges) reaches integration.py's real agent.run_agent call for
+    the integration_checker role -- without mocking ai.client, that's a real
+    Azure call per cohort. Worse: an unexpected finding there triggers real
+    bisection and a real fix task, and if that fix's own check also isn't
+    mocked, the chain doesn't stop on its own (see recovery.py's fix_attempts
+    cap, added after this exact scenario hung a test run for real)."""
+    def responses_create(**kwargs):
+        return _FakeResponse(NO_FINDINGS_JSON)
+    class Responses:
+        create = staticmethod(responses_create)
+    class Client:
+        responses = Responses()
+    return Client()
 
 
 @pytest.fixture
@@ -35,6 +60,7 @@ def _insert_dep(conn, task_id, depends_on):
 
 def test_ten_independent_tasks_run_in_parallel_with_no_lock_violations(factory_env, target_repo, monkeypatch):
     repo, head = target_repo
+    monkeypatch.setattr(ai, 'client', lambda: _fake_integration_checker_client())
     with db.connect() as conn:
         for i in range(10):
             _insert_task(conn, f't{i}', [f'unit{i}'])  # every task on its own unit -> nothing conflicts

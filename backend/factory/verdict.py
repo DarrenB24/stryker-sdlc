@@ -21,4 +21,23 @@ def save(conn, verdict: Verdict, kind: str = 'task') -> str:
         'VALUES(?,?,?,?,?,?,?,?)',
         (verdict_id, verdict.task_id, verdict.attempt, kind, verdict.result,
          db.dump([f.model_dump() for f in verdict.findings]), db.dump(verdict.gates), db.now()))
+    # Also into the standalone findings store (build plan: "a task worker
+    # pulls only findings linked to its own units and requirements") — this
+    # is what a retry reads back to avoid repeating the same mistake, since
+    # the verdicts table's findings blob is otherwise only ever read as a
+    # whole record, not queried across attempts.
+    for f in verdict.findings:
+        conn.execute(
+            'INSERT INTO findings(id, task_id, type, unit, detail, evidence, verified_by, status, created_at) '
+            'VALUES(?,?,?,?,?,?,?,?,?)',
+            (db.uid(), verdict.task_id, f.kind, '', f.criterion + ': ' + f.observed, f.location,
+             kind, 'unverified', db.now()))
     return verdict_id
+
+def prior_findings(conn, task_id: str) -> list[str]:
+    """Every finding recorded against this task from an earlier attempt —
+    what a retry is given so it addresses the actual problem instead of
+    repeating it (build plan: 'send the task back with the checker's
+    findings')."""
+    rows = conn.execute('SELECT detail, evidence FROM findings WHERE task_id=? ORDER BY created_at', (task_id,))
+    return [f"{r['detail']}" + (f" (at {r['evidence']})" if r['evidence'] else '') for r in rows]
