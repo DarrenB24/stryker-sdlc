@@ -974,6 +974,11 @@ export interface components {
             error: string;
             /** Created At */
             created_at: string;
+            /**
+             * Dedup Key
+             * @default
+             */
+            dedup_key: string;
         };
         /** NoteInput */
         NoteInput: {

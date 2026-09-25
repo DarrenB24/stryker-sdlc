@@ -73,6 +73,16 @@ def mark_dependents_stale(conn,pid,replaced_ids):
                 next_changed.add(row['id'])
         changed=next_changed
 
+def dedup_key_for(kind,stage=''):
+    """Groups job kinds that mutate the same resource so only one can be queued/running
+    at a time for a given project. Stage generation and a stage's own chat-driven revision
+    share a key because both write a new artifact version for that stage from the same
+    (possibly now-stale) inputs; running both at once could race and double-produce drafts."""
+    if kind in ('stage','chat_stage'):return f'stage:{stage}' if stage else ''
+    if kind in ('chat_urs','chat_edit'):return 'urs-chat'
+    if kind in ('draft','review','questions'):return kind
+    return ''
+
 def validate_stage(draft,urs):
     parsed=StageDraft.model_validate(draft).model_dump()
     ids={r['id'] for r in urs['user_requirements']+urs['non_functional_requirements']}

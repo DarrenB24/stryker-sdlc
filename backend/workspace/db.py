@@ -44,7 +44,7 @@ def init():
         CREATE TABLE IF NOT EXISTS dismissed_findings(project_id TEXT REFERENCES projects(id),revision INTEGER,finding_id TEXT,created_at TEXT,PRIMARY KEY(project_id,revision,finding_id));
         CREATE TABLE IF NOT EXISTS proposals(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),base_revision INTEGER,urs TEXT,explanation TEXT,status TEXT DEFAULT 'pending',created_at TEXT,changes TEXT DEFAULT '[]');
         CREATE TABLE IF NOT EXISTS artifacts(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),stage TEXT,version INTEGER,baseline_id TEXT,upstream TEXT,draft TEXT,status TEXT,stale INTEGER DEFAULT 0,created_at TEXT,reviewed INTEGER DEFAULT 1, UNIQUE(project_id,stage,version));
-        CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),kind TEXT,input TEXT,status TEXT,progress TEXT,result TEXT,error TEXT,created_at TEXT,updated_at TEXT);
+        CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),kind TEXT,input TEXT,status TEXT,progress TEXT,result TEXT,error TEXT,created_at TEXT,updated_at TEXT,dedup_key TEXT DEFAULT '');
         CREATE TABLE IF NOT EXISTS chat_messages(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),role TEXT,content TEXT,base_revision INTEGER,status TEXT,result_kind TEXT DEFAULT '',result_id TEXT DEFAULT '',citations TEXT DEFAULT '[]',error TEXT DEFAULT '',created_at TEXT,target TEXT DEFAULT '',context TEXT DEFAULT '{}');
         CREATE INDEX IF NOT EXISTS idx_sources_project ON sources(project_id);
         CREATE INDEX IF NOT EXISTS idx_evidence_project ON evidence(project_id);
@@ -67,6 +67,8 @@ def init():
         if 'urs_approved_revision' not in project_columns:db.execute('ALTER TABLE projects ADD COLUMN urs_approved_revision INTEGER DEFAULT 0')
         artifact_columns={r['name'] for r in db.execute('PRAGMA table_info(artifacts)')}
         if 'reviewed' not in artifact_columns:db.execute('ALTER TABLE artifacts ADD COLUMN reviewed INTEGER DEFAULT 1')
+        job_columns={r['name'] for r in db.execute('PRAGMA table_info(jobs)')}
+        if 'dedup_key' not in job_columns:db.execute("ALTER TABLE jobs ADD COLUMN dedup_key TEXT DEFAULT ''")
 
 def project(db,pid):
     row=db.execute('SELECT * FROM projects WHERE id=?',(pid,)).fetchone()
@@ -126,9 +128,15 @@ def add_source(db,pid,title,kind,text,parts=None,path='',confirmed=True):
                 db.execute('INSERT INTO evidence_fts VALUES(?,?,?)',(eid,pid,value))
     return sid
 
-def enqueue(db,pid,kind,payload):
+def enqueue(db,pid,kind,payload,dedup_key=''):
+    # dedup_key scopes "same task" to one in-flight job at a time (e.g. one stage's
+    # generation/regeneration) so a double-click or a second browser tab can't queue
+    # a redundant run against the same resource while one is already queued/running.
+    if dedup_key:
+        existing=db.execute("SELECT id FROM jobs WHERE project_id=? AND dedup_key=? AND status IN ('queued','running')",(pid,dedup_key)).fetchone()
+        if existing:raise ValueError('This task is already running. Wait for it to finish before starting another.')
     jid=uid();stamp=now()
-    db.execute('INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?,?,?)',(jid,pid,kind,dump(payload),'queued','Queued','{}','',stamp,stamp))
+    db.execute('INSERT INTO jobs(id,project_id,kind,input,status,progress,result,error,created_at,updated_at,dedup_key) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(jid,pid,kind,dump(payload),'queued','Queued','{}','',stamp,stamp,dedup_key))
     return jid
 
 def job_view(row):

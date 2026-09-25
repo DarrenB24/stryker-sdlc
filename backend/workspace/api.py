@@ -211,7 +211,7 @@ def run(pid:str,value:RunInput):
         payload={'urs':p['urs'],'base_revision':p['revision']}
         if value.kind=='stage':payload.update(service.stage_inputs(c,pid,value.stage))
         else:payload.update(ai.context(c,pid,p['urs']))
-        return {'id':db.enqueue(c,pid,value.kind,payload)}
+        return {'id':db.enqueue(c,pid,value.kind,payload,service.dedup_key_for(value.kind,value.stage))}
 
 @app.post('/api/projects/{pid}/chat')
 def chat(pid:str,value:ChatInput):
@@ -232,7 +232,8 @@ def chat(pid:str,value:ChatInput):
             payload.update(ai.context(c,pid,p['urs']))
             has_draft=bool(p['urs'].get('purpose_and_scope','').strip() or p['urs'].get('user_requirements') or p['urs'].get('non_functional_requirements'))
             kind=('chat_edit' if has_draft else 'chat_urs') if value.target=='urs' else 'chat'
-        return {'id':db.enqueue(c,pid,kind,payload),'message_id':mid}
+        dedup_key=service.dedup_key_for(kind,value.target if value.target in STAGES else '')
+        return {'id':db.enqueue(c,pid,kind,payload,dedup_key),'message_id':mid}
 
 @app.post('/api/projects/{pid}/validate-azure')
 def validate_azure(pid:str):
@@ -254,7 +255,7 @@ def retry(pid:str,jid:str):
         if r['status'] not in ['failed','interrupted']:raise ValueError('Only failed or interrupted jobs can be retried.')
         payload=db.decode(r['input'])
         if r['kind'] in ['draft','review','questions','stage','chat','chat_urs','chat_edit','chat_stage'] and payload['base_revision']!=db.project(c,pid)['revision']:raise ValueError('The source revision changed. Start a new run against the current draft.')
-        return {'id':db.enqueue(c,pid,r['kind'],payload)}
+        return {'id':db.enqueue(c,pid,r['kind'],payload,service.dedup_key_for(r['kind'],payload.get('stage','')))}
 
 @app.post('/api/projects/{pid}/proposals/{proposal_id}/changes/{change_id}')
 def decide_change(pid:str,proposal_id:str,change_id:str,value:DecisionInput):

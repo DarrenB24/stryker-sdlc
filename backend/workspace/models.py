@@ -223,6 +223,7 @@ class JobView(Model):
     result: dict
     error: str
     created_at: str
+    dedup_key: str = ''
 
 class ProjectView(Model):
     model_config = ConfigDict(extra="ignore")

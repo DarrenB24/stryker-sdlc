@@ -269,6 +269,39 @@ def test_downstream_stages_allow_missing_optional_inputs_and_track_used_dependen
     assert next(a for a in artifacts if a['id']==code['id'])['stale'] is True
     assert next(a for a in artifacts if a['id']==backlog['id'])['stale'] is False
 
+def test_a_second_run_for_the_same_stage_is_rejected_while_one_is_queued(client,project):
+    prefix=f'/api/projects/{project["id"]}'
+    first=client.post(prefix+'/runs',json={'kind':'stage','stage':'design'})
+    assert first.status_code==200,first.text
+    second=client.post(prefix+'/runs',json={'kind':'stage','stage':'design'})
+    assert second.status_code==409
+    assert 'already running' in second.json()['detail']
+    # A different stage is an independent resource and is not blocked by it.
+    other_stage=client.post(prefix+'/runs',json={'kind':'stage','stage':'backlog'})
+    assert other_stage.status_code==200,other_stage.text
+    assert worker.process_one(draft_fixture) and worker.process_one(draft_fixture)
+    # Once the design job has finished, a new run for that stage is allowed again.
+    third=client.post(prefix+'/runs',json={'kind':'stage','stage':'design'})
+    assert third.status_code==200,third.text
+
+def test_chat_driven_stage_revision_is_blocked_while_that_stages_run_is_queued(client,project):
+    prefix=f'/api/projects/{project["id"]}'
+    queued=client.post(prefix+'/runs',json={'kind':'stage','stage':'design'})
+    assert queued.status_code==200,queued.text
+    chat=client.post(prefix+'/chat',json={'target':'design','message':'Add an offline mode.'})
+    assert chat.status_code==409
+    assert 'already running' in chat.json()['detail']
+    # The message that would have been queued alongside it must not be left dangling either.
+    assert not any(m['target']=='design' for m in ctx(client,project)['chat_messages'])
+
+def test_urs_chat_kinds_share_a_dedup_key_across_endpoints(client,project):
+    prefix=f'/api/projects/{project["id"]}'
+    first=client.post(prefix+'/chat',json={'target':'urs','message':'Clarify the purpose statement.'})
+    assert first.status_code==200,first.text
+    second=client.post(prefix+'/chat',json={'target':'urs','message':'Add a second clarification.'})
+    assert second.status_code==409
+    assert 'already running' in second.json()['detail']
+
 def test_downstream_generation_receives_uploads_and_every_accepted_earlier_document(client,project):
     prefix=f'/api/projects/{project["id"]}';freeze(client,project)
     added=client.post(prefix+'/sources/notes',json={'title':'Implementation context','text':'The support team uses a documented escalation queue.'})
