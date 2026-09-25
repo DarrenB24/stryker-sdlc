@@ -8,7 +8,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from pypdf import PdfReader
 from docx import Document
 from PIL import Image
-from . import db, service, ai, changes, word_roundtrip, stage_word_roundtrip, exporter
+from . import db, service, ai, changes, word_roundtrip, stage_word_roundtrip, exporter, code_factory
 from .models import *
 
 @asynccontextmanager
@@ -234,6 +234,31 @@ def chat(pid:str,value:ChatInput):
             kind=('chat_edit' if has_draft else 'chat_urs') if value.target=='urs' else 'chat'
         dedup_key=service.dedup_key_for(kind,value.target if value.target in STAGES else '')
         return {'id':db.enqueue(c,pid,kind,payload,dedup_key),'message_id':mid}
+
+@app.get('/api/projects/{pid}/code-factory/status')
+def code_factory_status(pid: str):
+    with db.connect() as c:
+        db.project(c, pid)
+        gate = code_factory.readiness(c, pid)
+        job = c.execute("SELECT * FROM jobs WHERE project_id=? AND kind='code_factory' ORDER BY created_at DESC LIMIT 1", (pid,)).fetchone()
+    result = code_factory.status(pid)
+    result['gate'] = gate
+    result['job'] = db.job_view(job) if job else None
+    return result
+
+@app.post('/api/projects/{pid}/code-factory/start')
+def code_factory_start(pid: str):
+    with db.connect() as c:
+        db.project(c, pid)
+        if not code_factory.readiness(c, pid)['ready']:
+            raise ValueError('Design and Backlog must both be approved (and not stale) before starting the code factory.')
+        return {'id': db.enqueue(c, pid, 'code_factory', {'pid': pid}, dedup_key=f'code-factory:{pid}')}
+
+@app.post('/api/projects/{pid}/code-factory/open-vscode')
+def code_factory_open_vscode(pid: str):
+    with db.connect() as c:
+        db.project(c, pid)
+    return code_factory.open_in_vscode(pid)
 
 @app.post('/api/projects/{pid}/validate-azure')
 def validate_azure(pid:str):

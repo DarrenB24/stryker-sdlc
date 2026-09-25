@@ -183,3 +183,13 @@ input[type=checkbox]{accent-color:#171717}
 .stage-assistant-compose textarea{min-height:44px;max-height:110px;font-size:12px}
 .stage-assistant-compose button{width:36px;height:36px;padding:0;flex-shrink:0}
 @media(max-width:700px){.stage-assistant-popover{right:12px;left:12px;width:auto;bottom:78px}.stage-assistant-fab{right:16px;bottom:16px}}
+
+.code-factory-summary{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0 16px}
+.code-factory-tasks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.code-factory-tasks li{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:7px;font-size:12px;background:#fff}
+.code-factory-tasks li span:first-of-type{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.code-factory-tasks li small{color:#8a8b85;flex-shrink:0}
+.code-factory-tasks li .dot{width:8px;height:8px;border-radius:100%;background:#d7d7d1;flex-shrink:0}
+.code-factory-tasks li.green{border-color:#cfe7c8;background:#f3f9f1}
+.code-factory-tasks li.amber{border-color:#f1dd8a;background:#fffbe9}
+.code-factory-tasks li.red{border-color:#eec3bb;background:#fdf3f1}

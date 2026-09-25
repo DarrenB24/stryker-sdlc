@@ -68,7 +68,7 @@ def process_one(generator=None):
         r=c.execute("SELECT * FROM jobs WHERE status='queued' ORDER BY created_at LIMIT 1").fetchone()
         if not r:return False
         job=dict(r);payload=db.decode(r['input'])
-        progress={'chat_urs':'Preparing the first draft','chat_edit':'Preparing targeted edits','chat':'Answering from project context','chat_stage':'Drafting the selected deliverable','validate_ai':'Testing the Azure deployment','transcribe':'Transcribing interview audio','transcribe_prompt':'Transcribing draft instructions'}.get(job['kind'],'Working')
+        progress={'chat_urs':'Preparing the first draft','chat_edit':'Preparing targeted edits','chat':'Answering from project context','chat_stage':'Drafting the selected deliverable','validate_ai':'Testing the Azure deployment','transcribe':'Transcribing interview audio','transcribe_prompt':'Transcribing draft instructions','code_factory':'Running the code factory'}.get(job['kind'],'Working')
         c.execute("UPDATE jobs SET status='running',progress=?,updated_at=? WHERE id=?",(progress,db.now(),job['id']))
         if job['kind'].startswith('chat'):
             c.execute("UPDATE chat_messages SET status='running' WHERE id=?",(payload['message_id'],))
@@ -77,6 +77,9 @@ def process_one(generator=None):
         if kind=='export':
             from . import exporter
             output=exporter.export_stage(pid,job['id'],payload) if payload.get('artifact_id') else exporter.export_urs(pid,job['id'],payload)
+        elif kind=='code_factory':
+            from . import code_factory
+            output={'results':code_factory.run(pid)}
         elif kind=='validate_ai':output=ai.validate_text_connection()
         elif kind in ['transcribe','transcribe_prompt']:
             text=ai.transcribe(payload['path'])
