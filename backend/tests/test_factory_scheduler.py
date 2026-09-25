@@ -228,3 +228,45 @@ def test_class_a_dependent_becomes_ready_within_one_call_once_its_dependency_mer
         statuses = {r['id']: r['status'] for r in conn.execute('SELECT id, status FROM tasks')}
     assert merged_ids == {'base', 'dependent'}
     assert statuses == {'base': 'merged', 'dependent': 'merged'}
+
+
+def test_one_tasks_unhandled_exception_does_not_crash_the_whole_run(factory_env, target_repo, monkeypatch):
+    """Reproduces a real bug found live: an Azure call timing out mid-task
+    raised all the way out of run_ready_tasks(), crashing the entire run and
+    leaving every other in-flight task stuck at status='running' forever
+    (never picked up again, since only 'pending' tasks are ever scheduled).
+    A per-task exception must be handled like any other failure: retried
+    under the cap, locks released, and the rest of the run keeps going."""
+    repo, head = target_repo
+    with db.connect() as conn:
+        _insert_task(conn, 'flaky', ['unit-flaky'])
+        _insert_task(conn, 'fine', ['unit-fine'])
+
+    async def fake_run_task(run_id, cfg, task_id, repo_root, base_commit, build_command=None, test_command=None):
+        if task_id == 'flaky':
+            raise TimeoutError('Request timed out.')
+        wt = worktree.create(repo_root, task_id, base_commit)
+        (wt.path / f'{task_id}.txt').write_text(f'{task_id}\n')
+        with db.connect() as conn:
+            conn.execute("UPDATE tasks SET worktree=? WHERE id=?", (str(wt.path), task_id))
+        return verdict_module.Verdict(task_id=task_id, attempt=1, result='pass')
+
+    monkeypatch.setattr(task_worker, 'run_task', fake_run_task)
+    cfg = config.load()
+
+    results = asyncio.run(scheduler.run_ready_tasks(cfg, repo, head, test_command='true', max_parallel=4))
+
+    assert set(results) == {'flaky', 'fine'}  # the run completed instead of raising
+    assert results['flaky'].result == 'fail'
+    assert results['fine'].result == 'pass'
+    with db.connect() as conn:
+        flaky = conn.execute("SELECT status, retries FROM tasks WHERE id='flaky'").fetchone()
+        remaining_locks = conn.execute("SELECT * FROM locks WHERE task_id='flaky'").fetchall()
+        finding = conn.execute("SELECT detail FROM findings WHERE task_id='flaky'").fetchone()
+    # 'flaky' always raises, so the scheduler's own loop re-picks it up (it goes
+    # straight back to 'pending') each time until the retry cap escalates it --
+    # proving the fix holds across repeated exceptions, not just one.
+    assert flaky['status'] == 'escalated'
+    assert flaky['retries'] == 3
+    assert remaining_locks == []  # its unit lock was released every time, never left stuck
+    assert 'Request timed out' in finding['detail']  # the real error is recorded, not swallowed

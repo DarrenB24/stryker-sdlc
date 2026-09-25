@@ -58,6 +58,11 @@ _SCAFFOLD = {
         "app.get('/api/health', (_req, res) => res.json({ ok: true }));\n\n"
         "const port = process.env.PORT || 4000;\napp.listen(port, () => console.log(`API listening on ${port}`));\n"
     ),
+    'server/migrations/README.md': (
+        "# Migrations\n\nOne `.sql` file per migration, applied in filename order (e.g. "
+        "`0001_create_shops.sql`). A task that needs a schema change belongs here, not as "
+        "code embedded in `index.js`.\n"
+    ),
     'frontend/package.json': json.dumps({
         'name': 'frontend', 'private': True, 'type': 'module',
         'scripts': {'dev': 'vite', 'build': 'vite build'},
@@ -160,6 +165,18 @@ def run(pid: str) -> dict:
 
     os.environ['FACTORY_DATA_DIR'] = str(factory_data_dir(pid))
     factory_db.init()
+    with factory_db.connect() as fconn:
+        # A task can only be legitimately 'running' while a run_ready_tasks() call
+        # is executing - this is the only place that starts one, and it isn't
+        # running yet. Any 'running' row here is orphaned from a run that crashed
+        # (e.g. one task's Azure call timed out and, before the scheduler fix,
+        # took the whole run down with it) - put it back to 'pending' and drop
+        # its stale unit locks so it's picked up again instead of stuck forever.
+        stuck = [r['id'] for r in fconn.execute("SELECT id FROM tasks WHERE status='running'")]
+        for task_id in stuck:
+            fconn.execute("UPDATE tasks SET status='pending', updated_at=? WHERE id=?", (factory_db.now(), task_id))
+            fconn.execute('DELETE FROM locks WHERE task_id=?', (task_id,))
+
     cfg_data = json.loads(factory_config.DEFAULT_PATH.read_text())
     cfg_data['target_repo'] = {'kind': 'local_path', 'path': str(root)}
     cfg_data['limits']['max_parallel'] = 2

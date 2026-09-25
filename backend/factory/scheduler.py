@@ -1,5 +1,5 @@
 import asyncio, subprocess
-from . import db, graph, task_worker, merge_queue, integration, recovery
+from . import db, graph, task_worker, merge_queue, integration, recovery, verdict as verdict_module
 
 def _load_state(conn):
     """One snapshot of everything readiness needs."""
@@ -98,8 +98,27 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
     async def launch(task_id: str):
         run_id = db.uid()
         try:
-            verdict = await task_worker.run_task(run_id, config, task_id, repo_root, base_commit,
-                                                  build_command, test_command)
+            try:
+                verdict = await task_worker.run_task(run_id, config, task_id, repo_root, base_commit,
+                                                      build_command, test_command)
+            except Exception as exc:
+                # An exception here (e.g. an Azure call exceeding its client timeout) must
+                # be handled as a per-task failure like any other, not left to propagate:
+                # asyncio.wait()/.result() would re-raise it into this whole function's
+                # caller, crashing the entire run and stranding every other in-flight task
+                # at whatever status it happened to hold - a real bug, found live, where
+                # one task's timeout took down a run and left two unrelated tasks stuck at
+                # status='running' forever with nothing left to move them forward.
+                with db.connect() as conn:
+                    attempt = conn.execute('SELECT retries FROM tasks WHERE id=?', (task_id,)).fetchone()['retries'] + 1
+                    verdict = verdict_module.Verdict(
+                        task_id=task_id, attempt=attempt, result='fail',
+                        findings=[verdict_module.Finding(
+                            criterion='The agent pipeline must complete without an unhandled error',
+                            observed=f'{type(exc).__name__}: {exc}', kind='gap')])
+                    verdict_module.save(conn, verdict)
+                    conn.execute("UPDATE tasks SET status='failed', retries=?, updated_at=? WHERE id=?",
+                                 (attempt, db.now(), task_id))
         finally:
             _release_locks(task_id)
 
