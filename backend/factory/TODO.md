@@ -4,6 +4,34 @@ Tracked here rather than only in commit messages/chat, so anyone picking this
 up later (including a future session) doesn't have to reconstruct it. Update
 this file whenever a phase closes out a gap or opens a new one.
 
+## Temporary relaxation — make this strict again before trusting the output
+
+- **The task planner is currently allowed to guess.** `task_worker.py`'s
+  `PLAN_SYSTEM` originally required `needs_change_request: true` for *any*
+  ambiguity in a task's text — "do not guess your way past it." On request
+  (Sep 25, 2026), that was relaxed for now: an under-specified detail (an
+  exact schema, field, validation rule, etc.) gets a stated assumption and
+  a plan proceeds anyway, rather than stopping for a human. This was a live
+  problem, not theoretical — a real 56-task run against a real AI-generated
+  backlog came back 100% `change_request` once genuine architecture units
+  were in place, because the tasks themselves didn't specify things like a
+  DB schema.
+- **Why this matters:** the whole point of "enforce rules in code, not
+  prompts" (build plan) was that an LLM's restraint is not something to
+  rely on. This relaxation is exactly the opposite — it deliberately trades
+  away that restraint for a faster, less-blocked first pass. Every
+  assumption an implementer makes here is invisible to review unless
+  someone reads the diff/plan text; nothing routes it to a human by
+  construction anymore.
+- **To revert:** put back the original instruction — ambiguous task text
+  gets `needs_change_request: true`, not a guess — once there's an actual
+  need for that rigor (e.g. real safety-classified units, or QA asking for
+  it). `test_an_ambiguous_task_raises_a_change_request_instead_of_guessing`
+  (`tests/test_factory_task_worker.py`) still passes either way — it mocks
+  the model's reply directly, so it only proves the code correctly handles
+  a `needs_change_request: true` response, not that the model is likely to
+  send one. That test is not a substitute for reverting the prompt.
+
 ## Blocked on a human/QA decision — do not default these
 
 - **Safety class approval.** Every unit `units.py` proposes lands with

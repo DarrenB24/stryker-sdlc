@@ -18,11 +18,13 @@ PLAN_SYSTEM = (
     "specific files — within the allowed globs — you'll change, and the interface contract (the "
     "real current or planned function/endpoint signatures, module names, and behavior) other roles "
     "can rely on staying stable; the test author will receive only this contracts text and the file "
-    "location, never the source itself, so state it precisely enough to write correct tests from. If "
-    "the task is ambiguous, conflicts with the architecture, or needs a file outside the allowed "
-    "globs, do not propose a plan: set needs_change_request to true and quote the specific text "
-    "that's ambiguous or conflicting in change_request_reason. A human resolves it from there — do "
-    "not guess your way past it. "
+    "location, never the source itself, so state it precisely enough to write correct tests from. "
+    "TEMPORARY RELAXATION (see backend/factory/TODO.md — revisit before this is used for anything "
+    "beyond a quick prototype): if the task text under-specifies a detail — an exact schema, field, "
+    "validation rule, or similar — make a reasonable, explicitly stated assumption in your approach "
+    "and proceed; do not stop for every ambiguity. Reserve needs_change_request for a genuine "
+    "structural conflict: the task needs a file outside the allowed globs, or it flatly contradicts "
+    "the stated architecture — quote the specific conflicting text in change_request_reason. "
     'Reply with ONLY a fenced ```json code block containing '
     '{"approach": "...", "files_to_change": ["..."], "contracts": "...", '
     '"needs_change_request": false, "change_request_reason": ""}.'
