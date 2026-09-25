@@ -50,7 +50,8 @@ async def _propose_change_plan(run_id, config, task_row, unit_rows, wt: worktree
     to freeze an accurate contract; only the test author is kept fully blind."""
     registry = {k: v for k, v in tools.build_tools(wt, writable=False).items() if k in ('list_files', 'read_file')}
     prompt = _context_pack(task_row, unit_rows) + "\n\nPropose the change plan."
-    reply = await agent.run_agent(run_id, 'task_worker', config, PLAN_SYSTEM, prompt, registry, max_turns=8)
+    reply = await agent.run_agent(run_id, 'task_worker', config, PLAN_SYSTEM, prompt, registry,
+                                   max_turns=8, cwd=wt.path)
     return ChangePlan.model_validate(jsonreply.extract(reply))
 
 def _fetch_task_and_units(task_id: str):
@@ -150,7 +151,7 @@ async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: st
     async def run_implementer():
         registry = tools.build_tools(impl_wt, writable=True)
         await agent.run_agent(run_id, 'implementer', config, IMPLEMENTER_SYSTEM, implementer_prompt,
-                               registry, max_turns=20)
+                               registry, max_turns=20, cwd=impl_wt.path)
 
     async def run_test_author():
         # No unit file-glob allowlist here: that's the implementer's allowed
@@ -162,7 +163,19 @@ async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: st
             run_id, config, repo_root, base_commit, task_id, row, contracts_text, module_hint)
 
     _, test_wt = await asyncio.gather(run_implementer(), run_test_author())
-    _merge_test_files(test_wt, impl_wt, base_commit)
+
+    # Backend-agnostic backstop (provider.DelegatingBackend): the implementer's
+    # unit allowlist was enforced by write_file's own wrapper for a
+    # ToolCallingBackend, but a delegating CLI backend's file tools never go
+    # through that wrapper at all -- recheck what actually changed on disk.
+    scope_findings = [{'criterion': "Implementer may only edit files in its assigned unit",
+                        'observed': f, 'location': f, 'kind': 'contract_violation'}
+                       for f in worktree.allowlist_violations(impl_wt, base_commit)]
+    try:
+        _merge_test_files(test_wt, impl_wt, base_commit)
+    except PermissionError as e:
+        scope_findings.append({'criterion': 'Test author may only write test files',
+                                'observed': str(e), 'location': '', 'kind': 'contract_violation'})
     worktree.remove(test_wt)
 
     gate_results, raw = gates_module.run_gates(impl_wt, base_commit, config, row['safety_class'],
@@ -172,7 +185,7 @@ async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: st
     diff_text = _diff_text(impl_wt, base_commit)
     checker_findings = await checker_module.check(run_id, config, row, diff_text, gate_results)
 
-    all_findings = gate_findings + [f.model_dump() for f in checker_findings]
+    all_findings = scope_findings + gate_findings + [f.model_dump() for f in checker_findings]
     passed = gates_module.gates_pass(gate_results) and not all_findings
     result = verdict_module.Verdict(
         task_id=task_id, attempt=attempt, result='pass' if passed else 'fail',

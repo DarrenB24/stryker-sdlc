@@ -129,6 +129,31 @@ def test_allowlist_restricts_writes_but_not_reads(factory_env, git_repo):
     finally:
         worktree.remove(wt)
 
+def test_allowlist_violations_catches_writes_that_bypass_the_tool_wrapper_entirely(factory_env, git_repo):
+    # A delegating (CLI) backend's own file tools never go through
+    # write_file/resolve_writable() at all -- this simulates exactly that:
+    # writing straight to disk, the only path a CLI agent's built-in tools
+    # would actually take. allowlist_violations() is the backstop that
+    # still catches it (build plan: 'Enforce rules in code, not prompts').
+    repo, head = git_repo
+    wt = worktree.create(repo, 'task-2c', head, allowed_globs=['unit_a.py'])
+    try:
+        (wt.path / 'unit_a.py').write_text('edited via bypass, but allowed\n')
+        (wt.path / 'unit_b.py').write_text('edited via bypass, NOT allowed\n')
+        violations = worktree.allowlist_violations(wt, head)
+        assert violations == ['unit_b.py']
+    finally:
+        worktree.remove(wt)
+
+def test_allowlist_violations_is_a_noop_with_no_allowlist(factory_env, git_repo):
+    repo, head = git_repo
+    wt = worktree.create(repo, 'task-2d', head)  # no allowed_globs -> anything goes
+    try:
+        (wt.path / 'unit_a.py').write_text('anything goes\n')
+        assert worktree.allowlist_violations(wt, head) == []
+    finally:
+        worktree.remove(wt)
+
 
 # ── Provenance: every agent call is logged ─────────────────────────────────
 

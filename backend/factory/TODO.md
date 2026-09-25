@@ -28,6 +28,67 @@ this file whenever a phase closes out a gap or opens a new one.
   run. Treat the default as a placeholder to revisit once there's a real
   suite to time, not a considered number.
 
+## Swapping in a CLI agent (Claude Code, Codex CLI, ...) instead of the API
+
+Added Sep 25, 2026, on request, so the factory can later use a CLI coding
+agent for some or all roles instead of the raw Azure API. `provider.py` now
+defines two backend interfaces instead of one:
+
+- `ToolCallingBackend` — a raw model API (AzureBackend is the only one
+  implemented). `agent.py` owns the tool loop itself: it executes each call
+  and feeds the result back, turn by turn.
+- `DelegatingBackend` — a CLI coding agent that runs its *own* internal tool
+  loop against a working directory and hands back one final report.
+  `agent.py` doesn't execute anything for this kind; it just calls
+  `backend.run(cwd, task)` once.
+
+`agent.run_agent()` is the only place that inspects which kind a role's
+`provider` resolves to (checked in this session by
+`test_role_modules_never_choose_the_backend_kind_themselves`) — no role
+module (`units.py`, `task_worker.py`, `test_author.py`, `checker.py`, ...)
+imports either interface or knows which kind ran. Swapping a role to a CLI
+agent later is: implement a `DelegatingBackend` subclass, register it via
+`provider.register_backend(name, cls)`, and change that role's `"provider"`
+in `configs/default.json`. `provider.ClaudeCLIBackend` is a **reference
+template only** — plausible headless-mode flags (`-p`, `--output-format
+json`, `--permission-mode bypassPermissions`, `--allowedTools`), not
+registered in `BACKENDS` by default, and never actually invoked (spawning a
+real nested CLI agent from in here wasn't appropriate to test). Verify its
+exact flags/output shape against the installed CLI version before opting a
+role into it. A Codex CLI equivalent doesn't exist yet at all.
+
+What changes about the safety guarantees when a role moves to a
+`DelegatingBackend`, and what doesn't:
+
+- **Still solid, unconditionally:** the test author's blindness. Its
+  worktree is a separate checkout from *before* the implementer's diff
+  exists — there's nothing to read regardless of what tools the backend
+  has, because the diff isn't physically present yet, not because we
+  withheld a `read_file` tool.
+- **Weaker unless backed up — and now backed up:** the implementer's
+  per-unit file allowlist and "test author may only write test files" were
+  enforced by `tools.py`'s `write_file` wrapper refusing the call. A
+  delegating backend's own file tools never go through that wrapper at
+  all. `worktree.allowlist_violations()` and the rewritten
+  `test_author.changed_test_files()` are the backend-agnostic backstop:
+  they check what actually changed on disk *after* the agent finishes,
+  regardless of which kind ran, and `task_worker.run_task()` now always
+  calls both and turns a violation into a `contract_violation` finding
+  rather than trusting either backend's restraint. Verified by directly
+  simulating a bypassing write (straight to `cwd`, skipping `tools.py`
+  entirely) in `test_an_out_of_scope_write_that_bypasses_the_tool_wrapper_is_still_caught`.
+- **Weaker, not backed up yet:** per-turn provenance. A delegating run logs
+  one entry for the whole call, not a step-by-step trace — there's no
+  per-turn boundary to log. Token/cost accounting from the CLI's own JSON
+  output also isn't parsed into provenance yet.
+- A role calling a `DelegatingBackend` must be given a `cwd`
+  (`agent.run_agent(..., cwd=worktree_path)`); the read-only planner step,
+  the implementer, and the test author all pass one today. The pure-text
+  roles (`task_unit_assigner`, `dependency_mapper`, `per_task_checker`,
+  `integration_checker`) don't have a natural worktree and would need a
+  scratch directory if ever pointed at a delegating backend — not built,
+  since none of them need file access today.
+
 ## Known, accepted gap
 
 - **"Different model/vendor" independence is not real yet.** The build plan

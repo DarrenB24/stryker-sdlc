@@ -52,16 +52,18 @@ async def write_tests(run_id: str, config, repo_root, base_commit: str, task_id:
               f"Interface contracts:\n{contracts_text or '(none supplied)'}\n\n"
               f"Target file(s) to import from (location only, not contents): {module_hint or '(not supplied)'}\n\n"
               "Write tests for this requirement.")
-    await agent.run_agent(run_id, 'test_author', config, SYSTEM, prompt, registry, max_turns=20)
+    await agent.run_agent(run_id, 'test_author', config, SYSTEM, prompt, registry, max_turns=20, cwd=wt.path)
     return wt
 
 def changed_test_files(wt: worktree.Worktree, base_commit: str) -> list[str]:
-    """Every file the test author actually touched — guaranteed to be test
-    files only, since write_test_file() never allowed anything else. Stages
-    first so brand-new (untracked) files show up too, not just edits to
-    files that existed at base_commit."""
-    import subprocess
-    subprocess.run(['git', 'add', '-A'], cwd=wt.path, check=True, capture_output=True, text=True)
-    diff = subprocess.run(['git', 'diff', '--name-only', '--cached', base_commit], cwd=wt.path,
-                          capture_output=True, text=True)
-    return [line for line in diff.stdout.splitlines() if line.strip()]
+    """Every file the test author actually touched. For a ToolCallingBackend
+    this is guaranteed to be test files only, since write_test_file() never
+    allowed anything else — but a DelegatingBackend's own file tools don't
+    go through that wrapper at all (provider.DelegatingBackend), so this
+    re-checks on disk regardless of which kind ran and raises rather than
+    silently merging a non-test file in."""
+    changed = worktree.changed_files(wt.path, base_commit)
+    non_test = [f for f in changed if 'test' not in f.rsplit('/', 1)[-1].lower()]
+    if non_test:
+        raise PermissionError(f"test author touched non-test file(s), discarding this attempt: {non_test}")
+    return changed

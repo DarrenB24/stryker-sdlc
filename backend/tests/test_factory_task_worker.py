@@ -214,3 +214,34 @@ def test_seeded_defect_missing_from_implementation_is_caught_by_the_test_authors
         entries = provenance.for_run(conn, run_id)
     test_author_calls = [call for e in entries if e['agent_role'] == 'test_author' for call in e['tool_calls']]
     assert all(call['name'] not in ('read_file', 'list_files') for call in test_author_calls)
+
+
+def test_an_out_of_scope_write_that_bypasses_the_tool_wrapper_is_still_caught(
+        factory_env, calc_repo, calc_task, monkeypatch):
+    # Simulates exactly what a delegating (CLI) backend would do: its own
+    # file tools write straight to cwd, never through tools.py's write_file
+    # wrapper at all. If only the wrapper enforced the unit allowlist, this
+    # would slip through silently. worktree.allowlist_violations() is the
+    # backend-agnostic backstop that catches it regardless.
+    repo, head = calc_repo
+    real_agent_run_agent = task_worker.agent.run_agent
+
+    async def run_agent_maybe_bypassing(run_id, role, cfg, system, task, tools_, max_turns=20, cwd=None):
+        if role == 'implementer':
+            (cwd / 'rogue_outside_unit.py').write_text('planted directly on disk, not via write_file\n')
+            return 'Done (via direct filesystem write).'
+        return await real_agent_run_agent(run_id, role, cfg, system, task, tools_, max_turns, cwd=cwd)
+
+    fake_client = _fake_client({
+        'plan': [_FakeResponse(output=[], output_text=PLAN_JSON)],
+        'test_author': _default_test_author_turns(),
+        'checker': [_FakeResponse(output=[], output_text=NO_FINDINGS_JSON)],
+    })
+    monkeypatch.setattr(ai, 'client', lambda: fake_client)
+    monkeypatch.setattr(task_worker.agent, 'run_agent', run_agent_maybe_bypassing)
+
+    cfg = config.load()
+    result = asyncio.run(task_worker.run_task(db.uid(), cfg, calc_task, repo, head, test_command=TEST_CMD))
+
+    assert result.result == 'fail'
+    assert any(f.kind == 'contract_violation' and 'rogue_outside_unit.py' in f.observed for f in result.findings)

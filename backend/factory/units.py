@@ -58,7 +58,7 @@ async def propose(run_id: str, config, repo_root, base_commit: str):
         task = ('Repo file listing (relative paths):\n' + '\n'.join(file_list) +
                 '\n\nPropose the architecture units.')
         reply = await agent.run_agent(run_id, 'architecture_mapper', config, SYSTEM, task,
-                                       registry, max_turns=12)
+                                       registry, max_turns=12, cwd=wt.path)
         parsed = UnitProposals.model_validate(jsonreply.extract(reply))
         return parsed.units, uncovered_files(file_list, parsed.units)
     finally:

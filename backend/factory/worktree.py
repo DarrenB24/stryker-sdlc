@@ -54,3 +54,24 @@ def create(repo_root, task_id: str, base_commit: str, allowed_globs=None) -> Wor
 def remove(wt: Worktree):
     subprocess.run(['git', 'worktree', 'remove', '--force', str(wt.path)],
                     cwd=wt.repo_root, check=True, capture_output=True, text=True)
+
+def changed_files(path, base_commit: str) -> list[str]:
+    """Every file that differs from base_commit in this worktree's current
+    working tree, staged first so brand-new (untracked) files are included
+    too, not just edits to files that already existed at base_commit."""
+    subprocess.run(['git', 'add', '-A'], cwd=path, check=True, capture_output=True, text=True)
+    diff = subprocess.run(['git', 'diff', '--name-only', '--cached', base_commit], cwd=path,
+                          capture_output=True, text=True)
+    return [line for line in diff.stdout.splitlines() if line.strip()]
+
+def allowlist_violations(wt: Worktree, base_commit: str) -> list[str]:
+    """Backend-agnostic enforcement: checks what actually changed on disk
+    against the allowlist, regardless of whether the write went through our
+    own write_file tool (which already refuses this) or a delegating CLI
+    backend's own file tools (which don't go through that wrapper at all —
+    see provider.DelegatingBackend). Empty allowed_globs means anything in
+    the worktree is fine, matching resolve_writable()'s own semantics."""
+    if not wt.allowed_globs:
+        return []
+    changed = changed_files(wt.path, base_commit)
+    return [f for f in changed if not any(fnmatch.fnmatch(f, pattern) for pattern in wt.allowed_globs)]
