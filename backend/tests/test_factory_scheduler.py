@@ -22,11 +22,11 @@ def target_repo(tmp_path, factory_env):
     head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
     return repo, head
 
-def _insert_task(conn, task_id, units, status='pending', created_at=None):
+def _insert_task(conn, task_id, units, status='pending', created_at=None, safety_class=None):
     conn.execute(
         "INSERT INTO tasks(id,backlog_text,req_ids,units,safety_class,status,retries,branch_base_commit,"
-        "worktree,created_at,updated_at) VALUES(?,?,?,?,NULL,?,0,'','',?,?)",
-        (task_id, f'TASK: {task_id}', '[]', db.dump(units), status, created_at or db.now(), db.now()))
+        "worktree,created_at,updated_at) VALUES(?,?,?,?,?,?,0,'','',?,?)",
+        (task_id, f'TASK: {task_id}', '[]', db.dump(units), safety_class, status, created_at or db.now(), db.now()))
 
 def _insert_dep(conn, task_id, depends_on):
     conn.execute('INSERT INTO deps(task_id, depends_on_task_id, source) VALUES(?,?,?)',
@@ -43,13 +43,15 @@ def test_ten_independent_tasks_run_in_parallel_with_no_lock_violations(factory_e
 
     async def fake_run_task(run_id, cfg, task_id, repo_root, base_commit, build_command=None, test_command=None):
         wt = worktree.create(repo_root, task_id, base_commit)  # real git worktree, to catch real concurrency issues
+        (wt.path / f'{task_id}.txt').write_text(f'{task_id}\n')
+        with db.connect() as conn:
+            conn.execute("UPDATE tasks SET worktree=? WHERE id=?", (str(wt.path), task_id))
         concurrent['now'] += 1
         concurrent['peak'] = max(concurrent['peak'], concurrent['now'])
         try:
             await asyncio.sleep(0.05)  # force real overlap between concurrently-running tasks
         finally:
             concurrent['now'] -= 1
-            worktree.remove(wt)
         return verdict_module.Verdict(task_id=task_id, attempt=1, result='pass')
 
     monkeypatch.setattr(task_worker, 'run_task', fake_run_task)
@@ -62,10 +64,9 @@ def test_ten_independent_tasks_run_in_parallel_with_no_lock_violations(factory_e
     with db.connect() as conn:
         statuses = {r['id']: r['status'] for r in conn.execute('SELECT id, status FROM tasks')}
         remaining_locks = conn.execute('SELECT * FROM locks').fetchall()
-    # the scheduler's own responsibility is flipping pending -> running before
-    # launch; the running -> checked/failed transition is task_worker.run_task's
-    # job, which this test replaces with a fake, so it's out of scope here.
-    assert all(s == 'running' for s in statuses.values())
+        merged_ids = {r['task_id'] for r in conn.execute('SELECT task_id FROM merges')}
+    assert all(s == 'merged' for s in statuses.values())
+    assert merged_ids == {f't{i}' for i in range(10)}
     assert remaining_locks == []  # every lock released once its task finished
     assert concurrent['peak'] >= 2  # real overlap happened -- this wasn't accidentally serial
     assert concurrent['peak'] <= 4  # and never exceeded max_parallel
@@ -83,6 +84,10 @@ def test_two_tasks_on_the_same_unit_never_run_concurrently(factory_env, target_r
         if active:  # something else with an overlapping unit is already running
             violations.append((task_id, set(active)))
         active.add(task_id)
+        wt = worktree.create(repo_root, task_id, base_commit)
+        (wt.path / f'{task_id}.txt').write_text(f'{task_id}\n')
+        with db.connect() as conn:
+            conn.execute("UPDATE tasks SET worktree=? WHERE id=?", (str(wt.path), task_id))
         try:
             await asyncio.sleep(0.05)
         finally:
@@ -107,16 +112,26 @@ def test_dependent_task_waits_correctly_when_nothing_has_merged_yet(factory_env,
 
     async def fake_run_task(run_id, cfg, task_id, repo_root, base_commit, build_command=None, test_command=None):
         ran.append(task_id)
+        wt = worktree.create(repo_root, task_id, base_commit)
+        (wt.path / f'{task_id}.txt').write_text(f'{task_id}\n')
+        with db.connect() as conn:
+            conn.execute("UPDATE tasks SET worktree=? WHERE id=?", (str(wt.path), task_id))
         return verdict_module.Verdict(task_id=task_id, attempt=1, result='pass')
 
     monkeypatch.setattr(task_worker, 'run_task', fake_run_task)
     cfg = config.load()
     results = asyncio.run(scheduler.run_ready_tasks(cfg, repo, head, test_command='true'))
 
-    # 'base' has no Phase 5 merge queue to actually merge it during this call,
-    # so 'dependent' correctly never becomes ready -- waiting, not erroring.
+    # 'base' actually merges for real now (Phase 5 is wired in) -- but
+    # 'dependent' has no human-approved safety class, so it defaults to the
+    # strict policy requiring *certification*, not just a merge. Since
+    # certification (Phase 6) doesn't exist yet, 'dependent' still correctly
+    # never becomes ready this call -- waiting, not erroring.
     assert ran == ['base']
     assert set(results) == {'base'}
+    with db.connect() as conn:
+        merged_ids = {r['task_id'] for r in conn.execute('SELECT task_id FROM merges')}
+    assert merged_ids == {'base'}
     with db.connect() as conn:
         dependent_status = conn.execute("SELECT status FROM tasks WHERE id='dependent'").fetchone()['status']
     assert dependent_status == 'pending'
@@ -138,6 +153,10 @@ def test_priority_runs_the_task_that_unblocks_the_most_others_first(factory_env,
 
     async def fake_run_task(run_id, cfg, task_id, repo_root, base_commit, build_command=None, test_command=None):
         launch_order.append(task_id)
+        wt = worktree.create(repo_root, task_id, base_commit)
+        (wt.path / f'{task_id}.txt').write_text(f'{task_id}\n')
+        with db.connect() as conn:
+            conn.execute("UPDATE tasks SET worktree=? WHERE id=?", (str(wt.path), task_id))
         return verdict_module.Verdict(task_id=task_id, attempt=1, result='pass')
 
     monkeypatch.setattr(task_worker, 'run_task', fake_run_task)
@@ -147,3 +166,39 @@ def test_priority_runs_the_task_that_unblocks_the_most_others_first(factory_env,
     asyncio.run(scheduler.run_ready_tasks(cfg, repo, head, test_command='true', max_parallel=1))
 
     assert launch_order[0] == 'popular'  # unblocks 2 others vs. lonely's 0
+
+
+def test_class_a_dependent_becomes_ready_within_one_call_once_its_dependency_merges(
+        factory_env, target_repo, monkeypatch):
+    # Phase 4 could only prove a dependent correctly *waits*, since nothing
+    # could ever merge yet. Now that Phase 5's merge queue is wired into the
+    # scheduler, a Class A dependent should actually unblock once its
+    # dependency's merges row lands -- within this same call, no second
+    # invocation needed.
+    repo, head = target_repo
+    with db.connect() as conn:
+        _insert_task(conn, 'base', ['u-base'], created_at='2026-01-01T00:00:00')
+        _insert_task(conn, 'dependent', ['u-dep'], created_at='2026-01-02T00:00:00', safety_class='A')
+        _insert_dep(conn, 'dependent', 'base')
+
+    launch_order = []
+
+    async def fake_run_task(run_id, cfg, task_id, repo_root, base_commit, build_command=None, test_command=None):
+        launch_order.append(task_id)
+        wt = worktree.create(repo_root, task_id, base_commit)
+        (wt.path / f'{task_id}.txt').write_text(f'{task_id}\n')
+        with db.connect() as conn:
+            conn.execute("UPDATE tasks SET worktree=? WHERE id=?", (str(wt.path), task_id))
+        return verdict_module.Verdict(task_id=task_id, attempt=1, result='pass')
+
+    monkeypatch.setattr(task_worker, 'run_task', fake_run_task)
+    cfg = config.load()
+    results = asyncio.run(scheduler.run_ready_tasks(cfg, repo, head, test_command='true', max_parallel=4))
+
+    assert launch_order == ['base', 'dependent']
+    assert set(results) == {'base', 'dependent'}
+    with db.connect() as conn:
+        merged_ids = {r['task_id'] for r in conn.execute('SELECT task_id FROM merges')}
+        statuses = {r['id']: r['status'] for r in conn.execute('SELECT id, status FROM tasks')}
+    assert merged_ids == {'base', 'dependent'}
+    assert statuses == {'base': 'merged', 'dependent': 'merged'}

@@ -1,5 +1,5 @@
-import asyncio
-from . import db, graph, task_worker
+import asyncio, subprocess
+from . import db, graph, task_worker, merge_queue
 
 def _load_state(conn):
     """One snapshot of everything readiness needs. certified_ids is always
@@ -47,22 +47,36 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
                           max_parallel: int | None = None) -> dict:
     """Run every currently-schedulable task to a verdict, respecting unit
     locks and MAX_PARALLEL, until nothing more is ready. Returns
-    {task_id: Verdict}. Doesn't decide merges (Phase 5) — a task whose
-    dependency hasn't merged/certified during this call simply stays
-    pending; that's correct behavior, not an error, given no merge queue
-    exists yet to move a dependency into 'merged' state.
+    {task_id: Verdict} — the per-task check verdict, not the merge outcome;
+    query tasks.status or the merges table for that. A passing task is
+    committed and fed straight into the serialized merge queue, which is
+    what lets a Class A dependent become ready later in this same call, once
+    its dependency's merges row actually exists.
     """
     max_parallel = max_parallel or config.limit('max_parallel')
     results: dict = {}
     running: dict[str, asyncio.Task] = {}
+    merge_lock = asyncio.Lock()
 
     async def launch(task_id: str):
         run_id = db.uid()
         try:
-            return await task_worker.run_task(run_id, config, task_id, repo_root, base_commit,
-                                               build_command, test_command)
+            verdict = await task_worker.run_task(run_id, config, task_id, repo_root, base_commit,
+                                                  build_command, test_command)
         finally:
             _release_locks(task_id)
+        if verdict.result == 'pass':
+            with db.connect() as conn:
+                wt_path = conn.execute('SELECT worktree FROM tasks WHERE id=?', (task_id,)).fetchone()['worktree']
+            merge_queue.commit_worktree(wt_path, task_id)
+            outcome = await merge_queue.merge_task(merge_lock, repo_root, task_id, wt_path, base_commit, test_command)
+            if outcome['status'] == 'merged':
+                subprocess.run(['git', 'worktree', 'remove', '--force', wt_path],
+                               cwd=repo_root, capture_output=True, text=True)
+            # a rebase conflict or failed re-test leaves the worktree in place and
+            # the task at status='merge_conflict' — Phase 7 (Recovery) decides what
+            # happens next; this scheduler doesn't retry or escalate on its own.
+        return verdict
 
     while True:
         with db.connect() as conn:
