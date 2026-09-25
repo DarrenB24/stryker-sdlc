@@ -142,3 +142,6 @@ def init():
             db.execute("ALTER TABLE baseline ADD COLUMN pending_fix_task_id TEXT NOT NULL DEFAULT ''")
         if 'fix_attempts' not in baseline_columns:
             db.execute('ALTER TABLE baseline ADD COLUMN fix_attempts INTEGER NOT NULL DEFAULT 0')
+        task_columns = {r['name'] for r in db.execute('PRAGMA table_info(tasks)')}
+        if 'human_note' not in task_columns:
+            db.execute("ALTER TABLE tasks ADD COLUMN human_note TEXT NOT NULL DEFAULT ''")

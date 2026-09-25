@@ -52,6 +52,11 @@ def _context_pack(task_row, unit_rows, prior_findings=None) -> str:
         findings_lines = '\n'.join(f"- {f}" for f in prior_findings)
         pack += (f"\n\nThis is a retry. A previous attempt at this task failed for these reasons — "
                  f"address them, don't repeat them:\n{findings_lines}")
+    if task_row.get('human_note'):
+        # A human answered an earlier change_request or escalation for this
+        # task (see workspace/code_factory.py's resolve_human_item) — that
+        # answer is authoritative and overrides any earlier assumption.
+        pack += f"\n\nA human has answered a question about this task:\n{task_row['human_note']}"
     return pack
 
 async def _propose_change_plan(run_id, config, task_row, unit_rows, wt: worktree.Worktree,

@@ -207,6 +207,56 @@ def status(pid: str) -> dict:
         t['merged'] = t['id'] in merged
     return {'started': True, 'tasks': tasks, 'repo_path': str(repo_dir(pid))}
 
+def list_human_items(pid: str) -> list[dict]:
+    """Everything currently waiting on a person: an open change request (the
+    planner refused to guess) and any task that exhausted its retry cap
+    (escalated). Each carries enough of the real reason to actually answer
+    it, not just a status label."""
+    db_path = factory_data_dir(pid) / 'factory.sqlite3'
+    if not db_path.exists():
+        return []
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    try:
+        items = []
+        for r in conn.execute(
+                "SELECT cr.id as cr_id, cr.task_id, cr.reason, t.backlog_text FROM change_requests cr "
+                "JOIN tasks t ON t.id=cr.task_id WHERE cr.status='open' ORDER BY cr.created_at"):
+            items.append({'kind': 'change_request', 'task_id': r['task_id'],
+                          'title': r['backlog_text'].split('\n')[0], 'reason': r['reason']})
+        for r in conn.execute("SELECT id, backlog_text FROM tasks WHERE status='escalated' ORDER BY updated_at"):
+            latest = conn.execute('SELECT findings FROM verdicts WHERE task_id=? ORDER BY attempt DESC LIMIT 1',
+                                   (r['id'],)).fetchone()
+            findings = json.loads(latest['findings']) if latest and latest['findings'] else []
+            reason = ' · '.join(f"{f.get('criterion', '')}: {f.get('observed', '')}" for f in findings)[:600]
+            items.append({'kind': 'escalated', 'task_id': r['id'], 'title': r['backlog_text'].split('\n')[0],
+                          'reason': reason or 'Exceeded the retry cap; no findings were recorded.'})
+    finally:
+        conn.close()
+    return items
+
+def resolve_human_item(pid: str, task_id: str, answer: str) -> dict:
+    """A human answers a change request or an escalation. The task goes
+    back to 'pending' with a fresh retry budget and the answer attached, so
+    the very next planner attempt reads it (task_worker.py's _context_pack)
+    instead of hitting the exact same wall again."""
+    answer = answer.strip()
+    if not answer:
+        raise ValueError('Enter an answer before sending it back to the factory.')
+    os.environ['FACTORY_DATA_DIR'] = str(factory_data_dir(pid))
+    from factory import db as factory_db
+    factory_db.init()
+    with factory_db.connect() as conn:
+        row = conn.execute('SELECT status FROM tasks WHERE id=?', (task_id,)).fetchone()
+        if not row:
+            raise LookupError('Task not found.')
+        if row['status'] not in ('change_request', 'escalated'):
+            raise ValueError('This task is not currently waiting on a human answer.')
+        conn.execute("UPDATE change_requests SET status='resolved' WHERE task_id=? AND status='open'", (task_id,))
+        conn.execute("UPDATE tasks SET status='pending', retries=0, human_note=?, updated_at=? WHERE id=?",
+                     (answer, factory_db.now(), task_id))
+    return {'task_id': task_id, 'status': 'pending'}
+
 def open_in_vscode(pid: str) -> dict:
     path = repo_dir(pid)
     if not path.exists():

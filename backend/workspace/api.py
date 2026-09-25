@@ -254,6 +254,24 @@ def code_factory_start(pid: str):
             raise ValueError('Design and Backlog must both be approved (and not stale) before starting the code factory.')
         return {'id': db.enqueue(c, pid, 'code_factory', {'pid': pid}, dedup_key=f'code-factory:{pid}')}
 
+@app.get('/api/projects/{pid}/code-factory/human-items')
+def code_factory_human_items(pid: str):
+    with db.connect() as c:
+        db.project(c, pid)
+    return {'items': code_factory.list_human_items(pid)}
+
+@app.post('/api/projects/{pid}/code-factory/human-items/{task_id}/resolve')
+def code_factory_resolve_human_item(pid: str, task_id: str, value: HumanAnswerInput):
+    with db.connect() as c:
+        db.project(c, pid)
+    result = code_factory.resolve_human_item(pid, task_id, value.answer)
+    with db.connect() as c:
+        try:
+            db.enqueue(c, pid, 'code_factory', {'pid': pid}, dedup_key=f'code-factory:{pid}')
+        except ValueError:
+            pass  # a run is already queued/running - the resolved task will be picked up by it
+    return result
+
 @app.post('/api/projects/{pid}/code-factory/open-vscode')
 def code_factory_open_vscode(pid: str):
     with db.connect() as c:

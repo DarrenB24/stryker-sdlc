@@ -180,6 +180,9 @@ class BacklogLayerInput(Model):
     layer: Literal['stories','tasks']
     draft: StageDraft
 
+class HumanAnswerInput(Model):
+    answer: str = Field(min_length=1, max_length=4000)
+
 class RunInput(Model):
     kind: Literal['draft','review','questions','stage']
     stage: str = ''

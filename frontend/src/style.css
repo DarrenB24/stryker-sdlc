@@ -193,3 +193,9 @@ input[type=checkbox]{accent-color:#171717}
 .code-factory-tasks li.green{border-color:#cfe7c8;background:#f3f9f1}
 .code-factory-tasks li.amber{border-color:#f1dd8a;background:#fffbe9}
 .code-factory-tasks li.red{border-color:#eec3bb;background:#fdf3f1}
+.human-items-modal{width:min(560px,100%)}
+.human-item{border:1px solid var(--line);border-radius:9px;padding:14px 16px;margin:14px 0}
+.human-item header{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.human-item p{font-size:12px;margin:0 0 10px}
+.human-item textarea{min-height:64px}
+.human-item .actions{margin-top:10px;justify-content:flex-end}
