@@ -1,22 +1,31 @@
+import asyncio, shutil, subprocess
 from pydantic import BaseModel, Field
-from . import db, worktree, tools, agent, jsonreply, gates as gates_module, verdict as verdict_module
+from . import (db, worktree, tools, agent, jsonreply, test_author as test_author_module,
+               checker as checker_module, gates as gates_module, verdict as verdict_module)
 
 class ChangePlan(BaseModel):
     approach: str = ''
     files_to_change: list[str] = Field(default_factory=list)
+    contracts: str = ''
     needs_change_request: bool = False
     change_request_reason: str = ''
 
 PLAN_SYSTEM = (
     "You are a task worker planning one backlog task before any code is written. Given the task "
     "text, its requirement IDs, and the architecture unit(s) you may touch (with their allowed file "
-    "globs), decide a concrete approach and which specific files — within the allowed globs — you'll "
-    "change. If the task is ambiguous, conflicts with the architecture, or needs a file outside the "
-    "allowed globs, do not propose a plan: set needs_change_request to true and quote the specific "
-    "text that's ambiguous or conflicting in change_request_reason. A human resolves it from there — "
-    "do not guess your way past it. "
+    "globs), use list_files and read_file to see the actual current interface — do not guess a "
+    "signature or calling convention you haven't verified. Then decide a concrete approach, which "
+    "specific files — within the allowed globs — you'll change, and the interface contract (the "
+    "real current or planned function/endpoint signatures, module names, and behavior) other roles "
+    "can rely on staying stable; the test author will receive only this contracts text and the file "
+    "location, never the source itself, so state it precisely enough to write correct tests from. If "
+    "the task is ambiguous, conflicts with the architecture, or needs a file outside the allowed "
+    "globs, do not propose a plan: set needs_change_request to true and quote the specific text "
+    "that's ambiguous or conflicting in change_request_reason. A human resolves it from there — do "
+    "not guess your way past it. "
     'Reply with ONLY a fenced ```json code block containing '
-    '{"approach": "...", "files_to_change": ["..."], "needs_change_request": false, "change_request_reason": ""}.'
+    '{"approach": "...", "files_to_change": ["..."], "contracts": "...", '
+    '"needs_change_request": false, "change_request_reason": ""}.'
 )
 
 IMPLEMENTER_SYSTEM = (
@@ -35,9 +44,13 @@ def _context_pack(task_row, unit_rows) -> str:
             f"Requirement IDs: {', '.join(db.decode(task_row['req_ids']) or []) or 'none'}\n\n"
             f"Units you may touch:\n{unit_lines or '(none assigned)'}")
 
-async def _propose_change_plan(conn, run_id, config, task_row, unit_rows) -> ChangePlan:
+async def _propose_change_plan(conn, run_id, config, task_row, unit_rows, wt: worktree.Worktree) -> ChangePlan:
+    """Read-only access to the real current code, bound to the same worktree
+    the implementer will use — the planner needs to see the actual interface
+    to freeze an accurate contract; only the test author is kept fully blind."""
+    registry = {k: v for k, v in tools.build_tools(wt, writable=False).items() if k in ('list_files', 'read_file')}
     prompt = _context_pack(task_row, unit_rows) + "\n\nPropose the change plan."
-    reply = await agent.run_agent(conn, run_id, 'task_worker', config, PLAN_SYSTEM, prompt, {}, max_turns=4)
+    reply = await agent.run_agent(conn, run_id, 'task_worker', config, PLAN_SYSTEM, prompt, registry, max_turns=8)
     return ChangePlan.model_validate(jsonreply.extract(reply))
 
 def _unit_rows_for(conn, unit_ids: list[str]) -> list:
@@ -46,12 +59,52 @@ def _unit_rows_for(conn, unit_ids: list[str]) -> list:
     placeholders = ','.join('?' * len(unit_ids))
     return conn.execute(f'SELECT * FROM units WHERE id IN ({placeholders})', unit_ids).fetchall()
 
+def _merge_test_files(test_wt: worktree.Worktree, impl_wt: worktree.Worktree, base_commit: str) -> list[str]:
+    """Copy every file the (blind) test author touched into the implementer's
+    worktree. Its worktree is removed by the caller once this is done — the
+    merged copy is the only trace of it that survives."""
+    changed = test_author_module.changed_test_files(test_wt, base_commit)
+    for rel_path in changed:
+        src = test_wt.path / rel_path
+        dst = impl_wt.path / rel_path
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst)
+    return changed
+
+GENERATED_ARTIFACT_DIRS = ('__pycache__', '.pytest_cache', '.mypy_cache')
+
+def _clean_generated_artifacts(wt: worktree.Worktree):
+    """Running the test gate leaves bytecode caches and similar behind.
+    These are byproducts of running the gates, not part of the change —
+    left alone, they'd show up as untracked 'new files' in the diff and
+    get misread as scope creep the implementer added."""
+    for dir_name in GENERATED_ARTIFACT_DIRS:
+        for p in wt.path.rglob(dir_name):
+            if p.is_dir():
+                shutil.rmtree(p, ignore_errors=True)
+    for p in wt.path.rglob('*.pyc'):
+        p.unlink(missing_ok=True)
+
+def _diff_text(wt: worktree.Worktree, base_commit: str) -> str:
+    """Full diff including new/untracked files, for the checker to read.
+    Staging here is local to this throwaway worktree — nothing is pushed
+    or merged by this step."""
+    _clean_generated_artifacts(wt)
+    subprocess.run(['git', 'add', '-A'], cwd=wt.path, check=True, capture_output=True, text=True)
+    diff = subprocess.run(['git', 'diff', '--cached', base_commit], cwd=wt.path, capture_output=True, text=True)
+    return diff.stdout
+
 async def run_task(conn, run_id: str, config, task_id: str, repo_root, base_commit: str,
                     build_command: str | None = None, test_command: str | None = None) -> verdict_module.Verdict:
     """Take one task from a fresh worktree to a saved, structured verdict.
-    Phase 2 scope: one implementer, no test author yet (Phase 3), no
-    agentic completeness checker yet (Phase 3) — the verdict here comes
-    from deterministic gates only.
+
+    Independence (build plan Phase 3): the test author runs in its own
+    worktree checked out from base_commit, in parallel with the implementer,
+    with no read_file/list_files tool at all — there is no implementation
+    file it could read even if it tried. The checker then judges the merged
+    diff against the task text and gate results alone, never the
+    implementer's reasoning (which was never persisted anywhere it could see
+    it in the first place).
     """
     row = conn.execute('SELECT * FROM tasks WHERE id=?', (task_id,)).fetchone()
     if not row:
@@ -59,36 +112,59 @@ async def run_task(conn, run_id: str, config, task_id: str, repo_root, base_comm
     attempt = row['retries'] + 1
     unit_ids = db.decode(row['units']) or []
     unit_rows = _unit_rows_for(conn, unit_ids)
+    allowed_globs = [g for u in unit_rows for g in (db.decode(u['file_globs']) or [])]
 
-    plan = await _propose_change_plan(conn, run_id, config, row, unit_rows)
+    impl_wt = worktree.create(repo_root, task_id, base_commit, allowed_globs=allowed_globs)
+
+    plan = await _propose_change_plan(conn, run_id, config, row, unit_rows, impl_wt)
     if plan.needs_change_request:
         conn.execute(
             'INSERT INTO change_requests(id, task_id, reason, quoted_source_text, status, created_at) '
             'VALUES(?,?,?,?,?,?)',
             (db.uid(), task_id, plan.change_request_reason, row['backlog_text'], 'open', db.now()))
         conn.execute("UPDATE tasks SET status='change_request', updated_at=? WHERE id=?", (db.now(), task_id))
+        worktree.remove(impl_wt)
         return verdict_module.Verdict(task_id=task_id, attempt=attempt, result='change_request')
 
-    allowed_globs = [g for u in unit_rows for g in (db.decode(u['file_globs']) or [])]
-    wt = worktree.create(repo_root, task_id, base_commit, allowed_globs=allowed_globs)
+    contracts_text = plan.contracts or plan.approach
     conn.execute("UPDATE tasks SET status='running', worktree=?, branch_base_commit=?, updated_at=? WHERE id=?",
-                 (str(wt.path), base_commit, db.now(), task_id))
+                 (str(impl_wt.path), base_commit, db.now(), task_id))
 
-    registry = tools.build_tools(wt, writable=True)
     implementer_prompt = (
         _context_pack(row, unit_rows) +
         f"\n\nApproved change plan — approach: {plan.approach}\nFiles to change: {', '.join(plan.files_to_change)}\n\n"
         "Implement the change.")
-    await agent.run_agent(conn, run_id, 'implementer', config, IMPLEMENTER_SYSTEM, implementer_prompt,
-                           registry, max_turns=20)
 
-    gate_results, raw = gates_module.run_gates(wt, base_commit, config, row['safety_class'],
+    async def run_implementer():
+        registry = tools.build_tools(impl_wt, writable=True)
+        await agent.run_agent(conn, run_id, 'implementer', config, IMPLEMENTER_SYSTEM, implementer_prompt,
+                               registry, max_turns=20)
+
+    async def run_test_author():
+        # No unit file-glob allowlist here: that's the implementer's allowed
+        # *source* files, which would block the test author from writing its
+        # own (differently-named) test file. Its own tool wrapper already
+        # restricts it to test-named files regardless.
+        module_hint = ', '.join(plan.files_to_change) or ', '.join(allowed_globs)
+        return await test_author_module.write_tests(
+            conn, run_id, config, repo_root, base_commit, task_id, row, contracts_text, module_hint)
+
+    _, test_wt = await asyncio.gather(run_implementer(), run_test_author())
+    _merge_test_files(test_wt, impl_wt, base_commit)
+    worktree.remove(test_wt)
+
+    gate_results, raw = gates_module.run_gates(impl_wt, base_commit, config, row['safety_class'],
                                                 build_command, test_command)
-    findings = gates_module.findings_from_gates(gate_results, raw)
-    passed = gates_module.gates_pass(gate_results) and not findings
+    gate_findings = gates_module.findings_from_gates(gate_results, raw)
+
+    diff_text = _diff_text(impl_wt, base_commit)
+    checker_findings = await checker_module.check(conn, run_id, config, row, diff_text, gate_results)
+
+    all_findings = gate_findings + [f.model_dump() for f in checker_findings]
+    passed = gates_module.gates_pass(gate_results) and not all_findings
     result = verdict_module.Verdict(
         task_id=task_id, attempt=attempt, result='pass' if passed else 'fail',
-        findings=[verdict_module.Finding(**f) for f in findings], gates=gate_results)
+        findings=[verdict_module.Finding(**f) for f in all_findings], gates=gate_results)
     verdict_module.save(conn, result)
     conn.execute("UPDATE tasks SET status=?, retries=?, updated_at=? WHERE id=?",
                  ('checked' if passed else 'failed', attempt, db.now(), task_id))

@@ -15,8 +15,15 @@ def _run(wt, command: str) -> tuple[str, str]:
 
 def _changed_dependency_manifests(wt, base_commit) -> list[str]:
     """Any new/changed dependency manifest is blocked and routed to a human
-    (build plan: 'Third-party software... any new dependency is blocked')."""
-    diff = subprocess.run(['git', 'diff', '--name-only', base_commit, '--', *DEPENDENCY_MANIFESTS],
+    (build plan: 'Third-party software... any new dependency is blocked').
+    Stages the manifest paths first so a brand-new (untracked) manifest is
+    caught too, not just edits to one that already existed at base_commit.
+    Staged one at a time: 'git add -A -- <pathspecs>' fails fatally (and
+    stages nothing at all) if any single pathspec matches zero files, which
+    is the normal case here — most repos don't have all of these manifests."""
+    for manifest in DEPENDENCY_MANIFESTS:
+        subprocess.run(['git', 'add', '-A', '--', manifest], cwd=wt.path, capture_output=True, text=True)
+    diff = subprocess.run(['git', 'diff', '--name-only', '--cached', base_commit, '--', *DEPENDENCY_MANIFESTS],
                           cwd=wt.path, capture_output=True, text=True)
     return [line for line in diff.stdout.splitlines() if line.strip()]
 

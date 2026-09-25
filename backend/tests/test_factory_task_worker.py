@@ -1,6 +1,6 @@
 import asyncio, json, subprocess, sys
 import pytest
-from factory import db, config, task_worker
+from factory import db, config, task_worker, test_author, provenance
 from workspace import ai
 
 
@@ -52,12 +52,35 @@ class _FakeResponse:
         self.output_text = output_text
         self.usage = usage
 
-def _fake_client(turns):
-    state = {'n': 0}
+def _write_file_call(path, content, call_id='c1'):
+    return _FakeResponse(
+        output=[_FakeItem(type='function_call', call_id=call_id, name='write_file',
+                           arguments=json.dumps({'path': path, 'content': content}))],
+        output_text='')
+
+FINAL_MESSAGE = _FakeResponse(output=[_FakeItem(type='message', content=[])], output_text='Done.')
+
+# One marker per role's SYSTEM prompt (from task_worker.py / test_author.py / checker.py) —
+# needed because the implementer and test author now run concurrently, so a flat
+# sequential response queue can't assume which one calls the fake client first.
+MARKERS = {
+    'plan': 'planning one backlog task',
+    'implementer': 'Implement exactly the assigned backlog task',
+    'test_author': 'You write tests for one backlog task',
+    'checker': "You check one backlog task's diff",
+}
+
+def _fake_client(queues: dict):
+    """queues: {'plan': [...], 'implementer': [...], 'test_author': [...], 'checker': [...]}"""
+    state = {key: 0 for key in queues}
     def responses_create(**kwargs):
-        r = turns[state['n']]
-        state['n'] += 1
-        return r
+        instructions = kwargs.get('instructions', '')
+        for key, marker in MARKERS.items():
+            if marker in instructions:
+                idx = state[key]
+                state[key] += 1
+                return queues[key][idx]
+        raise AssertionError(f'no fake queue matched instructions: {instructions[:200]!r}')
     class Responses:
         create = staticmethod(responses_create)
     class Client:
@@ -66,21 +89,24 @@ def _fake_client(turns):
 
 PLAN_JSON = '''```json
 {"approach": "Raise TypeError for non-numeric input", "files_to_change": ["calc.py"],
+ "contracts": "add(a, b) raises TypeError if a or b is not int/float.",
  "needs_change_request": false, "change_request_reason": ""}
 ```'''
 
 CHANGE_REQUEST_JSON = '''```json
-{"approach": "", "files_to_change": [], "needs_change_request": true,
+{"approach": "", "files_to_change": [], "contracts": "", "needs_change_request": true,
  "change_request_reason": "Task text conflicts with UR-001's stated 500 mL/h cap."}
 ```'''
 
-def _write_file_call(path, content):
-    return _FakeResponse(
-        output=[_FakeItem(type='function_call', call_id='c1', name='write_file',
-                           arguments=json.dumps({'path': path, 'content': content}))],
-        output_text='')
+NO_FINDINGS_JSON = '```json\n{"findings": []}\n```'
 
-FINAL_MESSAGE = _FakeResponse(output=[_FakeItem(type='message', content=[])], output_text='Done.')
+TEST_AUTHOR_TEST = (
+    'from calc import add\nimport pytest\n\n'
+    'def test_add_rejects_non_numeric_input():\n'
+    '    with pytest.raises(TypeError):\n        add("a", "b")\n')
+
+def _default_test_author_turns():
+    return [_write_file_call('test_extra.py', TEST_AUTHOR_TEST), FINAL_MESSAGE]
 
 
 def test_one_task_goes_from_start_to_a_passing_verdict(factory_env, calc_repo, calc_task, monkeypatch):
@@ -90,12 +116,12 @@ def test_one_task_goes_from_start_to_a_passing_verdict(factory_env, calc_repo, c
         '    if not isinstance(a, (int, float)) or not isinstance(b, (int, float)):\n'
         '        raise TypeError("add() requires numeric input")\n'
         '    return a + b\n')
-    turns = [
-        _FakeResponse(output=[], output_text=PLAN_JSON),   # task_worker: change plan
-        _write_file_call('calc.py', good_fix),             # implementer turn 1
-        FINAL_MESSAGE,                                       # implementer turn 2
-    ]
-    fake_client = _fake_client(turns)
+    fake_client = _fake_client({
+        'plan': [_FakeResponse(output=[], output_text=PLAN_JSON)],
+        'implementer': [_write_file_call('calc.py', good_fix), FINAL_MESSAGE],
+        'test_author': _default_test_author_turns(),
+        'checker': [_FakeResponse(output=[], output_text=NO_FINDINGS_JSON)],
+    })
     monkeypatch.setattr(ai, 'client', lambda: fake_client)
 
     cfg = config.load()
@@ -108,16 +134,17 @@ def test_one_task_goes_from_start_to_a_passing_verdict(factory_env, calc_repo, c
     assert task_row['status'] == 'checked'
     assert task_row['retries'] == 1
     assert (repo / 'calc.py').read_text() == 'def add(a, b):\n    return a + b\n'  # target repo itself untouched
+    assert (repo / 'test_extra.py').exists() is False  # and its worktree, not the target repo, got the new test
 
 def test_a_deliberately_broken_change_fails_with_a_specific_finding(factory_env, calc_repo, calc_task, monkeypatch):
     repo, head = calc_repo
     broken_fix = 'def add(a, b):\n    return a - b  # deliberately broken\n'
-    turns = [
-        _FakeResponse(output=[], output_text=PLAN_JSON),
-        _write_file_call('calc.py', broken_fix),
-        FINAL_MESSAGE,
-    ]
-    fake_client = _fake_client(turns)
+    fake_client = _fake_client({
+        'plan': [_FakeResponse(output=[], output_text=PLAN_JSON)],
+        'implementer': [_write_file_call('calc.py', broken_fix), FINAL_MESSAGE],
+        'test_author': _default_test_author_turns(),
+        'checker': [_FakeResponse(output=[], output_text=NO_FINDINGS_JSON)],
+    })
     monkeypatch.setattr(ai, 'client', lambda: fake_client)
 
     cfg = config.load()
@@ -126,13 +153,12 @@ def test_a_deliberately_broken_change_fails_with_a_specific_finding(factory_env,
         task_row = conn.execute("SELECT * FROM tasks WHERE id=?", (calc_task,)).fetchone()
 
     assert result.result == 'fail'
-    assert len(result.findings) == 1
-    assert 'test_calc.py::test_add' in result.findings[0].location
+    assert any('test_calc.py::test_add' in f.location for f in result.findings)
     assert task_row['status'] == 'failed'
 
 def test_an_ambiguous_task_raises_a_change_request_instead_of_guessing(factory_env, calc_repo, calc_task, monkeypatch):
     repo, head = calc_repo
-    fake_client = _fake_client([_FakeResponse(output=[], output_text=CHANGE_REQUEST_JSON)])
+    fake_client = _fake_client({'plan': [_FakeResponse(output=[], output_text=CHANGE_REQUEST_JSON)]})
     monkeypatch.setattr(ai, 'client', lambda: fake_client)
 
     cfg = config.load()
@@ -145,3 +171,47 @@ def test_an_ambiguous_task_raises_a_change_request_instead_of_guessing(factory_e
     assert task_row['status'] == 'change_request'
     assert task_row['worktree'] == ''  # no worktree was ever created for an ambiguous task
     assert cr is not None and 'UR-001' in cr['reason']
+
+
+# ── Phase 3: independence ───────────────────────────────────────────────────
+
+def test_test_author_has_no_read_or_list_tools(factory_env, calc_repo):
+    from factory import worktree
+    repo, head = calc_repo
+    wt = worktree.create(repo, 'tool-check', head)
+    try:
+        registry = test_author._test_author_tools(wt)
+        assert set(registry) == {'write_file', 'run_command'}
+    finally:
+        worktree.remove(wt)
+
+def test_seeded_defect_missing_from_implementation_is_caught_by_the_test_authors_test(
+        factory_env, calc_repo, calc_task, monkeypatch):
+    repo, head = calc_repo
+    # the "implementer" makes a cosmetic change but never actually adds the
+    # required validation — the pre-existing test_calc.py::test_add can't see
+    # this gap (add(2,3) still works fine); only the blind test author's own
+    # test exercises the actual requirement.
+    unchanged_fix = 'def add(a, b):\n    """Add two values."""\n    return a + b\n'
+    fake_client = _fake_client({
+        'plan': [_FakeResponse(output=[], output_text=PLAN_JSON)],
+        'implementer': [_write_file_call('calc.py', unchanged_fix), FINAL_MESSAGE],
+        'test_author': _default_test_author_turns(),
+        'checker': [_FakeResponse(output=[], output_text=NO_FINDINGS_JSON)],
+    })
+    monkeypatch.setattr(ai, 'client', lambda: fake_client)
+
+    cfg = config.load()
+    run_id = db.uid()
+    with db.connect() as conn:
+        result = asyncio.run(task_worker.run_task(conn, run_id, cfg, calc_task, repo, head, test_command=TEST_CMD))
+
+    assert result.result == 'fail'
+    assert any('test_extra.py::test_add_rejects_non_numeric_input' in f.location for f in result.findings)
+
+    # acceptance criterion: the test author's context has no implementation
+    # files, verified from the provenance log — not just asserted by design.
+    with db.connect() as conn:
+        entries = provenance.for_run(conn, run_id)
+    test_author_calls = [call for e in entries if e['agent_role'] == 'test_author' for call in e['tool_calls']]
+    assert all(call['name'] not in ('read_file', 'list_files') for call in test_author_calls)
