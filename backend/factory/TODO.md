@@ -136,6 +136,39 @@ What changes about the safety guarantees when a role moves to a
   merges paused for a human. Applying the same principle to both paths was
   a judgment call, not something the plan asked for.
 
+## Phase 9 (Validation) — not started, blocked on real data
+
+Deliberately not built (Sep 25, 2026 — asked directly, and the answer was to
+stop rather than build a demo). The build plan calls for "a replay benchmark
+of requirements Stryker has already implemented" as validation evidence,
+reporting success rate, cost per task, retries, escalation rate, and checker
+false-positive/negative rates *against known-good results*. That last phrase
+is the blocker: it needs real historical requirements Stryker has already
+built, plus their actual known-good implementations/tests, to compare the
+factory's output against. That's proprietary internal data with no
+substitute — synthetic cases I made up wouldn't be validation evidence, only
+a demonstration that a metrics harness runs, which is a different (and much
+weaker) claim than what this phase is supposed to produce.
+
+What actually exists to build this on, once real data is available:
+- Every piece a replay run needs already exists and is exercised throughout
+  Phases 0–8: `scheduler.run_ready_tasks()` for the run itself,
+  `verdict.py`/`findings` table for per-attempt results, `provenance` for
+  cost (though see the gap below), `tasks.retries` and `status='escalated'`
+  for retry/escalation counting.
+- **Real gap worth knowing about before building this**: `provenance` rows
+  have no `task_id` column — only `run_id`, and a retried task gets a fresh
+  `run_id` per attempt (`scheduler.py`'s `launch()`). Computing "cost per
+  task" precisely means either adding that column (a real schema/call-site
+  change, not just a query) or approximating via a timestamp window around
+  each case's run, which is honest but imprecise if anything else writes to
+  the same store concurrently.
+- Checker false-positive/negative rate needs a *ground-truth* check
+  independent of the factory's own checker/gates — e.g. running each
+  benchmark case's known-good historical test suite against whatever the
+  factory actually produced, separate from whatever test command the task
+  itself used. That comparison logic doesn't exist yet either.
+
 ## Engineering follow-ups (not blocking, just not built)
 
 - **`gates.py`'s `build` and `static_analysis` gates are `not_configured`
