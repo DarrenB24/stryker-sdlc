@@ -1,0 +1,149 @@
+import asyncio, subprocess
+import pytest
+from factory import db, config, scheduler, task_worker, worktree, verdict as verdict_module
+
+
+@pytest.fixture
+def factory_env(tmp_path, monkeypatch):
+    monkeypatch.setenv('FACTORY_DATA_DIR', str(tmp_path / 'factory-data'))
+    db.init()
+
+@pytest.fixture
+def target_repo(tmp_path, factory_env):
+    repo = tmp_path / 'target-repo'
+    repo.mkdir()
+    run = lambda *a: subprocess.run(['git', *a], cwd=repo, check=True, capture_output=True, text=True)
+    run('init')
+    run('config', 'user.email', 'factory@example.com')
+    run('config', 'user.name', 'Factory Test')
+    (repo / 'seed.txt').write_text('seed\n')
+    run('add', '.')
+    run('commit', '-m', 'initial')
+    head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+    return repo, head
+
+def _insert_task(conn, task_id, units, status='pending', created_at=None):
+    conn.execute(
+        "INSERT INTO tasks(id,backlog_text,req_ids,units,safety_class,status,retries,branch_base_commit,"
+        "worktree,created_at,updated_at) VALUES(?,?,?,?,NULL,?,0,'','',?,?)",
+        (task_id, f'TASK: {task_id}', '[]', db.dump(units), status, created_at or db.now(), db.now()))
+
+def _insert_dep(conn, task_id, depends_on):
+    conn.execute('INSERT INTO deps(task_id, depends_on_task_id, source) VALUES(?,?,?)',
+                 (task_id, depends_on, 'architecture'))
+
+
+def test_ten_independent_tasks_run_in_parallel_with_no_lock_violations(factory_env, target_repo, monkeypatch):
+    repo, head = target_repo
+    with db.connect() as conn:
+        for i in range(10):
+            _insert_task(conn, f't{i}', [f'unit{i}'])  # every task on its own unit -> nothing conflicts
+
+    concurrent = {'now': 0, 'peak': 0}
+
+    async def fake_run_task(run_id, cfg, task_id, repo_root, base_commit, build_command=None, test_command=None):
+        wt = worktree.create(repo_root, task_id, base_commit)  # real git worktree, to catch real concurrency issues
+        concurrent['now'] += 1
+        concurrent['peak'] = max(concurrent['peak'], concurrent['now'])
+        try:
+            await asyncio.sleep(0.05)  # force real overlap between concurrently-running tasks
+        finally:
+            concurrent['now'] -= 1
+            worktree.remove(wt)
+        return verdict_module.Verdict(task_id=task_id, attempt=1, result='pass')
+
+    monkeypatch.setattr(task_worker, 'run_task', fake_run_task)
+    cfg = config.load()
+
+    results = asyncio.run(scheduler.run_ready_tasks(cfg, repo, head, test_command='true', max_parallel=4))
+
+    assert len(results) == 10
+    assert all(v.result == 'pass' for v in results.values())
+    with db.connect() as conn:
+        statuses = {r['id']: r['status'] for r in conn.execute('SELECT id, status FROM tasks')}
+        remaining_locks = conn.execute('SELECT * FROM locks').fetchall()
+    # the scheduler's own responsibility is flipping pending -> running before
+    # launch; the running -> checked/failed transition is task_worker.run_task's
+    # job, which this test replaces with a fake, so it's out of scope here.
+    assert all(s == 'running' for s in statuses.values())
+    assert remaining_locks == []  # every lock released once its task finished
+    assert concurrent['peak'] >= 2  # real overlap happened -- this wasn't accidentally serial
+    assert concurrent['peak'] <= 4  # and never exceeded max_parallel
+
+def test_two_tasks_on_the_same_unit_never_run_concurrently(factory_env, target_repo, monkeypatch):
+    repo, head = target_repo
+    with db.connect() as conn:
+        _insert_task(conn, 'a', ['shared'])
+        _insert_task(conn, 'b', ['shared'])
+
+    active = set()
+    violations = []
+
+    async def fake_run_task(run_id, cfg, task_id, repo_root, base_commit, build_command=None, test_command=None):
+        if active:  # something else with an overlapping unit is already running
+            violations.append((task_id, set(active)))
+        active.add(task_id)
+        try:
+            await asyncio.sleep(0.05)
+        finally:
+            active.discard(task_id)
+        return verdict_module.Verdict(task_id=task_id, attempt=1, result='pass')
+
+    monkeypatch.setattr(task_worker, 'run_task', fake_run_task)
+    cfg = config.load()
+    results = asyncio.run(scheduler.run_ready_tasks(cfg, repo, head, test_command='true', max_parallel=4))
+
+    assert len(results) == 2
+    assert violations == []  # the lock genuinely serialized them; the scheduler never launched both at once
+
+def test_dependent_task_waits_correctly_when_nothing_has_merged_yet(factory_env, target_repo, monkeypatch):
+    repo, head = target_repo
+    with db.connect() as conn:
+        _insert_task(conn, 'base', ['unit-a'], created_at='2026-01-01T00:00:00')
+        _insert_task(conn, 'dependent', ['unit-b'], created_at='2026-01-02T00:00:00')
+        _insert_dep(conn, 'dependent', 'base')
+
+    ran = []
+
+    async def fake_run_task(run_id, cfg, task_id, repo_root, base_commit, build_command=None, test_command=None):
+        ran.append(task_id)
+        return verdict_module.Verdict(task_id=task_id, attempt=1, result='pass')
+
+    monkeypatch.setattr(task_worker, 'run_task', fake_run_task)
+    cfg = config.load()
+    results = asyncio.run(scheduler.run_ready_tasks(cfg, repo, head, test_command='true'))
+
+    # 'base' has no Phase 5 merge queue to actually merge it during this call,
+    # so 'dependent' correctly never becomes ready -- waiting, not erroring.
+    assert ran == ['base']
+    assert set(results) == {'base'}
+    with db.connect() as conn:
+        dependent_status = conn.execute("SELECT status FROM tasks WHERE id='dependent'").fetchone()['status']
+    assert dependent_status == 'pending'
+
+def test_priority_runs_the_task_that_unblocks_the_most_others_first(factory_env, target_repo, monkeypatch):
+    repo, head = target_repo
+    with db.connect() as conn:
+        # 'popular' unblocks two dependents; 'lonely' unblocks none. Both are
+        # independently ready (no deps of their own) and would conflict if
+        # max_parallel allowed only one launch per round.
+        _insert_task(conn, 'lonely', ['u-lonely'], created_at='2026-01-01T00:00:00')
+        _insert_task(conn, 'popular', ['u-popular'], created_at='2026-01-02T00:00:00')
+        _insert_task(conn, 'dep1', ['u-dep1'], created_at='2026-01-03T00:00:00')
+        _insert_task(conn, 'dep2', ['u-dep2'], created_at='2026-01-04T00:00:00')
+        _insert_dep(conn, 'dep1', 'popular')
+        _insert_dep(conn, 'dep2', 'popular')
+
+    launch_order = []
+
+    async def fake_run_task(run_id, cfg, task_id, repo_root, base_commit, build_command=None, test_command=None):
+        launch_order.append(task_id)
+        return verdict_module.Verdict(task_id=task_id, attempt=1, result='pass')
+
+    monkeypatch.setattr(task_worker, 'run_task', fake_run_task)
+    cfg = config.load()
+    # max_parallel=1 forces the priority rule to actually decide something,
+    # instead of both independently-ready tasks just launching together.
+    asyncio.run(scheduler.run_ready_tasks(cfg, repo, head, test_command='true', max_parallel=1))
+
+    assert launch_order[0] == 'popular'  # unblocks 2 others vs. lonely's 0
