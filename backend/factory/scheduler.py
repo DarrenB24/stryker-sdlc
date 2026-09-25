@@ -1,20 +1,15 @@
 import asyncio, subprocess
-from . import db, graph, task_worker, merge_queue
+from . import db, graph, task_worker, merge_queue, integration
 
 def _load_state(conn):
-    """One snapshot of everything readiness needs. certified_ids is always
-    empty for now — Phase 6 (integration certification) isn't built yet, so
-    nothing has ever been certified; a dependent that needs certification
-    (the default, fail-safe behavior for anything not yet human-classified)
-    simply never becomes ready until that exists, which is correct, not a
-    bug: it should wait rather than assume."""
+    """One snapshot of everything readiness needs."""
     rows = conn.execute('SELECT id, status, units, safety_class, created_at FROM tasks').fetchall()
     tasks = {r['id']: {'status': r['status'], 'units': db.decode(r['units']) or [],
                         'safety_class': r['safety_class'], 'created_at': r['created_at']} for r in rows}
     edges = [(r['task_id'], r['depends_on_task_id'])
              for r in conn.execute('SELECT task_id, depends_on_task_id FROM deps')]
     merged_ids = {r['task_id'] for r in conn.execute('SELECT task_id FROM merges')}
-    certified_ids: set[str] = set()
+    certified_ids = integration.certified_task_ids(conn)
     return tasks, edges, merged_ids, certified_ids
 
 def _prioritize(ready: set, edges, tasks: dict) -> list:
@@ -57,6 +52,7 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
     results: dict = {}
     running: dict[str, asyncio.Task] = {}
     merge_lock = asyncio.Lock()
+    integration_lock = asyncio.Lock()
 
     async def launch(task_id: str):
         run_id = db.uid()
@@ -73,6 +69,11 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
             if outcome['status'] == 'merged':
                 subprocess.run(['git', 'worktree', 'remove', '--force', wt_path],
                                cwd=repo_root, capture_output=True, text=True)
+                # "Trigger: when a cohort's last task merges, pin that merge
+                # commit as the snapshot." Cheap to call after every merge —
+                # it's a no-op unless a full cohort has actually just closed.
+                await integration.maybe_run_check(integration_lock, run_id, config, repo_root,
+                                                   build_command, test_command)
             # a rebase conflict or failed re-test leaves the worktree in place and
             # the task at status='merge_conflict' — Phase 7 (Recovery) decides what
             # happens next; this scheduler doesn't retry or escalate on its own.
