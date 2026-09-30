@@ -8,7 +8,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from pypdf import PdfReader
 from docx import Document
 from PIL import Image
-from . import db, service, ai, changes, word_roundtrip, exporter
+from . import db, service, ai, changes, word_roundtrip, exporter, ontology, orchestrator, scheduler, verifiers, experiments
 from .models import *
 
 @asynccontextmanager
@@ -78,13 +78,20 @@ def get_context(pid:str):
         for s in sources:
             s['has_file']=bool(s.get('path'));s['confirmed']=bool(s['confirmed']);s['included']=bool(s.get('included',1));s.pop('path',None)
         artifacts=rows('artifacts','ORDER BY version DESC')
-        for a in artifacts:a['draft']=db.decode(a['draft']);a['upstream']=db.decode(a['upstream'])
+        built_from={r['id']:r['revision'] for r in c.execute('SELECT id,revision FROM baselines WHERE project_id=?',(pid,))}
+        for a in artifacts:a['draft']=db.decode(a['draft']);a['upstream']=db.decode(a['upstream']);a['revision']=built_from.get(a['baseline_id'],0)
         proposals=rows('proposals','ORDER BY created_at DESC')
         for v in proposals:v['urs']=db.decode(v['urs']);v['changes']=db.decode(v.get('changes')) if v.get('changes') else changes.semantic_changes(p['urs'],v['urs'])
         messages=rows('chat_messages','ORDER BY created_at')
         for message in messages:
             message['citations']=db.decode(message['citations']);message['context']=db.decode(message.get('context')) if message.get('context') else {}
-        return {'sources':sources,'evidence':rows('evidence'),'questions':rows('questions'),'findings':service.all_findings(c,pid),'proposals':proposals,'artifacts':artifacts,'jobs':[db.job_view(r) for r in c.execute('SELECT * FROM jobs WHERE project_id=? ORDER BY created_at DESC LIMIT 30',(pid,))],'revisions':[dict(r) for r in c.execute('SELECT revision,rationale,created_at FROM revisions WHERE project_id=? ORDER BY revision DESC',(pid,))],'chat_messages':messages}
+        return {'sources':sources,'evidence':rows('evidence'),'questions':question_rows(c,pid),'findings':service.all_findings(c,pid),'proposals':proposals,'artifacts':artifacts,'jobs':[db.job_view(r) for r in c.execute('SELECT * FROM jobs WHERE project_id=? ORDER BY created_at DESC LIMIT 30',(pid,))],'revisions':[dict(r) for r in c.execute('SELECT revision,rationale,created_at FROM revisions WHERE project_id=? ORDER BY revision DESC',(pid,))],'chat_messages':messages,
+                'decisions':ontology.list_decisions(c,pid),'runs':orchestrator.list_runs(c,pid),'readiness':orchestrator.readiness(c,pid)}
+
+def question_rows(c,pid):
+    questions=[dict(r) for r in c.execute('SELECT * FROM questions WHERE project_id=?',(pid,))]
+    for q in questions:q['options']=db.decode(q.get('options')) or [];q['targets']=db.decode(q.get('targets')) or []
+    return questions
 
 @app.get('/api/projects/{pid}/revisions/{revision}',response_model=URS)
 def revision(pid:str,revision:int):
@@ -201,13 +208,20 @@ def answer(pid:str,value:AnswerInput):
         if not q:raise LookupError('Question not found')
         c.execute('UPDATE questions SET status=?,answer=? WHERE id=?',(value.status,value.answer,q['id']))
         if value.answer.strip():db.add_source(c,pid,'Interview: '+q['topic'],'answer',q['question']+'\n'+value.answer)
+        # A clarification answer is a user decision, so waiting agent runs can continue on it.
+        decision=ontology.decide_from_answer(c,pid,dict(q),value.answer,value.status)
         service.touch(c,pid,'Interview answer recorded')
-    return {'status':value.status}
+        orchestrator.release_gates(c,pid)
+    return {'status':value.status,'decision':decision['ref'] if decision else ''}
 
 @app.post('/api/projects/{pid}/runs')
 def run(pid:str,value:RunInput):
     with db.connect() as c:
         p=db.project(c,pid)
+        if value.kind=='stage' and value.stage=='techspec':
+            # The technical specification is always produced by parallel concern analysts.
+            plan=orchestrator.plan(c,pid,OrchestrationInput(kind='techspec').model_dump())
+            return {'id':plan['run_id'],'run_id':plan['run_id']}
         payload={'urs':p['urs'],'base_revision':p['revision']}
         if value.kind=='stage':payload.update(service.stage_inputs(c,pid,value.stage))
         else:payload.update(ai.context(c,pid,p['urs']))
@@ -253,6 +267,12 @@ def retry(pid:str,jid:str):
         if not r:raise LookupError('Job not found')
         if r['status'] not in ['failed','interrupted']:raise ValueError('Only failed or interrupted jobs can be retried.')
         payload=db.decode(r['input'])
+        if r['run_id']:
+            # Run tasks retry in place so their dependents keep waiting on the same task.
+            base=c.execute('SELECT revision FROM baselines WHERE id=?',(payload.get('baseline_id',''),)).fetchone()
+            if base and base['revision']!=db.project(c,pid)['revision']:raise ValueError('The URS changed since this run started. Start a new run against the current revision.')
+            scheduler.reset(c,r);orchestrator.refresh_run(c,r['run_id'])
+            return {'id':r['id']}
         if r['kind'] in ['draft','review','questions','stage','chat','chat_urs','chat_edit','chat_stage'] and payload['base_revision']!=db.project(c,pid)['revision']:raise ValueError('The source revision changed. Start a new run against the current draft.')
         return {'id':db.enqueue(c,pid,r['kind'],payload)}
 
@@ -312,7 +332,9 @@ def edit_artifact(pid:str,aid:str,value:StageEdit):
         latest=c.execute('SELECT MAX(version) FROM artifacts WHERE project_id=? AND stage=?',(pid,r['stage'])).fetchone()[0]
         if latest!=value.base_version:raise ValueError('A newer artifact exists; open it before editing.')
         baseline=c.execute('SELECT urs FROM baselines WHERE id=?',(r['baseline_id'],)).fetchone()
-        draft=service.validate_stage(value.draft.model_dump(),db.decode(baseline['urs']))
+        draft=value.draft.model_dump()
+        if r['stage']=='techspec':draft['items']=service.issue_tr_ids(c,pid,draft['items'])
+        draft=service.validate_stage(draft,db.decode(baseline['urs']),service.upstream_tr_ids(c,db.decode(r['upstream']) or [],r['stage'],draft),r['stage'])
         new_id=db.uid()
         c.execute('INSERT INTO artifacts VALUES(?,?,?,?,?,?,?,?,?,?)',(new_id,pid,r['stage'],latest+1,r['baseline_id'],r['upstream'],db.dump(draft),'draft',r['stale'],db.now()))
         return {'id':new_id}
@@ -376,3 +398,112 @@ def findings(pid: str):
 @app.post('/api/projects/{pid}/findings/{finding_id}/dismiss')
 def dismiss_finding(pid:str,finding_id:str):
     with db.connect() as c:return service.dismiss_finding(c,pid,finding_id)
+
+# Parallel agent runs, decision register, readiness and the hooks for an external coordinator/tester.
+@app.get('/api/ontology')
+def get_ontology():
+    return {'concerns':ontology.CONCERN_INFO,'analyst_roles':ontology.ANALYST_ROLES,'critics':ontology.CRITICS,'authority_rank':ontology.AUTHORITY_RANK,'transitions':{k:sorted(v) for k,v in ontology.TRANSITIONS.items()},'stage_dependencies':orchestrator.STAGE_DEPENDENCIES,'task_states':scheduler.STATES}
+
+@app.post('/api/projects/{pid}/orchestrations/preview',response_model=PlanView)
+def preview_orchestration(pid:str,value:OrchestrationInput):
+    with db.connect() as c:
+        db.project(c,pid);return orchestrator.plan(c,pid,value.model_dump(),create=False)
+
+@app.post('/api/projects/{pid}/orchestrations',response_model=PlanView)
+def start_orchestration(pid:str,value:OrchestrationInput):
+    with db.connect() as c:
+        db.project(c,pid);return orchestrator.plan(c,pid,value.model_dump())
+
+@app.get('/api/projects/{pid}/orchestrations',response_model=list[RunView])
+def orchestrations(pid:str,limit:int=10):
+    with db.connect() as c:
+        db.project(c,pid);return orchestrator.list_runs(c,pid,min(max(limit,1),50))
+
+@app.post('/api/projects/{pid}/orchestrations/{rid}/cancel')
+def cancel_orchestration(pid:str,rid:str):
+    with db.connect() as c:
+        if not c.execute('SELECT 1 FROM runs WHERE id=? AND project_id=?',(rid,pid)).fetchone():raise LookupError('Run not found')
+        cancelled=scheduler.cancel_run(c,pid,rid);orchestrator.refresh_run(c,rid)
+        return {'cancelled':cancelled}
+
+@app.post('/api/projects/{pid}/orchestrations/{rid}/gates/{jid}/release')
+def release_gate(pid:str,rid:str,jid:str,value:GateRelease):
+    with db.connect() as c:
+        if not c.execute('SELECT 1 FROM jobs WHERE id=? AND run_id=? AND project_id=?',(jid,rid,pid)).fetchone():raise LookupError('Gate not found')
+        return {'released':orchestrator.release_gates(c,pid,jid,value.note)}
+
+@app.get('/api/projects/{pid}/decisions',response_model=list[DecisionView])
+def decisions(pid:str):
+    with db.connect() as c:
+        db.project(c,pid);return ontology.list_decisions(c,pid)
+
+@app.post('/api/projects/{pid}/decisions',response_model=DecisionView)
+def create_decision(pid:str,value:DecisionCreate):
+    with db.connect() as c:
+        db.project(c,pid);decision=ontology.create_manual(c,pid,value.model_dump())
+        orchestrator.release_gates(c,pid);return decision
+
+@app.post('/api/projects/{pid}/decisions/{did}/actions',response_model=DecisionView)
+def decision_action(pid:str,did:str,value:DecisionAction):
+    with db.connect() as c:
+        decision=ontology.user_action(c,pid,did,value.action,value.statement,value.note)
+        orchestrator.release_gates(c,pid);return decision
+
+@app.get('/api/projects/{pid}/decisions/{did}/events',response_model=list[DecisionEventView])
+def decision_events(pid:str,did:str):
+    with db.connect() as c:
+        ontology.get(c,pid,did);return ontology.events(c,pid,did)
+
+@app.get('/api/projects/{pid}/readiness',response_model=ReadinessView)
+def readiness(pid:str):
+    with db.connect() as c:return orchestrator.readiness(c,pid)
+
+@app.get('/api/scheduler/tasks',response_model=list[TaskView])
+def scheduler_tasks(status:str='ready',project_id:str=''):
+    if status!='ready' and status not in scheduler.STATES:raise HTTPException(400,'Unknown task state.')
+    with db.connect() as c:return scheduler.ready_tasks(c,status,project_id)
+
+@app.post('/api/projects/{pid}/jobs/{jid}/schedule',response_model=TaskView)
+def schedule_task(pid:str,jid:str,value:ScheduleInput):
+    with db.connect() as c:return scheduler.schedule(c,pid,jid,value.not_before,value.priority)
+
+@app.get('/api/projects/{pid}/jobs/{jid}/verdicts',response_model=list[VerdictView])
+def job_verdicts(pid:str,jid:str):
+    with db.connect() as c:return verifiers.stored(c,pid,job_id=jid)
+
+@app.post('/api/projects/{pid}/jobs/{jid}/verdicts',response_model=list[VerdictView])
+def post_job_verdict(pid:str,jid:str,value:ExternalVerdict):
+    with db.connect() as c:
+        row=c.execute('SELECT run_id FROM jobs WHERE id=? AND project_id=?',(jid,pid)).fetchone()
+        if not row:raise LookupError('Job not found')
+        verifiers.store(c,pid,[value.model_dump()],job_id=jid,run_id=row['run_id'],source='external')
+        orchestrator.refresh_run(c,row['run_id']);return verifiers.stored(c,pid,job_id=jid)
+
+@app.get('/api/projects/{pid}/artifacts/{aid}/manifest')
+def task_manifest(pid:str,aid:str):
+    with db.connect() as c:return orchestrator.task_manifest(c,pid,aid)
+
+@app.get('/api/projects/{pid}/artifacts/{aid}/verdicts',response_model=list[VerdictView])
+def artifact_verdicts(pid:str,aid:str):
+    with db.connect() as c:return verifiers.stored(c,pid,artifact_id=aid)
+
+@app.post('/api/projects/{pid}/artifacts/{aid}/verdicts')
+def post_artifact_verdict(pid:str,aid:str,value:ExternalVerdict):
+    with db.connect() as c:return orchestrator.record_task_verdict(c,pid,aid,value.model_dump())
+
+@app.get('/api/experiments',response_model=list[ExperimentView])
+def list_experiments():
+    with db.connect() as c:return experiments.list_all(c)
+
+@app.post('/api/experiments',response_model=ExperimentView)
+def create_experiment(value:ExperimentInput):
+    with db.connect() as c:return experiments.create(c,value.model_dump())
+
+@app.post('/api/experiments/{eid}/status',response_model=ExperimentView)
+def experiment_status(eid:str,value:ExperimentStatus):
+    with db.connect() as c:return experiments.set_status(c,eid,value.status)
+
+@app.get('/api/experiments/{eid}/results')
+def experiment_results(eid:str):
+    with db.connect() as c:
+        experiments.get(c,eid);return experiments.results(c,eid)

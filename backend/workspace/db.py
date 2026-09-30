@@ -53,6 +53,15 @@ def init():
         CREATE INDEX IF NOT EXISTS idx_baselines_project ON baselines(project_id,created_at);
         CREATE INDEX IF NOT EXISTS idx_chat_project_created ON chat_messages(project_id,created_at);
         CREATE INDEX IF NOT EXISTS idx_dismissed_findings_project_revision ON dismissed_findings(project_id,revision);
+        CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),kind TEXT,status TEXT,config TEXT DEFAULT '{}',summary TEXT DEFAULT '{}',created_at TEXT,updated_at TEXT);
+        CREATE TABLE IF NOT EXISTS decisions(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),number INTEGER,ref TEXT,key TEXT,concern TEXT,kind TEXT,question TEXT,statement TEXT,options TEXT DEFAULT '[]',rationale TEXT DEFAULT '',status TEXT,authority TEXT,reversibility TEXT,impact TEXT,gxp_impact INTEGER DEFAULT 0,escalated INTEGER DEFAULT 0,requirement_ids TEXT DEFAULT '[]',evidence_ids TEXT DEFAULT '[]',relations TEXT DEFAULT '[]',sources TEXT DEFAULT '[]',run_id TEXT DEFAULT '',created_at TEXT,updated_at TEXT,decided_at TEXT DEFAULT '',UNIQUE(project_id,number));
+        CREATE TABLE IF NOT EXISTS decision_events(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),decision_id TEXT REFERENCES decisions(id),actor TEXT,event TEXT,from_status TEXT,to_status TEXT,note TEXT DEFAULT '',data TEXT DEFAULT '{}',created_at TEXT);
+        CREATE TABLE IF NOT EXISTS verdicts(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),job_id TEXT DEFAULT '',run_id TEXT DEFAULT '',artifact_id TEXT DEFAULT '',category TEXT DEFAULT '',verifier TEXT,target TEXT,status TEXT,severity TEXT,blocking INTEGER DEFAULT 0,message TEXT,locations TEXT DEFAULT '[]',source TEXT DEFAULT 'builtin',created_at TEXT);
+        CREATE TABLE IF NOT EXISTS experiments(id TEXT PRIMARY KEY,name TEXT,target TEXT,status TEXT,variants TEXT,created_at TEXT);
+        CREATE INDEX IF NOT EXISTS idx_runs_project ON runs(project_id,created_at);
+        CREATE INDEX IF NOT EXISTS idx_decisions_project_key ON decisions(project_id,key);
+        CREATE INDEX IF NOT EXISTS idx_decision_events_decision ON decision_events(decision_id,created_at);
+        CREATE INDEX IF NOT EXISTS idx_verdicts_job ON verdicts(job_id);
         ''')
         if 'traceability' not in {r['name'] for r in db.execute('PRAGMA table_info(baselines)')}:
             db.execute("ALTER TABLE baselines ADD COLUMN traceability TEXT DEFAULT '{}'")
@@ -63,6 +72,14 @@ def init():
         chat_columns={r['name'] for r in db.execute('PRAGMA table_info(chat_messages)')}
         if 'target' not in chat_columns:db.execute("ALTER TABLE chat_messages ADD COLUMN target TEXT DEFAULT ''")
         if 'context' not in chat_columns:db.execute("ALTER TABLE chat_messages ADD COLUMN context TEXT DEFAULT '{}'")
+        # Scheduler fields: a job is one task in an optional run DAG (see scheduler.py).
+        job_columns={r['name'] for r in db.execute('PRAGMA table_info(jobs)')}
+        for name,ddl in [('run_id',"TEXT DEFAULT ''"),('node',"TEXT DEFAULT ''"),('depends_on',"TEXT DEFAULT '[]'"),('concurrency_key',"TEXT DEFAULT ''"),('priority','INTEGER DEFAULT 0'),('not_before',"TEXT DEFAULT ''"),('attempts','INTEGER DEFAULT 0'),('deferrals','INTEGER DEFAULT 0'),('worker_id',"TEXT DEFAULT ''"),('lease_expires_at',"TEXT DEFAULT ''"),('started_at',"TEXT DEFAULT ''"),('finished_at',"TEXT DEFAULT ''"),('experiment_id',"TEXT DEFAULT ''"),('variant',"TEXT DEFAULT ''"),('usage',"TEXT DEFAULT '{}'")]:
+            if name not in job_columns:db.execute(f'ALTER TABLE jobs ADD COLUMN {name} {ddl}')
+        question_columns={r['name'] for r in db.execute('PRAGMA table_info(questions)')}
+        for name,ddl in [('options',"TEXT DEFAULT '[]'"),('recommended',"TEXT DEFAULT ''"),('decision_key',"TEXT DEFAULT ''"),('impact',"TEXT DEFAULT ''"),('targets',"TEXT DEFAULT '[]'"),('origin',"TEXT DEFAULT ''")]:
+            if name not in question_columns:db.execute(f'ALTER TABLE questions ADD COLUMN {name} {ddl}')
+        db.execute('CREATE INDEX IF NOT EXISTS idx_jobs_run ON jobs(run_id)')
 
 def project(db,pid):
     row=db.execute('SELECT * FROM projects WHERE id=?',(pid,)).fetchone()
@@ -122,10 +139,16 @@ def add_source(db,pid,title,kind,text,parts=None,path='',confirmed=True):
                 db.execute('INSERT INTO evidence_fts VALUES(?,?,?)',(eid,pid,value))
     return sid
 
-def enqueue(db,pid,kind,payload):
+def enqueue(db,pid,kind,payload,**task):
+    """Queue a job; scheduler fields such as run_id, depends_on or concurrency_key are optional."""
     jid=uid();stamp=now()
-    db.execute('INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?,?,?)',(jid,pid,kind,dump(payload),'queued','Queued','{}','',stamp,stamp))
+    values={'id':jid,'project_id':pid,'kind':kind,'input':dump(payload),'status':'blocked' if task.get('depends_on') else 'queued','progress':'Waiting for upstream tasks' if task.get('depends_on') else 'Queued','result':'{}','error':'','created_at':stamp,'updated_at':stamp}
+    values.update({key:dump(value) if isinstance(value,(list,dict)) else value for key,value in task.items()})
+    db.execute(f'INSERT INTO jobs({",".join(values)}) VALUES({",".join("?"*len(values))})',tuple(values.values()))
     return jid
 
 def job_view(row):
-    d=dict(row);d.pop('input',None);d['result']=decode(d['result']);return d
+    d=dict(row);d.pop('input',None);d['result']=decode(d['result'])
+    for key in ['depends_on','usage']:
+        if key in d:d[key]=decode(d[key]) or ([] if key=='depends_on' else {})
+    return d

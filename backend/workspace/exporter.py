@@ -211,6 +211,10 @@ def export_urs(pid,jid,payload):
 # deliverable. Replace the numbers and columns when the actual controlled forms arrive.
 # The frontend mirrors this table in frontend/src/main.tsx (stageTemplates) for the live editor.
 STAGE_TEMPLATES={
+ 'techspec':{'doc_number':'ISSOP_SDM_001.T03','doc_name':'Technical Requirements Specification','slug':'Technical-Specification','sections':'Technical Overview','items':'Technical Requirements',
+       'columns':[('TR ID','id',.6),('Technical Requirement','description',2.05),('Parent Requirement(s)','requirement_ids',.95),('Concern','concern',.85),('Verification','verification_method',.8),('Acceptance Criteria','acceptance_criteria',1.45)]},
+ 'code':{'doc_number':'ISSOP_SDM_001.T04','doc_name':'Implementation Task Plan','slug':'Implementation-Tasks','sections':'Repository and Module Plan','items':'Implementation Tasks',
+       'columns':[('Task ID','id',.6),('Task','title',1.0),('Instructions','description',1.5),('Requirement ID(s)','requirement_ids',.7),('TR ID(s)','technical_requirement_ids',.65),('Depends On','depends_on',.6),('Write Scope','write_scope',.8),('Checks','checks',.85)]},
  'qa':{'doc_number':'ISSOP_SDM_001.T05','doc_name':'Quality Assurance Test Plan','slug':'QA-Test-Plan','sections':'Test Approach','items':'Test Cases',
        'columns':[('Test ID','id',.62),('Test Objective','title',1.25),('Requirement ID(s)','requirement_ids',.95),('Test Steps','description',1.75),('Expected Result','expected_result',1.53),('Result','execution_status',.6)]},
  'documentation':{'doc_number':'ISSOP_SDM_001.T06','doc_name':'Design Documentation','slug':'Design-Documentation','sections':'Design Narrative','items':'Documented Behaviour',
@@ -223,13 +227,12 @@ def stage_headings(stage):
     return ['1. Purpose and Summary','2. '+t['sections'],'3. '+t['items'],'4. Requirement Traceability','5. Assumptions','6. Open Issues']
 
 def stage_traceability_rows(draft):
-    """One row per requirement referenced by the draft, listing the items that cover it."""
-    order=[];covered={}
+    """One row per requirement referenced by the draft, URS requirements before technical requirements, listing the items that cover it."""
+    covered={}
     for item in draft.items:
-        for rid in item.requirement_ids:
-            if rid not in covered:order.append(rid);covered[rid]=[]
-            covered[rid].append(item.id or 'Unnumbered')
-    return [[rid,', '.join(covered[rid])] for rid in sorted(order)]
+        for rid in item.requirement_ids+item.technical_requirement_ids:
+            covered.setdefault(rid,[]).append(item.id or 'Unnumbered')
+    return [[rid,', '.join(covered[rid])] for rid in sorted(covered,key=lambda rid:(rid.startswith('TR-'),rid))]
 
 def create_stage_docx(draft:StageDraft,path:Path,stage,meta,toc=None,diagram=None):
     t=STAGE_TEMPLATES[stage];headings=stage_headings(stage)
@@ -256,9 +259,11 @@ def create_stage_docx(draft:StageDraft,path:Path,stage,meta,toc=None,diagram=Non
         scale=min(6/width,5.3/height)
         d.add_picture(str(diagram),width=Inches(width*scale),height=Inches(height*scale))
     d.add_heading(headings[2],1)
-    table(d,[label for label,_,_ in t['columns']],[[', '.join(getattr(item,key)) if key=='requirement_ids' else getattr(item,key) for _,key,_ in t['columns']] for item in draft.items],[width for _,_,width in t['columns']])
+    # A derived item has no parent requirement, so its rationale stands in the parent column for the reviewer.
+    cell=lambda item,key:'Derived: '+item.rationale if key=='requirement_ids' and item.derived else (', '.join(getattr(item,key)) if isinstance(getattr(item,key),list) else getattr(item,key))
+    table(d,[label for label,_,_ in t['columns']],[[cell(item,key) for _,key,_ in t['columns']] for item in draft.items],[width for _,_,width in t['columns']])
     d.add_heading(headings[3],1)
-    d.add_paragraph('Requirements below are taken from the frozen URS snapshot this draft was generated from. Requirements with no covering item are not listed.')
+    d.add_paragraph('UR and NFR IDs are taken from the frozen URS snapshot this draft was generated from'+('' if stage=='techspec' else ', and TR IDs from its technical specification')+'. Requirements with no covering item are not listed.')
     table(d,['Requirement ID','Covered By'],stage_traceability_rows(draft),[1.6,5.1],True)
     d.add_heading(headings[4],1)
     for line in draft.assumptions:d.add_paragraph(line,style='List Bullet')
