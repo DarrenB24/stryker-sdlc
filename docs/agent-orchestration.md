@@ -96,8 +96,11 @@ These findings shaped the design.
 | Implementation tasks (`TASK-###`) | — | The coordinator contract below | Tasks agent |
 
 Every downstream stage reads the technical spec. Stage items cite `requirement_ids` and
-`technical_requirement_ids`. An item with neither is *derived* and must carry a rationale. QA test
-cases are the exception: they verify requirements, so each one must trace to a UR/NFR or a TR.
+`technical_requirement_ids`, and an item with neither is *derived*. Links are optional for most stages,
+for example backlog epics. Two rules still hold: a derived technical requirement must carry a rationale,
+and a QA test case verifies a requirement, so it must trace to a UR/NFR or a TR.
+The design stage also produces the architecture diagram and its Terraform. Implementation tasks treat
+that Terraform as the infrastructure baseline, and the handoff runbook uses its resource names.
 In the Word documents, a derived item's rationale appears in its parent-requirement column, and the
 traceability section lists TR coverage after UR/NFR coverage. The task plan also lists each task's checks.
 
@@ -112,8 +115,12 @@ level 3  stage:handoff                                               -> gate:3
 ```
 
 - **Snapshot.** Every agent in a level reads the decision register as its gate captured it. Upstream
-  drafts come from the same run, or from accepted drafts for stages the run doesn't include. Each task
+  drafts come from the same run, or from accepted drafts for stages the run doesn't include. Like
+  single-stage drafting, run stages also read the confirmed uploads and answered questions. Each task
   result stores an `input_hash`, and its usage records a `prompt_hash`.
+- **One run at a time.** Technical spec, refine and delivery runs all write drafts, so a new one is
+  refused while another is running; a review run is refused while another review is running. This
+  mirrors the dedup guard on single-stage jobs.
 - **Gates.** Code-only. A gate arbitrates the level's proposed decisions and runs the cross-stage checks.
   It sits in `waiting` while a one-way or high-impact decision is unresolved. Deciding it, or answering
   the linked question, releases the gate. "Continue anyway" records the reason with the run.

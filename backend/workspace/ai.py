@@ -36,14 +36,16 @@ SYSTEM='''You help a business analyst prepare a User Requirements Specification.
 
 URS_TEMPLATE_CONTRACT='''Populate the supplied controlled User Requirements template exactly. Preserve this order and meaning: Cover; 1. Approvals; 2. Purpose and Scope; 3. Basic Business Process Description; 4. Applicable Regulations and Standards; 5. User Requirements; 6. Non-Functional Requirements; 7. Definitions; 8. References; 9. Version History; 10. Attachments. User Requirements contain only stable UR ID and requirement description in the formal table. Non-Functional Requirements contain stable NFR ID, category, description, and measurable criteria. Definitions contain term, acronym, and definition. References contain actual document identifier and title. Approval signatures and dates remain blank. The application owns cover metadata, approver identities, document version, and version history. Acceptance criteria, evidence links, assumptions, and findings stay as internal structured metadata and must not alter the controlled table columns.'''
 
+BACKLOG_HIERARCHY='Use a strict Jira hierarchy in items, ordered as EPIC then its US items then each story\'s TASK items. Prefix every title exactly with EPIC:, US:, or TASK:. Epics describe major outcomes, user stories use the user-story form, and tasks are concrete implementation work that is clearly distinct from acceptance criteria. Requirement links are optional. Do not use sections for epics or stories; sections may contain only optional general backlog notes.'
+
 STAGE_INSTRUCTIONS={
  'techspec':'Technical Requirements Specification. Items are technical requirements: id TR-### (keep existing IDs; new ones use an empty ID), title, description as one "shall" sentence in EARS form, requirement_ids naming the parent UR/NFR IDs, concern (one of '+', '.join(CONCERNS)+'), verification_method (test, inspection, analysis or demonstration) and measurable acceptance_criteria. A requirement no user requirement states but the system needs has empty requirement_ids and a rationale naming what makes it necessary. Sections summarize the technical approach per concern. Do not choose products or vendors.',
- 'design':'Architecture, components, interfaces, process/data flow, UI outline and design decisions. Items are architecture components and infrastructure resources; each cites the technical requirements it realizes. Technology, public API and infrastructure choices are usually one-way decisions. Include a Mermaid flowchart if supported by the evidence.',
- 'backlog':'Epics and actionable user stories with acceptance criteria and dependencies (depends_on lists prerequisite item IDs). Each item links to actual requirement IDs and the technical requirement IDs it delivers. Write stories so they import into Jira: the title is the summary, the description is the story, acceptance criteria use Given/When/Then.',
- 'code':'Implementation tasks for coding agents that a coordinator runs in parallel. Sections describe the repository layout, module boundaries and API contracts. Each item is one task: id TASK-###, a short title, a description with concrete instructions, requirement_ids and technical_requirement_ids it implements, depends_on listing prerequisite task IDs, write_scope listing the files or directories it may change (tasks that can run at the same time must not share a write scope), acceptance_criteria in Given/When/Then form, checks listing the commands or verifications a tester runs, and concern. Do not claim files or repositories exist.',
+ 'design':'Architecture, components, interfaces, process/data flow, UI outline and design decisions. Describe process/data flow as prose in a section; the diagram field itself must instead be a Mermaid diagram of the proposed system/infrastructure architecture, showing the concrete components, services, data stores and networking boundaries from the Core Components and Interfaces sections and how they connect. The terraform field must be Terraform for that same architecture: provider and resource blocks (default to the azurerm provider unless the evidence points to another) for the compute, data store, networking and integration pieces the diagram shows. Architecture and infrastructure are this stage'"'"'s design decisions, not facts to extract from evidence: propose specific, reasonable resources sized to the requirements, and record an assumed service tier, region or technology choice as an assumption rather than leaving diagram or terraform empty. Mermaid syntax must parse: wrap every node and edge label that contains punctuation such as parentheses, colons or hyphens in double quotes, for example A["Azure App Service: orh-ui (HTTPS)"] and A -->|"TDS (Private Link)"| B, since an unquoted label containing punctuation is a syntax error. Items are architecture components and infrastructure resources; each cites the technical requirements it realizes. Technology, public API and infrastructure choices are usually one-way decisions.',
+ 'backlog':BACKLOG_HIERARCHY+' This is the initial backlog generation: create EPIC items only. Do not generate any US or TASK items yet. The user will generate those layers in later steps. Cite the technical requirement IDs an item delivers in technical_requirement_ids.',
+ 'code':'Implementation tasks for coding agents that a coordinator runs in parallel. Sections describe the repository layout, module boundaries and API contracts. Each item is one task: id TASK-###, a short title, a description with concrete instructions, requirement_ids and technical_requirement_ids it implements, depends_on listing prerequisite task IDs, write_scope listing the files or directories it may change (tasks that can run at the same time must not share a write scope), acceptance_criteria in Given/When/Then form, checks listing the commands or verifications a tester runs, and concern. If an accepted upstream design artifact supplies Terraform, treat it as the authoritative infrastructure baseline: reference its resources by name in the tasks that depend on them, and extend it in this stage'"'"'s own terraform field only if new infrastructure is required. Do not claim files or repositories exist.',
  'qa':'Test cases and expected results covering user and non-functional requirements. Every execution_status must be Not run. No fabricated results.',
- 'documentation':'Functional Design Document and Technical Design Document sections, covering intended behavior, interfaces and configuration.',
- 'handoff':'Runbook, configuration checklist, troubleshooting, operational ownership and open issues. Leave unconfirmed details unresolved.'}
+ 'documentation':'Functional Design Document and Technical Design Document sections, covering intended behavior, interfaces and configuration. Summarize the architecture, Mermaid diagram and Terraform infrastructure from any accepted upstream design artifact rather than repeating its raw source.',
+ 'handoff':'Runbook, configuration checklist, troubleshooting, operational ownership and open issues. When an accepted upstream design or code artifact supplies Terraform, ground configuration checklist and troubleshooting steps in its actual resource names. Leave unconfirmed details unresolved.'}
 
 def azure_endpoint():
     endpoint=os.getenv('AZURE_OPENAI_ENDPOINT','').strip().rstrip('/')
@@ -116,6 +118,24 @@ def context(db,pid,urs,limit=100000):
     questions=[dict(r) for r in db.execute('SELECT * FROM questions WHERE project_id=?',(pid,))]
     return {'evidence':selected,'questions_and_answers':questions,'evidence_selection':{'included':len(selected),'total':len(all_rows)}}
 
+def _mermaid_escape(text):
+    return text.replace('"',"'").strip()
+
+def sanitize_mermaid(code):
+    """Quote every bracket/pipe label so the model's Mermaid always parses, regardless of embedded punctuation."""
+    if not code or not code.strip():return code
+    code=code.replace('\\n','<br/>')
+    lines=[]
+    for line in code.split('\n'):
+        stripped=line.strip()
+        if not stripped or stripped.startswith('%%'):
+            lines.append(line);continue
+        fixed=re.sub(r'(\w+)\[\((?!")([^)]*?)\)\]',lambda m:m.group(1)+'[("'+_mermaid_escape(m.group(2))+'")]',line)
+        fixed=re.sub(r'(\w+)\[(?!\()(?!")([^\]]*?)\]',lambda m:m.group(1)+'["'+_mermaid_escape(m.group(2))+'"]',fixed)
+        fixed=re.sub(r'\|(?!")([^|]*?)\|',lambda m:'|"'+_mermaid_escape(m.group(1))+'"|',fixed)
+        lines.append(fixed)
+    return '\n'.join(lines)
+
 def structured(task,payload,model,deployment=''):
     try:
         response=client().responses.parse(model=deployment or _settings()['text_deployment'],input=[{'role':'system','content':SYSTEM},{'role':'user','content':task+'\nPROJECT DATA\n'+json.dumps(payload,ensure_ascii=False)}],text_format=model,store=False)
@@ -145,8 +165,10 @@ def generate_agent(kind,payload):
         checklist=' '.join(f'{concern}: '+' '.join(questions) for concern,questions in payload['checklist'].items())
         task,data,deployment=_steer(ANALYST_TASK.format(label=payload['role_label'],concerns=', '.join(payload['concerns']),checklist=checklist),payload)
         return structured(task,data,TechnicalAnalysis,deployment)
-    task,data,deployment=_steer(STAGE_INSTRUCTIONS[payload['stage']]+' Use the frozen URS snapshot as the required source and the upstream drafts supplied in the context. Sections use term as heading and definition as body. Assumptions and open issues must be explicit.'+RUN_STAGE_RULES,payload)
-    return structured(task,data,StageResult,deployment)
+    task,data,deployment=_steer(STAGE_INSTRUCTIONS[payload['stage']]+' Use the frozen URS snapshot, the upstream drafts supplied in the context, and all supplied uploaded evidence and answered project questions. Reconcile conflicts by recording an open issue or proposing a decision instead of silently choosing one source. Sections use term as heading and definition as body. Assumptions and open issues must be explicit.'+RUN_STAGE_RULES,payload)
+    result=structured(task,data,StageResult,deployment)
+    result['draft']['diagram']=sanitize_mermaid(result['draft'].get('diagram',''))
+    return result
 
 def _normalized_text(value):
     value=unicodedata.normalize('NFKC',value).translate(str.maketrans({'“':'"','”':'"','‘':"'",'’':"'",'–':'-','—':'-','…':'...'}))
@@ -200,7 +222,7 @@ def generate(kind,payload):
         task=URS_TEMPLATE_CONTRACT+' Return only targeted edits needed to satisfy the user message. The user message itself is an authorized requirements source. Add every requirement or fact explicitly requested by the user even when the evidence array is empty. For a user-provided requirement, use an empty evidence_ids list and set assumption to false; never refuse an edit merely because no uploaded evidence exists. Do not return or rewrite the complete URS. Each patch uses add, replace, or remove and a validated path. Allowed text paths: /purpose_and_scope, /basic_business_process_description, /standards_not_applicable_reason. Allowed whole-list replace paths: /process_steps, /standards, /definitions, /references, /attachments. Requirement paths use stable IDs, for example /user_requirements/UR-004/description or /non_functional_requirements/NFR-001/measurable_criteria. Add a requirement with /user_requirements/- or /non_functional_requirements/- and a complete Requirement object. Remove one with its stable-ID path. Put the JSON-encoded new value in value_json; use an empty value_json for remove. Preserve unrelated fields. Evidence IDs, when supplied, must exist in the project context. Explain the proposed changes briefly. Current interface context: '+json.dumps(payload.get('chat_context',{}),ensure_ascii=False)+'. User message: '+payload['message']
     elif kind in ['stage','chat_stage']:
         model=StageDraft
-        task=STAGE_INSTRUCTIONS[payload['stage']]+' Use the latest saved URS snapshot as the required source. Incorporate any accepted upstream artifacts supplied in the context, but produce a useful standalone draft when some or all earlier stages are absent. Sections use term as heading and definition as body. Every item must link to at least one actual requirement ID or TR ID from TECHNICAL_REQUIREMENTS, or explain in its rationale why it is needed. Apply binding DECISIONS consistently. Assumptions and open issues must be explicit.'
+        task=STAGE_INSTRUCTIONS[payload['stage']]+' Use the latest saved URS snapshot, every supplied accepted upstream artifact, and all supplied uploaded evidence and answered project questions. Treat each upstream document as cumulative project context, not optional background. Reconcile conflicts by recording an open issue instead of silently choosing one source. Produce a useful standalone draft when an earlier stage does not exist. Sections use term as heading and definition as body. Requirement links are optional, but any supplied IDs must be actual IDs from the saved URS, and technical requirement IDs must come from TECHNICAL_REQUIREMENTS. Apply binding DECISIONS consistently. Assumptions and open issues must be explicit.'
         if kind=='chat_stage':task+=' Follow this additional user instruction: '+payload['message']
     result=structured(task,payload,model)
     if extraction:
@@ -208,7 +230,16 @@ def generate(kind,payload):
         for key in ['findings','questions']:
             for entry in extraction[key]:
                 if entry not in result[key]:result[key].append(entry)
+    if kind in ['stage','chat_stage']:result['diagram']=sanitize_mermaid(result.get('diagram',''))
     return result
+
+def generate_backlog_layer(payload,draft,layer):
+    if layer=='stories':
+        instruction='Preserve every EPIC item exactly as supplied, including the user-edited title and description. Remove any old US or TASK items. Generate actionable US items beneath each supplied epic. Do not generate tasks yet.'
+    else:
+        instruction='Preserve every EPIC and US item exactly as supplied, including all user edits. Remove any old TASK items. Generate concrete TASK items beneath each supplied user story. Tasks must be implementation work, not repetitions of the user story or acceptance criteria.'
+    task=BACKLOG_HIERARCHY+' '+instruction+' The current edited backlog is authoritative and must take precedence over older context. Return the complete StageDraft. Current edited backlog: '+json.dumps(draft,ensure_ascii=False)
+    return structured(task,payload,StageDraft)
 
 def transcribe(path):
     settings=_settings(True)

@@ -16,8 +16,10 @@ def create_project(conn,value:ProjectInput):
     return db.project(conn,pid)
 
 def touch(conn,pid,reason):
+    """Record a revision for an input outside the URS text, such as an answer. The text is unchanged, so an
+    approved URS stays approved."""
     p=db.project(conn,pid)
-    return db.save_revision(conn,pid,p['revision'],p['urs'],reason)
+    return db.save_revision(conn,pid,p['revision'],p['urs'],reason,p.get('urs_approved_revision')==p['revision'])
 
 def all_findings(conn,pid):
     p=db.project(conn,pid)
@@ -59,7 +61,12 @@ def stage_inputs(conn,pid,stage):
     for earlier in STAGES[:STAGES.index(stage)]:
         row=accepted_artifact(conn,pid,earlier,b['id'])
         if row: upstream.append({'id':row['id'],'stage':earlier,'version':row['version'],'draft':db.decode(row['draft'])})
-    return {'stage':stage,'baseline_id':b['id'],'urs':db.decode(b['urs']),'upstream':upstream,'decisions':ontology.snapshot(conn,pid),'technical_requirements':technical_requirements(upstream)}
+    # Downstream drafting uses the same confirmed, included source excerpts as the URS.
+    # Accepted upstream artifacts remain explicit dependencies so replacing one correctly
+    # marks every document that used it stale.
+    from . import ai
+    project_context=ai.context(conn,pid,db.decode(b['urs']))
+    return {'stage':stage,'baseline_id':b['id'],'urs':db.decode(b['urs']),'upstream':upstream,**project_context,'decisions':ontology.snapshot(conn,pid),'technical_requirements':technical_requirements(upstream)}
 
 def stage_snapshot_is_current(conn,pid,baseline_id,upstream_ids,allow_drafts=False):
     """Check the inputs a stage used without requiring newly available optional inputs.
@@ -104,7 +111,7 @@ def store_artifact(conn,pid,payload,draft,allow_drafts=False):
     stale=not stage_snapshot_is_current(conn,pid,payload['baseline_id'],upstream_ids,allow_drafts)
     version=conn.execute('SELECT COALESCE(MAX(version),0)+1 FROM artifacts WHERE project_id=? AND stage=?',(pid,stage)).fetchone()[0]
     aid=db.uid()
-    conn.execute('INSERT INTO artifacts VALUES(?,?,?,?,?,?,?,?,?,?)',(aid,pid,stage,version,payload['baseline_id'],db.dump(upstream_ids),db.dump(draft),'draft',int(stale),db.now()))
+    conn.execute('INSERT INTO artifacts(id,project_id,stage,version,baseline_id,upstream,draft,status,stale,created_at,reviewed) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(aid,pid,stage,version,payload['baseline_id'],db.dump(upstream_ids),db.dump(draft),'draft',int(stale),db.now(),0))
     return aid,stale
 
 def mark_dependents_stale(conn,pid,replaced_ids):
@@ -118,18 +125,35 @@ def mark_dependents_stale(conn,pid,replaced_ids):
                 next_changed.add(row['id'])
         changed=next_changed
 
-def validate_stage(draft,urs,tr_ids=(),stage=''):
-    """Every item traces to a URS requirement or a technical requirement, or is derived with a rationale.
+def dedup_key_for(kind,stage=''):
+    """Groups job kinds that mutate the same resource so only one can be queued/running
+    at a time for a given project. Stage generation and a stage's own chat-driven revision
+    share a key because both write a new artifact version for that stage from the same
+    (possibly now-stale) inputs; running both at once could race and double-produce drafts."""
+    if kind in ('stage','chat_stage'):return f'stage:{stage}' if stage else ''
+    if kind in ('chat_urs','chat_edit'):return 'urs-chat'
+    if kind in ('draft','review','questions'):return kind
+    return ''
 
-    QA test cases verify requirements, so they can never be derived."""
+def validate_edit(conn,row,draft):
+    """Validate a user's edit of an artifact against the inputs that artifact was generated from."""
+    baseline=conn.execute('SELECT urs FROM baselines WHERE id=?',(row['baseline_id'],)).fetchone()
+    if row['stage']=='techspec':draft={**draft,'items':issue_tr_ids(conn,row['project_id'],[dict(i) for i in draft['items']])}
+    return validate_stage(draft,db.decode(baseline['urs']),upstream_tr_ids(conn,db.decode(row['upstream']) or [],row['stage'],draft),row['stage'])
+
+def validate_stage(draft,urs,tr_ids=(),stage=''):
+    """Linked IDs must exist; an item that links to no requirement is derived.
+
+    Links are optional, but a derived technical requirement must say why it is needed, and a QA
+    test case verifies a requirement, so it can never be derived."""
     parsed=StageDraft.model_validate(draft).model_dump()
     ids={r['id'] for r in urs['user_requirements']+urs['non_functional_requirements']}
     for item in parsed['items']:
-        if not set(item['requirement_ids'])<=ids: raise ValueError('Every stage item must reference actual requirements in the latest saved URS.')
+        if not set(item['requirement_ids'])<=ids: raise ValueError('A linked requirement no longer exists in the latest saved URS.')
         if not set(item['technical_requirement_ids'])<=set(tr_ids): raise ValueError('Technical requirement references must exist in the technical specification this draft was generated from.')
         item['derived']=not (item['requirement_ids'] or item['technical_requirement_ids'])
         if item['derived'] and stage=='qa': raise ValueError('Every QA test case must trace to a URS requirement or a technical requirement.')
-        if item['derived'] and not item['rationale'].strip(): raise ValueError('Every stage item must reference actual requirements in the latest saved URS or a technical requirement, or explain in its rationale why it is needed.')
+        if item['derived'] and stage=='techspec' and not item['rationale'].strip(): raise ValueError('Every technical requirement must cite its parent URS requirements, or explain in its rationale why it is needed.')
     return parsed
 
 

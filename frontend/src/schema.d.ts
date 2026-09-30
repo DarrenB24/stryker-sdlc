@@ -430,6 +430,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{pid}/backlog/generate-layer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate Backlog Layer */
+        post: operations["generate_backlog_layer_api_projects__pid__backlog_generate_layer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/backlog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Backlog */
+        delete: operations["delete_backlog_api_projects__pid__backlog_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{pid}/artifacts/{aid}/decision": {
         parameters: {
             query?: never;
@@ -441,6 +475,23 @@ export interface paths {
         put?: never;
         /** Artifact Decision */
         post: operations["artifact_decision_api_projects__pid__artifacts__aid__decision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/artifacts/{aid}/changes/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Artifact Change Decision */
+        post: operations["artifact_change_decision_api_projects__pid__artifacts__aid__changes_decision_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -510,6 +561,58 @@ export interface paths {
         put?: never;
         /** Sync Word Working Copy */
         post: operations["sync_word_working_copy_api_projects__pid__word_working_copy_sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/artifacts/{aid}/word-working-copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stage Word Working Copy Status */
+        get: operations["stage_word_working_copy_status_api_projects__pid__artifacts__aid__word_working_copy_get"];
+        put?: never;
+        /** Create Stage Word Working Copy */
+        post: operations["create_stage_word_working_copy_api_projects__pid__artifacts__aid__word_working_copy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/artifacts/{aid}/word-working-copy/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open Stage Word Working Copy */
+        post: operations["open_stage_word_working_copy_api_projects__pid__artifacts__aid__word_working_copy_open_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/artifacts/{aid}/word-working-copy/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sync Stage Word Working Copy */
+        post: operations["sync_stage_word_working_copy_api_projects__pid__artifacts__aid__word_working_copy_sync_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -922,6 +1025,11 @@ export interface components {
             status: string;
             /** Stale */
             stale: boolean;
+            /**
+             * Reviewed
+             * @default true
+             */
+            reviewed: boolean;
         };
         /** Attachment */
         Attachment: {
@@ -935,6 +1043,15 @@ export interface components {
              * @default
              */
             title: string;
+        };
+        /** BacklogLayerInput */
+        BacklogLayerInput: {
+            /**
+             * Layer
+             * @enum {string}
+             */
+            layer: "stories" | "tasks";
+            draft: components["schemas"]["StageDraft"];
         };
         /** Body_chat_recording_api_projects__pid__chat_recordings_post */
         Body_chat_recording_api_projects__pid__chat_recordings_post: {
@@ -1252,6 +1369,11 @@ export interface components {
              * @default Manual edit
              */
             rationale: string;
+            /**
+             * Approve
+             * @default false
+             */
+            approve: boolean;
         };
         /** EvidenceView */
         EvidenceView: {
@@ -1440,6 +1562,11 @@ export interface components {
             error: string;
             /** Created At */
             created_at: string;
+            /**
+             * Dedup Key
+             * @default
+             */
+            dedup_key: string;
         };
         /** NoteInput */
         NoteInput: {
@@ -1536,6 +1663,11 @@ export interface components {
             created_at: string;
             /** Updated At */
             updated_at: string;
+            /**
+             * Urs Approved Revision
+             * @default 0
+             */
+            urs_approved_revision: number;
         };
         /** ProposalView */
         ProposalView: {
@@ -1793,6 +1925,11 @@ export interface components {
              * @default
              */
             diagram: string;
+            /**
+             * Terraform
+             * @default
+             */
+            terraform: string;
         };
         /** StageEdit */
         StageEdit: {
@@ -1855,6 +1992,44 @@ export interface components {
             write_scope?: string[];
             /** Checks */
             checks?: string[];
+        };
+        /** StageWordWorkingCopyView */
+        StageWordWorkingCopyView: {
+            /**
+             * Exists
+             * @default false
+             */
+            exists: boolean;
+            /**
+             * Modified
+             * @default false
+             */
+            modified: boolean;
+            /**
+             * Artifact Id
+             * @default
+             */
+            artifact_id: string;
+            /**
+             * Stage
+             * @default
+             */
+            stage: string;
+            /**
+             * Base Version
+             * @default 0
+             */
+            base_version: number;
+            /**
+             * Filename
+             * @default
+             */
+            filename: string;
+            /**
+             * Updated At
+             * @default
+             */
+            updated_at: string;
         };
         /** Standard */
         Standard: {
@@ -2955,7 +3130,109 @@ export interface operations {
             };
         };
     };
+    generate_backlog_layer_api_projects__pid__backlog_generate_layer_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BacklogLayerInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageDraft"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_backlog_api_projects__pid__backlog_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     artifact_decision_api_projects__pid__artifacts__aid__decision_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                aid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    artifact_change_decision_api_projects__pid__artifacts__aid__changes_decision_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -3145,6 +3422,134 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stage_word_working_copy_status_api_projects__pid__artifacts__aid__word_working_copy_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                aid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageWordWorkingCopyView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_stage_word_working_copy_api_projects__pid__artifacts__aid__word_working_copy_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                aid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageWordWorkingCopyView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_stage_word_working_copy_api_projects__pid__artifacts__aid__word_working_copy_open_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                aid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageWordWorkingCopyView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sync_stage_word_working_copy_api_projects__pid__artifacts__aid__word_working_copy_sync_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                aid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageWordWorkingCopyView"];
                 };
             };
             /** @description Validation Error */

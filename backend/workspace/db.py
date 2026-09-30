@@ -43,8 +43,8 @@ def init():
         CREATE TABLE IF NOT EXISTS findings(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),revision INTEGER,data TEXT);
         CREATE TABLE IF NOT EXISTS dismissed_findings(project_id TEXT REFERENCES projects(id),revision INTEGER,finding_id TEXT,created_at TEXT,PRIMARY KEY(project_id,revision,finding_id));
         CREATE TABLE IF NOT EXISTS proposals(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),base_revision INTEGER,urs TEXT,explanation TEXT,status TEXT DEFAULT 'pending',created_at TEXT,changes TEXT DEFAULT '[]');
-        CREATE TABLE IF NOT EXISTS artifacts(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),stage TEXT,version INTEGER,baseline_id TEXT,upstream TEXT,draft TEXT,status TEXT,stale INTEGER DEFAULT 0,created_at TEXT, UNIQUE(project_id,stage,version));
-        CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),kind TEXT,input TEXT,status TEXT,progress TEXT,result TEXT,error TEXT,created_at TEXT,updated_at TEXT);
+        CREATE TABLE IF NOT EXISTS artifacts(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),stage TEXT,version INTEGER,baseline_id TEXT,upstream TEXT,draft TEXT,status TEXT,stale INTEGER DEFAULT 0,created_at TEXT,reviewed INTEGER DEFAULT 1, UNIQUE(project_id,stage,version));
+        CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),kind TEXT,input TEXT,status TEXT,progress TEXT,result TEXT,error TEXT,created_at TEXT,updated_at TEXT,dedup_key TEXT DEFAULT '');
         CREATE TABLE IF NOT EXISTS chat_messages(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),role TEXT,content TEXT,base_revision INTEGER,status TEXT,result_kind TEXT DEFAULT '',result_id TEXT DEFAULT '',citations TEXT DEFAULT '[]',error TEXT DEFAULT '',created_at TEXT,target TEXT DEFAULT '',context TEXT DEFAULT '{}');
         CREATE INDEX IF NOT EXISTS idx_sources_project ON sources(project_id);
         CREATE INDEX IF NOT EXISTS idx_evidence_project ON evidence(project_id);
@@ -72,8 +72,13 @@ def init():
         chat_columns={r['name'] for r in db.execute('PRAGMA table_info(chat_messages)')}
         if 'target' not in chat_columns:db.execute("ALTER TABLE chat_messages ADD COLUMN target TEXT DEFAULT ''")
         if 'context' not in chat_columns:db.execute("ALTER TABLE chat_messages ADD COLUMN context TEXT DEFAULT '{}'")
-        # Scheduler fields: a job is one task in an optional run DAG (see scheduler.py).
+        project_columns={r['name'] for r in db.execute('PRAGMA table_info(projects)')}
+        if 'urs_approved_revision' not in project_columns:db.execute('ALTER TABLE projects ADD COLUMN urs_approved_revision INTEGER DEFAULT 0')
+        artifact_columns={r['name'] for r in db.execute('PRAGMA table_info(artifacts)')}
+        if 'reviewed' not in artifact_columns:db.execute('ALTER TABLE artifacts ADD COLUMN reviewed INTEGER DEFAULT 1')
         job_columns={r['name'] for r in db.execute('PRAGMA table_info(jobs)')}
+        if 'dedup_key' not in job_columns:db.execute("ALTER TABLE jobs ADD COLUMN dedup_key TEXT DEFAULT ''")
+        # Scheduler fields: a job is one task in an optional run DAG (see scheduler.py).
         for name,ddl in [('run_id',"TEXT DEFAULT ''"),('node',"TEXT DEFAULT ''"),('depends_on',"TEXT DEFAULT '[]'"),('concurrency_key',"TEXT DEFAULT ''"),('priority','INTEGER DEFAULT 0'),('not_before',"TEXT DEFAULT ''"),('attempts','INTEGER DEFAULT 0'),('deferrals','INTEGER DEFAULT 0'),('worker_id',"TEXT DEFAULT ''"),('lease_expires_at',"TEXT DEFAULT ''"),('started_at',"TEXT DEFAULT ''"),('finished_at',"TEXT DEFAULT ''"),('experiment_id',"TEXT DEFAULT ''"),('variant',"TEXT DEFAULT ''"),('usage',"TEXT DEFAULT '{}'")]:
             if name not in job_columns:db.execute(f'ALTER TABLE jobs ADD COLUMN {name} {ddl}')
         question_columns={r['name'] for r in db.execute('PRAGMA table_info(questions)')}
@@ -87,7 +92,7 @@ def project(db,pid):
     result=dict(row);result['urs']=decode(result['urs'])
     return result
 
-def save_revision(db,pid,base,urs,rationale):
+def save_revision(db,pid,base,urs,rationale,approve=False):
     from .models import URS
     p=project(db,pid)
     if p['revision']!=base: raise ValueError('This draft changed. Reload and review the newer revision before saving.')
@@ -110,7 +115,7 @@ def save_revision(db,pid,base,urs,rationale):
             seen.add(req['id'])
     validate_links(db,pid,urs)
     revision=base+1
-    updated=db.execute('UPDATE projects SET revision=?,urs=?,system_name=?,updated_at=?,ur_counter=?,nfr_counter=? WHERE id=? AND revision=?', (revision,dump(urs),urs['system_name'],now(),*counters,pid,base))
+    updated=db.execute('UPDATE projects SET revision=?,urs=?,system_name=?,updated_at=?,ur_counter=?,nfr_counter=?,urs_approved_revision=? WHERE id=? AND revision=?', (revision,dump(urs),urs['system_name'],now(),*counters,revision if approve else 0,pid,base))
     if updated.rowcount!=1: raise ValueError('Draft changed during save; reload first.')
     db.execute('INSERT INTO revisions VALUES(?,?,?,?,?,?)',(uid(),pid,revision,dump(urs),rationale,now()))
     db.execute('UPDATE artifacts SET stale=1 WHERE project_id=?',(pid,))
@@ -139,10 +144,16 @@ def add_source(db,pid,title,kind,text,parts=None,path='',confirmed=True):
                 db.execute('INSERT INTO evidence_fts VALUES(?,?,?)',(eid,pid,value))
     return sid
 
-def enqueue(db,pid,kind,payload,**task):
+def enqueue(db,pid,kind,payload,dedup_key='',**task):
     """Queue a job; scheduler fields such as run_id, depends_on or concurrency_key are optional."""
+    # dedup_key scopes "same task" to one in-flight job at a time (e.g. one stage's
+    # generation/regeneration) so a double-click or a second browser tab can't queue
+    # a redundant run against the same resource while one is already queued/running.
+    if dedup_key:
+        existing=db.execute("SELECT id FROM jobs WHERE project_id=? AND dedup_key=? AND status IN ('queued','running')",(pid,dedup_key)).fetchone()
+        if existing:raise ValueError('This task is already running. Wait for it to finish before starting another.')
     jid=uid();stamp=now()
-    values={'id':jid,'project_id':pid,'kind':kind,'input':dump(payload),'status':'blocked' if task.get('depends_on') else 'queued','progress':'Waiting for upstream tasks' if task.get('depends_on') else 'Queued','result':'{}','error':'','created_at':stamp,'updated_at':stamp}
+    values={'id':jid,'project_id':pid,'kind':kind,'input':dump(payload),'status':'blocked' if task.get('depends_on') else 'queued','progress':'Waiting for upstream tasks' if task.get('depends_on') else 'Queued','result':'{}','error':'','created_at':stamp,'updated_at':stamp,'dedup_key':dedup_key}
     values.update({key:dump(value) if isinstance(value,(list,dict)) else value for key,value in task.items()})
     db.execute(f'INSERT INTO jobs({",".join(values)}) VALUES({",".join("?"*len(values))})',tuple(values.values()))
     return jid

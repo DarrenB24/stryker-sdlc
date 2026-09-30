@@ -1,5 +1,5 @@
 from typing import Literal, Any
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import AliasChoices, BaseModel, Field, ConfigDict
 
 class Model(BaseModel):
     model_config = ConfigDict(extra='forbid')
@@ -32,7 +32,8 @@ class Definition(Model):
     definition: str = ''
 
 class Reference(Model):
-    document_number: str = ''
+    # Accept the legacy/model shorthand while always serializing the canonical field.
+    document_number: str = Field(default='',validation_alias=AliasChoices('document_number','document_id'))
     title: str = ''
     source_id: str = ''
 
@@ -77,6 +78,7 @@ class EditURS(Model):
     base_revision: int
     urs: URS
     rationale: str = 'Manual edit'
+    approve: bool = False
 
 class NoteInput(Model):
     title: str = Field(min_length=1)
@@ -186,6 +188,7 @@ class StageDraft(Model):
     assumptions: list[str] = Field(default_factory=list)
     open_issues: list[str] = Field(default_factory=list)
     diagram: str = ''
+    terraform: str = ''
 
 class StageEdit(Model):
     base_version: int
@@ -255,6 +258,10 @@ class CritiqueFinding(Model):
 
 class Critique(Model):
     findings: list[CritiqueFinding] = Field(default_factory=list)
+
+class BacklogLayerInput(Model):
+    layer: Literal['stories','tasks']
+    draft: StageDraft
 
 class RunInput(Model):
     kind: Literal['draft','review','questions','stage']
@@ -335,6 +342,15 @@ class WordWorkingCopyView(Model):
     filename: str = ''
     updated_at: str = ''
 
+class StageWordWorkingCopyView(Model):
+    exists: bool = False
+    modified: bool = False
+    artifact_id: str = ''
+    stage: str = ''
+    base_version: int = 0
+    filename: str = ''
+    updated_at: str = ''
+
 class DecisionInput(Model):
     action: Literal['accept','reject']
 
@@ -351,6 +367,7 @@ class JobView(Model):
     result: dict
     error: str
     created_at: str
+    dedup_key: str = ''
 
 class ProjectView(Model):
     model_config = ConfigDict(extra="ignore")
@@ -361,6 +378,7 @@ class ProjectView(Model):
     urs: URS
     created_at: str
     updated_at: str
+    urs_approved_revision: int = 0
 
 class RecordView(Model):
     model_config = ConfigDict(extra='ignore')
@@ -430,6 +448,7 @@ class ArtifactView(RecordView):
     draft: StageDraft
     status: str
     stale: bool
+    reviewed: bool = True
 
 class RevisionSummary(Model):
     revision: int

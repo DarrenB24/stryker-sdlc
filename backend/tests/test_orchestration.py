@@ -331,11 +331,15 @@ def test_a_full_techspec_run_replaces_carried_requirements_and_keeps_their_ids(c
     assert 'Stateless web tier' in first and {title:second[title] for title in first}==first  # every earlier TR kept its ID
 
 def test_qa_test_cases_must_trace_to_a_requirement(project):
+    from workspace import service
     item={'id':'TC-1','title':'Smoke test','description':'Open the home page.','rationale':'Catches broken deployments.'}
     draft={'title':'t','summary':'s','items':[item]}
-    with pytest.raises(ValueError,match='QA test case'):
-        __import__('workspace.service',fromlist=['validate_stage']).validate_stage(draft,project['urs'],(),'qa')
-    assert __import__('workspace.service',fromlist=['validate_stage']).validate_stage(draft,project['urs'],(),'design')['items'][0]['derived'] is True
+    with pytest.raises(ValueError,match='QA test case'):service.validate_stage(draft,project['urs'],(),'qa')
+    assert service.validate_stage(draft,project['urs'],(),'design')['items'][0]['derived'] is True
+    # Links are optional elsewhere, but a derived technical requirement must still say why it is needed.
+    unexplained={**draft,'items':[{**item,'rationale':''}]}
+    assert service.validate_stage(unexplained,project['urs'],(),'backlog')['items'][0]['derived'] is True
+    with pytest.raises(ValueError,match='rationale'):service.validate_stage(unexplained,project['urs'],(),'techspec')
 
 def test_run_tasks_retry_in_place_and_refuse_a_changed_urs(client,project):
     prefix=f'/api/projects/{project["id"]}';agents=Agents(blocking_idp=False);failures={'functional'}
@@ -507,3 +511,58 @@ def test_an_answer_leaves_the_spec_outdated_not_missing_and_a_requirement_edit_r
     assert client.put(prefix+'/urs',json={'base_revision':p['revision'],'urs':urs,'rationale':'Notification added'}).status_code==200
     refine=client.post(prefix+'/orchestrations/preview',json={'kind':'refine'}).json()
     assert len(refine['levels'][0]['nodes'])==5 and 'requirements changed' in refine['notes'][0]
+
+def test_writing_runs_do_not_overlap_and_an_answer_keeps_an_approved_urs_approved(client,project):
+    prefix=f'/api/projects/{project["id"]}';p=client.get(prefix).json()
+    assert client.put(prefix+'/urs',json={'base_revision':p['revision'],'urs':p['urs'],'rationale':'Approved for drafting','approve':True}).status_code==200
+    assert client.post(prefix+'/orchestrations',json={'kind':'techspec'}).status_code==200
+    second=client.post(prefix+'/orchestrations',json={'kind':'refine'})
+    assert second.status_code==409 and 'already in progress' in second.json()['detail']
+    assert client.post(prefix+'/orchestrations',json={'kind':'review'}).status_code==200  # critics write no drafts
+    drain(Agents(blocking_idp=False))
+    question=next(q for q in ctx(client,project)['questions'] if q['decision_key']=='security.session_timeout')
+    client.post(prefix+'/answers',json={'question_id':question['id'],'status':'answered','answer':'15 minutes'})
+    p=client.get(prefix).json();assert p['urs_approved_revision']==p['revision']  # the answer left the URS text unchanged
+    assert client.post(prefix+'/orchestrations',json={'kind':'refine'}).status_code==200
+
+def test_word_round_trips_keep_derived_rationale_and_task_lists(client,project):
+    import os
+    from docx import Document
+    from workspace import stage_word_roundtrip
+    prefix=f'/api/projects/{project["id"]}'
+    client.post(prefix+'/orchestrations',json={'kind':'delivery','stages':['code']});drain(Agents(blocking_idp=False,conflict=False))
+    traced=lambda a:[{k:i[k] for k in ('id','title','requirement_ids','technical_requirement_ids','rationale','depends_on','write_scope','checks')} for i in a['draft']['items']]
+    for stage in ['techspec','code']:
+        artifact=next(a for a in ctx(client,project)['artifacts'] if a['stage']==stage)
+        assert client.post(prefix+f'/artifacts/{artifact["id"]}/word-working-copy').status_code==200
+        path,_=stage_word_roundtrip.paths(project['id'],stage);document=Document(path)
+        summary=next(i for i,p in enumerate(document.paragraphs) if p.text=='1. Purpose and Summary')
+        document.paragraphs[summary+1].text='Edited in Word.'
+        document.save(path);os.utime(path,(path.stat().st_atime,path.stat().st_mtime+2))
+        synced=client.post(prefix+f'/artifacts/{artifact["id"]}/word-working-copy/sync');assert synced.status_code==200,synced.text
+        latest=next(a for a in ctx(client,project)['artifacts'] if a['stage']==stage)
+        assert latest['version']==artifact['version']+1 and latest['draft']['summary']=='Edited in Word.'
+        assert traced(latest)==traced(artifact)  # derived rationale and list columns survive the round trip
+    spec=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='techspec')
+    assert any(i['derived'] and i['rationale'] for i in spec['draft']['items'])  # the derived path was exercised
+
+def test_backlog_layers_accept_citations_of_the_accepted_spec(client,project,monkeypatch):
+    prefix=f'/api/projects/{project["id"]}'
+    client.post(prefix+'/orchestrations',json={'kind':'techspec'});drain(Agents(blocking_idp=False))
+    spec=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='techspec')
+    assert client.post(prefix+f'/artifacts/{spec["id"]}/decision',json={'action':'accept'}).status_code==200
+    monkeypatch.setattr(ai,'generate_backlog_layer',lambda payload,draft,layer:draft)
+    epic={'id':'EP-1','title':'EPIC: Routing','description':'Route requests to approvers.','technical_requirement_ids':['TR-001']}
+    layer=lambda item:client.post(prefix+'/backlog/generate-layer',json={'layer':'stories','draft':{'title':'Backlog','summary':'Epics.','items':[item]}})
+    assert layer(epic).status_code==200,layer(epic).text
+    assert layer({**epic,'technical_requirement_ids':['TR-999']}).status_code==409
+
+def test_run_stages_read_evidence_and_the_handoff_reads_design_and_code(client,project,monkeypatch):
+    prefix=f'/api/projects/{project["id"]}';agents=Agents(blocking_idp=False,conflict=False)
+    client.post(prefix+'/orchestrations',json={'kind':'delivery'});drain(agents)
+    calls={p['stage']:p for kind,p in agents.calls if kind=='run_stage'}
+    assert calls['design']['evidence'] and 'questions_and_answers' in calls['design']
+    assert {u['stage'] for u in calls['handoff']['upstream']}=={'techspec','documentation','qa','design','code'}
+    diagram='flowchart TD\n  A[App Service: web (HTTPS)] --> B'
+    monkeypatch.setattr(ai,'structured',lambda task,data,model,deployment='':{'draft':{'title':'Design','summary':'s','diagram':diagram},'proposed_decisions':[],'applied_decisions':[]})
+    assert 'A["App Service: web (HTTPS)"]' in ai.generate('run_stage',{'stage':'design','urs':{}})['draft']['diagram']

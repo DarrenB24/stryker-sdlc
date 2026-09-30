@@ -19,7 +19,8 @@ from . import db, ai, service, ontology, verifiers, experiments, scheduler
 from .models import STAGES, CONCERNS, TechnicalAnalysis, StageResult, Critique
 
 # Declared inputs of each stage agent. Every stage also reads the technical specification (the hub).
-STAGE_DEPENDENCIES={'techspec':[],'design':['techspec'],'backlog':['techspec'],'qa':['techspec'],'code':['design','backlog'],'documentation':['design'],'handoff':['documentation','qa']}
+# The handoff runbook grounds its checklist in the design and code Terraform, so it reads both.
+STAGE_DEPENDENCIES={'techspec':[],'design':['techspec'],'backlog':['techspec'],'qa':['techspec'],'code':['design','backlog'],'documentation':['design'],'handoff':['documentation','qa','design','code']}
 BUILD_STAGES=[s for s in STAGES if s!='techspec']
 QUESTION_BUDGET=5
 EVIDENCE_LIMIT=60000
@@ -96,6 +97,10 @@ def plan(conn,pid,value,create=True):
     if kind=='refine':notes.append('Every analyst re-runs because the URS requirements changed since the last merge.' if requirements_changed(conn,pid) else 'Only analysts for concerns you decided on since the last merge re-run: '+', '.join(roles)+'.')
     view={'kind':kind,'levels':view_levels,'tasks':sum(len(l['nodes']) for l in view_levels),'model_calls':calls,'max_model_calls':calls*(1+attempts) if kind!='review' else calls,'run_id':'','notes':notes}
     if not create:return view
+    # Like the dedup guard on single-stage jobs: runs that write drafts must not race each other.
+    group=['review'] if kind=='review' else ['techspec','refine','delivery']
+    if conn.execute(f"SELECT 1 FROM runs WHERE project_id=? AND status='running' AND kind IN ({','.join('?'*len(group))})",(pid,*group)).fetchone():
+        raise ValueError('A run is already in progress. Wait for it to finish, or cancel it on Agent runs.')
     b=service.baseline(conn,pid);urs=db.decode(b['urs']);run_id=db.uid();stamp=db.now()
     conn.execute('INSERT INTO runs(id,project_id,kind,status,config,summary,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)',(run_id,pid,kind,'running',db.dump({**value,'baseline_id':b['id'],'revision':b['revision'],'levels':view_levels}),'{}',stamp,stamp))
     if kind=='review':
@@ -188,7 +193,8 @@ def _stage_context(c,pid,payload):
         if row:upstream.append({'id':row['id'],'stage':dep,'version':row['version'],'draft':db.decode(row['draft'])})
     gate=c.execute('SELECT result FROM jobs WHERE id=?',(payload.get('gate_id',''),)).fetchone()
     decisions=db.decode(gate['result']).get('decisions') if gate else None
-    return {'urs':urs,'upstream':upstream,'decisions':ontology.snapshot(c,pid) if decisions is None else decisions,'technical_requirements':service.technical_requirements(upstream)}
+    # Like single-stage drafting, run stages read the confirmed, included source excerpts and answered questions.
+    return {'urs':urs,'upstream':upstream,**ai.context(c,pid,urs,EVIDENCE_LIMIT),'decisions':ontology.snapshot(c,pid) if decisions is None else decisions,'technical_requirements':service.technical_requirements(upstream)}
 
 def _run_stage(job,payload,generator):
     with db.connect() as c:inputs=_stage_context(c,job['project_id'],payload)

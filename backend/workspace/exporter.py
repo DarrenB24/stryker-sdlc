@@ -222,6 +222,10 @@ STAGE_TEMPLATES={
  'handoff':{'doc_number':'ISSOP_SDM_001.T07','doc_name':'Support Handoff Runbook','slug':'Support-Handoff-Runbook','sections':'Operational Overview','items':'Runbook Procedures',
        'columns':[('Item ID','id',.62),('Procedure','title',1.4),('Requirement ID(s)','requirement_ids',.95),('Operational Detail','description',2.53),('Completion Check','acceptance_criteria',1.2)]}}
 
+# List-valued item fields, joined with commas in a cell. A derived item's parent cell carries its rationale.
+LIST_KEYS=('requirement_ids','technical_requirement_ids','depends_on','write_scope','checks')
+DERIVED_PREFIX='Derived:'
+
 def stage_headings(stage):
     t=STAGE_TEMPLATES[stage]
     return ['1. Purpose and Summary','2. '+t['sections'],'3. '+t['items'],'4. Requirement Traceability','5. Assumptions','6. Open Issues']
@@ -260,7 +264,7 @@ def create_stage_docx(draft:StageDraft,path:Path,stage,meta,toc=None,diagram=Non
         d.add_picture(str(diagram),width=Inches(width*scale),height=Inches(height*scale))
     d.add_heading(headings[2],1)
     # A derived item has no parent requirement, so its rationale stands in the parent column for the reviewer.
-    cell=lambda item,key:'Derived: '+item.rationale if key=='requirement_ids' and item.derived else (', '.join(getattr(item,key)) if isinstance(getattr(item,key),list) else getattr(item,key))
+    cell=lambda item,key:DERIVED_PREFIX+' '+item.rationale if key=='requirement_ids' and item.derived else (', '.join(getattr(item,key)) if key in LIST_KEYS else getattr(item,key))
     table(d,[label for label,_,_ in t['columns']],[[cell(item,key) for _,key,_ in t['columns']] for item in draft.items],[width for _,_,width in t['columns']])
     d.add_heading(headings[3],1)
     d.add_paragraph('UR and NFR IDs are taken from the frozen URS snapshot this draft was generated from'+('' if stage=='techspec' else ', and TR IDs from its technical specification')+'. Requirements with no covering item are not listed.')

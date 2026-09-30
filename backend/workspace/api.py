@@ -8,7 +8,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from pypdf import PdfReader
 from docx import Document
 from PIL import Image
-from . import db, service, ai, changes, word_roundtrip, exporter, ontology, orchestrator, scheduler, verifiers, experiments
+from . import db, service, ai, changes, word_roundtrip, stage_word_roundtrip, exporter, ontology, orchestrator, scheduler, verifiers, experiments
 from .models import *
 
 @asynccontextmanager
@@ -66,7 +66,7 @@ def get_project(pid:str):
 
 @app.put('/api/projects/{pid}/urs',response_model=ProjectView)
 def edit_urs(pid:str,value:EditURS):
-    with db.connect() as c:return db.save_revision(c,pid,value.base_revision,value.urs.model_dump(),value.rationale)
+    with db.connect() as c:return db.save_revision(c,pid,value.base_revision,value.urs.model_dump(),value.rationale,value.approve)
 
 @app.get('/api/projects/{pid}/context',response_model=ContextView)
 def get_context(pid:str):
@@ -79,7 +79,7 @@ def get_context(pid:str):
             s['has_file']=bool(s.get('path'));s['confirmed']=bool(s['confirmed']);s['included']=bool(s.get('included',1));s.pop('path',None)
         artifacts=rows('artifacts','ORDER BY version DESC')
         built_from={r['id']:r['revision'] for r in c.execute('SELECT id,revision FROM baselines WHERE project_id=?',(pid,))}
-        for a in artifacts:a['draft']=db.decode(a['draft']);a['upstream']=db.decode(a['upstream']);a['revision']=built_from.get(a['baseline_id'],0)
+        for a in artifacts:a['draft']=db.decode(a['draft']);a['upstream']=db.decode(a['upstream']);a['reviewed']=bool(a.get('reviewed',1));a['revision']=built_from.get(a['baseline_id'],0)
         proposals=rows('proposals','ORDER BY created_at DESC')
         for v in proposals:v['urs']=db.decode(v['urs']);v['changes']=db.decode(v.get('changes')) if v.get('changes') else changes.semantic_changes(p['urs'],v['urs'])
         messages=rows('chat_messages','ORDER BY created_at')
@@ -225,7 +225,7 @@ def run(pid:str,value:RunInput):
         payload={'urs':p['urs'],'base_revision':p['revision']}
         if value.kind=='stage':payload.update(service.stage_inputs(c,pid,value.stage))
         else:payload.update(ai.context(c,pid,p['urs']))
-        return {'id':db.enqueue(c,pid,value.kind,payload)}
+        return {'id':db.enqueue(c,pid,value.kind,payload,service.dedup_key_for(value.kind,value.stage))}
 
 @app.post('/api/projects/{pid}/chat')
 def chat(pid:str,value:ChatInput):
@@ -246,7 +246,8 @@ def chat(pid:str,value:ChatInput):
             payload.update(ai.context(c,pid,p['urs']))
             has_draft=bool(p['urs'].get('purpose_and_scope','').strip() or p['urs'].get('user_requirements') or p['urs'].get('non_functional_requirements'))
             kind=('chat_edit' if has_draft else 'chat_urs') if value.target=='urs' else 'chat'
-        return {'id':db.enqueue(c,pid,kind,payload),'message_id':mid}
+        dedup_key=service.dedup_key_for(kind,value.target if value.target in STAGES else '')
+        return {'id':db.enqueue(c,pid,kind,payload,dedup_key),'message_id':mid}
 
 @app.post('/api/projects/{pid}/validate-azure')
 def validate_azure(pid:str):
@@ -274,7 +275,7 @@ def retry(pid:str,jid:str):
             scheduler.reset(c,r);orchestrator.refresh_run(c,r['run_id'])
             return {'id':r['id']}
         if r['kind'] in ['draft','review','questions','stage','chat','chat_urs','chat_edit','chat_stage'] and payload['base_revision']!=db.project(c,pid)['revision']:raise ValueError('The source revision changed. Start a new run against the current draft.')
-        return {'id':db.enqueue(c,pid,r['kind'],payload)}
+        return {'id':db.enqueue(c,pid,r['kind'],payload,service.dedup_key_for(r['kind'],payload.get('stage','')))}
 
 @app.post('/api/projects/{pid}/proposals/{proposal_id}/changes/{change_id}')
 def decide_change(pid:str,proposal_id:str,change_id:str,value:DecisionInput):
@@ -331,13 +332,29 @@ def edit_artifact(pid:str,aid:str,value:StageEdit):
         if r['version']!=value.base_version:raise ValueError('Artifact version changed.')
         latest=c.execute('SELECT MAX(version) FROM artifacts WHERE project_id=? AND stage=?',(pid,r['stage'])).fetchone()[0]
         if latest!=value.base_version:raise ValueError('A newer artifact exists; open it before editing.')
-        baseline=c.execute('SELECT urs FROM baselines WHERE id=?',(r['baseline_id'],)).fetchone()
-        draft=value.draft.model_dump()
-        if r['stage']=='techspec':draft['items']=service.issue_tr_ids(c,pid,draft['items'])
-        draft=service.validate_stage(draft,db.decode(baseline['urs']),service.upstream_tr_ids(c,db.decode(r['upstream']) or [],r['stage'],draft),r['stage'])
+        draft=service.validate_edit(c,r,value.draft.model_dump())
         new_id=db.uid()
-        c.execute('INSERT INTO artifacts VALUES(?,?,?,?,?,?,?,?,?,?)',(new_id,pid,r['stage'],latest+1,r['baseline_id'],r['upstream'],db.dump(draft),'draft',r['stale'],db.now()))
+        c.execute('INSERT INTO artifacts(id,project_id,stage,version,baseline_id,upstream,draft,status,stale,created_at,reviewed) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(new_id,pid,r['stage'],latest+1,r['baseline_id'],r['upstream'],db.dump(draft),'draft',r['stale'],db.now(),1))
         return {'id':new_id}
+
+@app.post('/api/projects/{pid}/backlog/generate-layer',response_model=StageDraft)
+def generate_backlog_layer(pid:str,value:BacklogLayerInput):
+    with db.connect() as c:
+        payload=service.stage_inputs(c,pid,'backlog')
+        # TR citations may come from the accepted specification or the one the latest backlog draft used.
+        latest=c.execute("SELECT upstream FROM artifacts WHERE project_id=? AND stage='backlog' ORDER BY version DESC LIMIT 1",(pid,)).fetchone()
+        tr_ids={t['id'] for t in payload['technical_requirements']}|(service.upstream_tr_ids(c,db.decode(latest['upstream']) or [],'backlog') if latest else set())
+        validated=service.validate_stage(value.draft.model_dump(),payload['urs'],tr_ids,'backlog')
+    return ai.generate_backlog_layer(payload,validated,value.layer)
+
+@app.delete('/api/projects/{pid}/backlog')
+def delete_backlog(pid:str):
+    with db.connect() as c:
+        db.project(c,pid)
+        removed=[row['id'] for row in c.execute("SELECT id FROM artifacts WHERE project_id=? AND stage='backlog'",(pid,))]
+        service.mark_dependents_stale(c,pid,removed)
+        c.execute("DELETE FROM artifacts WHERE project_id=? AND stage='backlog'",(pid,))
+    return {'deleted':len(removed)}
 
 @app.post('/api/projects/{pid}/artifacts/{aid}/decision')
 def artifact_decision(pid:str,aid:str,value:DecisionInput):
@@ -350,7 +367,18 @@ def artifact_decision(pid:str,aid:str,value:DecisionInput):
             replaced=[row['id'] for row in c.execute("SELECT id FROM artifacts WHERE project_id=? AND stage=? AND status='accepted' AND stale=0 AND id!=?",(pid,r['stage'],aid))]
             c.execute("UPDATE artifacts SET stale=1 WHERE project_id=? AND stage=? AND id!=?",(pid,r['stage'],aid))
             service.mark_dependents_stale(c,pid,replaced)
-        c.execute('UPDATE artifacts SET status=? WHERE id=?',('accepted' if value.action=='accept' else 'rejected',aid))
+        c.execute('UPDATE artifacts SET status=?,reviewed=? WHERE id=?',('accepted' if value.action=='accept' else 'rejected',1 if value.action=='accept' else r['reviewed'],aid))
+    return {'status':value.action}
+
+@app.post('/api/projects/{pid}/artifacts/{aid}/changes/decision')
+def artifact_change_decision(pid:str,aid:str,value:DecisionInput):
+    with db.connect() as c:
+        row=c.execute('SELECT * FROM artifacts WHERE id=? AND project_id=?',(aid,pid)).fetchone()
+        if not row:raise LookupError('Artifact not found')
+        latest=c.execute('SELECT MAX(version) FROM artifacts WHERE project_id=? AND stage=?',(pid,row['stage'])).fetchone()[0]
+        if row['version']!=latest:raise ValueError('A newer document version is already available.')
+        if value.action=='accept':c.execute('UPDATE artifacts SET reviewed=1 WHERE id=?',(aid,))
+        else:c.execute("UPDATE artifacts SET status='rejected' WHERE id=?",(aid,))
     return {'status':value.action}
 
 @app.post('/api/projects/{pid}/exports')
@@ -384,6 +412,28 @@ def open_word_working_copy(pid:str,value:WordWorkingCopyInput):
 @app.post('/api/projects/{pid}/word-working-copy/sync')
 def sync_word_working_copy(pid:str):
     return word_roundtrip.sync(pid)
+
+@app.get('/api/projects/{pid}/artifacts/{aid}/word-working-copy',response_model=StageWordWorkingCopyView)
+def stage_word_working_copy_status(pid:str,aid:str):
+    with db.connect() as c:
+        row=c.execute('SELECT stage FROM artifacts WHERE id=? AND project_id=?',(aid,pid)).fetchone()
+        if not row:raise LookupError('Artifact not found')
+    return stage_word_roundtrip.status(pid,row['stage'])
+
+@app.post('/api/projects/{pid}/artifacts/{aid}/word-working-copy',response_model=StageWordWorkingCopyView)
+def create_stage_word_working_copy(pid:str,aid:str):
+    return stage_word_roundtrip.create(pid,aid)
+
+@app.post('/api/projects/{pid}/artifacts/{aid}/word-working-copy/open',response_model=StageWordWorkingCopyView)
+def open_stage_word_working_copy(pid:str,aid:str):
+    return stage_word_roundtrip.open_in_word(pid,aid)
+
+@app.post('/api/projects/{pid}/artifacts/{aid}/word-working-copy/sync',response_model=StageWordWorkingCopyView)
+def sync_stage_word_working_copy(pid:str,aid:str):
+    with db.connect() as c:
+        row=c.execute('SELECT stage FROM artifacts WHERE id=? AND project_id=?',(aid,pid)).fetchone()
+        if not row:raise LookupError('Artifact not found')
+    return stage_word_roundtrip.sync(pid,row['stage'])
 
 @app.get('/api/projects/{pid}/exports/{jid}/download')
 def download(pid:str,jid:str):

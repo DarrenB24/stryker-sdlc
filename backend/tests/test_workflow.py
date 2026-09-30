@@ -35,6 +35,11 @@ def draft_fixture(kind,payload):
         return {'urs':u,'explanation':'Updated scope from evidence','findings':[],'questions':[]}
     return {'findings':[{'target':'UR-002','message':'Two sources disagree about who may reassign requests.','severity':'error','evidence_ids':[],'id':''}],'questions':[]}
 
+def test_legacy_reference_document_id_is_normalized():
+    urs=URS.model_validate({'references':[{'document_id':'TBD','title':'Legacy reference','source_id':''}]})
+    assert urs.references[0].document_number=='TBD'
+    assert urs.model_dump()['references'][0]=={'document_number':'TBD','title':'Legacy reference','source_id':''}
+
 def test_create_edit_stable_ids_and_conflict(client,project):
     u=copy.deepcopy(project['urs']);u['user_requirements'].reverse()
     u['user_requirements'].pop()
@@ -264,6 +269,56 @@ def test_downstream_stages_allow_missing_optional_inputs_and_track_used_dependen
     assert next(a for a in artifacts if a['id']==code['id'])['stale'] is True
     assert next(a for a in artifacts if a['id']==backlog['id'])['stale'] is False
 
+def test_a_second_run_for_the_same_stage_is_rejected_while_one_is_queued(client,project):
+    prefix=f'/api/projects/{project["id"]}'
+    first=client.post(prefix+'/runs',json={'kind':'stage','stage':'design'})
+    assert first.status_code==200,first.text
+    second=client.post(prefix+'/runs',json={'kind':'stage','stage':'design'})
+    assert second.status_code==409
+    assert 'already running' in second.json()['detail']
+    # A different stage is an independent resource and is not blocked by it.
+    other_stage=client.post(prefix+'/runs',json={'kind':'stage','stage':'backlog'})
+    assert other_stage.status_code==200,other_stage.text
+    assert worker.process_one(draft_fixture) and worker.process_one(draft_fixture)
+    # Once the design job has finished, a new run for that stage is allowed again.
+    third=client.post(prefix+'/runs',json={'kind':'stage','stage':'design'})
+    assert third.status_code==200,third.text
+
+def test_chat_driven_stage_revision_is_blocked_while_that_stages_run_is_queued(client,project):
+    prefix=f'/api/projects/{project["id"]}'
+    queued=client.post(prefix+'/runs',json={'kind':'stage','stage':'design'})
+    assert queued.status_code==200,queued.text
+    chat=client.post(prefix+'/chat',json={'target':'design','message':'Add an offline mode.'})
+    assert chat.status_code==409
+    assert 'already running' in chat.json()['detail']
+    # The message that would have been queued alongside it must not be left dangling either.
+    assert not any(m['target']=='design' for m in ctx(client,project)['chat_messages'])
+
+def test_urs_chat_kinds_share_a_dedup_key_across_endpoints(client,project):
+    prefix=f'/api/projects/{project["id"]}'
+    first=client.post(prefix+'/chat',json={'target':'urs','message':'Clarify the purpose statement.'})
+    assert first.status_code==200,first.text
+    second=client.post(prefix+'/chat',json={'target':'urs','message':'Add a second clarification.'})
+    assert second.status_code==409
+    assert 'already running' in second.json()['detail']
+
+def test_downstream_generation_receives_uploads_and_every_accepted_earlier_document(client,project):
+    prefix=f'/api/projects/{project["id"]}';freeze(client,project)
+    added=client.post(prefix+'/sources/notes',json={'title':'Implementation context','text':'The support team uses a documented escalation queue.'})
+    assert added.status_code==200,added.text
+    captured={}
+    def generate(kind,payload):
+        captured.clear();captured.update(copy.deepcopy(payload))
+        return draft_fixture(kind,payload)
+    for stage in ['design','backlog','code']:
+        queued=client.post(prefix+'/runs',json={'kind':'stage','stage':stage});assert queued.status_code==200,queued.text
+        assert worker.process_one(generate)
+        artifact=next(a for a in ctx(client,project)['artifacts'] if a['stage']==stage)
+        assert client.post(prefix+f'/artifacts/{artifact["id"]}/decision',json={'action':'accept'}).status_code==200
+    assert {item['stage'] for item in captured['upstream']}=={'design','backlog'}
+    assert any('documented escalation queue' in item['text'] for item in captured['evidence'])
+    assert captured['questions_and_answers']
+
 def test_stage_validation_and_review_revision(client,project):
     prefix=f'/api/projects/{project["id"]}';freeze(client,project)
     client.post(prefix+'/runs',json={'kind':'stage','stage':'design'});worker.process_one(draft_fixture)
@@ -272,6 +327,23 @@ def test_stage_validation_and_review_revision(client,project):
     draft=copy.deepcopy(a['draft']);draft['summary']='Edited by user'
     assert client.put(prefix+f'/artifacts/{a["id"]}',json={'base_version':a['version'],'draft':draft}).status_code==200
     assert len(ctx(client,project)['artifacts'])==2
+
+def test_stage_change_review_can_accept_or_restore_the_previous_version(client,project):
+    prefix=f'/api/projects/{project["id"]}';freeze(client,project)
+    client.post(prefix+'/runs',json={'kind':'stage','stage':'qa'});worker.process_one(draft_fixture)
+    first=ctx(client,project)['artifacts'][0]
+    assert first['reviewed'] is False
+    accepted=client.post(prefix+f'/artifacts/{first["id"]}/changes/decision',json={'action':'accept'})
+    assert accepted.status_code==200,accepted.text
+    assert ctx(client,project)['artifacts'][0]['reviewed'] is True
+    client.post(prefix+'/runs',json={'kind':'stage','stage':'qa'});worker.process_one(draft_fixture)
+    latest=ctx(client,project)['artifacts'][0]
+    assert latest['id']!=first['id'] and latest['reviewed'] is False
+    rejected=client.post(prefix+f'/artifacts/{latest["id"]}/changes/decision',json={'action':'reject'})
+    assert rejected.status_code==200,rejected.text
+    artifacts=ctx(client,project)['artifacts']
+    assert next(item for item in artifacts if item['id']==latest['id'])['status']=='rejected'
+    assert next(item for item in artifacts if item['id']==first['id'])['reviewed'] is True
 
 def test_stage_export_uses_the_stage_template(client,project):
     prefix=f'/api/projects/{project["id"]}';freeze(client,project)
@@ -295,6 +367,31 @@ def test_stage_docx_renders_every_heading(client,project,tmp_path):
     exporter.create_stage_docx(StageDraft.model_validate(a['draft']),out,'handoff',{'system_name':'Fictional System','version':a['version'],'revision':project['revision']})
     d=Document(out)
     assert [x.text for x in d.paragraphs if x.style.name=='Heading 1']==exporter.stage_headings('handoff')
+
+def test_stage_word_working_copy_round_trip_creates_a_new_artifact_version(client,project):
+    from workspace import stage_word_roundtrip
+    prefix=f'/api/projects/{project["id"]}';freeze(client,project)
+    client.post(prefix+'/runs',json={'kind':'stage','stage':'qa'});worker.process_one(draft_fixture)
+    artifact=ctx(client,project)['artifacts'][0]
+    created=client.post(prefix+f'/artifacts/{artifact["id"]}/word-working-copy')
+    assert created.status_code==200,created.text
+    assert created.json()['exists'] and created.json()['base_version']==artifact['version']
+    path,_=stage_word_roundtrip.paths(project['id'],'qa');document=Document(path)
+    summary_index=next(i for i,p in enumerate(document.paragraphs) if p.text=='1. Purpose and Summary')
+    document.paragraphs[summary_index+1].text='Edited and saved in Microsoft Word.'
+    cases=next(table for table in document.tables if table.cell(0,0).text=='Test ID')
+    cases.cell(1,1).text='Word-edited test objective'
+    document.save(path);os.utime(path,(path.stat().st_atime,path.stat().st_mtime+2))
+    status=client.get(prefix+f'/artifacts/{artifact["id"]}/word-working-copy').json()
+    assert status['modified'] is True
+    synced=client.post(prefix+f'/artifacts/{artifact["id"]}/word-working-copy/sync')
+    assert synced.status_code==200,synced.text
+    latest=ctx(client,project)['artifacts'][0]
+    assert latest['version']==artifact['version']+1
+    assert latest['draft']['summary']=='Edited and saved in Microsoft Word.'
+    assert latest['draft']['items'][0]['title']=='Word-edited test objective'
+    assert latest['draft']['items'][0]['requirement_ids']==artifact['draft']['items'][0]['requirement_ids']
+    assert client.get(prefix+f'/artifacts/{latest["id"]}/word-working-copy').json()['modified'] is False
 
 def test_stage_export_rejects_a_stage_without_a_template(client,project):
     prefix=f'/api/projects/{project["id"]}';freeze(client,project)
