@@ -311,6 +311,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{pid}/code-factory/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Code Factory Status */
+        get: operations["code_factory_status_api_projects__pid__code_factory_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/code-factory/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Code Factory Start */
+        post: operations["code_factory_start_api_projects__pid__code_factory_start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/code-factory/tasks/{task_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Code Factory Retry Task */
+        post: operations["code_factory_retry_task_api_projects__pid__code_factory_tasks__task_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/code-factory/human-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Code Factory Human Items */
+        get: operations["code_factory_human_items_api_projects__pid__code_factory_human_items_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/code-factory/human-items/{task_id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Code Factory Resolve Human Item */
+        post: operations["code_factory_resolve_human_item_api_projects__pid__code_factory_human_items__task_id__resolve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/code-factory/open-vscode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Code Factory Open Vscode */
+        post: operations["code_factory_open_vscode_api_projects__pid__code_factory_open_vscode_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{pid}/validate-azure": {
         parameters: {
             query?: never;
@@ -662,8 +764,28 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Dismiss Finding */
+        /**
+         * Dismiss Finding
+         * @description Waive a finding until the text it is about changes; a blocking finding needs a reason.
+         */
         post: operations["dismiss_finding_api_projects__pid__findings__finding_id__dismiss_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/findings/waivers/{key}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore Finding */
+        post: operations["restore_finding_api_projects__pid__findings_waivers__key__restore_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -739,6 +861,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{pid}/gates/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Release All Gates
+         * @description Continue anyway: release every waiting gate in the project, recording the note with each run.
+         */
+        post: operations["release_all_gates_api_projects__pid__gates_release_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{pid}/orchestrations/{rid}/gates/{jid}/release": {
         parameters: {
             query?: never;
@@ -802,6 +944,27 @@ export interface paths {
         get: operations["decision_events_api_projects__pid__decisions__did__events_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/readiness/{gate}/fix": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fix Gate
+         * @description Start the AI fix behind a failing readiness gate: a targeted URS edit for URS gates, otherwise a
+         *     technical-spec run, refined on exactly the IDs the gate names.
+         */
+        post: operations["fix_gate_api_projects__pid__readiness__gate__fix_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1139,7 +1302,9 @@ export interface components {
             /** Questions */
             questions: components["schemas"]["QuestionView"][];
             /** Findings */
-            findings: components["schemas"]["Finding"][];
+            findings: components["schemas"]["FindingView"][];
+            /** Waived Findings */
+            waived_findings?: components["schemas"]["FindingView"][];
             /** Proposals */
             proposals: components["schemas"]["ProposalView"][];
             /** Artifacts */
@@ -1501,8 +1666,8 @@ export interface components {
              */
             attempt: number;
         };
-        /** Finding */
-        Finding: {
+        /** FindingView */
+        FindingView: {
             /**
              * Id
              * @default
@@ -1520,6 +1685,54 @@ export interface components {
             message: string;
             /** Evidence Ids */
             evidence_ids?: string[];
+            /**
+             * Fixable By
+             * @default ai
+             * @enum {string}
+             */
+            fixable_by: "ai" | "user";
+            /**
+             * Key
+             * @default
+             */
+            key: string;
+            /**
+             * Waived
+             * @default false
+             */
+            waived: boolean;
+            /**
+             * Waiver Reason
+             * @default
+             */
+            waiver_reason: string;
+            /**
+             * Waived At
+             * @default
+             */
+            waived_at: string;
+            /**
+             * Waived Revision
+             * @default 0
+             */
+            waived_revision: number;
+        };
+        /** GateFixView */
+        GateFixView: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "chat" | "run";
+            /** Id */
+            id: string;
+            /** Message */
+            message: string;
+            /**
+             * Page
+             * @default
+             */
+            page: string;
         };
         /** GateRelease */
         GateRelease: {
@@ -1541,6 +1754,11 @@ export interface components {
             rationale: string;
             /** Author */
             author: string;
+        };
+        /** HumanAnswerInput */
+        HumanAnswerInput: {
+            /** Answer */
+            answer: string;
         };
         /** JobView */
         JobView: {
@@ -1595,6 +1813,8 @@ export interface components {
              * @default 1
              */
             repair_attempts: number;
+            /** Focus */
+            focus?: string[];
         };
         /** PlanLevel */
         PlanLevel: {
@@ -1737,6 +1957,21 @@ export interface components {
             blocking: boolean;
             /** Detail */
             detail: string;
+            /** Ids */
+            ids?: string[];
+            /**
+             * Action
+             * @default
+             * @enum {string}
+             */
+            action: "" | "ai" | "issues" | "decisions" | "questions" | "techspec";
+            /**
+             * Action Label
+             * @default
+             */
+            action_label: string;
+            /** Needs You */
+            needs_you?: string[];
         };
         /** ReadinessView */
         ReadinessView: {
@@ -2248,6 +2483,14 @@ export interface components {
             source: string;
             /** Created At */
             created_at: string;
+        };
+        /** WaiveInput */
+        WaiveInput: {
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
         };
         /** WordWorkingCopyInput */
         WordWorkingCopyInput: {
@@ -2873,6 +3116,198 @@ export interface operations {
                 "application/json": components["schemas"]["ChatInput"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    code_factory_status_api_projects__pid__code_factory_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    code_factory_start_api_projects__pid__code_factory_start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    code_factory_retry_task_api_projects__pid__code_factory_tasks__task_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    code_factory_human_items_api_projects__pid__code_factory_human_items_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    code_factory_resolve_human_item_api_projects__pid__code_factory_human_items__task_id__resolve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HumanAnswerInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    code_factory_open_vscode_api_projects__pid__code_factory_open_vscode_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -3597,7 +4032,9 @@ export interface operations {
     };
     findings_api_projects__pid__findings_get: {
         parameters: {
-            query?: never;
+            query?: {
+                waived?: boolean;
+            };
             header?: never;
             path: {
                 pid: string;
@@ -3612,7 +4049,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Finding"][];
+                    "application/json": components["schemas"]["FindingView"][];
                 };
             };
             /** @description Validation Error */
@@ -3633,6 +4070,42 @@ export interface operations {
             path: {
                 pid: string;
                 finding_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["WaiveInput"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_finding_api_projects__pid__findings_waivers__key__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                key: string;
             };
             cookie?: never;
         };
@@ -3813,6 +4286,41 @@ export interface operations {
             };
         };
     };
+    release_all_gates_api_projects__pid__gates_release_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GateRelease"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     release_gate_api_projects__pid__orchestrations__rid__gates__jid__release_post: {
         parameters: {
             query?: never;
@@ -3971,6 +4479,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DecisionEventView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fix_gate_api_projects__pid__readiness__gate__fix_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                gate: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GateFixView"];
                 };
             };
             /** @description Validation Error */

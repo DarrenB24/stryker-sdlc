@@ -35,10 +35,18 @@ def prepare_urs(conn,pid,payload,result):
         if unknown:
             item['evidence_ids']=[eid for eid in item['evidence_ids'] if eid in valid_evidence]
             discarded.extend(sorted(unknown))
+    previous={r['id']:r for r in payload['urs']['user_requirements']+payload['urs']['non_functional_requirements']}
     for requirement in urs['user_requirements']+urs['non_functional_requirements']:
         if requirement['id'] not in known:requirement['id']=''
-        if not payload.get('direct_user_input') and not requirement['evidence_ids'] and requirement not in payload['urs']['user_requirements']+payload['urs']['non_functional_requirements']:
-            requirement['assumption']=True
+        if payload.get('direct_user_input'):continue
+        old=previous.get(requirement['id']) if requirement['id'] else None
+        # Filling acceptance criteria or a category leaves the controlled text (description, measurable criteria
+        # and its evidence) unchanged, so the requirement keeps its assumption flag. A new or changed requirement
+        # without evidence becomes an assumption, and an AI draft never clears one: confirming is the user's call.
+        unchanged=old and all(old[k]==requirement[k] for k in ('description','measurable_criteria')) and set(old['evidence_ids'])<=set(requirement['evidence_ids'])
+        if unchanged:requirement['assumption']=old['assumption']
+        elif not requirement['evidence_ids']:requirement['assumption']=True
+        elif old:requirement['assumption']=requirement['assumption'] or old['assumption']
     old_references=payload['urs']['references'];old_attachments=payload['urs']['attachments']
     invalid_references=[item for item in urs['references'] if item not in old_references and item['source_id'] not in valid_sources]
     invalid_attachments=[item for item in urs['attachments'] if item not in old_attachments and item['source_id'] not in valid_sources]
@@ -111,6 +119,8 @@ def _store_generation(c,job,payload,result):
                 f['evidence_ids']=[eid for eid in f.get('evidence_ids',[]) if eid in valid_eids]
                 if 'citation IDs were removed' not in f['message']:f['message']+=' Unsupported citation IDs were removed.'
             fid=db.uid();f['id']=fid
+            # Findings returned with a proposal are about its text, so they follow it when it is accepted.
+            if output.get('proposal_id'):f['proposal_id']=output['proposal_id']
             c.execute('INSERT INTO findings VALUES(?,?,?,?)',(fid,pid,current['revision'],db.dump(f)))
         result_questions(c,pid,result)
     elif kind in ['review','draft','questions','chat_urs','chat_edit']:output['stale']=True

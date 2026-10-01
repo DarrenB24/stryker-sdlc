@@ -85,7 +85,7 @@ def get_context(pid:str):
         messages=rows('chat_messages','ORDER BY created_at')
         for message in messages:
             message['citations']=db.decode(message['citations']);message['context']=db.decode(message.get('context')) if message.get('context') else {}
-        return {'sources':sources,'evidence':rows('evidence'),'questions':question_rows(c,pid),'findings':service.all_findings(c,pid),'proposals':proposals,'artifacts':artifacts,'jobs':[db.job_view(r) for r in c.execute('SELECT * FROM jobs WHERE project_id=? ORDER BY created_at DESC LIMIT 30',(pid,))],'revisions':[dict(r) for r in c.execute('SELECT revision,rationale,created_at FROM revisions WHERE project_id=? ORDER BY revision DESC',(pid,))],'chat_messages':messages,
+        return {'sources':sources,'evidence':rows('evidence'),'questions':question_rows(c,pid),'findings':service.all_findings(c,pid),'waived_findings':service.all_findings(c,pid,waived=True),'proposals':proposals,'artifacts':artifacts,'jobs':[db.job_view(r) for r in c.execute('SELECT * FROM jobs WHERE project_id=? ORDER BY created_at DESC LIMIT 30',(pid,))],'revisions':[dict(r) for r in c.execute('SELECT revision,rationale,created_at FROM revisions WHERE project_id=? ORDER BY revision DESC',(pid,))],'chat_messages':messages,
                 'decisions':ontology.list_decisions(c,pid),'runs':orchestrator.list_runs(c,pid),'readiness':orchestrator.readiness(c,pid)}
 
 def question_rows(c,pid):
@@ -220,7 +220,7 @@ def answer(pid:str,value:AnswerInput):
         # review/tester) are unaffected: those already continue via decide_from_answer + release_gates.
         if not q['origin'] and value.status!='deferred':
             p=db.project(c,pid)
-            payload={'urs':p['urs'],'base_revision':p['revision']}
+            payload={'urs':p['urs'],'base_revision':p['revision'],'open_findings':service.finding_brief(c,pid)}
             payload.update(ai.context(c,pid,p['urs']))
             try:
                 db.enqueue(c,pid,'draft',payload,service.dedup_key_for('draft'));drafting=True
@@ -242,6 +242,7 @@ def run(pid:str,value:RunInput):
             plan=orchestrator.plan(c,pid,OrchestrationInput(**body).model_dump())
             return {'id':plan['run_id'],'run_id':plan['run_id']}
         payload={'urs':p['urs'],'base_revision':p['revision']}
+        if value.kind=='draft':payload['open_findings']=service.finding_brief(c,pid)
         payload.update(ai.context(c,pid,p['urs']))
         return {'id':db.enqueue(c,pid,value.kind,payload,service.dedup_key_for(value.kind,value.stage))}
 
@@ -249,23 +250,26 @@ def run(pid:str,value:RunInput):
 def chat(pid:str,value:ChatInput):
     message=value.message.strip()
     if not message:raise HTTPException(400,'Enter a message for the project assistant.')
-    with db.connect() as c:
-        p=db.project(c,pid)
-        history=[{'role':r['role'],'content':r['content'],'target':r['target']} for r in c.execute("SELECT role,content,target FROM chat_messages WHERE project_id=? AND status='completed' ORDER BY created_at DESC LIMIT 16",(pid,))]
-        history.reverse()
-        mid=db.uid()
-        context=value.context.model_dump()
-        c.execute('INSERT INTO chat_messages(id,project_id,role,content,base_revision,status,created_at,target,context) VALUES(?,?,?,?,?,?,?,?,?)',(mid,pid,'user',message,p['revision'],'queued',db.now(),value.target,db.dump(context)))
-        payload={'message':message,'message_id':mid,'chat_history':history,'chat_context':context,'chat_target':value.target,'urs':p['urs'],'base_revision':p['revision'],'direct_user_input':value.target=='urs'}
-        if value.target in STAGES:
-            payload.update(service.stage_inputs(c,pid,value.target))
-            kind='chat_stage'
-        else:
-            payload.update(ai.context(c,pid,p['urs']))
-            has_draft=bool(p['urs'].get('purpose_and_scope','').strip() or p['urs'].get('user_requirements') or p['urs'].get('non_functional_requirements'))
-            kind=('chat_edit' if has_draft else 'chat_urs') if value.target=='urs' else 'chat'
-        dedup_key=service.dedup_key_for(kind,value.target if value.target in STAGES else '')
-        return {'id':db.enqueue(c,pid,kind,payload,dedup_key),'message_id':mid}
+    with db.connect() as c:return start_chat(c,pid,value.target,message,value.context.model_dump())
+
+def start_chat(c,pid,target,message,context,direct=True):
+    """direct=False marks a message the application composed (a readiness fix): it is not a requirements source."""
+    p=db.project(c,pid)
+    history=[{'role':r['role'],'content':r['content'],'target':r['target']} for r in c.execute("SELECT role,content,target FROM chat_messages WHERE project_id=? AND status='completed' ORDER BY created_at DESC LIMIT 16",(pid,))]
+    history.reverse()
+    mid=db.uid()
+    c.execute('INSERT INTO chat_messages(id,project_id,role,content,base_revision,status,created_at,target,context) VALUES(?,?,?,?,?,?,?,?,?)',(mid,pid,'user',message,p['revision'],'queued',db.now(),target,db.dump(context)))
+    payload={'message':message,'message_id':mid,'chat_history':history,'chat_context':context,'chat_target':target,'urs':p['urs'],'base_revision':p['revision'],'direct_user_input':direct and target=='urs'}
+    if target in STAGES:
+        payload.update(service.stage_inputs(c,pid,target))
+        kind='chat_stage'
+    else:
+        payload.update(ai.context(c,pid,p['urs']))
+        has_draft=bool(p['urs'].get('purpose_and_scope','').strip() or p['urs'].get('user_requirements') or p['urs'].get('non_functional_requirements'))
+        kind=('chat_edit' if has_draft else 'chat_urs') if target=='urs' else 'chat'
+        if target=='urs':payload['open_findings']=service.finding_brief(c,pid)
+    dedup_key=service.dedup_key_for(kind,target if target in STAGES else '')
+    return {'id':db.enqueue(c,pid,kind,payload,dedup_key),'message_id':mid}
 
 @app.get('/api/projects/{pid}/code-factory/status')
 def code_factory_status(pid: str):
@@ -374,11 +378,8 @@ def apply_proposal_changes(pid:str,proposal_id:str):
         base=c.execute('SELECT urs FROM revisions WHERE project_id=? AND revision=?',(pid,row['base_revision'])).fetchone()
         if not base:raise LookupError('Proposal base revision not found')
         urs=changes.apply_reviewed_changes(db.decode(base['urs']),items)
-        prior=[db.decode(f['data']) for f in c.execute('SELECT data FROM findings WHERE project_id=? AND revision=?',(pid,row['base_revision']))]
         saved=db.save_revision(c,pid,row['base_revision'],urs,'Applied selected AI changes')
-        for finding in prior:
-            fid=db.uid();finding['id']=fid
-            c.execute('INSERT INTO findings VALUES(?,?,?,?)',(fid,pid,saved['revision'],db.dump(finding)))
+        service.carry_findings(c,pid,row['base_revision'],db.decode(base['urs']),saved,proposal_id)
         c.execute("UPDATE proposals SET status='accepted' WHERE id=?",(proposal_id,))
         return {'revision':saved['revision']}
 
@@ -389,11 +390,9 @@ def decide(pid:str,proposal_id:str,value:DecisionInput):
         if not row:raise LookupError('Proposal not found')
         if row['status']!='pending':raise ValueError('This proposal has already been reviewed.')
         if value.action=='accept':
-            prior=[db.decode(f['data']) for f in c.execute('SELECT data FROM findings WHERE project_id=? AND revision=?',(pid,row['base_revision']))]
+            base=db.project(c,pid)['urs']
             saved=db.save_revision(c,pid,row['base_revision'],db.decode(row['urs']),'Accepted AI proposal')
-            for finding in prior:
-                fid=db.uid();finding['id']=fid
-                c.execute('INSERT INTO findings VALUES(?,?,?,?)',(fid,pid,saved['revision'],db.dump(finding)))
+            service.carry_findings(c,pid,row['base_revision'],base,saved,proposal_id)
         c.execute('UPDATE proposals SET status=? WHERE id=?',('accepted' if value.action=='accept' else 'rejected',proposal_id))
     return {'status':value.action}
 
@@ -514,13 +513,18 @@ def download(pid:str,jid:str):
     if not r:raise LookupError('Completed export not found')
     result=db.decode(r['result']);return FileResponse(result['path'],filename=result['filename'])
 
-@app.get("/api/projects/{pid}/findings", response_model=list[Finding])
-def findings(pid: str):
-    with db.connect() as c: return service.all_findings(c,pid)
+@app.get("/api/projects/{pid}/findings", response_model=list[FindingView])
+def findings(pid: str, waived: bool = False):
+    with db.connect() as c: return service.all_findings(c,pid,waived)
 
 @app.post('/api/projects/{pid}/findings/{finding_id}/dismiss')
-def dismiss_finding(pid:str,finding_id:str):
-    with db.connect() as c:return service.dismiss_finding(c,pid,finding_id)
+def dismiss_finding(pid:str,finding_id:str,value:WaiveInput|None=None):
+    """Waive a finding until the text it is about changes; a blocking finding needs a reason."""
+    with db.connect() as c:return service.dismiss_finding(c,pid,finding_id,(value or WaiveInput()).reason)
+
+@app.post('/api/projects/{pid}/findings/waivers/{key}/restore')
+def restore_finding(pid:str,key:str):
+    with db.connect() as c:db.project(c,pid);return service.restore_finding(c,pid,key)
 
 # Parallel agent runs, decision register, readiness and the hooks for an external coordinator/tester.
 @app.get('/api/ontology')
@@ -549,6 +553,12 @@ def cancel_orchestration(pid:str,rid:str):
         cancelled=scheduler.cancel_run(c,pid,rid);orchestrator.refresh_run(c,rid)
         return {'cancelled':cancelled}
 
+@app.post('/api/projects/{pid}/gates/release')
+def release_all_gates(pid:str,value:GateRelease):
+    """Continue anyway: release every waiting gate in the project, recording the note with each run."""
+    with db.connect() as c:
+        db.project(c,pid);return {'released':orchestrator.release_all(c,pid,value.note)}
+
 @app.post('/api/projects/{pid}/orchestrations/{rid}/gates/{jid}/release')
 def release_gate(pid:str,rid:str,jid:str,value:GateRelease):
     with db.connect() as c:
@@ -576,6 +586,25 @@ def decision_action(pid:str,did:str,value:DecisionAction):
 def decision_events(pid:str,did:str):
     with db.connect() as c:
         ontology.get(c,pid,did);return ontology.events(c,pid,did)
+
+@app.post('/api/projects/{pid}/readiness/{gate}/fix',response_model=GateFixView)
+def fix_gate(pid:str,gate:str):
+    """Start the AI fix behind a failing readiness gate: a targeted URS edit for URS gates, otherwise a
+    technical-spec run, refined on exactly the IDs the gate names."""
+    with db.connect() as c:
+        db.project(c,pid)
+        g=next((x for x in orchestrator.readiness(c,pid)['gates'] if x['key']==gate),None)
+        if not g:raise LookupError('Unknown readiness gate')
+        if g['passed']:raise ValueError('This gate already passes.')
+        if g['action']!='ai':raise ValueError('The AI cannot clear this gate. '+(('Only you can resolve: '+'; '.join(g['needs_you'])) if g['needs_you'] else g['detail']))
+        if gate in ('urs_findings','acceptance'):
+            started=start_chat(c,pid,'urs',orchestrator.gate_fix_message(c,pid,g),{'page':'readiness','section':gate,'requirement_id':''},direct=False)
+            return {'kind':'chat','id':started['id'],'page':'sources','message':'The AI is preparing targeted URS edits. Review them on Draft URS before you save.'}
+        spec=orchestrator.latest_techspec(c,pid)
+        body={'kind':'techspec'} if not spec else {'kind':'refine','focus':g['ids'] if gate in ('coverage','derived','verifiable','triggers') else []}
+        plan=orchestrator.plan(c,pid,OrchestrationInput(**body).model_dump())
+        what=', '.join(g['ids'][:6])+(' and more' if len(g['ids'])>6 else '')
+        return {'kind':'run','id':plan['run_id'],'page':'techspec','message':('Analysts are now working on '+what+'.') if body.get('focus') else 'The technical specification is being '+('generated.' if not spec else 'refined.')}
 
 @app.get('/api/projects/{pid}/readiness',response_model=ReadinessView)
 def readiness(pid:str):

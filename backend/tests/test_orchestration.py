@@ -151,7 +151,10 @@ def test_techspec_run_parallel_analysts_merge_gate_and_refine(client,project):
     assert len([t for t in ready if t['kind']=='analyst'])==4  # all four analysts are claimable at once
     drain(agents)
     context=ctx(client,project);run=context['runs'][0]
-    assert run['id']==started['run_id'] and run['status']=='waiting'
+    # Nothing in a technical-spec run comes after the merge, so an open decision is reported, not waited on.
+    assert run['id']==started['run_id'] and run['status']=='completed'
+    merge=next(t for t in run['tasks'] if t['node']=='integrate:techspec')
+    assert merge['result']['blocking_decisions']==[] and merge['result']['open_decisions']
     spec=next(a for a in context['artifacts'] if a['stage']=='techspec')
     items=spec['draft']['items']
     assert [i['id'] for i in items]==[f'TR-00{n}' for n in range(1,6)]
@@ -168,11 +171,12 @@ def test_techspec_run_parallel_analysts_merge_gate_and_refine(client,project):
     assert not next(g for g in readiness['gates'] if g['key']=='decisions')['passed']
     chose=client.post(prefix+f'/decisions/{idp["id"]}/actions',json={'action':'choose','statement':'Corporate identity provider over SAML'})
     assert chose.status_code==200,chose.text
-    assert ctx(client,project)['runs'][0]['status']=='completed'  # the gate released on the decision
+    assert next(g for g in ctx(client,project)['readiness']['gates'] if g['key']=='decisions')['passed']
     answered=client.post(prefix+'/answers',json={'question_id':question['id'],'status':'answered','answer':'15 minutes'}).json()
     assert answered['decision']
     refine=client.post(prefix+'/orchestrations',json={'kind':'refine'}).json()
-    assert refine['levels'][0]['nodes']==['analyst:security_compliance','integrate:techspec']
+    # The merge finished before the identity-provider decision, so its analyst re-runs with it too.
+    assert refine['levels'][0]['nodes']==['analyst:integration','analyst:security_compliance','integrate:techspec']
     drain(agents)
     spec2=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='techspec')
     assert spec2['version']==spec['version']+1
@@ -567,3 +571,212 @@ def test_run_stages_read_evidence_and_the_handoff_reads_design_and_code(client,p
     diagram='flowchart TD\n  A[App Service: web (HTTPS)] --> B'
     monkeypatch.setattr(ai,'structured',lambda task,data,model,deployment='':{'draft':{'title':'Design','summary':'s','diagram':diagram},'proposed_decisions':[],'applied_decisions':[]})
     assert 'A["App Service: web (HTTPS)"]' in ai.generate('run_stage',{'stage':'design','urs':{}})['draft']['diagram']
+
+class LostStepAgents(Agents):
+    """Covers a lost step only when a focused refine names it, as the real analysts are told to."""
+    def analyst(self,payload):
+        result=super().analyst(payload)
+        previous={i['title']:i['id'] for i in payload.get('previous',[])}
+        for target in payload.get('focus',[]):
+            if payload['role']=='functional' and target['id'].startswith('UR-'):
+                result['technical_requirements'].append(tr('Requester status view','The system shall show a requester the current status of each request they submitted.',[target['id']],'process',id=previous.get('Requester status view','')))
+        return result
+
+def test_a_coverage_gap_is_fixed_by_a_refine_focused_on_the_lost_steps(client,project):
+    prefix=f'/api/projects/{project["id"]}';agents=LostStepAgents(blocking_idp=False)
+    gates=lambda:{g['key']:g for g in ctx(client,project)['readiness']['gates']}
+    assert gates()['techspec']['action']=='ai' and gates()['techspec']['action_label']=='Generate with AI'
+    client.post(prefix+'/orchestrations',json={'kind':'techspec'});drain(agents)
+    coverage=gates()['coverage']
+    assert not coverage['passed'] and coverage['ids']==['UR-003'] and coverage['action']=='ai'
+    # Only the analyst who owns UR-003 re-runs, and it is told what is missing.
+    preview=client.post(prefix+'/orchestrations/preview',json={'kind':'refine','focus':['UR-003']}).json()
+    assert preview['levels'][0]['nodes']==['analyst:functional','integrate:techspec'] and 'UR-003' in preview['notes'][0]
+    agents.calls.clear()
+    fixed=client.post(prefix+'/readiness/coverage/fix')
+    assert fixed.status_code==200,fixed.text
+    assert fixed.json()['kind']=='run' and fixed.json()['page']=='techspec' and 'UR-003' in fixed.json()['message']
+    drain(agents)
+    (kind,payload),=[call for call in agents.calls if call[0]=='analyst']
+    assert payload['role']=='functional' and payload['focus']==[{'id':'UR-003','description':project['urs']['user_requirements'][2]['description'],'need':'no technical requirement cites it yet'}]
+    after=gates()
+    assert after['coverage']['passed'] and after['coverage']['action']==''
+    spec=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='techspec')
+    assert {i['concern'] for i in spec['draft']['items']}>={'integration','security','performance'}  # other concerns carried over
+    assert client.post(prefix+'/readiness/coverage/fix').status_code==409  # already passes
+    assert client.post(prefix+'/orchestrations',json={'kind':'refine','focus':['UR-999']}).status_code==409
+
+def test_a_checkpoint_waits_only_for_decisions_its_own_run_raised(client,project):
+    prefix=f'/api/projects/{project["id"]}'
+    client.post(prefix+'/orchestrations',json={'kind':'techspec'});drain(Agents(conflict=False))
+    idp=next(d for d in ctx(client,project)['decisions'] if d['key']=='integration.identity_provider')
+    assert idp['blocking']
+    # A single-stage Generate never stalls on an older, unrelated decision.
+    started=client.post(prefix+'/runs',json={'kind':'stage','stage':'design'}).json()
+    drain(Agents(conflict=False))
+    run=next(r for r in ctx(client,project)['runs'] if r['id']==started['run_id'])
+    assert run['status']=='completed' and any(a['stage']=='design' for a in ctx(client,project)['artifacts'])
+    assert idp['ref'] in next(t for t in run['tasks'] if t['node']=='gate:0')['result']['open_decisions']
+    # In a multi-level run, a decision raised by this run holds the next level, and deciding it releases the run
+    # even though the older decision is still open.
+    agents=Agents(conflict=True)
+    plan=client.post(prefix+'/orchestrations',json={'kind':'delivery','stages':['design','backlog','code'],'include_techspec':False}).json()
+    drain(agents)
+    run=next(r for r in ctx(client,project)['runs'] if r['id']==plan['run_id'])
+    gate=next(t for t in run['tasks'] if t['node']=='gate:0')
+    retention=next(d for d in ctx(client,project)['decisions'] if d['key']=='data.retention_period')
+    assert run['status']=='waiting' and gate['result']['blocking_decisions']==[retention['ref']] and idp['ref'] in gate['result']['open_decisions']
+    assert not any(k=='run_stage' and p['stage']=='code' for k,p in agents.calls)
+    client.post(prefix+f'/decisions/{retention["id"]}/actions',json={'action':'choose','statement':'10 years'})
+    drain(agents)
+    run=next(r for r in ctx(client,project)['runs'] if r['id']==plan['run_id'])
+    assert run['status']=='completed' and any(k=='run_stage' and p['stage']=='code' for k,p in agents.calls)
+    assert next(d for d in ctx(client,project)['decisions'] if d['key']=='integration.identity_provider')['blocking']
+    assert not next(g for g in ctx(client,project)['readiness']['gates'] if g['key']=='decisions')['passed']
+
+def test_urs_gates_say_who_can_fix_each_issue_and_the_ai_fix_goes_through_the_urs_chat(client,project):
+    prefix=f'/api/projects/{project["id"]}'
+    current=client.get(prefix).json();urs=current['urs']
+    urs['work_id']='';urs['user_requirements'][0]['description']='The system shall route requests within TBD seconds.'
+    urs['user_requirements'][1]['acceptance_criteria']=''
+    assert client.put(prefix+'/urs',json={'base_revision':current['revision'],'urs':urs}).status_code==200
+    gates={g['key']:g for g in ctx(client,project)['readiness']['gates']}
+    findings=gates['urs_findings']
+    assert not findings['passed'] and findings['detail']=='1 the AI can fix, 1 need you' and findings['action']=='ai'
+    assert findings['needs_you']==['work_id: Work ID is missing.']
+    # Missing acceptance criteria are recommended, not blocking.
+    acceptance=gates['acceptance']
+    assert not acceptance['passed'] and not acceptance['blocking'] and acceptance['ids']==['UR-002'] and acceptance['action']=='ai'
+    fixed=client.post(prefix+'/readiness/urs_findings/fix')
+    assert fixed.status_code==200,fixed.text
+    assert fixed.json()['kind']=='chat' and fixed.json()['page']=='sources'
+    with db.connect() as c:
+        row=c.execute('SELECT kind,input FROM jobs WHERE id=?',(fixed.json()['id'],)).fetchone()
+    payload=db.decode(row['input'])
+    assert row['kind']=='chat_edit' and 'UR-001' in payload['message'] and 'TBD' in payload['message'] and 'work_id' not in payload['message']
+    assert {(f['target'],f['fixable_by']) for f in payload['open_findings']}>={('UR-001','ai'),('work_id','user'),('UR-002','ai')}
+    assert client.post(prefix+'/readiness/acceptance/fix').status_code==409  # one URS chat at a time
+    def propose(kind,payload):
+        return {'answer':'Replaced the placeholder; the Work ID is yours to enter.','patches':[{'op':'replace','path':'/user_requirements/UR-001/description','value_json':'"The system shall route each request to the assigned approver queue."','reason':'Remove the placeholder.','evidence_ids':[]}],'findings':[],'questions':[]}
+    assert worker.process_one(propose)
+    proposal=ctx(client,project)['proposals'][0]
+    assert proposal['status']=='pending' and proposal['urs']['user_requirements'][0]['description'].endswith('approver queue.')
+    # Once only user-owned issues remain, the gate points to them instead of the AI.
+    assert client.post(prefix+f'/proposals/{proposal["id"]}/decision',json={'action':'accept'}).status_code==200
+    findings=next(g for g in ctx(client,project)['readiness']['gates'] if g['key']=='urs_findings')
+    assert findings['action']=='issues' and findings['detail']=='0 the AI can fix, 1 need you'
+    refused=client.post(prefix+'/readiness/urs_findings/fix')
+    assert refused.status_code==409 and 'work_id: Work ID is missing.' in refused.json()['detail']
+    work_id=next(f for f in ctx(client,project)['findings'] if f['target']=='work_id')
+    client.post(prefix+'/findings/'+work_id['id']+'/dismiss',json={'reason':'Work ID is issued at approval.'})
+    findings=next(g for g in ctx(client,project)['readiness']['gates'] if g['key']=='urs_findings')
+    assert findings['passed'] and findings['detail']=='No blocking findings (1 waived with a reason)'
+
+def test_a_draft_that_only_adds_acceptance_criteria_does_not_turn_requirements_into_assumptions(client,project):
+    prefix=f'/api/projects/{project["id"]}'
+    current=client.get(prefix).json();urs=current['urs']
+    for r in urs['user_requirements']:r['acceptance_criteria']='';r['evidence_ids']=[]
+    assert client.put(prefix+'/urs',json={'base_revision':current['revision'],'urs':urs}).status_code==200
+    client.post(prefix+'/runs',json={'kind':'draft'})
+    def draft(kind,payload):
+        assert kind=='draft' and any(f['target']=='UR-001' and 'acceptance criteria' in f['message'] for f in payload['open_findings'])
+        result=dict(payload['urs'],user_requirements=[dict(r,acceptance_criteria='Observed: '+r['id']) for r in payload['urs']['user_requirements']])
+        result['user_requirements'].append({'id':'','description':'The system shall export requests.','category':'','measurable_criteria':'','acceptance_criteria':'An export file is produced.','evidence_ids':[],'assumption':False})
+        return {'urs':result,'explanation':'Added acceptance criteria.','findings':[],'questions':[]}
+    assert worker.process_one(draft)
+    proposed=ctx(client,project)['proposals'][0]['urs']['user_requirements']
+    assert [r['assumption'] for r in proposed]==[False,False,False,True]  # only the new, unsupported requirement
+
+def test_a_readiness_fix_is_not_user_input_so_ai_content_stays_an_assumption(client,project):
+    prefix=f'/api/projects/{project["id"]}'
+    current=client.get(prefix).json();urs=current['urs'];urs['non_functional_requirements']=[];urs['user_requirements'][0]['assumption']=True
+    assert client.put(prefix+'/urs',json={'base_revision':current['revision'],'urs':urs}).status_code==200
+    fixed=client.post(prefix+'/readiness/urs_findings/fix').json()
+    with db.connect() as c:payload=db.decode(c.execute('SELECT input FROM jobs WHERE id=?',(fixed['id'],)).fetchone()['input'])
+    assert payload['direct_user_input'] is False and payload['chat_context']['page']=='readiness'
+    def invent(kind,payload):
+        return {'answer':'Added an NFR.','patches':[
+            {'op':'add','path':'/non_functional_requirements/-','value_json':'{"id":"","description":"The system shall be available.","category":"Reliability","measurable_criteria":"99.99% monthly uptime.","acceptance_criteria":"","evidence_ids":[],"assumption":false}','reason':'Missing NFR.','evidence_ids':[]},
+            {'op':'replace','path':'/user_requirements/UR-001/assumption','value_json':'false','reason':'Confirm it.','evidence_ids':[]}],'findings':[],'questions':[]}
+    assert worker.process_one(invent)
+    proposed=ctx(client,project)['proposals'][0]['urs']
+    assert proposed['non_functional_requirements'][0]['assumption'] is True  # invented, so the user must confirm it
+    assert proposed['user_requirements'][0]['assumption'] is True  # the AI cannot confirm an assumption
+
+def test_a_draft_that_changes_a_threshold_without_evidence_flags_it(client,project):
+    prefix=f'/api/projects/{project["id"]}'
+    client.post(prefix+'/runs',json={'kind':'draft'})
+    def draft(kind,payload):
+        urs=dict(payload['urs']);nfr=dict(urs['non_functional_requirements'][0],measurable_criteria='50% of page loads within 10 seconds.')
+        ur=dict(urs['user_requirements'][0],evidence_ids=[])
+        return {'urs':dict(urs,non_functional_requirements=[nfr],user_requirements=[ur]+urs['user_requirements'][1:]),'explanation':'Changed.','findings':[],'questions':[]}
+    assert worker.process_one(draft)
+    proposed=ctx(client,project)['proposals'][0]['urs']
+    assert proposed['non_functional_requirements'][0]['assumption'] is False  # it kept its evidence
+    assert proposed['user_requirements'][0]['assumption'] is True  # its only evidence was removed
+
+def test_ai_findings_follow_the_same_ownership_and_are_dropped_once_their_text_changes(client,project):
+    prefix=f'/api/projects/{project["id"]}'
+    client.post(prefix+'/runs',json={'kind':'review'})
+    worker.process_one(lambda kind,payload:{'findings':[{'id':'','target':'standards','severity':'error','message':'Confirm that 21 CFR Part 11 applies.','evidence_ids':[]},{'id':'','target':'UR-002','severity':'error','message':'Say who may be reassigned to.','evidence_ids':[]}],'questions':[]})
+    gate=next(g for g in ctx(client,project)['readiness']['gates'] if g['key']=='urs_findings')
+    assert gate['detail']=='1 the AI can fix, 1 need you' and gate['needs_you']==['standards: Confirm that 21 CFR Part 11 applies.']
+    client.post(prefix+'/readiness/urs_findings/fix')
+    worker.process_one(lambda kind,payload:{'answer':'Clarified.','patches':[{'op':'replace','path':'/user_requirements/UR-002/description','value_json':'"The system shall allow only an operations manager to reassign a request to another approver."','reason':'Say who.','evidence_ids':[]}],'findings':[],'questions':[]})
+    proposal=ctx(client,project)['proposals'][0]
+    assert client.post(prefix+f'/proposals/{proposal["id"]}/decision',json={'action':'accept'}).status_code==200
+    messages=[f['message'] for f in ctx(client,project)['findings']]
+    assert 'Confirm that 21 CFR Part 11 applies.' in messages and 'Say who may be reassigned to.' not in messages
+
+def test_waivers_are_append_only_and_follow_the_entry_they_are_about(client,project):
+    prefix=f'/api/projects/{project["id"]}'
+    current=client.get(prefix).json();urs=current['urs'];urs['standards_not_applicable_reason']=''
+    urs['standards']=[{'title':'ISO 13485','applicability':'QMS','confirmed':False,'evidence_ids':[]},{'title':'IEC 62304','applicability':'Software','confirmed':False,'evidence_ids':[]}]
+    assert client.put(prefix+'/urs',json={'base_revision':current['revision'],'urs':urs}).status_code==200
+    iso=next(f for f in ctx(client,project)['findings'] if 'ISO 13485' in f['message'])
+    assert client.post(prefix+'/findings/'+iso['id']+'/dismiss',json={'reason':'Confirmed in the QMS plan.'}).status_code==200
+    current=client.get(prefix).json();urs=current['urs'];urs['standards'][1]['applicability']='Software lifecycle'
+    assert client.put(prefix+'/urs',json={'base_revision':current['revision'],'urs':urs}).status_code==200
+    waived=ctx(client,project)['waived_findings']
+    assert [f['message'] for f in waived]==[iso['message']] and waived[0]['waived_revision']==current['revision']  # still waived, recorded at the revision it was given
+    assert client.post(prefix+'/findings/waivers/'+iso['key']+'/restore').status_code==200
+    with db.connect() as c:rows=[dict(r) for r in c.execute('SELECT reason,restored_at FROM finding_waivers WHERE project_id=?',(project['id'],))]
+    assert len(rows)==1 and rows[0]['reason']=='Confirmed in the QMS plan.' and rows[0]['restored_at']  # the record stays
+
+class DeltaAgents(LostStepAgents):
+    """A focused analyst that returns only its new requirement, as rule 9 allows."""
+    def analyst(self,payload):
+        result=super().analyst(payload)
+        if payload.get('focus'):result['technical_requirements']=[t for t in result['technical_requirements'] if t['title']=='Requester status view']
+        return result
+
+def test_a_focused_refine_keeps_what_it_was_not_asked_to_change(client,project):
+    prefix=f'/api/projects/{project["id"]}';agents=DeltaAgents(blocking_idp=False)
+    client.post(prefix+'/orchestrations',json={'kind':'techspec'});drain(agents)
+    before={i['id']:i['description'] for i in next(a for a in ctx(client,project)['artifacts'] if a['stage']=='techspec')['draft']['items']}
+    client.post(prefix+'/readiness/coverage/fix');drain(agents)
+    after={i['id']:i['description'] for i in next(a for a in ctx(client,project)['artifacts'] if a['stage']=='techspec')['draft']['items']}
+    assert before.items()<=after.items() and len(after)==len(before)+1
+    assert next(g for g in ctx(client,project)['readiness']['gates'] if g['key']=='coverage')['passed']
+
+def test_lost_steps_go_to_the_analysts_that_own_them():
+    from workspace.orchestrator import owners
+    assert owners({'id':'NFR-010','description':'The system shall keep an audit trail of every change.','category':'Compliance','measurable_criteria':''})=={'security_compliance'}
+    assert owners({'id':'NFR-009','description':'Passwords shall be at least 12 characters.','category':'Security','measurable_criteria':''})=={'security_compliance'}
+    assert owners({'id':'UR-007','description':'The system shall let a requester see the status of a request.','category':'','measurable_criteria':''})=={'functional'}
+    assert owners({'id':'NFR-011','description':'The system shall restore service after an outage.','category':'Reliability','measurable_criteria':'Within 4 hours.'})=={'quality_operations'}
+
+def test_continue_anyway_covers_the_rest_of_the_run_and_a_waiting_run_holds_its_inputs(client,project):
+    prefix=f'/api/projects/{project["id"]}';agents=Agents(conflict=False)
+    plan=client.post(prefix+'/orchestrations',json={'kind':'delivery','stages':['design','backlog','code']}).json()
+    drain(agents)
+    run=next(r for r in ctx(client,project)['runs'] if r['id']==plan['run_id'])
+    assert run['status']=='waiting' and next(t for t in run['tasks'] if t['node']=='integrate:techspec')['status']=='waiting'
+    # A run that would rebuild the spec this run is waiting to build on is refused with the way out.
+    refused=client.post(prefix+'/orchestrations',json={'kind':'refine'})
+    assert refused.status_code==409 and 'waiting at a decision checkpoint' in refused.json()['detail']
+    released=client.post(prefix+'/gates/release',json={'note':'Proceed on SAML; confirmed in the kickoff.'}).json()['released']
+    assert len(released)==1
+    drain(agents)
+    run=next(r for r in ctx(client,project)['runs'] if r['id']==plan['run_id'])
+    assert run['status']=='completed' and any(k=='run_stage' and p['stage']=='code' for k,p in agents.calls)

@@ -42,6 +42,8 @@ def init():
         CREATE TABLE IF NOT EXISTS questions(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),topic TEXT,question TEXT,rationale TEXT,status TEXT DEFAULT 'open',answer TEXT DEFAULT '', UNIQUE(project_id,topic,question));
         CREATE TABLE IF NOT EXISTS findings(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),revision INTEGER,data TEXT);
         CREATE TABLE IF NOT EXISTS dismissed_findings(project_id TEXT REFERENCES projects(id),revision INTEGER,finding_id TEXT,created_at TEXT,PRIMARY KEY(project_id,revision,finding_id));
+        CREATE TABLE IF NOT EXISTS finding_waivers(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),finding_key TEXT,target TEXT,message TEXT,severity TEXT,reason TEXT,revision INTEGER,created_at TEXT,restored_at TEXT DEFAULT '',restored_revision INTEGER DEFAULT 0);
+        CREATE INDEX IF NOT EXISTS idx_finding_waivers_project ON finding_waivers(project_id,finding_key);
         CREATE TABLE IF NOT EXISTS proposals(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),base_revision INTEGER,urs TEXT,explanation TEXT,status TEXT DEFAULT 'pending',created_at TEXT,changes TEXT DEFAULT '[]');
         CREATE TABLE IF NOT EXISTS artifacts(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),stage TEXT,version INTEGER,baseline_id TEXT,upstream TEXT,draft TEXT,status TEXT,stale INTEGER DEFAULT 0,created_at TEXT,reviewed INTEGER DEFAULT 1, UNIQUE(project_id,stage,version));
         CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),kind TEXT,input TEXT,status TEXT,progress TEXT,result TEXT,error TEXT,created_at TEXT,updated_at TEXT,dedup_key TEXT DEFAULT '');
@@ -152,7 +154,8 @@ def enqueue(db,pid,kind,payload,dedup_key='',**task):
     if dedup_key:
         # 'blocked' counts too: an orchestrator-driven stage job starts blocked on its level's gate
         # rather than queued, but it's just as much "already in flight" for this guard's purpose.
-        existing=db.execute("SELECT id FROM jobs WHERE project_id=? AND dedup_key=? AND status IN ('blocked','queued','running')",(pid,dedup_key)).fetchone()
+        existing=db.execute("SELECT id,status FROM jobs WHERE project_id=? AND dedup_key=? AND status IN ('blocked','queued','running')",(pid,dedup_key)).fetchone()
+        if existing and existing['status']=='blocked':raise ValueError('This is already waiting in an agent run, for upstream tasks or for decisions that run raised. Decide them, continue anyway, or cancel the run on Agent runs.')
         if existing:raise ValueError('This task is already running. Wait for it to finish before starting another.')
     jid=uid();stamp=now()
     values={'id':jid,'project_id':pid,'kind':kind,'input':dump(payload),'status':'blocked' if task.get('depends_on') else 'queued','progress':'Waiting for upstream tasks' if task.get('depends_on') else 'Queued','result':'{}','error':'','created_at':stamp,'updated_at':stamp,'dedup_key':dedup_key}
