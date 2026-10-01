@@ -1,6 +1,9 @@
-import time, os, threading, fcntl
-from . import db, ai, service, changes
+import time, os, socket, threading, fcntl
+from . import db, ai, service, changes, scheduler, orchestrator, verifiers
 from .models import URS
+
+PROGRESS={'chat_urs':'Preparing the first draft','chat_edit':'Preparing targeted edits','chat':'Answering from project context','chat_stage':'Drafting the selected deliverable','validate_ai':'Testing the Azure deployment','transcribe':'Transcribing interview audio','transcribe_prompt':'Transcribing draft instructions',
+ 'analyst':'Deriving technical requirements','run_stage':'Drafting in parallel','critic':'Reviewing the specification','integrate_techspec':'Merging technical requirements','integrate_review':'Ranking review findings','gate':'Checking the level','code_factory':'Running the code factory'}
 
 def result_questions(conn,pid,result):
     for q in result.get('questions',[]):
@@ -49,12 +52,7 @@ def prepare_urs(conn,pid,payload,result):
     return proposal
 
 def store_artifact(conn,pid,payload,result):
-    stage=payload['stage'];draft=service.validate_stage(result,payload['urs'])
-    stale=not service.stage_snapshot_is_current(conn,pid,payload['baseline_id'],[x['id'] for x in payload['upstream']])
-    version=conn.execute('SELECT COALESCE(MAX(version),0)+1 FROM artifacts WHERE project_id=? AND stage=?',(pid,stage)).fetchone()[0]
-    aid=db.uid()
-    conn.execute('INSERT INTO artifacts(id,project_id,stage,version,baseline_id,upstream,draft,status,stale,created_at,reviewed) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(aid,pid,stage,version,payload['baseline_id'],db.dump([x['id'] for x in payload['upstream']]),db.dump(draft),'draft',int(stale),db.now(),0))
-    return aid,stale
+    return service.store_artifact(conn,pid,payload,result)
 
 def complete_chat(conn,pid,payload,content,result_kind='',result_id='',citations=None,stale=False):
     conn.execute("UPDATE chat_messages SET status='completed' WHERE id=? AND project_id=?",(payload['message_id'],pid))
@@ -62,108 +60,159 @@ def complete_chat(conn,pid,payload,content,result_kind='',result_id='',citations
     conn.execute('INSERT INTO chat_messages(id,project_id,role,content,base_revision,status,result_kind,result_id,citations,error,created_at,target,context) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',(mid,pid,'assistant',content,payload['base_revision'],'stale' if stale else 'completed',result_kind,result_id,db.dump(citations or []),'',db.now(),payload.get('chat_target',''),db.dump(payload.get('chat_context',{}))))
     return mid
 
-def process_one(generator=None):
-    with db.connect() as c:
-        c.execute('BEGIN IMMEDIATE')
-        r=c.execute("SELECT * FROM jobs WHERE status='queued' ORDER BY created_at LIMIT 1").fetchone()
-        if not r:return False
-        job=dict(r);payload=db.decode(r['input'])
-        progress={'chat_urs':'Preparing the first draft','chat_edit':'Preparing targeted edits','chat':'Answering from project context','chat_stage':'Drafting the selected deliverable','validate_ai':'Testing the Azure deployment','transcribe':'Transcribing interview audio','transcribe_prompt':'Transcribing draft instructions','code_factory':'Running the code factory'}.get(job['kind'],'Working')
-        c.execute("UPDATE jobs SET status='running',progress=?,updated_at=? WHERE id=?",(progress,db.now(),job['id']))
-        if job['kind'].startswith('chat'):
-            c.execute("UPDATE chat_messages SET status='running' WHERE id=?",(payload['message_id'],))
-    try:
-        kind=job['kind'];pid=job['project_id']
-        if kind=='export':
-            from . import exporter
-            output=exporter.export_stage(pid,job['id'],payload) if payload.get('artifact_id') else exporter.export_urs(pid,job['id'],payload)
-        elif kind=='code_factory':
-            from . import code_factory
-            output={'results':code_factory.run(pid)}
-        elif kind=='validate_ai':output=ai.validate_text_connection()
-        elif kind in ['transcribe','transcribe_prompt']:
-            text=ai.transcribe(payload['path'])
-            if kind=='transcribe':
-                with db.connect() as c:
-                    sid=db.add_source(c,pid,payload['title'],'transcript',text,path=payload['path'],confirmed=False)
-                output={'source_id':sid,'text':text}
-            else:
-                output={'text':text}
-                try:os.unlink(payload['path'])
-                except FileNotFoundError:pass
+def _store_generation(c,job,payload,result):
+    kind=job['kind'];pid=job['project_id']
+    current=db.project(c,pid)
+    if kind in ['draft','chat_urs']:
+        proposal=prepare_urs(c,pid,payload,result)
+        output={'proposal_id':proposal,'based_on_revision':payload['base_revision'],'extracted_facts':result.get('extracted_facts',[])}
+        if kind=='chat_urs':
+            output['message_id']=complete_chat(c,pid,payload,result['explanation'],'proposal',proposal,stale=current['revision']!=payload['base_revision'])
+    elif kind=='chat_edit':
+        valid_eids={e['id'] for e in payload.get('evidence',[])}
+        cited={eid for patch in result.get('patches',[]) for eid in patch.get('evidence_ids',[])}
+        unknown=cited-valid_eids
+        if unknown:
+            for patch in result.get('patches',[]):patch['evidence_ids']=[eid for eid in patch.get('evidence_ids',[]) if eid in valid_eids]
+            result.setdefault('findings',[]).append({'id':'','severity':'warning','target':'AI grounding','message':'Unknown or excluded evidence citations were removed from a targeted edit.','evidence_ids':[]})
+            cited-=unknown
+        if not result.get('patches'):
+            output={'message_id':complete_chat(c,pid,payload,result['answer'],'answer')}
         else:
-            result=(generator or ai.generate)(kind,payload)
-            with db.connect() as c:
-                current=db.project(c,pid)
-                if kind in ['draft','chat_urs']:
-                    proposal=prepare_urs(c,pid,payload,result)
-                    output={'proposal_id':proposal,'based_on_revision':payload['base_revision'],'extracted_facts':result.get('extracted_facts',[])}
-                    if kind=='chat_urs':
-                        output['message_id']=complete_chat(c,pid,payload,result['explanation'],'proposal',proposal,stale=current['revision']!=payload['base_revision'])
-                elif kind=='chat_edit':
-                    valid_eids={e['id'] for e in payload.get('evidence',[])}
-                    cited={eid for patch in result.get('patches',[]) for eid in patch.get('evidence_ids',[])}
-                    unknown=cited-valid_eids
-                    if unknown:
-                        for patch in result.get('patches',[]):patch['evidence_ids']=[eid for eid in patch.get('evidence_ids',[]) if eid in valid_eids]
-                        result.setdefault('findings',[]).append({'id':'','severity':'warning','target':'AI grounding','message':'Unknown or excluded evidence citations were removed from a targeted edit.','evidence_ids':[]})
-                        cited-=unknown
-                    if not result.get('patches'):
-                        output={'message_id':complete_chat(c,pid,payload,result['answer'],'answer')}
-                    else:
-                        revised=changes.apply_model_patches(payload['urs'],result['patches'])
-                        proposal=prepare_urs(c,pid,payload,{'urs':revised,'explanation':result['answer']})
-                        output={'proposal_id':proposal,'based_on_revision':payload['base_revision'],'message_id':complete_chat(c,pid,payload,result['answer'],'proposal',proposal,sorted(cited),stale=current['revision']!=payload['base_revision'])}
-                elif kind in ['stage','chat_stage']:
-                    aid,stale=store_artifact(c,pid,payload,result)
-                    output={'artifact_id':aid}
-                    if kind=='chat_stage':
-                        output['message_id']=complete_chat(c,pid,payload,'I created a '+payload['stage']+' draft from the latest saved URS and your instructions. Review it before accepting it for the next stage.',payload['stage'],aid,stale=stale)
-                elif kind=='chat':
-                    valid={e['id'] for e in payload.get('evidence',[])}|{r['id'] for r in payload['urs']['user_requirements']+payload['urs']['non_functional_requirements']}
-                    result['citations']=[citation for citation in result.get('citations',[]) if citation in valid]
-                    stale=current['revision']!=payload['base_revision']
-                    output={'message_id':complete_chat(c,pid,payload,result['answer'],'answer','',result.get('citations',[]),stale),'stale':stale}
-                else:output={'findings':len(result.get('findings',[])),'questions':len(result.get('questions',[]))}
-                if kind in ['review','draft','questions','chat_urs','chat_edit'] and current['revision']==payload['base_revision']:
-                    if kind in ['review','draft']:c.execute('DELETE FROM findings WHERE project_id=? AND revision=?',(pid,current['revision']))
-                    valid_eids={e['id'] for e in payload.get('evidence',[])}
-                    for f in result.get('findings',[]):
-                        unknown=set(f.get('evidence_ids',[]))-valid_eids
-                        if unknown:
-                            f['evidence_ids']=[eid for eid in f.get('evidence_ids',[]) if eid in valid_eids]
-                            if 'citation IDs were removed' not in f['message']:f['message']+=' Unsupported citation IDs were removed.'
-                        fid=db.uid();f['id']=fid
-                        c.execute('INSERT INTO findings VALUES(?,?,?,?)',(fid,pid,current['revision'],db.dump(f)))
-                    result_questions(c,pid,result)
-                elif kind in ['review','draft','questions','chat_urs','chat_edit']:output['stale']=True
-        with db.connect() as c:c.execute("UPDATE jobs SET status='completed',progress='Completed',result=?,updated_at=? WHERE id=?",(db.dump(output),db.now(),job['id']))
-    except Exception as exc:
-        error=str(exc)
-        key=os.getenv('AZURE_OPENAI_API_KEY')
-        if key:error=error.replace(key,'[redacted]')
+            revised=changes.apply_model_patches(payload['urs'],result['patches'])
+            proposal=prepare_urs(c,pid,payload,{'urs':revised,'explanation':result['answer']})
+            output={'proposal_id':proposal,'based_on_revision':payload['base_revision'],'message_id':complete_chat(c,pid,payload,result['answer'],'proposal',proposal,sorted(cited),stale=current['revision']!=payload['base_revision'])}
+    elif kind in ['stage','chat_stage']:
+        aid,stale=store_artifact(c,pid,payload,result)
+        output={'artifact_id':aid}
+        if kind=='chat_stage':
+            output['message_id']=complete_chat(c,pid,payload,'I created a '+payload['stage']+' draft from the latest saved URS and your instructions. Review it before accepting it for the next stage.',payload['stage'],aid,stale=stale)
+    elif kind=='chat':
+        valid={e['id'] for e in payload.get('evidence',[])}|{r['id'] for r in payload['urs']['user_requirements']+payload['urs']['non_functional_requirements']}
+        result['citations']=[citation for citation in result.get('citations',[]) if citation in valid]
+        stale=current['revision']!=payload['base_revision']
+        output={'message_id':complete_chat(c,pid,payload,result['answer'],'answer','',result.get('citations',[]),stale),'stale':stale}
+    else:output={'findings':len(result.get('findings',[])),'questions':len(result.get('questions',[]))}
+    if kind in ['review','draft','questions','chat_urs','chat_edit'] and current['revision']==payload['base_revision']:
+        if kind in ['review','draft']:c.execute('DELETE FROM findings WHERE project_id=? AND revision=?',(pid,current['revision']))
+        valid_eids={e['id'] for e in payload.get('evidence',[])}
+        for f in result.get('findings',[]):
+            unknown=set(f.get('evidence_ids',[]))-valid_eids
+            if unknown:
+                f['evidence_ids']=[eid for eid in f.get('evidence_ids',[]) if eid in valid_eids]
+                if 'citation IDs were removed' not in f['message']:f['message']+=' Unsupported citation IDs were removed.'
+            fid=db.uid();f['id']=fid
+            c.execute('INSERT INTO findings VALUES(?,?,?,?)',(fid,pid,current['revision'],db.dump(f)))
+        result_questions(c,pid,result)
+    elif kind in ['review','draft','questions','chat_urs','chat_edit']:output['stale']=True
+    return output
+
+def _task(job,payload,generator):
+    """Do the slow part of a job (model call, conversion) outside any transaction and return its write step."""
+    kind=job['kind'];pid=job['project_id']
+    if kind in orchestrator.RUN_KINDS:return orchestrator.run_task(kind,job,payload,generator)
+    if kind=='export':
+        from . import exporter
+        output=exporter.export_stage(pid,job['id'],payload) if payload.get('artifact_id') else exporter.export_urs(pid,job['id'],payload)
+        return lambda c:output
+    if kind=='code_factory':
+        from . import code_factory
+        output={'results':code_factory.run(pid)}
+        return lambda c:output
+    if kind=='validate_ai':
+        output=ai.validate_text_connection();return lambda c:output
+    if kind in ['transcribe','transcribe_prompt']:
+        text=ai.transcribe(payload['path'])
+        if kind=='transcribe':return lambda c:{'source_id':db.add_source(c,pid,payload['title'],'transcript',text,path=payload['path'],confirmed=False),'text':text}
+        try:os.unlink(payload['path'])
+        except FileNotFoundError:pass
+        return lambda c:{'text':text}
+    result=generator(kind,payload)
+    return lambda c:_store_generation(c,job,payload,result)
+
+def _claimed(c,job):
+    c.execute('UPDATE jobs SET progress=? WHERE id=?',(PROGRESS.get(job['kind'],'Working'),job['id']))
+    if job['kind'].startswith('chat'):
+        c.execute("UPDATE chat_messages SET status='running' WHERE id=?",(db.decode(job['input'])['message_id'],))
+
+def _usage(calls):
+    return {'calls':len(calls),'input_tokens':sum(x['input_tokens'] for x in calls),'output_tokens':sum(x['output_tokens'] for x in calls),'prompt_hashes':sorted({x['prompt_hash'] for x in calls if x.get('prompt_hash')})}
+
+def _mark_failed(c,job,payload,error,calls=()):
+    scheduler.finish(c,job['id'],'failed',{},error=error[:2000],usage=_usage(list(calls)) if calls else None)
+    if job['kind'].startswith('chat'):
+        c.execute("UPDATE chat_messages SET status='failed',error=? WHERE id=?",(error[:2000],payload['message_id']))
+
+def _redact(error):
+    key=os.getenv('AZURE_OPENAI_API_KEY')
+    return error.replace(key,'[redacted]') if key else error
+
+def process_one(generator=None,worker_id='worker'):
+    """Claim one ready task, run it, and commit its writes and completion in a single transaction."""
+    job=scheduler.claim(worker_id,_claimed)
+    if not job:return False
+    payload=db.decode(job['input']);calls=[]
+    try:
+        with ai.usage_scope() as calls:
+            write=_task(job,payload,generator or ai.generate)
         with db.connect() as c:
-            c.execute("UPDATE jobs SET status='failed',progress='Needs attention',error=?,updated_at=? WHERE id=?",(error[:2000],db.now(),job['id']))
-            if job['kind'].startswith('chat'):
-                c.execute("UPDATE chat_messages SET status='failed',error=? WHERE id=?",(error[:2000],payload['message_id']))
+            c.execute('BEGIN IMMEDIATE')
+            # Fencing: if this claim's lease expired and the task moved on, the late result is discarded.
+            if not scheduler.owns(c,job):return True
+            output=write(c)
+            status=output.pop('_status','completed') if isinstance(output,dict) else 'completed'
+            scheduler.finish(c,job['id'],status,output,usage=_usage(calls))
+            orchestrator.refresh_run(c,job.get('run_id'))
+    except ai.RateLimited as exc:
+        wait=scheduler.backoff(job,exc.retry_after)
+        scheduler.pause(wait)
+        with db.connect() as c:
+            c.execute('BEGIN IMMEDIATE')
+            if not scheduler.owns(c,job):return True
+            if calls or job.get('deferrals',0)>=scheduler.MAX_DEFERRALS:
+                # A model call that already completed is never repeated automatically.
+                _mark_failed(c,job,payload,'Azure OpenAI rate limits interrupted this task after a model call completed. Retry explicitly.' if calls else 'Azure OpenAI rate limits persisted after several automatic retries. Retry later.',calls)
+            else:
+                scheduler.defer(c,job,wait,f'Rate limited by Azure OpenAI; retrying in {round(wait)}s')
+                if job['kind'].startswith('chat'):c.execute("UPDATE chat_messages SET status='queued' WHERE id=?",(payload['message_id'],))
+            orchestrator.refresh_run(c,job.get('run_id'))
+    except Exception as exc:
+        with db.connect() as c:
+            c.execute('BEGIN IMMEDIATE')
+            if scheduler.owns(c,job):
+                _mark_failed(c,job,payload,_redact(str(exc)),calls)
+                orchestrator.refresh_run(c,job.get('run_id'))
     return True
 
 def recover():
     with db.connect() as c:
+        runs=[r['run_id'] for r in c.execute("SELECT DISTINCT run_id FROM jobs WHERE status='running' AND run_id!=''")]
         c.execute("UPDATE jobs SET status='interrupted',progress='Worker stopped before completion',error='Review and retry explicitly; the earlier request may have incurred API usage.' WHERE status='running'")
         c.execute("UPDATE chat_messages SET status='failed',error='The worker stopped before this response completed. Retry from Setup & activity.' WHERE status='running'")
+        for run_id in runs:orchestrator.refresh_run(c,run_id)
 
 def main():
-    db.init()
+    db.init();verifiers.load_plugins();scheduler.configure()
     lock=open(db.data_dir()/'worker.lock','w')
     try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
     except BlockingIOError:raise SystemExit('A workspace worker is already running.')
     recover()
+    prefix=f'{socket.gethostname()}:{os.getpid()}'
     def heartbeat():
         while True:
-            (db.data_dir()/'worker-heartbeat').touch();time.sleep(3)
+            (db.data_dir()/'worker-heartbeat').touch()
+            try:scheduler.renew(prefix)
+            except Exception:pass
+            time.sleep(3)
     threading.Thread(target=heartbeat,daemon=True).start()
-    while True:
-        if not process_one():time.sleep(.75)
+    # Bounded parallelism: each thread claims ready tasks; SQLite serializes the short write transactions.
+    def loop(index):
+        while True:
+            try:busy=process_one(worker_id=f'{prefix}:{index}')
+            except Exception:busy=False
+            if not busy:time.sleep(.75)
+    threads=[threading.Thread(target=loop,args=(i,),daemon=True) for i in range(max(1,int(os.getenv('SDLC_WORKER_CONCURRENCY','3'))))]
+    for thread in threads:thread.start()
+    for thread in threads:thread.join()
 
 if __name__=='__main__':main()

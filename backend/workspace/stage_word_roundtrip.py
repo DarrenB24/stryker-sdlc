@@ -117,7 +117,7 @@ def _narrative(document,start,end):
 
 
 def parse(pid,stage,draft):
-    from .exporter import STAGE_TEMPLATES, stage_headings
+    from .exporter import STAGE_TEMPLATES, LIST_KEYS, DERIVED_PREFIX, stage_headings
     template=STAGE_TEMPLATES[stage];headings=stage_headings(stage);document=Document(paths(pid,stage)[0])
     present={p.text.strip() for p in document.paragraphs if p.style and p.style.name.startswith('Heading')}
     missing=[heading for heading in headings if heading not in present]
@@ -136,7 +136,8 @@ def parse(pid,stage,draft):
     for row in _rows(_table(document,headers)):
         item=dict(known.get(row[0],{'id':'','title':'','description':'','requirement_ids':[],'acceptance_criteria':'','expected_result':'','execution_status':'Not run'}))
         for (_,key,_),cell in zip(template['columns'],row):
-            if key=='requirement_ids':item[key]=[part.strip() for part in cell.split(',') if part.strip()]
+            if key=='requirement_ids' and cell.startswith(DERIVED_PREFIX):item[key]=[];item['rationale']=cell[len(DERIVED_PREFIX):].strip()
+            elif key in LIST_KEYS:item[key]=[part.strip() for part in cell.split(',') if part.strip()]
             elif key=='execution_status':item[key]='Not run'
             else:item[key]=cell
         items.append(item)
@@ -155,9 +156,8 @@ def sync(pid,stage):
         latest=conn.execute('SELECT MAX(version) FROM artifacts WHERE project_id=? AND stage=?',(pid,stage)).fetchone()[0]
         if row['version']!=current['base_version'] or latest!=current['base_version']:
             raise ValueError('The app document changed after this Word copy was created. Resolve the newer app version before syncing Word.')
-        baseline=conn.execute('SELECT urs FROM baselines WHERE id=?',(row['baseline_id'],)).fetchone()
         draft=parse(pid,stage,StageDraft.model_validate(db.decode(row['draft'])))
-        validated=service.validate_stage(draft.model_dump(),db.decode(baseline['urs']))
+        validated=service.validate_edit(conn,row,draft.model_dump())
         new_id=db.uid();version=latest+1
         conn.execute('INSERT INTO artifacts(id,project_id,stage,version,baseline_id,upstream,draft,status,stale,created_at,reviewed) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(new_id,pid,stage,version,row['baseline_id'],row['upstream'],db.dump(validated),'draft',row['stale'],db.now(),1))
     _write_metadata(pid,stage,new_id,version)

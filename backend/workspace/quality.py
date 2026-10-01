@@ -1,5 +1,6 @@
 import re
 from .models import URS, Finding
+from .verifiers import lint
 
 def check(urs: URS):
     findings=[]
@@ -20,7 +21,9 @@ def check(urs: URS):
         elif key in seen: add(req.id,f'Duplicates {seen[key]}; merge or clarify the distinction.')
         seen[key]=req.id
         if req.assumption: add(req.id,'Confirm or remove the assumption before using this requirement downstream.')
-        if re.search(r'\b(fast|user.friendly|as needed|adequate|appropriate|quickly|secure|reliable)\b',req.description,re.I): add(req.id,'Replace vague wording with an observable behavior or measurable criterion.','warning')
+        for rule,severity,message,source,matched in lint(req.description):
+            if severity in ('error','warning'): add(req.id,f'{message} ("{matched}", {source})' if matched else f'{message} ({source})',severity)
+        if key and not req.acceptance_criteria.strip(): add(req.id,'Add acceptance criteria so the requirement can be verified without asking its author.','warning')
     for req in urs.non_functional_requirements:
         if not req.category.strip(): add(req.id,'Choose an NFR category.')
         if not req.measurable_criteria.strip(): add(req.id,'Specify measurable acceptance criteria for this NFR.')
