@@ -210,21 +210,42 @@ def answer(pid:str,value:AnswerInput):
         if value.answer.strip():db.add_source(c,pid,'Interview: '+q['topic'],'answer',q['question']+'\n'+value.answer)
         # A clarification answer is a user decision, so waiting agent runs can continue on it.
         decision=ontology.decide_from_answer(c,pid,dict(q),value.answer,value.status)
-        service.touch(c,pid,'Interview answer recorded')
-        orchestrator.release_gates(c,pid)
         drafting=False
         # A plain URS discovery question (origin='') has no run/gate to continue - fold the answer
         # straight back into another draft automatically, so answering keeps the URS moving toward a
         # draft with no open questions and no blocking findings, instead of waiting for a manual
         # "Regenerate" click after every single answer. Orchestrator-sourced questions (techspec/
         # review/tester) are unaffected: those already continue via decide_from_answer + release_gates.
+        #
+        # This goes through the SAME path /chat uses (a real chat_messages row + chat_urs/chat_edit),
+        # not a bare 'draft' job: the frontend's "preview the latest AI iteration" logic is keyed off a
+        # chat_messages row with result_kind='proposal', so a 'draft' job with no chat message behind it
+        # produced a real proposal that the UI had no way to ever show - the actual bug behind "it didn't
+        # generate anything". chat_edit (once a draft exists) also degrades gracefully to a plain "no
+        # change needed" answer instead of a hard failure when the model finds nothing to patch.
         if not q['origin'] and value.status!='deferred':
             p=db.project(c,pid)
-            payload={'urs':p['urs'],'base_revision':p['revision']}
-            payload.update(ai.context(c,pid,p['urs']))
+            message=f'Incorporate my answer to "{q["question"]}": {value.answer}'
+            mid=db.uid()
+            history=[{'role':r['role'],'content':r['content'],'target':r['target']} for r in c.execute("SELECT role,content,target FROM chat_messages WHERE project_id=? AND status='completed' ORDER BY created_at DESC LIMIT 16",(pid,))]
+            history.reverse()
+            chat_context={'page':'sources','section':'','requirement_id':''}
+            c.execute('INSERT INTO chat_messages(id,project_id,role,content,base_revision,status,created_at,target,context) VALUES(?,?,?,?,?,?,?,?,?)',(mid,pid,'user',message,p['revision'],'queued',db.now(),'urs',db.dump(chat_context)))
+            chat_payload={'message':message,'message_id':mid,'chat_history':history,'chat_context':chat_context,'chat_target':'urs','urs':p['urs'],'base_revision':p['revision'],'direct_user_input':True}
+            chat_payload.update(ai.context(c,pid,p['urs']))
+            has_draft=bool(p['urs'].get('purpose_and_scope','').strip() or p['urs'].get('user_requirements') or p['urs'].get('non_functional_requirements'))
+            auto_kind='chat_edit' if has_draft else 'chat_urs'
             try:
-                db.enqueue(c,pid,'draft',payload,service.dedup_key_for('draft'));drafting=True
-            except ValueError:pass  # a draft is already queued/running; it will pick up this answer too
+                db.enqueue(c,pid,auto_kind,chat_payload,service.dedup_key_for(auto_kind));drafting=True
+            except ValueError:c.execute("DELETE FROM chat_messages WHERE id=?",(mid,))  # already running; it will pick up this answer too
+        if not drafting:
+            # Only bump the revision (and so the "approved" carry-forward / audit row) here when nothing
+            # else is about to: when a redraft fires, its own chat_messages/proposal IS the record of this
+            # answer, and bumping the revision here too would make a still-in-flight job's proposal look
+            # stale the instant a second answer came in - real revisions only ever move on content the
+            # user actually reviews and approves, never on a bookkeeping-only touch racing a live job.
+            service.touch(c,pid,'Interview answer recorded')
+        orchestrator.release_gates(c,pid)
     return {'status':value.status,'decision':decision['ref'] if decision else '','drafting':drafting}
 
 @app.post('/api/projects/{pid}/runs')

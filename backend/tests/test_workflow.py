@@ -101,7 +101,8 @@ def test_open_questions_are_capped_and_answering_one_auto_redrafts(client,projec
     assert r.status_code==200,r.text
     assert r.json()['drafting'] is True
     jobs=ctx(client,project)['jobs']
-    assert any(j['kind']=='draft' and j['status'] in ('queued','running') for j in jobs)
+    assert any(j['kind']=='chat_edit' and j['status'] in ('queued','running') for j in jobs)  # the demo project already has a draft
+    assert any(m['target']=='urs' and seeded['question'] in m['content'] for m in ctx(client,project)['chat_messages'])
 
 def test_transcript_requires_confirmation(client,project,monkeypatch):
     monkeypatch.setattr('workspace.ai.transcribe',lambda path:'Uncorrected transcript')

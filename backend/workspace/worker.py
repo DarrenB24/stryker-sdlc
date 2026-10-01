@@ -73,7 +73,16 @@ def _store_generation(c,job,payload,result):
     kind=job['kind'];pid=job['project_id']
     current=db.project(c,pid)
     if kind in ['draft','chat_urs']:
-        proposal=prepare_urs(c,pid,payload,result)
+        try:
+            proposal=prepare_urs(c,pid,payload,result)
+        except ValueError as exc:
+            # 'draft' is only ever queued by the post-answer auto-redraft (api.py's /answers), never by
+            # a button - the user already got feedback for the answer itself, so a round that turns out
+            # not to need a document change completes quietly instead of showing as a scary failed job.
+            # A manually-triggered chat_urs still surfaces this: the user asked for it and should know.
+            if kind=='draft' and str(exc)=='AI did not propose any material URS changes.':
+                return {'proposal_id':'','based_on_revision':payload['base_revision'],'no_changes':True}
+            raise
         output={'proposal_id':proposal,'based_on_revision':payload['base_revision'],'extracted_facts':result.get('extracted_facts',[])}
         if kind=='chat_urs':
             output['message_id']=complete_chat(c,pid,payload,result['explanation'],'proposal',proposal,stale=current['revision']!=payload['base_revision'])
