@@ -84,11 +84,22 @@ class NoteInput(Model):
     title: str = Field(min_length=1)
     text: str = Field(min_length=1)
 
+class QuestionOption(Model):
+    label: str
+    description: str = ''
+
 class Question(Model):
     id: str = ''
     topic: str
     question: str
     rationale: str = ''
+    # Multiple choice when the gap has a sensible closed set of answers (e.g. a retention period, a
+    # timeout); left empty for genuinely open questions (e.g. "what problem should this solve?"), which
+    # stay free-text only. A free-text answer is always accepted either way - options are a shortcut,
+    # never a restriction (see QUESTION_RULES in ai.py and result_questions() in worker.py).
+    options: list[QuestionOption] = Field(default_factory=list)
+    recommended: str = ''
+    impact: Literal['low','medium','high'] = 'medium'
 
 class AnswerInput(Model):
     question_id: str

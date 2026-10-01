@@ -150,7 +150,9 @@ def enqueue(db,pid,kind,payload,dedup_key='',**task):
     # generation/regeneration) so a double-click or a second browser tab can't queue
     # a redundant run against the same resource while one is already queued/running.
     if dedup_key:
-        existing=db.execute("SELECT id FROM jobs WHERE project_id=? AND dedup_key=? AND status IN ('queued','running')",(pid,dedup_key)).fetchone()
+        # 'blocked' counts too: an orchestrator-driven stage job starts blocked on its level's gate
+        # rather than queued, but it's just as much "already in flight" for this guard's purpose.
+        existing=db.execute("SELECT id FROM jobs WHERE project_id=? AND dedup_key=? AND status IN ('blocked','queued','running')",(pid,dedup_key)).fetchone()
         if existing:raise ValueError('This task is already running. Wait for it to finish before starting another.')
     jid=uid();stamp=now()
     values={'id':jid,'project_id':pid,'kind':kind,'input':dump(payload),'status':'blocked' if task.get('depends_on') else 'queued','progress':'Waiting for upstream tasks' if task.get('depends_on') else 'Queued','result':'{}','error':'','created_at':stamp,'updated_at':stamp,'dedup_key':dedup_key}

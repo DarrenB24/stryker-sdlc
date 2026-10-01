@@ -399,7 +399,8 @@ def test_api_rejects_invalid_scheduling_and_decision_requests(client,project):
     assert client.post(prefix+f'/orchestrations/{plan["run_id"]}/gates/{gate["id"]}/release',json={'note':'why'}).status_code==409
     assert client.post(prefix+f'/orchestrations/{plan["run_id"]}/cancel').json()['cancelled']==3
     assert ctx(client,project)['runs'][0]['status']=='cancelled'
-    client.post(prefix+'/runs',json={'kind':'stage','stage':'design'});worker.process_one(lambda kind,payload:{'title':'Design','summary':'s','sections':[],'items':[{'id':'D-1','title':'Router','description':'Routes.','requirement_ids':['UR-001']}],'assumptions':[],'open_issues':[],'diagram':''})
+    client.post(prefix+'/runs',json={'kind':'stage','stage':'design'})
+    drain(lambda kind,payload:{'draft':{'title':'Design','summary':'s','sections':[],'items':[{'id':'D-1','title':'Router','description':'Routes.','requirement_ids':['UR-001']}],'assumptions':[],'open_issues':[],'diagram':''},'proposed_decisions':[],'applied_decisions':[]})
     design=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='design')
     assert client.get(prefix+f'/artifacts/{design["id"]}/manifest').status_code==409
 

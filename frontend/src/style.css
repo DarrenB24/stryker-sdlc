@@ -210,3 +210,53 @@ input[type=checkbox]{accent-color:#171717}
 .human-item p{font-size:12px;margin:0 0 10px}
 .human-item textarea{min-height:64px}
 .human-item .actions{margin-top:10px;justify-content:flex-end}
+
+/* Downstream-deliverables nav group (qa/documentation/handoff, collapsed by default - they don't gate the Code Factory) */
+.nav-group-toggle{color:#8b958c}
+.nav-group-toggle svg:last-child{margin-left:auto;transition:transform .16s}
+.nav-group-toggle.open svg:last-child{transform:rotate(90deg)}
+.nav-sub{padding-left:32px!important;font-size:11.5px!important}
+
+/* Decisions & questions: more breathing room and less run-on text, per direct feedback that this area reads cramped/confusing. */
+.draft-question-list{max-height:min(640px,66vh)!important}
+.draft-question-card{margin-top:11px!important}
+.draft-question-summary{padding:13px 14px!important;gap:10px!important}
+.draft-question-summary small{font-size:10.5px!important;margin-bottom:5px!important}
+.draft-question-summary strong{font-size:13px!important;line-height:1.5!important}
+.draft-question-answer{padding:4px 14px 14px!important}
+.draft-question-answer p{font-size:12px!important;line-height:1.6!important;margin:10px 0!important}
+.draft-question-answer label>span{font-size:11px!important;margin:12px 0 6px!important}
+.draft-question-answer textarea{font-size:12.5px!important}
+.draft-question-actions{gap:8px!important;margin-top:12px!important}
+.draft-question-actions button{font-size:11px!important;padding:8px 10px!important}
+.decision-badges{gap:8px!important;margin-bottom:11px!important}
+.decision-badges code{padding:3px 6px;border-radius:4px;background:#f0f3ec}
+
+/* Decision register rows (DecisionsPage): the old version ran ref/key/status/authority/reversibility/impact/
+   proposal-count/dissent/requirements together as one dense line of text joined by " · ". Split into a clear
+   badge row (what state it's in) and a separate, looser facts line (supporting detail), same pattern already
+   used for DecisionCard's badges in the sidebar queue. */
+.decision-row{padding:18px 0!important}
+.decision-row-head{gap:8px!important;margin-bottom:6px}
+.decision-question{font-size:13px!important;line-height:1.5!important;margin:10px 0 5px!important}
+.decision-statement{font-size:14px!important;margin-bottom:9px!important}
+.decision-facts{display:flex;flex-wrap:wrap;gap:7px;margin:9px 0;font-size:11px;color:#85907b}
+.decision-facts>span{display:inline-flex;align-items:center;gap:4px}
+.decision-facts>span:not(:last-child)::after{content:'';width:3px;height:3px;border-radius:50%;background:#c4cdbd;margin-left:7px}
+.decision-relations{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 2px}
+.decision-relations small{background:#f6f7f2;border-radius:4px;padding:3px 7px}
+.decision-group{margin-bottom:8px}
+.decision-group h3{display:flex;align-items:baseline;gap:9px;margin-bottom:4px}
+.decision-group h3 small{font-size:10.5px;font-weight:400}
+
+/* Multiple-choice discovery questions (same decision-option button style used elsewhere) */
+.question-options{margin-top:10px}
+.question-cap-note{display:block;padding:10px 11px;color:#806800}
+.draft-question-strip{display:flex;align-items:center;gap:10px;padding:13px 16px;background:#fbf3de;color:#806800;border-bottom:1px solid var(--line);font-size:12px}
+.draft-question-strip.resolved{background:#edf5e5;color:#4d7440}
+.draft-question-strip button{margin-left:auto}
+.question-modal-backdrop{z-index:110}
+.question-modal{max-width:540px}
+.question-modal p{font-size:12.5px}
+.question-modal-actions{margin-top:16px}
+.question-modal-footer{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);text-align:center}

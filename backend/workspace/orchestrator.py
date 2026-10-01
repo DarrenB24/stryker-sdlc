@@ -116,7 +116,9 @@ def plan(conn,pid,value,create=True):
             for stage in level:
                 variant=experiments.assign(conn,[f'stage:{stage}','stage'],run_id) or {}
                 payload={'run_id':run_id,'stage':stage,'baseline_id':b['id'],'gate_id':gate,'run_jobs':dict(run_jobs),'repair_attempts':attempts,'variant':variant}
-                jid=db.enqueue(conn,pid,'run_stage',payload,run_id=run_id,node='stage:'+stage,depends_on=[gate],concurrency_key=f'stage:{pid}:{stage}',experiment_id=variant.get('experiment_id',''),variant=variant.get('key',''))
+                # Same dedup_key a plain single-stage job would carry (service.dedup_key_for), so a
+                # chat-driven edit on this stage is still refused while an orchestrated run is building it.
+                jid=db.enqueue(conn,pid,'run_stage',payload,dedup_key=f'stage:{stage}',run_id=run_id,node='stage:'+stage,depends_on=[gate],concurrency_key=f'stage:{pid}:{stage}',experiment_id=variant.get('experiment_id',''),variant=variant.get('key',''))
                 run_jobs[stage]=jid;ids.append(jid)
             gate=db.enqueue(conn,pid,'gate',{'run_id':run_id,'level':i,'baseline_id':b['id'],'stages':level,'run_jobs':dict(run_jobs)},run_id=run_id,node=f'gate:{i}',depends_on=ids)
     view['run_id']=run_id
@@ -132,7 +134,11 @@ def _plan_techspec(conn,pid,run_id,b,urs,roles,attempts):
         variant=experiments.assign(conn,[f'analyst:{role}','analyst'],run_id) or {}
         payload={'run_id':run_id,'baseline_id':b['id'],'role':role,'role_label':info['label'],'concerns':info['concerns'],'checklist':{c:ontology.CONCERN_INFO[c]['checklist'] for c in info['concerns']},'urs':urs,'evidence':evidence['evidence'],'questions_and_answers':evidence['questions_and_answers'],'decisions':decisions,'previous':[i for i in previous_items if i.get('concern') in info['concerns']],'repair_attempts':attempts,'variant':variant}
         ids.append(db.enqueue(conn,pid,'analyst',payload,run_id=run_id,node='analyst:'+role,experiment_id=variant.get('experiment_id',''),variant=variant.get('key','')))
-    return db.enqueue(conn,pid,'integrate_techspec',{'run_id':run_id,'baseline_id':b['id'],'roles':roles,'previous_id':previous['id'] if previous else ''},run_id=run_id,node='integrate:techspec',depends_on=ids,concurrency_key=f'stage:{pid}:techspec')
+    # dedup_key on the merge job alone, not the 4 analyst jobs above: they share this same key and are
+    # inserted in the same loop, so giving it to all of them would make the second analyst's own enqueue
+    # collide with the first's. One job per resource is enough - it's blocked/queued/running for the
+    # analysts' whole run, so a chat-driven edit on techspec is refused for the full duration either way.
+    return db.enqueue(conn,pid,'integrate_techspec',{'run_id':run_id,'baseline_id':b['id'],'roles':roles,'previous_id':previous['id'] if previous else ''},dedup_key='stage:techspec',run_id=run_id,node='integrate:techspec',depends_on=ids,concurrency_key=f'stage:{pid}:techspec')
 
 def _plan_review(conn,pid,run_id,b,urs):
     # An answer creates a new URS revision, so fall back to the latest specification until it is refined.

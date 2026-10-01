@@ -3,15 +3,16 @@ from . import db
 from .models import URS, ProjectInput, STAGES, StageDraft
 from .quality import check
 
-QUESTIONS=[('scope','What problem should this system solve, and what is outside its scope?'),('users','Who uses the system, and what can each role do?'),('process','Walk through the business process from trigger to completion.'),('exceptions','What happens when information is missing, an approval is rejected, or a dependency is unavailable?'),('permissions','Which actions need restricted access or a record of who performed them?'),('standards','Which standards apply, and which documents establish their applicability?'),('outcomes','What observable outcomes demonstrate that the system works?'),('nfr','What performance, availability, retention, or usability criteria must be measured?')]
-
 def create_project(conn,value:ProjectInput):
+    """No seed questions here on purpose: the point is that the AI drafts a first pass from the user's
+    own prompt (chat_urs), then asks specific functional follow-ups about THAT application - not a
+    generic analyst checklist ("what is your scope", "who are your users") handed to the user to fill
+    out themselves before anything exists. Questions only ever come from a draft/chat_urs/review result
+    (worker.result_questions), scoped to what the user actually described."""
     pid=db.uid();stamp=db.now()
     urs=URS(**{k:v for k,v in value.model_dump().items() if k!='description'})
     conn.execute('INSERT INTO projects(id,revision,system_name,description,urs,created_at,updated_at) VALUES(?,?,?,?,?,?,?)',(pid,1,value.system_name,value.description,db.dump(urs.model_dump()),stamp,stamp))
     conn.execute('INSERT INTO revisions VALUES(?,?,?,?,?,?)',(db.uid(),pid,1,db.dump(urs.model_dump()),'Project created',stamp))
-    for topic,text in QUESTIONS:
-        conn.execute('INSERT INTO questions(id,project_id,topic,question,rationale) VALUES(?,?,?,?,?)',(db.uid(),pid,topic,text,'URS discovery'))
     if value.description.strip(): db.add_source(conn,pid,'Project brief','note',value.description)
     return db.project(conn,pid)
 

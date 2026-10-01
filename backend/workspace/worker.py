@@ -5,12 +5,21 @@ from .models import URS
 PROGRESS={'chat_urs':'Preparing the first draft','chat_edit':'Preparing targeted edits','chat':'Answering from project context','chat_stage':'Drafting the selected deliverable','validate_ai':'Testing the Azure deployment','transcribe':'Transcribing interview audio','transcribe_prompt':'Transcribing draft instructions',
  'analyst':'Deriving technical requirements','run_stage':'Drafting in parallel','critic':'Reviewing the specification','integrate_techspec':'Merging technical requirements','integrate_review':'Ranking review findings','gate':'Checking the level','code_factory':'Running the code factory'}
 
+QUESTION_BUDGET=10
+
 def result_questions(conn,pid,result):
+    """Keeps at most QUESTION_BUDGET open discovery questions per project at once - the model can
+    propose more than that in one round, but the rest wait for a later round once some are answered,
+    rather than dumping an unbounded wall of questions on the user all at once."""
+    budget=QUESTION_BUDGET-conn.execute("SELECT COUNT(*) FROM questions WHERE project_id=? AND status='open'",(pid,)).fetchone()[0]
     for q in result.get('questions',[]):
-        # Previously answered/deferred topics remain closed unless the user reopens them.
-        closed=conn.execute("SELECT 1 FROM questions WHERE project_id=? AND topic=? AND status!='open'",(pid,q['topic'])).fetchone()
-        if closed:continue
-        conn.execute('INSERT OR IGNORE INTO questions(id,project_id,topic,question,rationale) VALUES(?,?,?,?,?)',(db.uid(),pid,q['topic'],q['question'],q.get('rationale','')))
+        if budget<=0:break
+        # Previously answered/deferred topics remain closed unless the user reopens them; a topic
+        # that's still open from an earlier round isn't re-added as a duplicate either.
+        if conn.execute("SELECT 1 FROM questions WHERE project_id=? AND topic=?",(pid,q['topic'])).fetchone():continue
+        conn.execute('INSERT OR IGNORE INTO questions(id,project_id,topic,question,rationale,options,recommended,impact) VALUES(?,?,?,?,?,?,?,?)',
+                     (db.uid(),pid,q['topic'],q['question'],q.get('rationale',''),db.dump(q.get('options',[])),q.get('recommended',''),q.get('impact','medium')))
+        budget-=1
 
 def prepare_urs(conn,pid,payload,result):
     urs=URS.model_validate(result['urs']).model_dump()

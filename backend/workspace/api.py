@@ -212,19 +212,37 @@ def answer(pid:str,value:AnswerInput):
         decision=ontology.decide_from_answer(c,pid,dict(q),value.answer,value.status)
         service.touch(c,pid,'Interview answer recorded')
         orchestrator.release_gates(c,pid)
-    return {'status':value.status,'decision':decision['ref'] if decision else ''}
+        drafting=False
+        # A plain URS discovery question (origin='') has no run/gate to continue - fold the answer
+        # straight back into another draft automatically, so answering keeps the URS moving toward a
+        # draft with no open questions and no blocking findings, instead of waiting for a manual
+        # "Regenerate" click after every single answer. Orchestrator-sourced questions (techspec/
+        # review/tester) are unaffected: those already continue via decide_from_answer + release_gates.
+        if not q['origin'] and value.status!='deferred':
+            p=db.project(c,pid)
+            payload={'urs':p['urs'],'base_revision':p['revision']}
+            payload.update(ai.context(c,pid,p['urs']))
+            try:
+                db.enqueue(c,pid,'draft',payload,service.dedup_key_for('draft'));drafting=True
+            except ValueError:pass  # a draft is already queued/running; it will pick up this answer too
+    return {'status':value.status,'decision':decision['ref'] if decision else '','drafting':drafting}
 
 @app.post('/api/projects/{pid}/runs')
 def run(pid:str,value:RunInput):
     with db.connect() as c:
         p=db.project(c,pid)
-        if value.kind=='stage' and value.stage=='techspec':
-            # The technical specification is always produced by parallel concern analysts.
-            plan=orchestrator.plan(c,pid,OrchestrationInput(kind='techspec').model_dump())
+        if value.kind=='stage':
+            # Every deliverable's "Generate"/"Regenerate" goes through the orchestrator, the same as a
+            # Delivery run building several stages at once: the same frozen-snapshot inputs, decision
+            # arbitration and cross-stage checks, not a second, simpler mechanism that skips all of it.
+            # This is only the full-draft generation action - manual editing and the per-stage AI chat
+            # (chat_stage, below) refine an existing draft and are untouched.
+            kind='techspec' if value.stage=='techspec' else 'delivery'
+            body={'kind':kind} if kind=='techspec' else {'kind':kind,'stages':[value.stage],'include_techspec':False}
+            plan=orchestrator.plan(c,pid,OrchestrationInput(**body).model_dump())
             return {'id':plan['run_id'],'run_id':plan['run_id']}
         payload={'urs':p['urs'],'base_revision':p['revision']}
-        if value.kind=='stage':payload.update(service.stage_inputs(c,pid,value.stage))
-        else:payload.update(ai.context(c,pid,p['urs']))
+        payload.update(ai.context(c,pid,p['urs']))
         return {'id':db.enqueue(c,pid,value.kind,payload,service.dedup_key_for(value.kind,value.stage))}
 
 @app.post('/api/projects/{pid}/chat')

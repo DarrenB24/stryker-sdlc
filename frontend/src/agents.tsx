@@ -96,8 +96,15 @@ export function DecisionsPage({ctx,prefix,busy,act,refresh,toast}:AgentProps){
     <div className="decision-row-head"><span className="req-id">{d.ref}</span><code>{d.key}</code><span className={'badge '+statusClass(d.status)}>{d.status}</span><span className="badge">{d.authority}</span>{d.blocking&&<span className="badge red">Agents waiting</span>}</div>
     <p className="decision-question">{d.question}</p>
     <strong className="decision-statement">{d.statement||'No position yet'}</strong>
-    <small>{d.reversibility==='one_way'?'One-way':'Reversible'} · {d.impact} impact{d.gxp_impact?' · GxP':''} · {(d.sources||[]).length} proposal{(d.sources||[]).length===1?'':'s'}{(d.sources||[]).some(s=>(s as {dissent?:boolean}).dissent)?' · dissent recorded':''}{d.requirement_ids?.length?' · '+d.requirement_ids.join(', '):''}</small>
-    {(d.relations||[]).map(r=><small key={r.type+r.target}>{r.type.replaceAll('_',' ')} {r.target}</small>)}
+    <div className="decision-facts">
+     <span>{d.reversibility==='one_way'?'One-way door':'Reversible'}</span>
+     <span>{d.impact} impact</span>
+     {d.gxp_impact&&<span>GxP relevant</span>}
+     <span>{(d.sources||[]).length} proposal{(d.sources||[]).length===1?'':'s'}</span>
+     {(d.sources||[]).some(s=>(s as {dissent?:boolean}).dissent)&&<span>dissent recorded</span>}
+     {!!d.requirement_ids?.length&&<span>{d.requirement_ids.join(', ')}</span>}
+    </div>
+    {!!(d.relations||[]).length&&<div className="decision-relations">{(d.relations||[]).map(r=><small key={r.type+r.target}>{r.type.replaceAll('_',' ')} {r.target}</small>)}</div>}
     {open(d)&&<ChoosePosition decision={d} busy={busy} choose={statement=>act(async()=>{await api(prefix+'/decisions/'+d.id+'/actions','POST',{action:'choose',statement});await refresh();toast(d.ref+' decided. Waiting agents continue automatically.')})}/>}
     <div className="actions">{open(d)&&d.statement&&<button className="primary small" disabled={busy} onClick={()=>decide(d,'accept')}><Check size={13}/>Accept</button>}{open(d)&&<button className="text-button danger" disabled={busy} onClick={()=>decide(d,'reject')}>Reject</button>}{['decided','approved','rejected'].includes(d.status)&&<button className="text-button" disabled={busy} onClick={()=>decide(d,'reopen')}>Reopen</button>}<button className="text-button" onClick={()=>act(async()=>{setHistory(history?.id===d.id?null:{id:d.id,rows:await api(prefix+'/decisions/'+d.id+'/events')})})}>History</button></div>
     {history?.id===d.id&&<ol className="decision-events">{history.rows.map(e=><li key={e.id}>{new Date(e.created_at).toLocaleString()} · {e.actor||'system'} · {e.from_status||'new'} → {e.to_status}{e.note&&<small>{e.note}</small>}</li>)}</ol>}

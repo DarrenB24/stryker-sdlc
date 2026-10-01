@@ -11,25 +11,93 @@ import time
 from workspace import db, worker
 
 
+def _answered_topics(payload):
+    return {q["topic"] for q in payload.get("questions_and_answers", []) if q.get("status") != "open"}
+
+
+def _req(description, criteria):
+    return {"id": "", "description": description, "category": "", "measurable_criteria": "",
+            "acceptance_criteria": criteria, "evidence_ids": [], "assumption": False}
+
+
+def _domain_text(payload):
+    """Everything that might name the application: the chat prompt (first draft), or the system name
+    and purpose already on the URS (a later round, where there's no message - see worker.py's result_questions
+    for how a round's own questions close once answered). Real Azure reads the prompt properly; this
+    fixture only keys off a couple of phrases, so the demo shows domain-shaped output instead of the
+    same canned text regardless of what you typed."""
+    urs = payload.get("urs", {})
+    return " ".join([payload.get("message", ""), urs.get("system_name", ""), urs.get("purpose_and_scope", "")]).lower()
+
+
 def fixture(kind, payload):
     if kind in {"chat_urs", "draft"}:
         urs = copy.deepcopy(payload["urs"])
+        text = _domain_text(payload)
+        answered = _answered_topics(payload)
+        if "ice cream" in text or ("review" in text and "shop" in text):
+            urs["purpose_and_scope"] = (
+                "A public site where people review ice cream shops: rate a shop, read other people's "
+                "ratings, and find shops near them. Shop owners cannot edit or remove a review."
+            )
+            urs["basic_business_process_description"] = (
+                "A visitor finds a shop, reads existing reviews, and submits their own rating and review. "
+                "The shop's average rating updates immediately."
+            )
+            urs["process_steps"] = ["Visitor searches for or browses to a shop", "Visitor reads existing reviews",
+                                     "Visitor submits a rating and review", "The shop's average rating updates"]
+            urs["user_requirements"] = [
+                _req("The system shall let a visitor submit a star rating and written review for a shop.",
+                     "Submit a review and verify it appears on the shop's page."),
+                _req("The system shall display a shop's average rating computed from its reviews.",
+                     "Add a review and verify the shop's displayed average updates."),
+                _req("The system shall let a visitor search for shops by name or location.",
+                     "Search for a known shop and verify it appears in the results."),
+            ]
+            questions = []
+            if "review_content" not in answered:
+                questions.append({"topic": "review_content", "question": "What must a review include?",
+                                   "rationale": "Nothing supplied says whether a rating alone is enough or if text or photos are required too.",
+                                   "options": [_option("A star rating only"), _option("A star rating and written text"),
+                                               _option("A star rating, text, and photos")],
+                                   "recommended": "A star rating and written text", "impact": "medium"})
+            if "anonymous_reviews" not in answered:
+                questions.append({"topic": "anonymous_reviews", "question": "Does posting a review require an account?",
+                                   "rationale": "This changes whether sign-in and identity requirements belong in the spec at all.",
+                                   "options": [_option("Yes, an account is required"), _option("No, anyone can post anonymously"),
+                                               _option("An account is required only to edit or delete a review")],
+                                   "recommended": "Yes, an account is required", "impact": "high"})
+            if "shop_response" not in answered:
+                questions.append({"topic": "shop_response", "question": "Can a shop owner respond to a review?",
+                                   "rationale": "Affects whether shop-owner accounts and a reply feature are in scope.",
+                                   "options": [_option("Yes, publicly under the review"), _option("Yes, privately to the reviewer only"),
+                                               _option("No, shop owners cannot respond")],
+                                   "recommended": "Yes, publicly under the review", "impact": "medium"})
+            return {"urs": urs, "explanation": "Drafted from the stated idea: a public ice cream shop review site.",
+                    "findings": [], "questions": questions}
         urs["purpose_and_scope"] = (
             "The fictional intake workspace routes submitted requests to operations reviewers "
             "and returns incomplete requests to the requester."
         )
         urs["basic_business_process_description"] = "A requester submits an intake form for review."
         urs["process_steps"] = ["Requester submits an intake form", "Operations reviews the submission"]
-        urs["user_requirements"] = [{
-            "id": "",
-            "description": "The system shall route each submitted intake form to an operations reviewer.",
-            "category": "",
-            "measurable_criteria": "",
-            "acceptance_criteria": "An operations reviewer can open the routed submission.",
-            "evidence_ids": [],
-            "assumption": False,
-        }]
-        return {"urs": urs, "explanation": "Prepared a traceable fictional first draft.", "findings": [], "questions": []}
+        urs["user_requirements"] = [_req(
+            "The system shall route each submitted intake form to an operations reviewer.",
+            "An operations reviewer can open the routed submission.")]
+        # A sample closed-set follow-up (multiple choice + a recommended option, same shape the real
+        # model is now asked for) - demonstrates the UI; answering it closes the topic for good, so the
+        # loop visibly converges rather than asking the same thing forever.
+        questions = []
+        if "retention_period" not in answered:
+            questions.append({
+                "topic": "retention_period",
+                "question": "How long should closed requests be retained?",
+                "rationale": "Archiving and deletion depend on a retention period, and nothing supplied states one.",
+                "options": [_option("1 year"), _option("7 years"), _option("10 years")],
+                "recommended": "7 years",
+                "impact": "medium",
+            })
+        return {"urs": urs, "explanation": "Prepared a traceable fictional first draft.", "findings": [], "questions": questions}
     if kind == "chat_edit":
         return {
             "answer": "Prepared a focused wording change.",
@@ -48,6 +116,14 @@ def fixture(kind, payload):
     if kind in {"analyst", "run_stage", "critic"}:
         time.sleep(float(os.getenv("FIXTURE_DELAY", "0")))
         return {"analyst": analyst, "run_stage": run_stage, "critic": critic}[kind](payload)
+    if kind in {"stage", "chat_stage"}:
+        # The single-stage "Generate with AI" button (outside a parallel run) expects the
+        # draft itself back, not run_stage()'s {draft, proposed_decisions, applied_decisions}
+        # wrapper - worker.py's store_artifact() for this kind validates `result` directly
+        # as a StageDraft. Unwrap here rather than changing what run_stage() returns, since
+        # the orchestrator's run path (kind="run_stage") still needs the wrapped shape.
+        time.sleep(float(os.getenv("FIXTURE_DELAY", "0")))
+        return run_stage(payload)["draft"]
     return {"findings": [], "questions": []}
 
 
@@ -141,6 +217,14 @@ def critic(payload):
 
 def main():
     db.init()
+
+    # /api/health's worker_running check looks for this file touched in the last 15s - without it,
+    # Settings always reports "Background worker: Not detected" even though this one is running fine.
+    def heartbeat():
+        while True:
+            (db.data_dir() / "worker-heartbeat").touch()
+            time.sleep(3)
+    threading.Thread(target=heartbeat, daemon=True).start()
 
     def loop(index):
         while True:
