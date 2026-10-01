@@ -122,14 +122,28 @@ level 3  stage:handoff                                               -> gate:3
   refused while another is running; a review run is refused while another review is running. This
   mirrors the dedup guard on single-stage jobs.
 - **Gates.** Code-only. A gate arbitrates the level's proposed decisions and runs the cross-stage checks.
-  It sits in `waiting` while a one-way or high-impact decision is unresolved. Deciding it, or answering
-  the linked question, releases the gate. "Continue anyway" records the reason with the run.
+  It sits in `waiting` only while a one-way or high-impact decision that its own run raised (or took a
+  position on) is unresolved, and only when a later level of the run depends on it. Older open decisions
+  are reported in the gate's `open_decisions` and on readiness, but do not stall unrelated work. A final
+  gate never waits, so a single-stage Generate or a technical-spec run always finishes. Deciding, or
+  answering the linked question, releases the gate. "Continue anyway" records the reason with the run.
+- **Readiness.** Every failing gate names its IDs and a way past it (`action`): an AI fix through
+  `POST /readiness/{gate}/fix`, or the page where you act (Document issues, Decisions, questions, the
+  Technical spec). URS gates start a targeted URS chat edit you review; spec gates start a refine
+  focused on the gate's IDs. Missing acceptance criteria are recommended, not blocking.
+- **Findings.** Each finding says whether the AI may fix it (`fixable_by`). Cover metadata, standards
+  confirmation, reference document identifiers and assumptions belong to the user and are listed under
+  *needs you*. Any finding can be waived; a blocking one needs a reason. A waiver is stored with the
+  revision and time, and lasts until the text the finding is about changes.
 - **Other run kinds.**
   - `techspec`: level 0 only.
   - `review`: the ambiguity, completeness and testability critics run in parallel. Findings that several
     critics agree on rank higher, and at most five questions are asked.
   - `refine`: re-runs only the analysts whose concerns you decided on since the last merge, or every
     analyst when the URS requirements changed. TR IDs are stable, and new TRs get the next number.
+    With `focus` (requirement or TR IDs, as the readiness fixes send), only the analysts owning those
+    IDs re-run, and each is told what every ID needs: a lost step to cover, an implied concern, or a
+    TR missing a rationale, verification method or acceptance criteria.
 - **Revisions.** Recording an answer creates a URS revision, like any URS edit, and marks earlier drafts
   stale. Readiness then reports the spec as outdated rather than missing and keeps checking its content.
   The critics still review it, and *Refine with my answers* builds the next version.
@@ -263,6 +277,9 @@ In the demo:
   question. Then use *Refine with my answers*.
 - Start a Delivery run on *Agent runs*. The design and backlog agents propose conflicting retention
   periods, the level gate waits, and choosing one on *Decisions* releases it.
+- On *Overview*, each failing readiness gate has a button: *Cover them with AI* refines only the
+  functional analyst to cover the lost step UR-003, and *Fix with AI* on the URS gate sends the
+  AI-fixable document issues to the URS chat.
 
 ## Known limits and next steps
 

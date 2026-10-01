@@ -22,19 +22,51 @@ def touch(conn,pid,reason):
     p=db.project(conn,pid)
     return db.save_revision(conn,pid,p['revision'],p['urs'],reason,p.get('urs_approved_revision')==p['revision'])
 
-def all_findings(conn,pid):
+def all_findings(conn,pid,waived=False):
+    """Rule findings plus stored review findings for the current revision, once each. Waived findings (keyed by
+    what they say and the text they are about) are left out, or returned on their own with waived=True."""
+    from .quality import finding_key, owner
     p=db.project(conn,pid)
     result=check(URS.model_validate(p['urs']))
-    result += [db.decode(r['data']) for r in conn.execute('SELECT data FROM findings WHERE project_id=? AND revision=?',(pid,p['revision']))]
+    seen={f['key'] for f in result}
+    for r in conn.execute('SELECT data FROM findings WHERE project_id=? AND revision=?',(pid,p['revision'])):
+        finding=db.decode(r['data']);finding.pop('proposal_id',None);finding['key']=finding_key(p['urs'],finding['target'],finding['message'])
+        if finding['key'] in seen:continue
+        seen.add(finding['key']);result.append({**finding,'fixable_by':owner(finding['target'],finding['message'])})
     dismissed={r['finding_id'] for r in conn.execute('SELECT finding_id FROM dismissed_findings WHERE project_id=? AND revision=?',(pid,p['revision']))}
-    return [finding for finding in result if finding['id'] not in dismissed]
+    waivers={r['finding_key']:dict(r) for r in conn.execute("SELECT * FROM finding_waivers WHERE project_id=? AND restored_at='' ORDER BY created_at",(pid,))}
+    if waived:return [{**f,'waived':True,'waiver_reason':waivers[f['key']]['reason'],'waived_at':waivers[f['key']]['created_at'],'waived_revision':waivers[f['key']]['revision']} for f in result if f['key'] in waivers]
+    return [f for f in result if f['id'] not in dismissed and f['key'] not in waivers]
 
-def dismiss_finding(conn,pid,finding_id):
+def dismiss_finding(conn,pid,finding_id,reason=''):
+    """Waive a finding until the text it is about changes. A blocking (error) finding needs a recorded reason.
+    Waivers are append-only: withdrawing one marks it restored, so the record of every bypass is kept."""
     p=db.project(conn,pid)
     finding=next((item for item in all_findings(conn,pid) if item['id']==finding_id),None)
     if not finding:raise LookupError('Finding not found or already dismissed')
-    conn.execute('INSERT OR IGNORE INTO dismissed_findings(project_id,revision,finding_id,created_at) VALUES(?,?,?,?)',(pid,p['revision'],finding_id,db.now()))
-    return {'dismissed':finding_id,'revision':p['revision']}
+    if finding['severity']=='error' and not reason.strip():raise ValueError('Record why this blocking issue can be waived. The reason is kept with the project.')
+    conn.execute('INSERT INTO finding_waivers(id,project_id,finding_key,target,message,severity,reason,revision,created_at) VALUES(?,?,?,?,?,?,?,?,?)',(db.uid(),pid,finding['key'],finding['target'],finding['message'],finding['severity'],reason.strip(),p['revision'],db.now()))
+    return {'dismissed':finding_id,'revision':p['revision'],'key':finding['key']}
+
+def restore_finding(conn,pid,key):
+    p=db.project(conn,pid)
+    if not conn.execute("UPDATE finding_waivers SET restored_at=?,restored_revision=? WHERE project_id=? AND finding_key=? AND restored_at=''",(db.now(),p['revision'],pid,key)).rowcount:raise LookupError('Waiver not found')
+    return {'restored':key}
+
+def carry_findings(conn,pid,base_revision,base_urs,saved,proposal_id):
+    """Copy stored findings to a revision made from an AI proposal: those returned with that proposal, and earlier
+    ones whose text did not change. A finding whose text changed may have been fixed; the next review re-raises it."""
+    from .quality import finding_key
+    seen=set()
+    for r in conn.execute('SELECT data FROM findings WHERE project_id=? AND revision=?',(pid,base_revision)).fetchall():
+        finding=db.decode(r['data']);key=finding_key(base_urs,finding['target'],finding['message'])
+        if key in seen or (finding.get('proposal_id')!=proposal_id and key!=finding_key(saved['urs'],finding['target'],finding['message'])):continue
+        seen.add(key);fid=db.uid();finding['id']=fid
+        conn.execute('INSERT INTO findings VALUES(?,?,?,?)',(fid,pid,saved['revision'],db.dump(finding)))
+
+def finding_brief(conn,pid):
+    """The open document issues for URS drafting and chat, so the AI can resolve its own and leave the user's alone."""
+    return [{'target':f['target'],'severity':f['severity'],'message':f['message'],'fixable_by':f['fixable_by']} for f in all_findings(conn,pid)]
 
 def baseline(conn,pid):
     """The frozen snapshot of the current revision that downstream stages build on."""

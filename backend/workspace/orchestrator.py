@@ -61,15 +61,68 @@ def requirements_changed(conn,pid):
     built=db.decode(conn.execute('SELECT urs FROM baselines WHERE id=?',(spec['baseline_id'],)).fetchone()['urs']);urs=db.project(conn,pid)['urs']
     return any(built[key]!=urs[key] for key in ('user_requirements','non_functional_requirements'))
 
-def affected_roles(conn,pid):
+def affected_roles(conn,pid,fallback=True):
     """Analysts whose concerns the user decided on since the last technical specification merge.
 
-    Every analyst re-runs after a requirement change, because any concern may cover a new or edited requirement."""
+    Every analyst re-runs after a requirement change, because any concern may cover a new or edited requirement.
+    Without fallback, no matching decision means no analyst instead of every analyst."""
     last=conn.execute("SELECT COALESCE(MAX(finished_at),'') FROM jobs WHERE project_id=? AND kind='integrate_techspec' AND status='completed'",(pid,)).fetchone()[0]
     concerns={r['concern'] for r in conn.execute("SELECT d.concern FROM decision_events e JOIN decisions d ON d.id=e.decision_id WHERE e.project_id=? AND e.actor='user' AND e.created_at>?",(pid,last))}
     if 'scope' in concerns or requirements_changed(conn,pid):return list(ontology.ANALYST_ROLES)
     roles=[role for role,info in ontology.ANALYST_ROLES.items() if concerns&set(info['concerns'])]
-    return roles or list(ontology.ANALYST_ROLES)
+    return roles or (list(ontology.ANALYST_ROLES) if fallback else [])
+
+def role_for(concern):
+    return next((role for role,info in ontology.ANALYST_ROLES.items() if concern in info['concerns']),'functional')
+
+def tr_problems(item):
+    """Why a technical requirement fails the derived or verifiable readiness gate, if it does."""
+    problems=[]
+    if not item.get('requirement_ids') and not item.get('rationale','').strip():problems.append('cite its parent URS requirements, or explain in rationale why it is needed')
+    if not item.get('verification_method') or not item.get('acceptance_criteria','').strip():problems.append('add a verification method and observable acceptance criteria')
+    return problems
+
+# Owners of a lost step beyond CONCERN_TRIGGERS: NFR categories and wording no trigger covers.
+OWNER_WORDS=[
+ (r'\b(audit\w*|trail|electronic record\w*|e-?records?|integrity|signature\w*|complian\w*|regulat\w*|gxp|part 11|password\w*|encrypt\w*|authenti\w*|authori[sz]\w*|privacy|secur\w*)\b','security_compliance'),
+ (r'\b(integrat\w*|interface\w*|interop\w*|api)\b','integration'),
+ (r'\b(perform\w*|reliab\w*|availab\w*|uptime|usab\w*|operat\w*|scal\w*|capacity|maintain\w*|backup\w*|recover\w*|restore|disaster|monitor\w*|latency|response time)\b','quality_operations'),
+ (r'\b(data|retention|archiv\w*|role\w*|workflow|process)\b','functional'),
+]
+
+def owners(requirement):
+    """The analysts a URS requirement belongs to, from its wording and NFR category."""
+    text=' '.join([requirement.get('description',''),requirement.get('measurable_criteria',''),requirement.get('category','')])
+    roles={role_for(concern) for pattern,concern,_ in CONCERN_TRIGGERS if re.search(pattern,text,re.I)}
+    roles|={role for pattern,role in OWNER_WORDS if re.search(pattern,text,re.I)}
+    if requirement['id'].startswith('UR'):roles.add('functional')
+    return roles or {'quality_operations'}
+
+def focus_targets(conn,pid,focus,urs):
+    """What a focused refine must fix, and which analysts own it.
+
+    Requirement IDs are lost steps (no technical requirement cites them) or imply a missing concern; TR IDs
+    fail the derived or verifiable gate. A requirement goes to the analysts its wording and category point to
+    (the functional analyst always takes a user requirement); a TR goes to the analyst owning its concern, or
+    to every analyst when no one owns it. Each target lists its roles."""
+    reqs={r['id']:r for r in urs['user_requirements']+urs['non_functional_requirements']}
+    spec=latest_techspec(conn,pid);items=db.decode(spec['draft']).get('items',[]) if spec else []
+    by_id={i['id']:i for i in items};gaps={}
+    for rid,concern,why in concern_gaps(urs,items):gaps.setdefault(rid,[]).append((concern,f'it implies {concern} ({why}), but the specification has no {concern} requirement'))
+    targets=[];roles=set()
+    for key in focus:
+        if key in reqs:
+            r=reqs[key]
+            needs=([] if any(key in i.get('requirement_ids',[]) for i in items) else ['no technical requirement cites it yet'])+[text for _,text in gaps.get(key,[])]
+            mine=owners(r)|{role_for(concern) for concern,_ in gaps.get(key,[])}
+            targets.append({'id':key,'description':r['description'],'need':'; '.join(needs) or 'revisit the technical requirements that cover it','roles':sorted(mine)})
+            roles|=mine
+        elif key in by_id:
+            item=by_id[key];concern=item.get('concern','')
+            mine={role_for(concern)} if any(concern in info['concerns'] for info in ontology.ANALYST_ROLES.values()) else set(ontology.ANALYST_ROLES)
+            targets.append({'id':key,'description':item.get('description',''),'need':'; '.join(tr_problems(item)) or 'revisit it','roles':sorted(mine),'item':item})
+            roles|=mine
+    return targets,[r for r in ontology.ANALYST_ROLES if r in roles]
 
 def latest_techspec(conn,pid,baseline_id=None):
     query="SELECT * FROM artifacts WHERE project_id=? AND stage='techspec' AND status!='rejected'"+(' AND baseline_id=?' if baseline_id else '')+' ORDER BY version DESC LIMIT 1'
@@ -86,7 +139,13 @@ def plan(conn,pid,value,create=True):
         grouped=levels(stages)
     else:
         grouped=[['techspec']]
+    focus=list(dict.fromkeys(value.get('focus') or [])) if kind=='refine' else [];targets=[]
     roles=affected_roles(conn,pid) if kind=='refine' else list(ontology.ANALYST_ROLES)
+    if focus:
+        urs_now=db.project(conn,pid)['urs'];targets,focus_roles=focus_targets(conn,pid,focus,urs_now)
+        if not targets:raise ValueError('None of these IDs is in the current URS or technical specification: '+', '.join(focus))
+        decided=affected_roles(conn,pid,fallback=False)
+        roles=list(ontology.ANALYST_ROLES) if set(decided)==set(ontology.ANALYST_ROLES) else [r for r in ontology.ANALYST_ROLES if r in set(focus_roles)|set(decided)]
     view_levels=[];calls=0
     for i,level in enumerate(grouped):
         if kind=='review':nodes=['critic:'+c for c in ontology.CRITICS]+['integrate:review'];calls+=len(ontology.CRITICS)
@@ -94,13 +153,19 @@ def plan(conn,pid,value,create=True):
         else:nodes=['stage:'+s for s in level]+[f'gate:{i}'];calls+=len(level)
         view_levels.append({'level':i,'nodes':nodes})
     if kind=='delivery' and 'techspec' not in [s for level in grouped for s in level]:notes.append('Stages read the accepted technical specification; without one they cannot cite TR IDs.')
-    if kind=='refine':notes.append('Every analyst re-runs because the URS requirements changed since the last merge.' if requirements_changed(conn,pid) else 'Only analysts for concerns you decided on since the last merge re-run: '+', '.join(roles)+'.')
+    if kind=='refine' and focus:notes.append('Focused on '+', '.join(t['id'] for t in targets)+': '+', '.join(roles)+' re-run and are told what each one needs.')
+    elif kind=='refine':notes.append('Every analyst re-runs because the URS requirements changed since the last merge.' if requirements_changed(conn,pid) else 'Only analysts for concerns you decided on since the last merge re-run: '+', '.join(roles)+'.')
     view={'kind':kind,'levels':view_levels,'tasks':sum(len(l['nodes']) for l in view_levels),'model_calls':calls,'max_model_calls':calls*(1+attempts) if kind!='review' else calls,'run_id':'','notes':notes}
     if not create:return view
     # Like the dedup guard on single-stage jobs: runs that write drafts must not race each other.
     group=['review'] if kind=='review' else ['techspec','refine','delivery']
     if conn.execute(f"SELECT 1 FROM runs WHERE project_id=? AND status='running' AND kind IN ({','.join('?'*len(group))})",(pid,*group)).fetchone():
         raise ValueError('A run is already in progress. Wait for it to finish, or cancel it on Agent runs.')
+    writes={'techspec'} if kind in ('techspec','refine') else {s for level in grouped for s in level} if kind=='delivery' else set()
+    for r in conn.execute("SELECT id,kind,config FROM runs WHERE project_id=? AND status='waiting'",(pid,)).fetchall():
+        reads={'techspec' if n.startswith(('analyst:','integrate:techspec')) else n.split(':',1)[1] for level in db.decode(r['config']).get('levels',[]) for n in level['nodes'] if n.startswith(('stage:','analyst:','integrate:techspec'))}
+        clash=sorted(writes&reads,key=STAGES.index)
+        if clash:raise ValueError(f'A {r["kind"]} run is waiting at a decision checkpoint and will build on {", ".join(clash)}. Decide on Decisions, continue anyway, or cancel that run on Agent runs first.')
     b=service.baseline(conn,pid);urs=db.decode(b['urs']);run_id=db.uid();stamp=db.now()
     conn.execute('INSERT INTO runs(id,project_id,kind,status,config,summary,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)',(run_id,pid,kind,'running',db.dump({**value,'baseline_id':b['id'],'revision':b['revision'],'levels':view_levels}),'{}',stamp,stamp))
     if kind=='review':
@@ -109,7 +174,7 @@ def plan(conn,pid,value,create=True):
         run_jobs={};gate=None
         for i,level in enumerate(grouped):
             if level==['techspec']:
-                gate=_plan_techspec(conn,pid,run_id,b,urs,roles,attempts)
+                gate=_plan_techspec(conn,pid,run_id,b,urs,roles,attempts,targets)
                 run_jobs['techspec']=gate;continue
             if gate is None:gate=db.enqueue(conn,pid,'gate',{'run_id':run_id,'level':-1,'baseline_id':b['id'],'stages':[]},run_id=run_id,node='gate:start')
             ids=[]
@@ -124,7 +189,7 @@ def plan(conn,pid,value,create=True):
     view['run_id']=run_id
     return view
 
-def _plan_techspec(conn,pid,run_id,b,urs,roles,attempts):
+def _plan_techspec(conn,pid,run_id,b,urs,roles,attempts,focus=()):
     evidence=ai.context(conn,pid,urs,EVIDENCE_LIMIT)
     previous=latest_techspec(conn,pid)
     previous_items=db.decode(previous['draft']).get('items',[]) if previous else []
@@ -133,12 +198,16 @@ def _plan_techspec(conn,pid,run_id,b,urs,roles,attempts):
         info=ontology.ANALYST_ROLES[role]
         variant=experiments.assign(conn,[f'analyst:{role}','analyst'],run_id) or {}
         payload={'run_id':run_id,'baseline_id':b['id'],'role':role,'role_label':info['label'],'concerns':info['concerns'],'checklist':{c:ontology.CONCERN_INFO[c]['checklist'] for c in info['concerns']},'urs':urs,'evidence':evidence['evidence'],'questions_and_answers':evidence['questions_and_answers'],'decisions':decisions,'previous':[i for i in previous_items if i.get('concern') in info['concerns']],'repair_attempts':attempts,'variant':variant}
+        mine=[t for t in focus if role in t['roles']]
+        if mine:
+            payload['focus']=[{k:t[k] for k in ('id','description','need')} for t in mine]
+            payload['previous']+=[t['item'] for t in mine if 'item' in t and t['item'] not in payload['previous']]
         ids.append(db.enqueue(conn,pid,'analyst',payload,run_id=run_id,node='analyst:'+role,experiment_id=variant.get('experiment_id',''),variant=variant.get('key','')))
     # dedup_key on the merge job alone, not the 4 analyst jobs above: they share this same key and are
     # inserted in the same loop, so giving it to all of them would make the second analyst's own enqueue
     # collide with the first's. One job per resource is enough - it's blocked/queued/running for the
     # analysts' whole run, so a chat-driven edit on techspec is refused for the full duration either way.
-    return db.enqueue(conn,pid,'integrate_techspec',{'run_id':run_id,'baseline_id':b['id'],'roles':roles,'previous_id':previous['id'] if previous else ''},dedup_key='stage:techspec',run_id=run_id,node='integrate:techspec',depends_on=ids,concurrency_key=f'stage:{pid}:techspec')
+    return db.enqueue(conn,pid,'integrate_techspec',{'run_id':run_id,'baseline_id':b['id'],'roles':roles,'previous_id':previous['id'] if previous else '','focus_ids':[t['id'] for t in focus]},dedup_key='stage:techspec',run_id=run_id,node='integrate:techspec',depends_on=ids,concurrency_key=f'stage:{pid}:techspec')
 
 def _plan_review(conn,pid,run_id,b,urs):
     # An answer creates a new URS revision, so fall back to the latest specification until it is refined.
@@ -277,6 +346,13 @@ def _integrate_techspec(c,job,payload):
         if twin:carried.remove(twin)
         match=twin or next((x for x in prev['items'] if verifiers.similar(x['description'],item['description'])>=0.9),None)
         if match and not item['id']:item['id']=match['id']
+    returned={i['id'] for i in merged if i['id']}
+    carried=[i for i in carried if i['id'] not in returned]
+    if payload.get('focus_ids'):
+        # A focused refine changes only what it was asked to fix: earlier requirements the analysts did not
+        # return stay, so covering one lost step never uncovers another.
+        kept={i['id'] for i in carried}
+        carried+=[x for x in prev['items'] if x['id'] not in returned|kept and set(x.get('requirement_ids',[]))<=urs_ids and not any(verifiers.similar(x['description'],i['description'])>=0.9 for i in merged)]
     sections=[s for s in prev.get('sections',[]) if s['term'] not in rerun_sections and s['term'] in {x['section'] for x in ontology.ANALYST_ROLES.values()}]
     sections+=[{'term':ontology.ANALYST_ROLES[r['role']]['section'],'acronym':'','definition':r['analysis']['summary']} for r in analyses]
     sections.sort(key=lambda s:[x['section'] for x in ontology.ANALYST_ROLES.values()].index(s['term']))
@@ -299,8 +375,9 @@ def _integrate_techspec(c,job,payload):
     checks+=[verifiers.verdict('merge.dropped','fail',f'Dropped "{title}": it had no valid parent requirement and no rationale.','techspec',blocking=False) for title in dropped]
     checks+=[verifiers.verdict('decisions.dissent','warn',f'{r["actor"]} proposed "{r["statement"]}" for {r["key"]}: {r["reason"]}.',r['key'],severity='minor') for r in arbitration['rejected']]
     verifiers.store(c,pid,checks,job_id=job['id'],run_id=payload['run_id'],artifact_id=aid)
-    blocking=[d['ref'] for d in ontology.list_decisions(c,pid) if d['blocking']]
-    return {'_status':'waiting' if blocking else 'completed','stage':'techspec','artifact_id':aid,'stale':stale,'decisions':ontology.snapshot(c,pid),'arbitration':arbitration,'questions':questions,'verdicts':verifiers.counts(checks),'blocking_decisions':blocking}
+    blocking,others=hold(c,job,payload['run_id'])
+    release_gates(c,pid)
+    return {'_status':'waiting' if blocking else 'completed','stage':'techspec','artifact_id':aid,'stale':stale,'decisions':ontology.snapshot(c,pid),'arbitration':arbitration,'questions':questions,'verdicts':verifiers.counts(checks),'blocking_decisions':blocking,'open_decisions':others}
 
 def _integrate_review(c,job,payload):
     """Merge critic findings: agreement across independent critics ranks a finding higher."""
@@ -321,6 +398,32 @@ def _integrate_review(c,job,payload):
     questions=add_questions(c,pid,asks,'review',max(0,QUESTION_BUDGET-open_count))
     return {'findings':len(merged),'agreed':sum(1 for m in merged if len(m['critics'])>1),'questions':questions,'verdicts':verifiers.counts(checks)}
 
+def run_decisions(conn,pid,run_id):
+    """Blocking decisions this run raised or took a position on: the only ones its later levels wait for.
+
+    Older open decisions stay visible in readiness and on the Decisions page but do not stall unrelated work."""
+    decisions=ontology.list_decisions(conn,pid)
+    mine={d['ref'] for d in decisions if run_id and (d['run_id']==run_id or any(s.get('run_id')==run_id for s in d.get('sources') or []))}
+    # A decision that supersedes one this run raised is still the run's question, whoever proposed it.
+    changed=True
+    while changed:
+        changed=False
+        for d in decisions:
+            if d['ref'] not in mine and any(r.get('type')=='supersedes' and r.get('target') in mine for r in d.get('relations') or []):mine.add(d['ref']);changed=True
+    # Once the user continued past a decision in this run, its later levels do not ask again.
+    overridden={ref for r in conn.execute("SELECT result FROM jobs WHERE run_id=? AND status='completed'",(run_id or '-',)) for ref in (lambda res:res.get('blocking_decisions',[]) if res.get('released_by_user') else [])(db.decode(r['result']))}
+    raised,others=[],[]
+    for d in decisions:
+        if d['blocking']:(raised if d['ref'] in mine and d['ref'] not in overridden else others).append(d['ref'])
+    return raised,others
+
+def hold(c,job,run_id):
+    """(decisions this gate waits for, other open blocking decisions). A gate with nothing after it never waits:
+    its drafts are already stored, so waiting would only make a finished run look stuck."""
+    raised,others=run_decisions(c,job['project_id'],run_id)
+    later=c.execute("SELECT 1 FROM jobs j, json_each(j.depends_on) d WHERE j.run_id=? AND d.value=? AND j.status!='cancelled' LIMIT 1",(run_id,job['id'])).fetchone()
+    return (raised,others) if later else ([],raised+others)
+
 def _gate(c,job,payload):
     """Fan-in for one level: arbitrate proposed decisions, check the level as a whole, then pass or wait."""
     pid=job['project_id'];deps=_dependency_results(c,job)
@@ -339,21 +442,26 @@ def _gate(c,job,payload):
     verifiers.store(c,pid,checks,job_id=job['id'],run_id=payload['run_id'])
     for r in arbitration['rejected']:
         verifiers.store(c,pid,[verifiers.verdict('decisions.conformance','fail',f'{r["actor"]} proposed "{r["statement"]}" for {r["key"]}: {r["reason"]}.',r['key'],blocking=False)],job_id=r.get('job_id',''),run_id=payload['run_id'])
-    blocking=[d['ref'] for d in ontology.list_decisions(c,pid) if d['blocking']]
-    return {'_status':'waiting' if blocking else 'completed','level':payload.get('level'),'decisions':ontology.snapshot(c,pid),'arbitration':arbitration,'verdicts':verifiers.counts(checks),'blocking_decisions':blocking}
+    blocking,others=hold(c,job,payload['run_id'])
+    release_gates(c,pid)  # arbitration here may have resolved or replaced what another run waits for
+    return {'_status':'waiting' if blocking else 'completed','level':payload.get('level'),'decisions':ontology.snapshot(c,pid),'arbitration':arbitration,'verdicts':verifiers.counts(checks),'blocking_decisions':blocking,'open_decisions':others}
 
 def release_gates(conn,pid,job_id='',note=''):
-    """Complete waiting gates once no blocking decision remains, or one gate explicitly on the user's say-so."""
-    blocking=[d['ref'] for d in ontology.list_decisions(conn,pid) if d['blocking']]
+    """Complete each waiting gate once the decisions its run raised are resolved, or one gate on the user's say-so."""
     released=[]
     for r in conn.execute("SELECT * FROM jobs WHERE project_id=? AND status='waiting'",(pid,)).fetchall():
-        if (job_id and r['id']!=job_id) or (blocking and not job_id):continue
-        result=db.decode(r['result']);result.update(decisions=ontology.snapshot(conn,pid),released_at=db.now(),open_blocking_decisions=blocking)
+        raised,others=run_decisions(conn,pid,r['run_id'])
+        if (job_id and r['id']!=job_id) or (raised and not job_id):continue
+        result=db.decode(r['result']);result.update(decisions=ontology.snapshot(conn,pid),released_at=db.now(),open_blocking_decisions=raised+others)
         if job_id:result['released_by_user']=note
         scheduler.finish(conn,r['id'],'completed',result,progress='Released' if job_id else 'Completed')
         refresh_run(conn,r['run_id']);released.append(r['id'])
     if job_id and not released:raise ValueError('This gate is not waiting.')
     return released
+
+def release_all(conn,pid,note):
+    """Continue anyway on every waiting gate in the project; the note is stored with each."""
+    return [jid for (jid,) in conn.execute("SELECT id FROM jobs WHERE project_id=? AND status='waiting'",(pid,)).fetchall() if release_gates(conn,pid,jid,note)]
 
 def _parse(stamp):
     try:return datetime.fromisoformat(stamp)
@@ -383,7 +491,7 @@ def refresh_run(conn,run_id):
     summary={'tasks':len(tasks),'completed':sum(t['status']=='completed' for t in tasks),'model_calls':calls,'tokens':tokens,'agent_seconds':round(agent,1),'busy_seconds':round(busy,1),'speedup':round(agent/busy,2) if busy else None,'verdicts':counts}
     conn.execute('UPDATE runs SET status=?,summary=?,updated_at=? WHERE id=?',(status,db.dump(summary),db.now(),run_id))
 
-SLIM_KEYS=('stage','role','critic','artifact_id','stale','repairs','verdicts','blocking_decisions','questions','findings','agreed','released_by_user','level','input_hash')
+SLIM_KEYS=('stage','role','critic','artifact_id','stale','repairs','verdicts','blocking_decisions','open_decisions','questions','findings','agreed','released_by_user','level','input_hash')
 
 def list_runs(conn,pid,limit=5):
     runs=[dict(r) for r in conn.execute('SELECT * FROM runs WHERE project_id=? ORDER BY created_at DESC LIMIT ?',(pid,limit))]
@@ -400,10 +508,15 @@ def list_runs(conn,pid,limit=5):
     return runs
 
 def readiness(conn,pid):
-    """Definition of Ready for downstream agents: deterministic gates, never an LLM's self-assessment."""
+    """Definition of Ready for downstream agents: deterministic gates, never an LLM's self-assessment.
+
+    Every failing gate names its IDs and a way past it: an AI fix (POST .../readiness/{key}/fix), or the page where
+    the user acts. Items only a person can clear are listed in needs_you; they can be resolved or waived with a reason."""
     p=db.project(conn,pid);urs=p['urs']
     reqs=urs['user_requirements']+urs['non_functional_requirements']
     errors=[f for f in service.all_findings(conn,pid) if f['severity']=='error']
+    ai_errors=[f for f in errors if f['fixable_by']=='ai'];user_errors=[f for f in errors if f['fixable_by']=='user']
+    waived=sum(1 for f in service.all_findings(conn,pid,waived=True) if f['severity']=='error')
     # The current specification, else the latest outdated one: every answer or URS edit creates a revision and marks
     # drafts stale, and the content gates below keep checking the latest version until it is refined.
     spec=conn.execute("SELECT a.*,b.revision AS built_from FROM artifacts a JOIN baselines b ON b.id=a.baseline_id WHERE a.project_id=? AND a.stage='techspec' AND a.status!='rejected' ORDER BY a.stale,a.version DESC LIMIT 1",(pid,)).fetchone()
@@ -413,27 +526,39 @@ def readiness(conn,pid):
     uncovered=[r['id'] for r in reqs if not any(r['id'] in i.get('requirement_ids',[]) for i in items)]
     unjustified=[i['id'] for i in items if not i.get('requirement_ids') and not i.get('rationale','').strip()]
     unverifiable=[i['id'] for i in items if not i.get('verification_method') or not i.get('acceptance_criteria','').strip()]
-    no_acceptance=[r['id'] for r in reqs if not r.get('acceptance_criteria','').strip()]
+    # An NFR's measurable criteria are its acceptance criteria.
+    no_acceptance=[r['id'] for r in reqs if not r.get('acceptance_criteria','').strip() and not r.get('measurable_criteria','').strip()]
     decisions=ontology.list_decisions(conn,pid)
     blocking=[d['ref'] for d in decisions if d['blocking']];challenged=[d['ref'] for d in decisions if d['status']=='challenged']
     open_high=[r['id'] for r in conn.execute("SELECT id FROM questions WHERE project_id=? AND status='open' AND impact='high'",(pid,))]
     gaps=concern_gaps(urs,items) if spec else []
     listing=lambda ids,more='':(', '.join(ids[:8])+(f' and {len(ids)-8} more' if len(ids)>8 else '')) if ids else more
+    finding_detail=(f'{len(ai_errors)} the AI can fix, {len(user_errors)} need you' if errors else 'No blocking findings')+(f' ({waived} waived with a reason)' if waived else '')
+    spec_action=('ai','Refine with AI' if spec else 'Generate with AI')
     gates=[
-     ('urs_findings','The URS has no blocking findings',not errors,True,f'{len(errors)} blocking finding(s) in Document issues' if errors else 'No blocking findings'),
-     ('acceptance','Every user requirement has acceptance criteria',not no_acceptance,True,'Missing: '+listing(no_acceptance) if no_acceptance else 'All requirements have acceptance criteria'),
-     ('techspec','A technical specification exists for this revision',current,True,outdated or (f'Version {spec["version"]} ({spec["status"]})' if spec else 'Generate the technical specification')),
-     ('coverage','Every requirement traces to a technical requirement',bool(spec) and not uncovered,True,'Lost steps: '+listing(uncovered) if uncovered else 'Full coverage' if spec else 'Needs a technical specification'),
-     ('derived','Derived technical requirements are justified',bool(spec) and not unjustified,True,'Needs a technical specification' if not spec else 'Unjustified: '+listing(unjustified) if unjustified else f'{sum(1 for i in items if not i.get("requirement_ids"))} derived, all with a rationale'),
-     ('verifiable','Technical requirements are verifiable',bool(spec) and not unverifiable,True,'Needs a technical specification' if not spec else 'Missing method or criteria: '+listing(unverifiable) if unverifiable else 'All have a method and acceptance criteria'),
-     ('decisions','No unresolved one-way or high-impact decisions',not blocking,True,'Decide: '+listing(blocking) if blocking else 'None open'),
-     ('conflicts','No challenged decisions',not challenged,True,'Resolve: '+listing(challenged) if challenged else 'None challenged'),
-     ('triggers','Implied technical concerns are addressed',not gaps,False,'; '.join(f'{rid} implies {concern}' for rid,concern,_ in gaps[:4]) if gaps else 'No implied concern is missing'),
-     ('questions','High-impact clarification questions are answered',not open_high,False,f'{len(open_high)} open' if open_high else 'None open'),
-     ('accepted','The technical specification is accepted',current and spec['status']=='accepted',False,'Refine it, then accept the new version' if outdated else 'Accept it on the Technical spec page' if spec and spec['status']!='accepted' else 'Accepted' if spec else 'Not generated'),
+     ('urs_findings','The URS has no blocking findings',not errors,True,finding_detail,list(dict.fromkeys(f['target'] for f in errors)),('ai','Fix with AI') if ai_errors else ('issues','Review issues'),[f'{f["target"]}: {f["message"]}' for f in user_errors]),
+     ('acceptance','Every requirement has acceptance criteria',not no_acceptance,False,'Missing: '+listing(no_acceptance) if no_acceptance else 'All requirements have acceptance criteria',no_acceptance,('ai','Write them with AI'),[]),
+     ('techspec','A technical specification exists for this revision',current,True,outdated or (f'Version {spec["version"]} ({spec["status"]})' if spec else 'Generate the technical specification'),[],spec_action,[]),
+     ('coverage','Every requirement traces to a technical requirement',bool(spec) and not uncovered,True,'Lost steps: '+listing(uncovered) if uncovered and spec else 'Full coverage' if spec else 'Needs a technical specification',uncovered if spec else [],('ai','Cover them with AI') if spec else ('',''),[]),
+     ('derived','Derived technical requirements are justified',bool(spec) and not unjustified,True,'Needs a technical specification' if not spec else 'Unjustified: '+listing(unjustified) if unjustified else f'{sum(1 for i in items if not i.get("requirement_ids"))} derived, all with a rationale',unjustified,('ai','Fix with AI') if spec else ('',''),[]),
+     ('verifiable','Technical requirements are verifiable',bool(spec) and not unverifiable,True,'Needs a technical specification' if not spec else 'Missing method or criteria: '+listing(unverifiable) if unverifiable else 'All have a method and acceptance criteria',unverifiable,('ai','Fix with AI') if spec else ('',''),[]),
+     ('decisions','No unresolved one-way or high-impact decisions',not blocking,True,'Decide: '+listing(blocking) if blocking else 'None open',blocking,('decisions','Decide'),[]),
+     ('conflicts','No challenged decisions',not challenged,True,'Resolve: '+listing(challenged) if challenged else 'None challenged',challenged,('decisions','Resolve'),[]),
+     ('triggers','Implied technical concerns are addressed',not gaps,False,'; '.join(f'{rid} implies {concern}' for rid,concern,_ in gaps[:4]) if gaps else 'No implied concern is missing',list(dict.fromkeys(rid for rid,_,_ in gaps)),('ai','Fix with AI'),[]),
+     ('questions','High-impact clarification questions are answered',not open_high,False,f'{len(open_high)} open' if open_high else 'None open',open_high,('questions','Answer'),[]),
+     ('accepted','The technical specification is accepted',current and spec['status']=='accepted',False,'Refine it, then accept the new version' if outdated else 'Accept it on the Technical spec page' if spec and spec['status']!='accepted' else 'Accepted' if spec else 'Not generated',[],('','') if outdated or not spec else ('techspec','Open Technical spec'),[]),
     ]
-    view=[{'key':k,'label':label,'passed':bool(ok),'blocking':block,'detail':detail} for k,label,ok,block,detail in gates]
+    view=[{'key':k,'label':label,'passed':bool(ok),'blocking':block,'detail':detail,'ids':[] if ok else ids,'action':'' if ok else action[0],'action_label':'' if ok else action[1],'needs_you':[] if ok else needs} for k,label,ok,block,detail,ids,action,needs in gates]
     return {'ready':all(g['passed'] for g in view if g['blocking']),'passed':sum(g['passed'] for g in view),'total':len(view),'gates':view}
+
+def gate_fix_message(conn,pid,gate):
+    """The URS chat instruction behind a gate's "Fix with AI" button."""
+    if gate['key']=='acceptance':
+        return ('Write acceptance criteria for '+', '.join(gate['ids'])+': for each, the observable result a tester checks to confirm it is met. '
+                'Use only what the requirement, my answers and the evidence state; where a value is unknown, ask me for it instead of inventing one.')
+    fixable=[f for f in service.all_findings(conn,pid) if f['severity']=='error' and f['fixable_by']=='ai']
+    return ('Fix these blocking document issues:\n'+'\n'.join(f'- {f["target"]}: {f["message"]}' for f in fixable)+
+            '\nLeave the issues only I can resolve (confirmations, document identifiers, metadata, assumptions) for me, and tell me what remains.')
 
 def waves(tasks):
     """Parallel waves for the coordinator: each wave's tasks have all dependencies in earlier waves."""

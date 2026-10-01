@@ -4,6 +4,7 @@ FIXTURE_DELAY=<seconds> slows every fictional model call so parallel agent runs 
 SDLC_WORKER_CONCURRENCY sets the number of worker threads, as in the real worker.
 """
 import copy
+import json
 import os
 import threading
 import time
@@ -99,6 +100,10 @@ def fixture(kind, payload):
             })
         return {"urs": urs, "explanation": "Prepared a traceable fictional first draft.", "findings": [], "questions": questions}
     if kind == "chat_edit":
+        fixes = _fix_patches(payload)
+        if fixes:
+            return {"answer": "Prepared fixes for the issues the AI can resolve. Items marked 'Needs you' are still yours.",
+                    "patches": fixes, "findings": [], "questions": []}
         return {
             "answer": "Prepared a focused wording change.",
             "patches": [{
@@ -127,6 +132,34 @@ def fixture(kind, payload):
     return {"findings": [], "questions": []}
 
 
+def _fix_patches(payload):
+    """Patches for the AI-fixable open findings, as the real model is told to return when asked to fix issues."""
+    message = payload.get("message", "").lower()
+    if not any(word in message for word in ("fix", "acceptance criteria")):
+        return []
+    urs = payload["urs"]; patches = []
+    open_targets = {(f["target"], f["message"]) for f in payload.get("open_findings", []) if f.get("fixable_by") == "ai"}
+    for section in ("user_requirements", "non_functional_requirements"):
+        for r in urs[section]:
+            if r.get("id") and not r.get("acceptance_criteria", "").strip() and not r.get("measurable_criteria", "").strip():
+                patches.append({"op": "replace", "path": f"/{section}/{r['id']}/acceptance_criteria",
+                                "value_json": json.dumps("Demonstrate in a scripted test that " + r["description"][0].lower() + r["description"][1:].rstrip(".") + "."),
+                                "reason": "Make the requirement verifiable.", "evidence_ids": []})
+            if any(t == r.get("id") and "TBD" in m for t, m in open_targets):
+                patches.append({"op": "replace", "path": f"/{section}/{r['id']}/description",
+                                "value_json": json.dumps(r["description"].replace("TBD", "the agreed").replace("tbd", "the agreed")),
+                                "reason": "Remove the placeholder.", "evidence_ids": []})
+    if "fix" in message and any(t == "non_functional_requirements" for t, _ in open_targets):
+        patches.append({"op": "add", "path": "/non_functional_requirements/-", "value_json": json.dumps({
+            "id": "", "description": "The system shall respond to user actions promptly.", "category": "Performance",
+            "measurable_criteria": "95% of page loads complete within 2 seconds.", "acceptance_criteria": "", "evidence_ids": [], "assumption": True}),
+            "reason": "Capture a measurable non-functional requirement.", "evidence_ids": []})
+    if "fix" in message and any(t == "purpose_and_scope" for t, _ in open_targets):
+        patches.append({"op": "replace", "path": "/purpose_and_scope", "value_json": json.dumps("Describe what the system is for and what it excludes."),
+                        "reason": "The purpose was missing.", "evidence_ids": []})
+    return patches
+
+
 def _tr(title, statement, parents, concern, rationale="", previous=None):
     return {"id": (previous or {}).get(title, ""), "title": title, "statement": statement, "parent_ids": parents, "concern": concern,
             "derived": not parents, "rationale": rationale, "verification_method": "test",
@@ -151,8 +184,10 @@ def analyst(payload):
     previous = {item["title"]: item["id"] for item in payload.get("previous", [])}
     refining = bool(previous)
     decisions, questions, trs = [], [], []
+    # FOCUS (a refine started from a failing readiness gate) names lost steps; the owning analyst covers them.
+    focus = [t["id"] for t in payload.get("focus", [])]
     if role == "functional":
-        trs = [_tr(f"{r['id']} behaviour", f"When a user completes the action described in {r['id']}, the system shall persist the result and show it in the requester's status view.", [r["id"]], "process", previous=previous) for r in urs_items[:2]]
+        trs = [_tr(f"{r['id']} behaviour", f"When a user completes the action described in {r['id']}, the system shall persist the result and show it in the requester's status view.", [r["id"]], "process", previous=previous) for r in urs_items[:2] + [r for r in urs_items[2:] if r["id"] in focus]]
     elif role == "integration":
         trs = [_tr("Identity provider outage", "If the identity provider is unavailable, then the system shall reject sign-in attempts and display a service message.", [], "integration",
                    "Every role must sign in to use the user requirements, so sign-in failure needs defined behaviour.", previous)]

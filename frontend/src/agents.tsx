@@ -1,12 +1,15 @@
 import React,{useState,useEffect} from 'react';
-import {Check,X,AlertTriangle,RefreshCw,Clock,Ban,Eye,Play,Scale,Network,ChevronRight,ArrowRight} from 'lucide-react';
-import {api,type Context,type Decision,type Run,type Task,type Plan,type Experiment,type Readiness,type Question} from './api';
+import {Check,X,AlertTriangle,RefreshCw,Clock,Ban,Eye,Play,Scale,Network,ChevronRight,ArrowRight,Sparkles} from 'lucide-react';
+import {api,type Context,type Decision,type Run,type Task,type Plan,type Experiment,type Readiness,type Gate,type Question} from './api';
 
 // Parallel agent runs, the decision register and readiness gates. Mirrors backend/workspace/orchestrator.py
 // (run kinds and node names) and ontology.py (decision statuses).
-export type AgentProps={ctx:Context;prefix:string;busy:boolean;dirty:boolean;aiReady:boolean;act:(fn:()=>Promise<void>)=>void;refresh:()=>Promise<void>;toast:(message:string)=>void};
+// onGate runs a failing readiness gate's way forward: an AI fix, or the page where the user acts.
+export type AgentProps={ctx:Context;prefix:string;busy:boolean;dirty:boolean;aiReady:boolean;act:(fn:()=>Promise<void>)=>void;refresh:()=>Promise<void>;toast:(message:string)=>void;onGate?:(gate:Gate)=>void};
 const openStatuses=['idea','tentative','challenged'];
 const open=(d:Decision)=>openStatuses.includes(d.status);
+// Refs a waiting gate holds for: a blocking decision nothing waits on blocks readiness, not agents.
+const waitingOn=(ctx:Context)=>new Set(ctx.jobs.filter(j=>j.status==='waiting').flatMap(j=>((j.result as {blocking_decisions?:string[]}).blocking_decisions)||[]));
 const roleLabels:{[key:string]:string}={functional:'Functional & data analyst',integration:'Integration analyst',security_compliance:'Security & compliance analyst',quality_operations:'Quality & operations analyst',ambiguity:'Ambiguity critic',completeness:'Completeness critic',testability:'Testability critic'};
 const stageLabels:{[key:string]:string}={techspec:'Technical spec',design:'Design',backlog:'Backlog',code:'Implementation tasks',qa:'Quality assurance',documentation:'Documentation',handoff:'Support handoff'};
 export function nodeLabel(node:string){const [kind,name]=node.split(':');if(kind==='analyst'||kind==='critic')return roleLabels[name]||name;if(kind==='stage')return stageLabels[name]||name;if(kind==='integrate')return name==='review'?'Rank findings':'Merge technical spec';return name==='start'?'Snapshot gate':'Level gate'}
@@ -17,19 +20,19 @@ const seconds=(task:Task)=>task.started_at&&task.finished_at?Math.max(0,Math.rou
 const pct=(value:number|null|undefined)=>value==null?'—':Math.round(value*100)+'%';
 const interval=(ci:number[]|null|undefined)=>ci?` (${Math.round(ci[0]*100)}–${Math.round(ci[1]*100)}%)`:'';
 
-export function ReadinessSummary({readiness,compact=true}:{readiness:Readiness;compact?:boolean}){
+export function ReadinessSummary({readiness,compact=true,busy=false,aiReady=true,onGate}:{readiness:Readiness;compact?:boolean;busy?:boolean;aiReady?:boolean;onGate?:(gate:Gate)=>void}){
  const gates=compact?readiness.gates.filter(g=>!g.passed):readiness.gates;
  return <div className={'readiness-card '+(readiness.ready?'ready':'')}><div className="readiness-head"><strong>{readiness.ready?'Ready for downstream agents':'Not ready for downstream agents'}</strong><span className={'badge '+(readiness.ready?'green':'amber')}>{readiness.passed}/{readiness.total} gates</span></div>
-  {gates.map(g=><div className={'gate-row '+(g.passed?'passed':g.blocking?'blocking':'advisory')} key={g.key}>{g.passed?<Check size={13}/>:g.blocking?<X size={13}/>:<AlertTriangle size={13}/>}<span><strong>{g.label}</strong><small>{g.detail}</small></span></div>)}</div>;
+  {gates.map(g=><div className={'gate-row '+(g.passed?'passed':g.blocking?'blocking':'advisory')} key={g.key}>{g.passed?<Check size={13}/>:g.blocking?<X size={13}/>:<AlertTriangle size={13}/>}<span><strong>{g.label}{!g.passed&&!g.blocking&&<em className="gate-optional">recommended</em>}</strong><small>{g.detail}</small>{!g.passed&&!!g.needs_you?.length&&<ul className="gate-needs" aria-label="Only you can resolve">{g.needs_you.map(item=><li key={item}>{item}</li>)}</ul>}</span>{!g.passed&&g.action&&onGate&&<button className={'small gate-action'+(g.action==='ai'?' primary':'')} disabled={busy||(g.action==='ai'&&!aiReady)} onClick={()=>onGate(g)}>{g.action==='ai'&&<Sparkles size={12}/>}{g.action_label}</button>}</div>)}</div>;
 }
 
-function DecisionCard({decision,busy,decide}:{decision:Decision;busy:boolean;decide:(d:Decision,action:string,statement?:string)=>void}){
+function DecisionCard({decision,busy,decide,waiting}:{decision:Decision;busy:boolean;decide:(d:Decision,action:string,statement?:string)=>void;waiting:boolean}){
  const [expanded,setExpanded]=useState(false),[custom,setCustom]=useState('');
  const d=decision;
  return <article className={'draft-question-card decision-card '+(expanded?'expanded':'')}>
   <button className="draft-question-summary" onClick={()=>setExpanded(value=>!value)} aria-expanded={expanded}><span><small>{d.ref} · {d.status==='challenged'?'conflict':d.status==='idea'?'agents disagree':'proposed'} · {d.impact} impact</small><strong>{d.question||d.key}</strong></span><ChevronRight size={14}/></button>
   {expanded&&<div className="draft-question-answer">
-   <div className="decision-badges"><span className={'badge '+(d.blocking?'red':'amber')}>{d.blocking?'Agents are waiting':'Needs review'}</span><span className="badge">{d.reversibility==='one_way'?'One-way door':'Reversible'}</span>{d.gxp_impact&&<span className="badge amber">GxP relevant</span>}<code>{d.key}</code></div>
+   <div className="decision-badges"><span className={'badge '+(waiting?'red':'amber')}>{waiting?'Agents are waiting':d.blocking?'Needs your decision':'Needs review'}</span><span className="badge">{d.reversibility==='one_way'?'One-way door':'Reversible'}</span>{d.gxp_impact&&<span className="badge amber">GxP relevant</span>}<code>{d.key}</code></div>
    {d.rationale&&<p>{d.rationale}</p>}
    {d.statement&&<div className="decision-proposed"><small>Current position · {d.authority}</small><strong>{d.statement}</strong><button className="primary" disabled={busy} onClick={()=>decide(d,'accept')}><Check size={13}/>Accept</button></div>}
    {(d.options||[]).filter(option=>option.label!==d.statement).map(option=><button className="decision-option" key={option.label} disabled={busy} onClick={()=>decide(d,'choose',option.label)}><span><strong>{option.label}</strong>{option.description&&<small>{option.description}</small>}</span><ArrowRight size={13}/></button>)}
@@ -55,7 +58,7 @@ function QuestionCard({question,busy,dirty,answer}:{question:Question;busy:boole
 }
 
 /** Everything that currently needs the user, shown beside the technical specification. */
-export function DecisionQueue({ctx,prefix,busy,dirty,aiReady,act,refresh,toast}:AgentProps){
+export function DecisionQueue({ctx,prefix,busy,dirty,aiReady,act,refresh,toast,onGate}:AgentProps){
  const [expanded,setExpanded]=useState(true);
  const pending=(ctx.decisions||[]).filter(d=>d.escalated&&open(d)).sort((a,b)=>Number(b.blocking)-Number(a.blocking));
  const questions=ctx.questions.filter(q=>q.status==='open'&&['techspec','review','tester'].includes(q.origin||''));
@@ -65,8 +68,8 @@ export function DecisionQueue({ctx,prefix,busy,dirty,aiReady,act,refresh,toast}:
  return <section className={'draft-question-panel decision-queue '+(expanded?'open':'')}>
   <button className="draft-question-panel-toggle" onClick={()=>setExpanded(value=>!value)} aria-expanded={expanded}><span><Scale size={15}/><strong>Decisions & clarifications</strong><i>{pending.length+questions.length}</i></span><ChevronRight size={15}/></button>
   {expanded&&<div className="draft-question-list">
-   {ctx.readiness&&<ReadinessSummary readiness={ctx.readiness}/>}
-   {pending.map(d=><DecisionCard key={d.id} decision={d} busy={busy} decide={decide}/>)}
+   {ctx.readiness&&<ReadinessSummary readiness={ctx.readiness} busy={busy} aiReady={aiReady} onGate={onGate}/>}
+   {pending.map(d=><DecisionCard key={d.id} decision={d} busy={busy} decide={decide} waiting={waitingOn(ctx).has(d.ref)}/>)}
    {questions.map(q=><QuestionCard key={q.id} question={q} busy={busy} dirty={dirty} answer={answer}/>)}
    {!pending.length&&!questions.length&&<div className="draft-questions-complete"><Check size={17}/><span>Nothing needs your decision right now.</span></div>}
    <div className="queue-actions"><button disabled={busy||!aiReady} onClick={()=>start('review')}><Eye size={14}/>Review with critics</button><button disabled={busy||!aiReady} onClick={()=>start('refine')}><RefreshCw size={14}/>Refine with my answers</button></div>
@@ -81,7 +84,7 @@ function ChoosePosition({decision,busy,choose}:{decision:Decision;busy:boolean;c
   <div className="choose-custom"><input value={custom} onChange={event=>setCustom(event.target.value)} placeholder={options.length?'Or enter another position…':'Enter the position agents must follow…'} aria-label={decision.ref+' position'} disabled={busy}/><button disabled={busy||!custom.trim()} onClick={()=>choose(custom)}>Decide</button></div></div>;
 }
 
-export function DecisionsPage({ctx,prefix,busy,act,refresh,toast}:AgentProps){
+export function DecisionsPage({ctx,prefix,busy,aiReady,act,refresh,toast,onGate}:AgentProps){
  const [filter,setFilter]=useState('active'),[history,setHistory]=useState<{id:string;rows:{id:string;actor:string;from_status:string;to_status:string;note:string;created_at:string}[]}|null>(null),[concerns,setConcerns]=useState<{[key:string]:{label:string;owner:string}}>({});
  const [form,setForm]=useState({concern:'scope',key:'',question:'',statement:'',reversibility:'two_way',impact:'medium'});
  useEffect(()=>{api<{concerns:{[key:string]:{label:string;owner:string}}}>('/ontology').then(value=>setConcerns(value.concerns)).catch(()=>{})},[]);
@@ -93,7 +96,7 @@ export function DecisionsPage({ctx,prefix,busy,act,refresh,toast}:AgentProps){
   <section className="panel"><div className="section-intro"><div><span className="eyebrow">DECISION REGISTER</span><h2>Choices every agent must follow</h2><p>Agents propose decisions instead of assuming them. Code arbitrates by authority and concern ownership; you decide only one-way, high-impact or GxP-relevant choices. Decided records are never edited: a new position supersedes them.</p></div></div>
    <div className="segmented">{[['open','Needs you'],['active','Active'],['all','All history']].map(([key,label])=><button key={key} className={filter===key?'active':''} onClick={()=>setFilter(key)}>{label}</button>)}</div>
    {groups.map(([concern,items])=><div className="decision-group" key={concern}><h3>{concerns[concern]?.label||concern}<small>Owner · {concerns[concern]?.owner||'—'}</small></h3>{items.map(d=><article className="decision-row" key={d.id}>
-    <div className="decision-row-head"><span className="req-id">{d.ref}</span><code>{d.key}</code><span className={'badge '+statusClass(d.status)}>{d.status}</span><span className="badge">{d.authority}</span>{d.blocking&&<span className="badge red">Agents waiting</span>}</div>
+    <div className="decision-row-head"><span className="req-id">{d.ref}</span><code>{d.key}</code><span className={'badge '+statusClass(d.status)}>{d.status}</span><span className="badge">{d.authority}</span>{d.blocking&&(waitingOn(ctx).has(d.ref)?<span className="badge red">Agents waiting</span>:<span className="badge amber">Blocks readiness</span>)}</div>
     <p className="decision-question">{d.question}</p>
     <strong className="decision-statement">{d.statement||'No position yet'}</strong>
     <div className="decision-facts">
@@ -112,7 +115,7 @@ export function DecisionsPage({ctx,prefix,busy,act,refresh,toast}:AgentProps){
    {!shown.length&&<div className="empty-inline"><Scale size={26}/><p>No decisions here yet. Technical analysts and stage agents propose them as they work.</p></div>}
   </section>
   <aside>
-   {ctx.readiness&&<section className="panel"><ReadinessSummary readiness={ctx.readiness} compact={false}/></section>}
+   {ctx.readiness&&<section className="panel"><ReadinessSummary readiness={ctx.readiness} compact={false} busy={busy} aiReady={aiReady} onGate={onGate}/></section>}
    <section className="panel"><span className="eyebrow">RECORD A DECISION</span><h3>Decide before agents fan out</h3><p>Cross-cutting choices made up front stop parallel agents from each picking their own.</p>
     <label className="field"><span>Concern</span><select value={form.concern} onChange={event=>setForm({...form,concern:event.target.value})}>{Object.entries(concerns).map(([key,value])=><option key={key} value={key}>{value.label}</option>)}</select></label>
     <label className="field"><span>Decision key</span><input value={form.key} onChange={event=>setForm({...form,key:event.target.value})} placeholder="authentication_method"/></label>

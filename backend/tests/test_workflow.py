@@ -165,18 +165,37 @@ def test_project_chat_answers_and_proposes_urs_changes(client,project):
     assert context['chat_messages'][-1]['result_id']==context['proposals'][0]['id']
     assert current(client,project)['urs']==project['urs']
 
-def test_findings_can_be_dismissed_for_the_current_revision(client,project):
+def test_findings_are_waived_with_a_reason_until_the_text_they_are_about_changes(client,project):
     prefix=f'/api/projects/{project["id"]}'
-    urs=copy.deepcopy(project['urs']);urs['purpose_and_scope']=''
+    urs=copy.deepcopy(project['urs']);urs['purpose_and_scope']='';urs['user_requirements'][0]['assumption']=True
     saved=save(client,project,urs)
     assert saved.status_code==200,saved.text
     findings=ctx(client,project)['findings']
-    assert findings
-    finding=findings[0]
-    response=client.post(prefix+'/findings/'+finding['id']+'/dismiss')
+    purpose=next(f for f in findings if f['target']=='purpose_and_scope')
+    assumption=next(f for f in findings if f['target']=='UR-001' and 'assumption' in f['message'])
+    assert purpose['fixable_by']=='ai' and assumption['fixable_by']=='user' and assumption['severity']=='error'
+    # A blocking finding is waived only with a recorded reason.
+    assert client.post(prefix+'/findings/'+assumption['id']+'/dismiss').status_code==409
+    response=client.post(prefix+'/findings/'+assumption['id']+'/dismiss',json={'reason':'Confirmed with the process owner on 1 Oct.'})
     assert response.status_code==200,response.text
-    assert finding['id'] not in {item['id'] for item in ctx(client,project)['findings']}
-    assert client.post(prefix+'/findings/'+finding['id']+'/dismiss').status_code==404
+    context=ctx(client,project)
+    assert assumption['id'] not in {item['id'] for item in context['findings']}
+    assert [(f['id'],f['waiver_reason']) for f in context['waived_findings']]==[(assumption['id'],'Confirmed with the process owner on 1 Oct.')]
+    assert client.post(prefix+'/findings/'+assumption['id']+'/dismiss',json={'reason':'again'}).status_code==404
+    # It stays waived across new revisions while UR-001 reads the same...
+    current=client.get(prefix).json();urs=current['urs'];urs['purpose_and_scope']='Track requests.'
+    assert client.put(prefix+'/urs',json={'base_revision':current['revision'],'urs':urs}).status_code==200
+    assert not any(f['target']=='UR-001' and 'assumption' in f['message'] for f in ctx(client,project)['findings'])
+    # ...and comes back when its text changes, or when the waiver is withdrawn.
+    current=client.get(prefix).json();urs=current['urs'];urs['user_requirements'][0]['description']+=' Reworded.'
+    assert client.put(prefix+'/urs',json={'base_revision':current['revision'],'urs':urs}).status_code==200
+    reworded=next(f for f in ctx(client,project)['findings'] if f['target']=='UR-001' and 'assumption' in f['message'])
+    assert client.post(prefix+'/findings/'+reworded['id']+'/dismiss',json={'reason':'Confirmed.'}).status_code==200
+    assert client.post(prefix+'/findings/waivers/'+reworded['key']+'/restore').status_code==200
+    assert any(f['id']==reworded['id'] for f in ctx(client,project)['findings'])
+    # A warning needs no reason.
+    warning=next(f for f in ctx(client,project)['findings'] if f['severity']=='warning') if any(f['severity']=='warning' for f in ctx(client,project)['findings']) else None
+    if warning:assert client.post(prefix+'/findings/'+warning['id']+'/dismiss').status_code==200
 
 def test_targeted_chat_context_semantic_decisions_and_apply(client,project):
     prefix=f'/api/projects/{project["id"]}'
@@ -334,7 +353,7 @@ def test_chat_driven_stage_revision_is_blocked_while_that_stages_run_is_queued(c
     assert queued.status_code==200,queued.text
     chat=client.post(prefix+'/chat',json={'target':'design','message':'Add an offline mode.'})
     assert chat.status_code==409
-    assert 'already running' in chat.json()['detail']
+    assert 'already waiting in an agent run' in chat.json()['detail']
     # The message that would have been queued alongside it must not be left dangling either.
     assert not any(m['target']=='design' for m in ctx(client,project)['chat_messages'])
 

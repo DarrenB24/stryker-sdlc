@@ -113,6 +113,18 @@ class Finding(Model):
     message: str
     evidence_ids: list[str] = Field(default_factory=list)
 
+class FindingView(Finding):
+    # fixable_by 'user' marks findings the AI is told never to resolve (confirmations, document numbers, metadata).
+    fixable_by: Literal['ai','user'] = 'ai'
+    key: str = ''
+    waived: bool = False
+    waiver_reason: str = ''
+    waived_at: str = ''
+    waived_revision: int = 0
+
+class WaiveInput(Model):
+    reason: str = Field('', max_length=2000)
+
 class Analysis(Model):
     findings: list[Finding] = Field(default_factory=list)
     questions: list[Question] = Field(default_factory=list)
@@ -286,6 +298,8 @@ class OrchestrationInput(Model):
     stages: list[str] = Field(default_factory=list)
     include_techspec: bool = True
     repair_attempts: int = Field(1, ge=0, le=2)
+    # Refine only: URS requirement IDs with no technical requirement yet, or TR IDs to repair.
+    focus: list[str] = Field(default_factory=list)
 
 class ScheduleInput(Model):
     not_before: str = ''
@@ -575,6 +589,18 @@ class ReadinessGate(Model):
     passed: bool
     blocking: bool
     detail: str
+    ids: list[str] = Field(default_factory=list)
+    # How to get past a failing gate: 'ai' (POST .../readiness/{key}/fix), 'issues' (Document issues),
+    # 'decisions', 'questions' or 'techspec' (pages where the user acts).
+    action: Literal['','ai','issues','decisions','questions','techspec'] = ''
+    action_label: str = ''
+    needs_you: list[str] = Field(default_factory=list)
+
+class GateFixView(Model):
+    kind: Literal['chat','run']
+    id: str
+    message: str
+    page: str = ''
 
 class ReadinessView(Model):
     ready: bool
@@ -596,7 +622,8 @@ class ContextView(Model):
     sources: list[SourceView]
     evidence: list[EvidenceView]
     questions: list[QuestionView]
-    findings: list[Finding]
+    findings: list[FindingView]
+    waived_findings: list[FindingView] = Field(default_factory=list)
     proposals: list[ProposalView]
     artifacts: list[ArtifactView]
     jobs: list[JobView]
