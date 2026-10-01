@@ -172,6 +172,79 @@ VERIFICATION_METHODS = ('test','inspection','analysis','demonstration')
 DECISION_KINDS = ('existence','ban','property','executive')
 DECISION_STATUSES = ('idea','tentative','decided','approved','challenged','rejected','superseded','obsolesced')
 RELATION_TYPES = ('constrains','forbids','enables','subsumes','conflicts_with','overrides','supersedes','comprises','alternative_to','related_to','traces_to','does_not_comply_with')
+
+# Technology-neutral on purpose: the design stage owns tables, endpoints, frameworks and products,
+# and turns this model into them. These types are what the model may say about a value.
+FIELD_TYPES = ('string','text','integer','decimal','boolean','date','datetime','duration','enum','reference','file')
+CARDINALITIES = ('one_to_one','one_to_many','many_to_many')
+OPERATION_KINDS = ('query','command','event')
+
+class EntityField(Model):
+    name: str
+    type: Literal[FIELD_TYPES] = 'string'
+    required: bool = False
+    unique: bool = False
+    description: str = ''
+    enum_values: list[str] = Field(default_factory=list)
+    references: str = ''  # entity name when type is 'reference'
+    concern: Literal[CONCERNS] = 'data'
+    # In an analyst's output: its own TR refs or existing TR-### IDs. After the merge: TR IDs.
+    technical_requirement_ids: list[str] = Field(default_factory=list)
+
+class Entity(Model):
+    name: str
+    description: str = ''
+    fields: list[EntityField] = Field(default_factory=list)
+    concern: Literal[CONCERNS] = 'data'
+    technical_requirement_ids: list[str] = Field(default_factory=list)
+
+class Relationship(Model):
+    # one_to_many: one from_entity record relates to many to_entity records.
+    from_entity: str
+    to_entity: str
+    cardinality: Literal[CARDINALITIES]
+    required: bool = False
+    description: str = ''
+    concern: Literal[CONCERNS] = 'data'
+    technical_requirement_ids: list[str] = Field(default_factory=list)
+
+class OperationParam(Model):
+    name: str
+    type: Literal[FIELD_TYPES] = 'string'
+    entity: str = ''
+    required: bool = True
+    many: bool = False
+    description: str = ''
+
+class OperationError(Model):
+    condition: str
+    response: str
+
+class Operation(Model):
+    name: str
+    kind: Literal[OPERATION_KINDS] = 'query'
+    actor: str = ''  # a users_roles role, or the external system for integration operations
+    description: str = ''
+    inputs: list[OperationParam] = Field(default_factory=list)
+    outputs: list[OperationParam] = Field(default_factory=list)
+    errors: list[OperationError] = Field(default_factory=list)
+    entities: list[str] = Field(default_factory=list)
+    concern: Literal[CONCERNS] = 'process'
+    technical_requirement_ids: list[str] = Field(default_factory=list)
+
+class ScreenAction(Model):
+    label: str
+    operation: str = ''
+
+class Screen(Model):
+    name: str
+    purpose: str = ''
+    actor: str = ''
+    shows: list[str] = Field(default_factory=list)  # Entity or Entity.field
+    actions: list[ScreenAction] = Field(default_factory=list)
+    concern: Literal[CONCERNS] = 'process'
+    technical_requirement_ids: list[str] = Field(default_factory=list)
+
 class StageItem(Model):
     id: str
     title: str
@@ -200,6 +273,10 @@ class StageDraft(Model):
     open_issues: list[str] = Field(default_factory=list)
     diagram: str = ''
     terraform: str = ''
+    data_model: list[Entity] = Field(default_factory=list)
+    relationships: list[Relationship] = Field(default_factory=list)
+    operations: list[Operation] = Field(default_factory=list)
+    screens: list[Screen] = Field(default_factory=list)
 
 class StageEdit(Model):
     base_version: int
@@ -234,6 +311,7 @@ class ClarificationQuestion(Model):
 
 class TechnicalRequirement(Model):
     id: str = ''
+    ref: str = ''  # local handle that model elements cite before TR IDs exist
     title: str
     statement: str
     parent_ids: list[str] = Field(default_factory=list)
@@ -250,6 +328,10 @@ class TechnicalAnalysis(Model):
     decisions: list[DecisionProposal] = Field(default_factory=list)
     questions: list[ClarificationQuestion] = Field(default_factory=list)
     assumptions: list[str] = Field(default_factory=list)
+    data_model: list[Entity] = Field(default_factory=list)
+    relationships: list[Relationship] = Field(default_factory=list)
+    operations: list[Operation] = Field(default_factory=list)
+    screens: list[Screen] = Field(default_factory=list)
 
 class StageResult(Model):
     draft: StageDraft
