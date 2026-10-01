@@ -5,9 +5,10 @@ local React + Express + Postgres starting point. Stack is fixed for now
 something concrete and quick to run locally rather than guessing a stack.
 
 Simplifications made to fit this into one working, honestly-scoped slice:
-- No dependency-mapper step is run, so tasks have no ordering edges between
-  them (fine for a first draft pass - real cross-task ordering is a later
-  refinement, not needed to prove this pipeline out).
+- On the backlog-text path only (no manifest yet, see below): no
+  dependency-mapper step is run, so those tasks have no ordering edges
+  between them (fine for a first draft pass - real cross-task ordering is
+  a later refinement, not needed to prove this pipeline out).
 - No build_command/test_command is wired up (nothing is installed in the
   scaffold), so factory/gates.py's build/test gates report
   'not_configured' rather than actually compiling/running anything.
@@ -18,6 +19,23 @@ skipped that step to save time, and every single task came back
 may touch: (none assigned)" when a task has no units, and correctly reads
 that as "nothing is in scope" rather than "unrestricted" - a real bug
 caught by actually running this live, not a hypothetical.
+
+Two task sources, chosen per run by readiness() (prefers the manifest):
+- The 'code' stage artifact (the orchestrator's Implementation tasks
+  manifest - see docs/agent-orchestration.md and orchestrator.task_manifest)
+  already carries depends_on, write_scope, acceptance_criteria and checks
+  per task, worked out by the parallel technical analysts and the level
+  gates. _load_manifest_tasks() turns those directly into factory tasks,
+  deps edges and one synthetic 'unit' per write-scope path (so two tasks
+  that touch the same path land in the same unit and graph.py's existing
+  conflict check catches them) - no units.propose()/task_units.assign()
+  LLM calls needed, and no safety classification is added here (units stay
+  safety_class=NULL, same as every other unit, per the existing fail-safe
+  default in graph.ready_tasks()).
+- The approved backlog's TASK: items (factory_backlog.load_tasks()), used
+  only when no accepted, non-stale manifest exists yet. This is the
+  original path: units.py/task_units.py (LLM-proposed architecture units)
+  and deps.py (LLM-proposed ordering) still run for it, unchanged.
 """
 import json, os, sqlite3, subprocess
 from pathlib import Path
@@ -115,9 +133,50 @@ def readiness(conn, pid: str) -> dict:
             "ORDER BY version DESC LIMIT 1", (pid, stage)).fetchone()
     design = latest_accepted('design')
     backlog_row = latest_accepted('backlog')
+    tasks_row = latest_accepted('code')
     design_ready = bool(design) and not design['stale']
     backlog_ready = bool(backlog_row) and not backlog_row['stale']
-    return {'ready': design_ready and backlog_ready, 'design_ready': design_ready, 'backlog_ready': backlog_ready}
+    tasks_ready = bool(tasks_row) and not tasks_row['stale']
+    return {'ready': design_ready and (tasks_ready or backlog_ready),
+            'design_ready': design_ready, 'backlog_ready': backlog_ready, 'tasks_ready': tasks_ready}
+
+def _latest_accepted_code_artifact_id(conn, pid: str):
+    row = conn.execute(
+        "SELECT id FROM artifacts WHERE project_id=? AND stage='code' AND status='accepted' AND stale=0 "
+        "ORDER BY version DESC LIMIT 1", (pid,)).fetchone()
+    return row['id'] if row else None
+
+def _load_manifest_tasks(conn, pid: str):
+    """Shapes the orchestrator's task manifest into factory tasks, dependency
+    edges and synthetic write-scope units. Returns (tasks, edges, unit_rows,
+    task_units) where edges is [(task_id, depends_on_task_id), ...] and
+    task_units is {task_id: [unit_id, ...]}."""
+    from . import orchestrator
+    aid = _latest_accepted_code_artifact_id(conn, pid)
+    manifest = orchestrator.task_manifest(conn, pid, aid)
+    tasks, edges, task_units = [], [], {}
+    unit_rows_by_id = {}
+    known_ids = {'mf-' + item['id'] for item in manifest['tasks']}
+    for item in manifest['tasks']:
+        task_id = 'mf-' + item['id']
+        title = item.get('title') or item['id']
+        tasks.append({
+            'id': task_id,
+            'source_item_id': item['id'],
+            'backlog_text': title + '\n' + (item.get('description') or ''),
+            'req_ids': list(item.get('requirement_ids') or []) + list(item.get('technical_requirement_ids') or []),
+        })
+        for dep in item.get('depends_on') or []:
+            dep_id = 'mf-' + dep
+            if dep_id in known_ids:
+                edges.append((task_id, dep_id))
+        unit_ids = []
+        for path in item.get('write_scope') or []:
+            unit_id = 'path:' + path
+            unit_ids.append(unit_id)
+            unit_rows_by_id.setdefault(unit_id, {'id': unit_id, 'name': path, 'file_globs': [path]})
+        task_units[task_id] = unit_ids
+    return tasks, edges, list(unit_rows_by_id.values()), task_units
 
 async def _prepare(cfg, root, head, tasks: list[dict]):
     """Real architecture-unit proposal + task/unit assignment against the
@@ -140,6 +199,26 @@ async def _prepare(cfg, root, head, tasks: list[dict]):
         for t in tasks:
             factory_backlog.set_units(fconn, t['id'], assignments.get(t['id'], []))
 
+def _prepare_from_manifest(tasks: list[dict], edges: list[tuple], unit_rows: list[dict], task_units_map: dict):
+    """No-LLM counterpart to _prepare(): the manifest already supplies
+    dependencies and write scopes, so this just writes them in - deps.py's
+    and units.py's LLM-proposal steps are skipped for this run (they stay
+    available, unchanged, for the no-manifest backlog path above)."""
+    from factory import db as factory_db, backlog as factory_backlog, deps as factory_deps
+
+    with factory_db.connect() as fconn:
+        factory_backlog.save(fconn, tasks)
+        for u in unit_rows:
+            fconn.execute(
+                'INSERT INTO units(id, name, description, file_globs, safety_class, status, source, created_at) '
+                "VALUES(?,?,?,?,NULL,'pending_human_approval','task_manifest_write_scope',?) "
+                'ON CONFLICT(id) DO NOTHING',
+                (u['id'], u['name'], 'Write scope from the implementation tasks manifest', factory_db.dump(u['file_globs']), factory_db.now()))
+        for task_id, unit_ids in task_units_map.items():
+            factory_backlog.set_units(fconn, task_id, unit_ids)
+        edge_objs = [factory_deps.DependencyEdge(task_id=t, depends_on_task_id=d, source='task_manifest') for t, d in edges]
+        factory_deps.save(fconn, edge_objs)
+
 def run(pid: str) -> dict:
     """Runs inside workspace/worker.py's single-job loop - blocking here is
     the same model every other job kind already uses. Real Azure calls
@@ -152,10 +231,15 @@ def run(pid: str) -> dict:
         p = workspace_db.project(conn, pid)
         gate = readiness(conn, pid)
         if not gate['ready']:
-            raise ValueError('Design and Backlog must both be approved (and not stale) before starting the code factory.')
-        tasks = factory_backlog.load_tasks(conn, pid)
+            raise ValueError('Design must be approved, and either the Implementation tasks manifest or the Backlog must be approved (and not stale), before starting the code factory.')
+        if gate['tasks_ready']:
+            manifest_tasks, manifest_edges, manifest_units, manifest_task_units = _load_manifest_tasks(conn, pid)
+            tasks = manifest_tasks
+        else:
+            manifest_edges = None
+            tasks = factory_backlog.load_tasks(conn, pid)
     if not tasks:
-        raise ValueError('The approved backlog has no TASK-level items for the factory to schedule.')
+        raise ValueError('No schedulable tasks were found: the Implementation tasks manifest and the approved backlog are both empty.')
 
     root = repo_dir(pid)
     if (root / '.git').exists():
@@ -182,7 +266,10 @@ def run(pid: str) -> dict:
     cfg_data['limits']['max_parallel'] = 2
     cfg = factory_config.Config(cfg_data, factory_config.DEFAULT_PATH)
 
-    asyncio.run(_prepare(cfg, root, head, tasks))
+    if manifest_edges is not None:
+        _prepare_from_manifest(tasks, manifest_edges, manifest_units, manifest_task_units)
+    else:
+        asyncio.run(_prepare(cfg, root, head, tasks))
     results = asyncio.run(scheduler.run_ready_tasks(cfg, root, head, build_command=None, test_command=None, max_parallel=2))
     return {task_id: verdict.result for task_id, verdict in results.items()}
 
@@ -255,6 +342,31 @@ def resolve_human_item(pid: str, task_id: str, answer: str) -> dict:
         conn.execute("UPDATE change_requests SET status='resolved' WHERE task_id=? AND status='open'", (task_id,))
         conn.execute("UPDATE tasks SET status='pending', retries=0, human_note=?, updated_at=? WHERE id=?",
                      (answer, factory_db.now(), task_id))
+    return {'task_id': task_id, 'status': 'pending'}
+
+def retry_task(pid: str, task_id: str) -> dict:
+    """Manually resets one task back to 'pending' with a fresh retry budget
+    and drops any lock it holds, regardless of why it's stuck (a bad merge,
+    a crashed worker that left it 'running', a failed check, or anything
+    else) - unlike resolve_human_item(), this doesn't require an answer, so
+    it also covers tasks that aren't waiting on one. The next Code Factory
+    run (or the current one, if a run_ready_tasks() loop is still polling)
+    picks it up. Lets a single stuck task be retried without restarting the
+    whole run."""
+    os.environ['FACTORY_DATA_DIR'] = str(factory_data_dir(pid))
+    from factory import db as factory_db
+    factory_db.init()
+    with factory_db.connect() as conn:
+        row = conn.execute('SELECT status FROM tasks WHERE id=?', (task_id,)).fetchone()
+        if not row:
+            raise LookupError('Task not found.')
+        if row['status'] == 'merged':
+            raise ValueError('This task already merged; there is nothing to retry.')
+        if row['status'] == 'pending':
+            raise ValueError('This task is already queued to run.')
+        conn.execute("UPDATE change_requests SET status='resolved' WHERE task_id=? AND status='open'", (task_id,))
+        conn.execute("UPDATE tasks SET status='pending', retries=0, updated_at=? WHERE id=?", (factory_db.now(), task_id))
+        conn.execute('DELETE FROM locks WHERE task_id=?', (task_id,))
     return {'task_id': task_id, 'status': 'pending'}
 
 def open_in_vscode(pid: str) -> dict:

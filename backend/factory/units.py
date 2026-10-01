@@ -1,3 +1,15 @@
+# NOTE (factory-plus-orchestration merge): when a run has an accepted Implementation
+# tasks manifest (orchestrator.task_manifest), workspace/code_factory.py's
+# _load_manifest_tasks()/_prepare_from_manifest() skip this file's propose() entirely
+# and synthesize one unit per write-scope path from the manifest instead - no LLM call,
+# and units keyed by path instead of by an agent's own architecture read of the repo.
+# This file still runs unchanged for the older path (no manifest yet, raw backlog
+# TASK: text): propose() reads the scaffolded repo and proposes real architecture
+# units from it. If the write-scope-path approach proves too coarse (e.g. two tasks
+# share a big write_scope directory and get serialized even though they don't really
+# conflict), switching workspace/code_factory.py's manifest path back to calling
+# propose() here (perhaps seeded with the manifest's write_scope as a hint) is the
+# way back - this file was deliberately left alone so that's a small, local change.
 import fnmatch
 from pathlib import Path
 from pydantic import BaseModel, Field

@@ -1,3 +1,7 @@
+# NOTE (factory-plus-orchestration merge): skipped on the manifest path for the same
+# reason as units.py - each manifest task already names its own write_scope, so there is
+# nothing to assign. Still used unchanged on the older raw-backlog path, paired with
+# units.py's propose(). See units.py's note for how to fall back to this if needed.
 from pydantic import BaseModel, Field
 from . import agent, jsonreply
 

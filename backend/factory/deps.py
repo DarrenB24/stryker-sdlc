@@ -1,3 +1,12 @@
+# NOTE (factory-plus-orchestration merge): when a run has an accepted Implementation
+# tasks manifest, workspace/code_factory.py builds deps rows directly from the
+# manifest's own depends_on field (worked out by the orchestrator's level gates, not
+# guessed from task text) instead of calling this file's propose(). This file's LLM-based
+# edge proposal still runs unchanged for the older path (raw backlog TASK: text, no
+# manifest yet) - that's the only place it's still invoked from. save() below is shared
+# by both paths. If the manifest's depends_on ever proves insufficient (e.g. it only
+# captures intra-manifest ordering, not something a text hint would catch), this file's
+# propose() is the fallback to re-point workspace/code_factory.py at.
 from pydantic import BaseModel, Field
 from . import agent, jsonreply
 
