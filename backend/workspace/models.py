@@ -595,6 +595,9 @@ class ReadinessGate(Model):
     action: Literal['','ai','issues','decisions','questions','techspec'] = ''
     action_label: str = ''
     needs_you: list[str] = Field(default_factory=list)
+    # 'urs': belongs on the Draft URS page (content quality, acceptance criteria) - a bad URS shouldn't
+    # look "almost ready" on the Technical spec page. 'techspec': whether the spec itself is good.
+    scope: Literal['urs','techspec'] = 'techspec'
 
 class GateFixView(Model):
     kind: Literal['chat','run']

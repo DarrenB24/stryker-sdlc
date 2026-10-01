@@ -80,13 +80,22 @@ def _settings(require_transcription=False):
     if missing:raise RuntimeError('Set '+', '.join(missing)+' in the local .env file and restart the application.')
     return values
 
+# A structured, multi-item stage draft (code/qa/handoff, or a reasoning-heavy deployment) can
+# legitimately run past a minute; 120s was cutting those off mid-call with no automatic retry (by
+# design - a cut-off call may have already been billed), which looked to the user like "generate did
+# nothing" when really the orchestrator level's gate was left permanently blocked on a timed-out task.
+# 600s (not 300): a reasoning model (gpt-5.x) generating a large artifact - a full OpenAPI contract,
+# a multi-file implementation turn - was still hitting APITimeoutError at 300s on real code-factory
+# tasks, failing the task and burning the attempt on nothing but the timeout.
+REQUEST_TIMEOUT_SECONDS=600
+
 def client():
     settings=_settings()
-    return OpenAI(api_key=settings['key'],base_url=azure_v1_base_url(),timeout=120,max_retries=0)
+    return OpenAI(api_key=settings['key'],base_url=azure_v1_base_url(),timeout=REQUEST_TIMEOUT_SECONDS,max_retries=0)
 
 def transcription_client():
     settings=_settings(True)
-    return AzureOpenAI(api_key=settings['key'],azure_endpoint=settings['endpoint'],api_version=os.getenv('AZURE_OPENAI_API_VERSION','2024-02-01'),timeout=120,max_retries=0)
+    return AzureOpenAI(api_key=settings['key'],azure_endpoint=settings['endpoint'],api_version=os.getenv('AZURE_OPENAI_API_VERSION','2024-02-01'),timeout=REQUEST_TIMEOUT_SECONDS,max_retries=0)
 
 ANALYST_TASK='''You are the {label} in a team of technical analysts working in parallel on one Technical Requirements Specification. Each analyst owns different concerns; cover only yours: {concerns}. Connect the missing technical steps between what users asked for in the frozen URS and what must be built, so design, backlog, task planning and QA do not have to guess.
 Sweep this checklist for your concerns: {checklist}

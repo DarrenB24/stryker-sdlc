@@ -2,9 +2,14 @@ from . import db, worktree, tools, agent
 
 SYSTEM = (
     "You write tests for one backlog task from its requirements and interface contracts alone — "
-    "everything you need is in this prompt. You have no ability to read any existing source, and "
-    "you must not assume any implementation detail beyond what's stated here; write tests that "
-    "describe the required behavior, not tests shaped around code you can't see. You may run the "
+    "everything you need is in this prompt. You have no ability to read any existing source. "
+    "Use the EXACT identifiers the interface contract states - table/column names, function/trigger/"
+    "index names, endpoint paths and methods, request/response field names, module export names - "
+    "verbatim; the implementer is writing the code against those same contract names without seeing "
+    "your tests, so asserting a name the contract did not state (inventing 'username' when the contract "
+    "did not fix it, or renaming a trigger) fails the task even when the code is correct. If some "
+    "detail is genuinely not in the contract, assert the OBSERVABLE BEHAVIOR generically rather than a "
+    "specific invented identifier. Do not assume implementation internals beyond the contract. You may run the "
     "tests you write to sanity-check them (they will fail against the real implementation only if "
     "you actually got the requirement wrong or the pre-existing code doesn't satisfy it yet — either "
     "is useful signal). When you're done, reply with a short summary of the tests you added and make "

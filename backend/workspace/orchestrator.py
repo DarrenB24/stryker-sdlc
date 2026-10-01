@@ -548,7 +548,11 @@ def readiness(conn,pid):
      ('questions','High-impact clarification questions are answered',not open_high,False,f'{len(open_high)} open' if open_high else 'None open',open_high,('questions','Answer'),[]),
      ('accepted','The technical specification is accepted',current and spec['status']=='accepted',False,'Refine it, then accept the new version' if outdated else 'Accept it on the Technical spec page' if spec and spec['status']!='accepted' else 'Accepted' if spec else 'Not generated',[],('','') if outdated or not spec else ('techspec','Open Technical spec'),[]),
     ]
-    view=[{'key':k,'label':label,'passed':bool(ok),'blocking':block,'detail':detail,'ids':[] if ok else ids,'action':'' if ok else action[0],'action_label':'' if ok else action[1],'needs_you':[] if ok else needs} for k,label,ok,block,detail,ids,action,needs in gates]
+    # The URS's own gates (content quality, acceptance criteria) belong on the Draft URS page, so a bad
+    # URS never gets to look "almost ready" on the Technical spec page - that page only shows whether the
+    # spec itself is good, red until it is, green once it is, without URS concerns muddying the picture.
+    URS_SCOPE={'urs_findings','acceptance'}
+    view=[{'key':k,'label':label,'passed':bool(ok),'blocking':block,'detail':detail,'ids':[] if ok else ids,'action':'' if ok else action[0],'action_label':'' if ok else action[1],'needs_you':[] if ok else needs,'scope':'urs' if k in URS_SCOPE else 'techspec'} for k,label,ok,block,detail,ids,action,needs in gates]
     return {'ready':all(g['passed'] for g in view if g['blocking']),'passed':sum(g['passed'] for g in view),'total':len(view),'gates':view}
 
 def gate_fix_message(conn,pid,gate):

@@ -252,6 +252,8 @@ input[type=checkbox]{accent-color:#171717}
 /* Multiple-choice discovery questions (same decision-option button style used elsewhere) */
 .question-options{margin-top:10px}
 .question-cap-note{display:block;padding:10px 11px;color:#806800}
+.urs-readiness-inline{padding:12px 13px 0}
+.urs-readiness-inline .readiness-card{margin:0}
 .draft-question-strip{display:flex;align-items:center;gap:10px;padding:13px 16px;background:#fbf3de;color:#806800;border-bottom:1px solid var(--line);font-size:12px}
 .draft-question-strip.resolved{background:#edf5e5;color:#4d7440}
 .draft-question-strip button{margin-left:auto}

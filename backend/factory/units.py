@@ -33,6 +33,10 @@ SYSTEM = (
     "Group files into cohesive units by module or responsibility — not one unit per file, "
     "and not the whole repo as a single unit. Every file in the supplied listing must be "
     "covered by exactly one unit's file_globs. "
+    "The repository may be EMPTY (a greenfield build where the tasks create everything from "
+    "scratch). If so, there are no files to map yet: propose the units the project will be built "
+    "from, by responsibility, with file_globs naming where that code will live (e.g. "
+    "'frontend/**', 'server/**') — the tasks then create files within those globs. "
     "When you are done exploring, reply with ONLY a fenced ```json code block containing "
     '{"units": [{"id": "short-stable-slug", "name": "...", "description": "...", '
     '"file_globs": ["glob/pattern/**"]}]}. '

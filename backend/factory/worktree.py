@@ -1,4 +1,4 @@
-import fnmatch, subprocess
+import fnmatch, shutil, subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 from . import db
@@ -44,9 +44,19 @@ def create(repo_root, task_id: str, base_commit: str, allowed_globs=None) -> Wor
     worktrees_dir = db.data_dir() / 'worktrees'
     worktrees_dir.mkdir(parents=True, exist_ok=True)
     path = worktrees_dir / task_id
-    if path.exists():
-        raise FileExistsError(f"worktree already exists for task {task_id}: {path}")
     branch = f'factory/{task_id}'
+    # Self-healing: a leftover worktree dir or branch from an interrupted/crashed run (the process died
+    # before remove() ran, or the whole run was orphaned) must never permanently brick this task id.
+    # Earlier this raised FileExistsError, which meant one interrupted run stranded a task - and the
+    # task everything else depends on - forever. Clear any stale worktree, dir, and branch first so
+    # creation is idempotent.
+    if path.exists():
+        subprocess.run(['git', 'worktree', 'remove', '--force', str(path)],
+                       cwd=repo_root, capture_output=True, text=True)
+        if path.exists():
+            shutil.rmtree(path, ignore_errors=True)
+    subprocess.run(['git', 'worktree', 'prune'], cwd=repo_root, capture_output=True, text=True)
+    subprocess.run(['git', 'branch', '-D', branch], cwd=repo_root, capture_output=True, text=True)
     subprocess.run(['git', 'worktree', 'add', '-b', branch, str(path), base_commit],
                    cwd=repo_root, check=True, capture_output=True, text=True)
     return Worktree(repo_root=repo_root, path=path, branch=branch, allowed_globs=allowed_globs or [])

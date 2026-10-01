@@ -21,7 +21,13 @@ SYSTEM = (
     "itself for actual scope creep (new files, new dependencies, unrelated changes) beyond what the "
     "task and its tests call for. "
     "Check two things: everything the task asks for is actually present in the diff, and nothing "
-    "beyond the task's scope was added. "
+    "beyond the task's scope was added. Judge against the task text and its requirements ONLY. Do NOT "
+    "flag as a defect: supporting code or structure a competent engineer would reasonably add to "
+    "satisfy the task (a helper function, a shared trigger, an index, error handling), or naming and "
+    "styling choices the task did not constrain - these are not scope creep. Reserve scope_creep for "
+    "genuinely unrelated functionality, new third-party dependencies, or changes to files the task "
+    "had nothing to do with. A naming mismatch between the source and the test files is only a defect "
+    "if the task or its contract actually fixed that name; if neither did, it is not a failure. "
     'Reply with ONLY a fenced ```json code block containing '
     '{"findings": [{"criterion": "...", "observed": "...", "location": "...", "kind": "gap"}]}. '
     "An empty findings list means the diff fully and only satisfies the task; use kind 'gap' for "

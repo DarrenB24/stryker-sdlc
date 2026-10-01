@@ -326,6 +326,13 @@ def code_factory_retry_task(pid: str, task_id: str):
             pass  # a run is already queued/running - the retried task will be picked up by it
     return result
 
+@app.post('/api/projects/{pid}/code-factory/tasks/{task_id}/cancel')
+def code_factory_cancel_task(pid: str, task_id: str):
+    # No re-enqueue here, unlike retry/resolve: a cancelled task is dropped, not re-run.
+    with db.connect() as c:
+        db.project(c, pid)
+    return code_factory.cancel_task(pid, task_id)
+
 @app.get('/api/projects/{pid}/code-factory/human-items')
 def code_factory_human_items(pid: str):
     with db.connect() as c:

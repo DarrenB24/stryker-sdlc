@@ -1,17 +1,22 @@
 """Bridges the webapp's approved Design + Backlog into a real run of the
-`factory` package's multi-agent scheduler, against a freshly scaffolded
-local React + Express + Postgres starting point. Stack is fixed for now
-(build plan: Stryker's real tech-stack list comes later) so agents have
-something concrete and quick to run locally rather than guessing a stack.
+`factory` package's multi-agent scheduler, against an EMPTY git repository -
+the tasks themselves build the whole project (repo layout, config files,
+README, .gitignore, source). The factory no longer imposes a fixed stack:
+earlier it scaffolded a React+Express+Postgres starting point, but that fought
+the generated tasks whenever the design described a different layout (e.g. a
+task planning `backend/`/`db/` while the scaffold had `server/`, or a task to
+"add a README" when one already existed - the implementer then had nothing
+real to do and produced test-only diffs the checker rejected). An empty repo
+lets whatever the design/backlog actually describes be built as-is.
 
 Simplifications made to fit this into one working, honestly-scoped slice:
 - On the backlog-text path only (no manifest yet, see below): no
   dependency-mapper step is run, so those tasks have no ordering edges
   between them (fine for a first draft pass - real cross-task ordering is
   a later refinement, not needed to prove this pipeline out).
-- No build_command/test_command is wired up (nothing is installed in the
-  scaffold), so factory/gates.py's build/test gates report
-  'not_configured' rather than actually compiling/running anything.
+- No build_command/test_command is wired up (nothing is installed, and the
+  stack is whatever the tasks build), so factory/gates.py's build/test gates
+  report 'not_configured' rather than actually compiling/running anything.
 
 Units ARE proposed and assigned (see run()) - an earlier version of this
 skipped that step to save time, and every single task came back
@@ -41,89 +46,28 @@ import json, os, sqlite3, subprocess
 from pathlib import Path
 from . import db as workspace_db
 
-STACK_DESCRIPTION = "React (Vite) frontend + Node/Express API + local PostgreSQL (docker-compose)."
-
 def repo_dir(pid: str) -> Path:
     return workspace_db.data_dir() / 'code-factory' / pid / 'repo'
 
 def factory_data_dir(pid: str) -> Path:
     return workspace_db.data_dir() / 'code-factory' / pid / 'factory-data'
 
-_SCAFFOLD = {
-    '.gitignore': 'node_modules/\ndist/\n.env\n',
-    'README.md': (
-        '# {name}\n\nStarting point scaffolded by the Code Factory. Fixed stack for this run: '
-        + STACK_DESCRIPTION + '\n\n## Run locally\n\n```\ndocker compose up -d\ncd server && npm install && npm start\n'
-        'cd frontend && npm install && npm run dev\n```\n'
-    ),
-    'docker-compose.yml': (
-        "services:\n  postgres:\n    image: postgres:16\n    environment:\n"
-        "      POSTGRES_USER: app\n      POSTGRES_PASSWORD: app\n      POSTGRES_DB: app\n"
-        "    ports:\n      - '5432:5432'\n    volumes:\n      - pgdata:/var/lib/postgresql/data\n"
-        "volumes:\n  pgdata:\n"
-    ),
-    'server/package.json': json.dumps({
-        'name': 'server', 'private': True, 'type': 'module',
-        'scripts': {'start': 'node index.js'},
-        'dependencies': {'express': '^4.19.2', 'pg': '^8.12.0', 'cors': '^2.8.5'}
-    }, indent=2),
-    'server/index.js': (
-        "import express from 'express';\nimport cors from 'cors';\nimport pg from 'pg';\n\n"
-        "const app = express();\napp.use(cors());\napp.use(express.json());\n\n"
-        "const pool = new pg.Pool({\n  host: process.env.PGHOST || 'localhost',\n"
-        "  user: process.env.PGUSER || 'app',\n  password: process.env.PGPASSWORD || 'app',\n"
-        "  database: process.env.PGDATABASE || 'app',\n  port: Number(process.env.PGPORT) || 5432,\n});\n\n"
-        "app.get('/api/health', (_req, res) => res.json({ ok: true }));\n\n"
-        "const port = process.env.PORT || 4000;\napp.listen(port, () => console.log(`API listening on ${port}`));\n"
-    ),
-    'server/migrations/README.md': (
-        "# Migrations\n\nOne `.sql` file per migration, applied in filename order (e.g. "
-        "`0001_create_shops.sql`). A task that needs a schema change belongs here, not as "
-        "code embedded in `index.js`.\n"
-    ),
-    'frontend/package.json': json.dumps({
-        'name': 'frontend', 'private': True, 'type': 'module',
-        'scripts': {'dev': 'vite', 'build': 'vite build'},
-        'dependencies': {'react': '^18.3.1', 'react-dom': '^18.3.1'},
-        'devDependencies': {'vite': '^5.4.0', '@vitejs/plugin-react': '^4.3.1'}
-    }, indent=2),
-    'frontend/vite.config.js': (
-        "import { defineConfig } from 'vite';\nimport react from '@vitejs/plugin-react';\n"
-        "export default defineConfig({ plugins: [react()], server: { port: 5174 } });\n"
-    ),
-    'frontend/index.html': (
-        '<!doctype html>\n<html>\n<head><meta charset="utf-8"/><title>{name}</title></head>\n'
-        '<body><div id="root"></div><script type="module" src="/src/main.jsx"></script></body>\n</html>\n'
-    ),
-    'frontend/src/main.jsx': (
-        "import React from 'react';\nimport { createRoot } from 'react-dom/client';\nimport App from './App.jsx';\n"
-        "createRoot(document.getElementById('root')).render(<App />);\n"
-    ),
-    'frontend/src/App.jsx': (
-        "import React from 'react';\nexport default function App() {\n"
-        "  return <main style={{fontFamily:'sans-serif',padding:24}}>\n"
-        "    <h1>{name}</h1>\n    <p>Scaffolded by the Code Factory. Tasks from the approved backlog add real screens here.</p>\n"
-        "  </main>;\n}\n"
-    ),
-}
-
-def _write_scaffold(repo_root: Path, project_name: str):
-    for rel, content in _SCAFFOLD.items():
-        path = repo_root / rel
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content.replace('{name}', project_name))
-
 def _git(repo_root: Path, *args):
     return subprocess.run(['git', *args], cwd=repo_root, check=True, capture_output=True, text=True)
 
 def scaffold_and_commit(repo_root: Path, project_name: str) -> str:
+    """Create an EMPTY git repository - no stack, no files, just an initial
+    empty commit so there is a HEAD for the factory's per-task worktrees to
+    branch from. The tasks build everything (repo layout, config, README,
+    .gitignore, source) from scratch, matching whatever the design/backlog
+    describes rather than a fixed stack the factory imposes."""
     repo_root.mkdir(parents=True, exist_ok=True)
-    _write_scaffold(repo_root, project_name)
     _git(repo_root, 'init')
     _git(repo_root, 'config', 'user.email', 'code-factory@stryker.local')
     _git(repo_root, 'config', 'user.name', 'Code Factory')
-    _git(repo_root, 'add', '-A')
-    _git(repo_root, 'commit', '-m', 'Scaffold: React + Express + local Postgres starting point')
+    # --allow-empty: a commit with an empty tree - worktrees need a HEAD, but the
+    # working tree starts with nothing, so the first tasks genuinely create the project.
+    _git(repo_root, 'commit', '--allow-empty', '-m', 'Empty repository; tasks build the project from scratch')
     return subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=repo_root, capture_output=True, text=True).stdout.strip()
 
 def readiness(conn, pid: str) -> dict:
@@ -174,9 +118,28 @@ def _load_manifest_tasks(conn, pid: str):
         for path in item.get('write_scope') or []:
             unit_id = 'path:' + path
             unit_ids.append(unit_id)
-            unit_rows_by_id.setdefault(unit_id, {'id': unit_id, 'name': path, 'file_globs': [path]})
+            unit_rows_by_id.setdefault(unit_id, {'id': unit_id, 'name': path, 'file_globs': [_scope_to_glob(path)]})
         task_units[task_id] = unit_ids
     return tasks, edges, list(unit_rows_by_id.values()), task_units
+
+def _scope_to_glob(path: str) -> str:
+    """A write_scope entry is either a directory ('backend/auth/') or a specific file
+    ('backend/api/routes.py'). The factory's write allowlist matches with fnmatch against repo-
+    RELATIVE paths (no leading slash), where a bare directory path never matches a file inside it -
+    'backend/auth/' does NOT match 'backend/auth/mw.js'. A directory must become a recursive glob so
+    the implementer can actually create files in it; without this, every write was silently rejected
+    and tasks produced test-only diffs. (fnmatch's '*' spans '/', so 'backend/auth/**' matches files
+    at any depth.) Leading slashes (the manifest writes '/frontend/', '/README.md') are stripped so
+    the pattern is repo-relative like the paths it is matched against."""
+    p = path.strip().lstrip('/')
+    if any(ch in p for ch in '*?['):
+        return p  # already a glob
+    if p.endswith('/'):
+        return p + '**'
+    last = p.rsplit('/', 1)[-1]
+    if '.' in last:
+        return p  # a specific file
+    return p.rstrip('/') + '/**'
 
 async def _prepare(cfg, root, head, tasks: list[dict]):
     """Real architecture-unit proposal + task/unit assignment against the
@@ -212,7 +175,9 @@ def _prepare_from_manifest(tasks: list[dict], edges: list[tuple], unit_rows: lis
             fconn.execute(
                 'INSERT INTO units(id, name, description, file_globs, safety_class, status, source, created_at) '
                 "VALUES(?,?,?,?,NULL,'pending_human_approval','task_manifest_write_scope',?) "
-                'ON CONFLICT(id) DO NOTHING',
+                # DO UPDATE the file_globs (not DO NOTHING): a re-run must pick up corrected globs
+                # rather than keeping a prior run's stale ones. safety_class/status are left alone.
+                'ON CONFLICT(id) DO UPDATE SET file_globs=excluded.file_globs, name=excluded.name',
                 (u['id'], u['name'], 'Write scope from the implementation tasks manifest', factory_db.dump(u['file_globs']), factory_db.now()))
         for task_id, unit_ids in task_units_map.items():
             factory_backlog.set_units(fconn, task_id, unit_ids)
@@ -264,6 +229,13 @@ def run(pid: str) -> dict:
     cfg_data = json.loads(factory_config.DEFAULT_PATH.read_text())
     cfg_data['target_repo'] = {'kind': 'local_path', 'path': str(root)}
     cfg_data['limits']['max_parallel'] = 2
+    # cohort_size=1 (default is 5): these projects have no safety classification, so every unit is
+    # treated as the strict path where a dependent waits for its dependency to be CERTIFIED (not just
+    # merged), and certification only runs when a cohort of N merges closes. With a dependency chain
+    # (TASK-002 needs TASK-001 certified, etc.) and N=5, the chain deadlocks: nothing past the first
+    # mergeable task can ever start, because 5 tasks can't merge while each waits on the previous being
+    # certified. Certifying after every single merge keeps certification in step with the chain.
+    cfg_data['limits']['cohort_size'] = 1
     cfg = factory_config.Config(cfg_data, factory_config.DEFAULT_PATH)
 
     if manifest_edges is not None:
@@ -368,6 +340,28 @@ def retry_task(pid: str, task_id: str) -> dict:
         conn.execute("UPDATE tasks SET status='pending', retries=0, updated_at=? WHERE id=?", (factory_db.now(), task_id))
         conn.execute('DELETE FROM locks WHERE task_id=?', (task_id,))
     return {'task_id': task_id, 'status': 'pending'}
+
+def cancel_task(pid: str, task_id: str) -> dict:
+    """Permanently drop a task from this run without answering it. Unlike
+    retry_task/resolve_human_item (which put a task back to 'pending'), this
+    sets it to 'cancelled' - graph.ready_tasks() only ever schedules
+    'pending', so a cancelled task is never run again and leaves the
+    'needs a human' list. For a task the factory can't build at all (e.g. it
+    targets a stack this run didn't scaffold), where answering it would only
+    make the agent guess. Already-merged work is kept."""
+    os.environ['FACTORY_DATA_DIR'] = str(factory_data_dir(pid))
+    from factory import db as factory_db
+    factory_db.init()
+    with factory_db.connect() as conn:
+        row = conn.execute('SELECT status FROM tasks WHERE id=?', (task_id,)).fetchone()
+        if not row:
+            raise LookupError('Task not found.')
+        if row['status'] == 'merged':
+            raise ValueError('This task already merged; it cannot be cancelled.')
+        conn.execute("UPDATE change_requests SET status='resolved' WHERE task_id=? AND status='open'", (task_id,))
+        conn.execute("UPDATE tasks SET status='cancelled', updated_at=? WHERE id=?", (factory_db.now(), task_id))
+        conn.execute('DELETE FROM locks WHERE task_id=?', (task_id,))
+    return {'task_id': task_id, 'status': 'cancelled'}
 
 def open_in_vscode(pid: str) -> dict:
     path = repo_dir(pid)

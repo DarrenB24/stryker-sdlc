@@ -146,6 +146,14 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
             await attempt_merge(task_id, wt_path)
         return verdict
 
+    # Startup certification sweep: a resumed run may have merges from a previous (interrupted)
+    # invocation that never got their cohort integration check — nothing re-merges them, so without
+    # this their dependents would never see them as certified and the run would stall immediately.
+    # Certify everything already merged-but-unchecked before the main loop. (A no-op on a fresh run.)
+    while await integration.maybe_run_check(integration_lock, db.uid(), config, repo_root,
+                                            build_command, test_command):
+        pass
+
     while True:
         await drain_queued()
 

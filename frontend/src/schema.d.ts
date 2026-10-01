@@ -1972,6 +1972,12 @@ export interface components {
             action_label: string;
             /** Needs You */
             needs_you?: string[];
+            /**
+             * Scope
+             * @default techspec
+             * @enum {string}
+             */
+            scope: "urs" | "techspec";
         };
         /** ReadinessView */
         ReadinessView: {
