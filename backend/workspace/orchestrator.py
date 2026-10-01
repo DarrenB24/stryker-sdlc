@@ -223,7 +223,7 @@ def _dependency_results(c,job):
 
 def merge_requirements(analyses,urs_ids):
     """Deterministic fan-in: analysts own disjoint concerns, so TRs concatenate in role order and near-duplicates merge."""
-    items=[];dropped=[]
+    items=[];dropped=[];refs={}
     for r in analyses:
         for tr in r['analysis']['technical_requirements']:
             parents=sorted({p for p in tr.get('parent_ids',[]) if p in urs_ids})
