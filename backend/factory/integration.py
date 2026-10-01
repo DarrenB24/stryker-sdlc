@@ -1,11 +1,12 @@
 from pydantic import BaseModel, Field
-from . import db, worktree, agent, jsonreply, gates as gates_module, recovery
+from . import db, worktree, agent, jsonreply, gates as gates_module, recovery, review_policy
 
 class IntegrationFinding(BaseModel):
     criterion: str
     observed: str
     location: str = ''
     kind: str = 'gap'
+    severity: str = ''
 
 class IntegrationReport(BaseModel):
     findings: list[IntegrationFinding] = Field(default_factory=list)
@@ -18,7 +19,8 @@ SYSTEM = (
     "duplicated or contradictory behavior across them — not problems the test results already speak "
     "to directly, which you should take at face value rather than re-litigate. "
     'Reply with ONLY a fenced ```json code block containing '
-    '{"findings": [{"criterion": "...", "observed": "...", "location": "...", "kind": "gap"}]}. '
+    '{"findings": [{"criterion": "...", "observed": "...", "location": "...", "kind": "gap", '
+    '"severity": "blocking"}]}. '
     "An empty findings list is a valid answer when the cohort integrates cleanly."
 )
 
@@ -87,13 +89,16 @@ async def _check_cohort(run_id: str, config, repo_root, cohort: list[dict],
         task_lines = '\n'.join(f"- {tid}: {task_rows.get(tid, '(unknown task)')}" for tid in covered_task_ids)
         prompt = (f"Cohort tasks:\n{task_lines}\n\nGate results: {gate_results}\n\n"
                   "Review this integration checkpoint.")
-        reply = await agent.run_agent(run_id, 'integration_checker', config, SYSTEM, prompt, {}, max_turns=4)
+        system = SYSTEM + review_policy.checker_instructions(config)
+        reply = await agent.run_agent(run_id, 'integration_checker', config, system, prompt, {}, max_turns=4)
         checker_findings = IntegrationReport.model_validate(jsonreply.extract(reply)).findings
     finally:
         worktree.remove(wt)
 
-    all_findings = gate_findings + [f.model_dump() for f in checker_findings]
-    passed = gates_module.gates_pass(gate_results) and not all_findings
+    all_findings = gate_findings + [review_policy.classify(config, f.model_dump()) for f in checker_findings]
+    # Advisory findings are kept in the record but don't fail the checkpoint, pause merges or
+    # spawn a fix task (review_policy.py).
+    passed = gates_module.gates_pass(gate_results) and not review_policy.blocking(all_findings)
     result = 'pass' if passed else 'fail'
 
     with db.connect() as conn:
@@ -111,7 +116,8 @@ async def _check_cohort(run_id: str, config, repo_root, cohort: list[dict],
     if not passed:
         blamed_task_id = await recovery.bisect_cohort(config, repo_root, cohort, build_command, test_command)
         blamed_commit = next(m['merge_commit'] for m in cohort if m['task_id'] == blamed_task_id)
-        findings_summary = '\n'.join(f"- {f.get('criterion', '')}: {f.get('observed', '')}" for f in all_findings)
+        findings_summary = '\n'.join(f"- {f.get('criterion', '')}: {f.get('observed', '')}"
+                                     for f in review_policy.blocking(all_findings))
         with db.connect() as conn:
             fix_task_id, flagged = recovery.handle_integration_failure(
                 conn, repo_root, blamed_task_id, blamed_commit, findings_summary, config)

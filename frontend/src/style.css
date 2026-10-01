@@ -279,3 +279,8 @@ input[type=checkbox]{accent-color:#171717}
 .document-issues-waived .document-issue{padding:10px 0}
 .document-issue.waived{opacity:.8}
 .document-issue.waived small{display:block;font-size:11px;color:#6b5a3a;margin:2px 0 4px}
+.code-factory-advisory{font-style:normal;cursor:help}
+.code-factory-blocker{display:block;margin-top:2px;font-style:normal;color:#b42318;white-space:normal}
+/* The 34px width is for icon buttons; the labelled review buttons must size to their text. */
+.word-editor-toolbar .change-review-actions button{width:auto;white-space:nowrap}
+.word-editor-toolbar .addition-summary{white-space:nowrap}

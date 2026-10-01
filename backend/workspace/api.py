@@ -448,7 +448,17 @@ def generate_backlog_layer(pid:str,value:BacklogLayerInput):
         latest=c.execute("SELECT upstream FROM artifacts WHERE project_id=? AND stage='backlog' ORDER BY version DESC LIMIT 1",(pid,)).fetchone()
         tr_ids={t['id'] for t in payload['technical_requirements']}|(service.upstream_tr_ids(c,db.decode(latest['upstream']) or [],'backlog') if latest else set())
         validated=service.validate_stage(value.draft.model_dump(),payload['urs'],tr_ids,'backlog')
-    return ai.generate_backlog_layer(payload,validated,value.layer)
+    return _backlog_layer_generator()(payload,validated,value.layer)
+
+def _backlog_layer_generator():
+    """This is the one model call made inside a request rather than by the worker, so the fixture
+    worker can't answer it. SDLC_FIXTURE_AI (set by scripts/demo.mjs and scripts/e2e.mjs) routes it to
+    the same fictional fixtures; nothing else reads that variable."""
+    if not os.getenv('SDLC_FIXTURE_AI'):return ai.generate_backlog_layer
+    import importlib.util
+    spec=importlib.util.spec_from_file_location('fixture_worker',db.ROOT/'scripts'/'fixture_worker.py')
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    return module.backlog_layer
 
 @app.delete('/api/projects/{pid}/backlog')
 def delete_backlog(pid:str):

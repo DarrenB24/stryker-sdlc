@@ -1,6 +1,6 @@
 import asyncio, shutil, subprocess
 from pydantic import BaseModel, Field
-from . import (db, worktree, tools, agent, jsonreply, test_author as test_author_module,
+from . import (db, worktree, tools, agent, jsonreply, review_policy, test_author as test_author_module,
                checker as checker_module, gates as gates_module, verdict as verdict_module)
 
 class ChangePlan(BaseModel):
@@ -182,6 +182,9 @@ async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: st
     implementer_prompt = (
         _context_pack(row, unit_rows, prior_findings) +
         f"\n\nApproved change plan — approach: {plan.approach}\nFiles to change: {', '.join(plan.files_to_change)}\n\n"
+        # The same contract text the blind test author writes its tests against. Without it the
+        # implementer had to invent names, and tests and code disagreed on exports almost every time.
+        f"Interface contract (use these exact names; the tests are written against them):\n{contracts_text}\n\n"
         "Implement the change.")
 
     async def run_implementer():
@@ -221,8 +224,12 @@ async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: st
     diff_text = _diff_text(impl_wt, base_commit)
     checker_findings = await checker_module.check(run_id, config, row, diff_text, gate_results)
 
+    # Scope violations are code-detected and always block; the checker's findings carry the
+    # severity review_policy gave them. Only blocking findings fail the task — advisory ones
+    # are saved with the verdict for a human to read.
+    scope_findings = [dict(f, severity='blocking') for f in scope_findings]
     all_findings = scope_findings + gate_findings + [f.model_dump() for f in checker_findings]
-    passed = gates_module.gates_pass(gate_results) and not all_findings
+    passed = gates_module.gates_pass(gate_results) and not review_policy.blocking(all_findings)
     result = verdict_module.Verdict(
         task_id=task_id, attempt=attempt, result='pass' if passed else 'fail',
         findings=[verdict_module.Finding(**f) for f in all_findings], gates=gate_results)

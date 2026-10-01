@@ -54,16 +54,59 @@ def test_a_broken_change_fails_with_a_specific_finding(calc_repo):
     finally:
         worktree.remove(wt)
 
+def _config(mode):
+    cfg = config.load()
+    cfg.data['review_policy'] = {'mode': mode}
+    return cfg
+
 def test_new_dependency_manifest_change_is_flagged_and_routed(calc_repo):
     repo, head = calc_repo
     wt = worktree.create(repo, 'gate-task-3', head)
     try:
         (wt.path / 'requirements.txt').write_text('pytest\nsome-new-unreviewed-package\n')
-        cfg = config.load()
-        gate_results, raw = gates.run_gates(wt, head, cfg, None, build_command=None, test_command=TEST_CMD)
+        gate_results, raw = gates.run_gates(wt, head, _config('strict'), None, build_command=None, test_command=TEST_CMD)
         assert gate_results['new_dependency_check'] == 'fail'
         findings = gates.findings_from_gates(gate_results, raw)
-        assert any(f['kind'] == 'scope_creep' for f in findings)
+        assert any(f['kind'] == 'scope_creep' and f['severity'] == 'blocking' for f in findings)
+    finally:
+        worktree.remove(wt)
+
+def test_functional_review_reports_a_new_dependency_without_failing(calc_repo):
+    repo, head = calc_repo
+    wt = worktree.create(repo, 'gate-task-3f', head)
+    try:
+        (wt.path / 'requirements.txt').write_text('pytest\nsome-new-unreviewed-package\n')
+        gate_results, raw = gates.run_gates(wt, head, _config('functional'), None, build_command=None, test_command=TEST_CMD)
+        assert gate_results['new_dependency_check'] == 'advisory'
+        assert gates.gates_pass(gate_results)
+        findings = gates.findings_from_gates(gate_results, raw)
+        assert [(f['kind'], f['severity']) for f in findings] == [('scope_creep', 'advisory')]
+    finally:
+        worktree.remove(wt)
+
+def test_a_changed_file_that_does_not_parse_fails_the_syntax_gate(calc_repo):
+    repo, head = calc_repo
+    wt = worktree.create(repo, 'gate-task-5', head)
+    try:
+        (wt.path / 'calc.py').write_text('def add(a, b)\n    return a + b\n')
+        (wt.path / 'settings.json').write_text('{"port": 3000,}')
+        gate_results, raw = gates.run_gates(wt, head, _config('functional'), None, build_command=None, test_command=None)
+        assert gate_results['syntax'] == 'fail'
+        assert not gates.gates_pass(gate_results)
+        findings = gates.findings_from_gates(gate_results, raw)
+        assert sorted(f['location'] for f in findings) == ['calc.py', 'settings.json']
+        assert all(f['severity'] == 'blocking' for f in findings)
+        assert not list(wt.path.glob('*.syntaxcheck'))
+    finally:
+        worktree.remove(wt)
+
+def test_the_syntax_gate_is_not_configured_when_nothing_checkable_changed(calc_repo):
+    repo, head = calc_repo
+    wt = worktree.create(repo, 'gate-task-6', head)
+    try:
+        (wt.path / 'notes.md').write_text('# notes\n')
+        gate_results, _ = gates.run_gates(wt, head, _config('functional'), None, build_command=None, test_command=None)
+        assert gate_results['syntax'] == 'not_configured'
     finally:
         worktree.remove(wt)
 

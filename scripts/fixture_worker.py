@@ -216,6 +216,39 @@ def analyst(payload):
     return {"summary": f"Fictional {payload['role_label']} analysis of URS requirements.", "technical_requirements": trs, "decisions": decisions, "questions": questions, "assumptions": []}
 
 
+# Fictional, domain-shaped content so a demo reads like a project rather than placeholders.
+COMPONENTS = {"process": "Request workflow service", "integration": "Identity provider adapter", "security": "Access control",
+              "audit_compliance": "Audit trail store", "performance": "Status page performance", "data": "Request data store",
+              "operations": "Monitoring and alerting"}
+STAGE_SUMMARY = {
+    "design": "A web application with a request API, a workflow service and a relational store; sign-in is delegated to the corporate identity provider.",
+    "backlog": "Epics grouped by the components in the design; stories and tasks are generated beneath them.",
+    "code": "Three tasks with disjoint write scopes so coding agents can run them in parallel.",
+    "qa": "One test case per user and non-functional requirement. Nothing has been executed yet.",
+    "documentation": "Functional and technical design summary for reviewers and maintainers.",
+    "handoff": "Runbook and configuration checklist for the operations team."}
+STAGE_SECTIONS = {
+    "design": [("Architecture", "Browser UI -> Request API -> workflow service -> request database; access control checks every action and every change is written to an append-only audit trail.")],
+    "code": [("Repository layout", "backend/requests/ holds routing logic, backend/api/ the HTTP endpoints, frontend/status/ the requester status page.")],
+    "documentation": [("Intended behaviour", "Requesters submit requests and follow their status; operations managers assign and reassign approvers."),
+                      ("Interfaces", "REST API behind corporate single sign-on (SAML).")],
+    "handoff": [("Runbook", "Restart the API service, then confirm the status page loads within the agreed target."),
+                ("Configuration checklist", "Identity provider metadata, session timeout, retention period, audit trail storage.")]}
+DESIGN_DIAGRAM = """flowchart LR
+  R[Requester] --> UI[Intake and status UI]
+  M[Operations manager] --> UI
+  UI --> API[Request API]
+  API --> AC[Access control]
+  AC --> IDP[Corporate identity provider]
+  API --> WF[Request workflow service]
+  WF --> DB[(Request database)]
+  WF --> AUD[(Append-only audit trail)]"""
+
+
+def _component(tr):
+    return COMPONENTS.get(tr.get("concern", ""), "Request handling")
+
+
 def run_stage(payload):
     stage = payload["stage"]; urs = payload["urs"]
     requirement_ids = [r["id"] for r in urs["user_requirements"] + urs["non_functional_requirements"] if r.get("id")]
@@ -226,20 +259,55 @@ def run_stage(payload):
         return {"id": identifier, "title": title, "description": extra.pop("description", title + "."), "requirement_ids": extra.pop("reqs", first),
                 "technical_requirement_ids": extra.pop("trs", trs[:1]), "acceptance_criteria": "Given a submitted request, when it is processed, then the outcome is visible.",
                 "expected_result": "Outcome recorded", "execution_status": "Not run", **extra}
-    items = [item(f"{stage.upper()}-00{n}", f"{stage.title()} item for {tr or 'the URS'}", trs=[tr] if tr else []) for n, tr in enumerate(trs[:3] or [""], 1)]
+    tr_rows = payload["technical_requirements"][:4]
+    items = [item(f"{stage.upper()}-00{n}", f"{_component(tr)} ({tr['id']})", trs=[tr["id"]], reqs=tr.get("requirement_ids") or first,
+                  description=f"Delivers {tr['id']}: {tr['description']}") for n, tr in enumerate(tr_rows, 1)] or [item(f"{stage.upper()}-001", "Request handling", trs=[])]
     proposals = []
     if stage == "qa":
         items = [item(f"TC-{n:03d}", f"Verify {rid}", reqs=[rid], trs=[]) for n, rid in enumerate(requirement_ids, 1)]
+    if stage == "backlog":
+        # The planning canvas groups items by their EPIC:/US:/TASK: title prefix, as the real
+        # prompt requires; the first generation creates epics only.
+        items = [item(f"BL-{n:03d}", f"EPIC: {_component(tr)}", trs=[tr["id"]], reqs=tr.get("requirement_ids") or first,
+                      description=f"Everything needed to deliver {tr['id']}: {tr['description']}") for n, tr in enumerate(tr_rows, 1)] or [item("BL-001", "EPIC: Request handling", trs=[])]
     if stage == "code":
-        items = [item("TASK-001", "Request routing service", write_scope=["backend/requests/"], checks=["pytest tests/test_routing.py"]),
-                 item("TASK-002", "Routing API endpoint", depends_on=["TASK-001"], write_scope=["backend/api/routes.py"], checks=["pytest tests/test_routes.py"], trs=trs[1:2]),
-                 item("TASK-003", "Status page view", write_scope=["frontend/status/"], checks=["npm test -- status"], trs=trs[2:3])]
+        items = [item("TASK-001", "Request routing service", write_scope=["backend/requests/"], checks=["pytest backend/requests/tests"],
+                      description="Create the Python package backend/requests/ with routing.py exposing route_request(request: dict, reviewers: list[str]) -> str, "
+                                  "which returns the reviewer with the fewest open requests and raises ValueError when reviewers is empty."),
+                 item("TASK-002", "Routing API endpoint", depends_on=["TASK-001"], write_scope=["backend/api/"], checks=["pytest backend/api/tests"], trs=trs[1:2],
+                      description="Create backend/api/routes.py with a Flask blueprint named api exposing POST /api/requests that validates a JSON body "
+                                  "{title, requester}, calls backend.requests.routing.route_request and returns 201 with {id, assigned_to}; a missing field returns 400."),
+                 item("TASK-003", "Status page view", write_scope=["frontend/status/"], checks=["node --test frontend/status"], trs=trs[2:3],
+                      description="Create frontend/status/index.html and status.js. status.js exports renderStatus(requests) returning an HTML list of each request's "
+                                  "title and status, and the page fetches GET /api/requests and renders the result.")]
     if stage in ("design", "backlog") and not any(d["key"] == "data.retention_period" for d in payload["decisions"]):
         proposals = [_decision("data.retention_period", "data", "How long are closed requests retained?", "7 years" if stage == "design" else "10 years", "property", impact="high",
                                rationale="Archiving and deletion depend on it.")]
-    return {"draft": {"title": stage.title() + " draft", "summary": "Fictional parallel draft.", "sections": [{"term": "Approach", "acronym": "", "definition": "Derived from the frozen URS and technical specification."}],
-                      "items": items, "assumptions": [], "open_issues": [], "diagram": ""},
+    sections = [{"term": term, "acronym": "", "definition": text} for term, text in STAGE_SECTIONS.get(stage, [("Approach", "Derived from the frozen URS and technical specification.")])]
+    return {"draft": {"title": stage.title() + " draft", "summary": STAGE_SUMMARY.get(stage, "Fictional parallel draft."), "sections": sections,
+                      "items": items, "assumptions": ["Fictional demonstration content."], "open_issues": [], "diagram": DESIGN_DIAGRAM if stage == "design" else ""},
             "proposed_decisions": proposals, "applied_decisions": [d["ref"] for d in payload["decisions"] if d["status"] == "decided"]}
+
+
+def backlog_layer(payload, draft, layer):
+    """Fictional counterpart of ai.generate_backlog_layer, used by the API when SDLC_FIXTURE_AI is set:
+    two user stories under each epic, or two tasks under each story, keeping edited items as they are."""
+    def child(parent, prefix, n, title):
+        return {**parent, "id": f"{parent['id']}-{prefix}{n}", "title": f"{prefix}: {title}",
+                "description": title + ".", "derived": False, "rationale": ""}
+    items = [i for i in draft["items"] if not i["title"].startswith("TASK:") and (layer != "stories" or i["title"].startswith("EPIC:"))]
+    result = []
+    for i in items:
+        result.append(i)
+        name = i["title"].split(":", 1)[-1].strip()
+        if layer == "stories" and i["title"].startswith("EPIC:"):
+            result += [child(i, "US", 1, f"As a requester, I want {name.lower()} so that my request moves forward"),
+                       child(i, "US", 2, f"As an operations manager, I want to oversee {name.lower()}")]
+        if layer != "stories" and i["title"].startswith("US:"):
+            result += [child(i, "TASK", 1, f"Implement the service logic for: {name}"),
+                       child(i, "TASK", 2, f"Add the API endpoint and tests for: {name}")]
+    time.sleep(float(os.getenv("FIXTURE_DELAY", "0")))
+    return {**draft, "items": result}
 
 
 def critic(payload):

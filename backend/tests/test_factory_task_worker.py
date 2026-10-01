@@ -245,3 +245,28 @@ def test_an_out_of_scope_write_that_bypasses_the_tool_wrapper_is_still_caught(
 
     assert result.result == 'fail'
     assert any(f.kind == 'contract_violation' and 'rogue_outside_unit.py' in f.observed for f in result.findings)
+
+
+def test_the_implementer_is_given_the_same_contract_as_the_test_author(factory_env, calc_repo, calc_task, monkeypatch):
+    # The implementer is told to use the contract's exact names, so it must actually receive the
+    # contract: without it, it invented its own names and the blind tests failed against them.
+    repo, head = calc_repo
+    prompts = {}
+    fake_client = _fake_client({
+        'plan': [_FakeResponse(output=[], output_text=PLAN_JSON)],
+        'implementer': [_write_file_call('calc.py', 'def add(a, b):\n    return a + b\n'), FINAL_MESSAGE],
+        'test_author': _default_test_author_turns(),
+        'checker': [_FakeResponse(output=[], output_text=NO_FINDINGS_JSON)],
+    })
+    original = fake_client.responses.create
+    def recording_create(**kwargs):
+        for key, marker in MARKERS.items():
+            if marker in kwargs.get('instructions', '') and key not in prompts:
+                prompts[key] = json.dumps(kwargs.get('input', ''))
+        return original(**kwargs)
+    fake_client.responses.create = recording_create
+    monkeypatch.setattr(ai, 'client', lambda: fake_client)
+    asyncio.run(task_worker.run_task(db.uid(), config.load(), calc_task, repo, head, test_command=TEST_CMD))
+    contract = 'add(a, b) raises TypeError if a or b is not int/float.'
+    assert contract in prompts['test_author']
+    assert contract in prompts['implementer']

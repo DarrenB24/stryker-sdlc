@@ -11,6 +11,10 @@
     "cohort_close_policy": "count"
   },
   "starting_policy": "class_a_only",
+  "review_policy_status": "temporary relaxation (see TODO.md) - 'functional' fails a task only on blocking findings; set 'strict' to fail on any finding",
+  "review_policy": {
+    "mode": "functional"
+  },
   "sandbox": {
     "mode": "worktree_path_allowlist"
   },

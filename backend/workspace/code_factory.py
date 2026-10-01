@@ -236,6 +236,13 @@ def run(pid: str) -> dict:
     # mergeable task can ever start, because 5 tasks can't merge while each waits on the previous being
     # certified. Certifying after every single merge keeps certification in step with the chain.
     cfg_data['limits']['cohort_size'] = 1
+    # SDLC_FACTORY_BACKEND=claude-cli runs every role through the Claude Code CLI instead of the
+    # Azure deployment (factory/provider.py's role-scoped ClaudeCLI* backends); SDLC_FACTORY_MODEL
+    # picks its model (e.g. 'sonnet'), otherwise the CLI's own default.
+    if os.getenv('SDLC_FACTORY_BACKEND', '').strip() == 'claude-cli':
+        from factory.provider import CLAUDE_CLI_ROLE_PROVIDERS
+        for name, role in cfg_data['roles'].items():
+            role.update(provider=CLAUDE_CLI_ROLE_PROVIDERS[name], model=os.getenv('SDLC_FACTORY_MODEL', '').strip() or None)
     cfg = factory_config.Config(cfg_data, factory_config.DEFAULT_PATH)
 
     if manifest_edges is not None:
@@ -243,6 +250,7 @@ def run(pid: str) -> dict:
     else:
         asyncio.run(_prepare(cfg, root, head, tasks))
     results = asyncio.run(scheduler.run_ready_tasks(cfg, root, head, build_command=None, test_command=None, max_parallel=2))
+    show_merged_code(root)
     return {task_id: verdict.result for task_id, verdict in results.items()}
 
 def status(pid: str) -> dict:
@@ -260,10 +268,21 @@ def status(pid: str) -> dict:
         tasks = [dict(r) for r in conn.execute(
             'SELECT id, backlog_text, status, retries FROM tasks ORDER BY created_at')]
         merged = {r['task_id'] for r in conn.execute('SELECT task_id FROM merges')}
+        latest = {}
+        for r in conn.execute('SELECT task_id, findings FROM verdicts ORDER BY task_id, attempt'):
+            latest[r['task_id']] = json.loads(r['findings'] or '[]')  # ascending attempt -> last wins
     finally:
         conn.close()
     for t in tasks:
         t['merged'] = t['id'] in merged
+        # Why the latest attempt failed (blocking) and what a reviewer may still want to read
+        # (advisory, never blocks - see factory/review_policy.py). Verdicts saved before
+        # severity existed have none, and every finding blocked then.
+        findings = latest.get(t['id'], [])
+        t['blocking'] = [f"{f.get('criterion', '')}: {f.get('observed', '')}"[:300]
+                         for f in findings if f.get('severity', 'blocking') == 'blocking']
+        t['advisory'] = [f"{f.get('criterion', '')}: {f.get('observed', '')}"[:300]
+                         for f in findings if f.get('severity') == 'advisory']
     return {'started': True, 'tasks': tasks, 'repo_path': str(repo_dir(pid))}
 
 def list_human_items(pid: str) -> list[dict]:
@@ -287,7 +306,8 @@ def list_human_items(pid: str) -> list[dict]:
             latest = conn.execute('SELECT findings FROM verdicts WHERE task_id=? ORDER BY attempt DESC LIMIT 1',
                                    (r['id'],)).fetchone()
             findings = json.loads(latest['findings']) if latest and latest['findings'] else []
-            reason = ' · '.join(f"{f.get('criterion', '')}: {f.get('observed', '')}" for f in findings)[:600]
+            reason = ' · '.join(f"{f.get('criterion', '')}: {f.get('observed', '')}" for f in findings
+                                if f.get('severity', 'blocking') == 'blocking')[:600]
             items.append({'kind': 'escalated', 'task_id': r['id'], 'title': r['backlog_text'].split('\n')[0],
                           'reason': reason or 'Exceeded the retry cap; no findings were recorded.'})
     finally:
@@ -363,12 +383,48 @@ def cancel_task(pid: str, task_id: str) -> dict:
         conn.execute('DELETE FROM locks WHERE task_id=?', (task_id,))
     return {'task_id': task_id, 'status': 'cancelled'}
 
+def show_merged_code(repo_root: Path) -> dict:
+    """Fast-forward the repo's own checked-out branch to the integration branch. Merges only
+    move the factory-integration ref (the work happens in separate worktrees), so without this
+    the repo folder stays at the empty first commit and looks as if nothing was produced.
+    Fast-forward only: if someone committed in the folder by hand, report it, don't overwrite."""
+    has_integration = subprocess.run(['git', 'rev-parse', '--verify', '--quiet', 'factory-integration'],
+                                     cwd=repo_root, capture_output=True, text=True).returncode == 0
+    if not has_integration:
+        return {'synced': False, 'error': 'Nothing has merged yet.'}
+    result = subprocess.run(['git', 'merge', '--ff-only', 'factory-integration'], cwd=repo_root,
+                            capture_output=True, text=True)
+    if result.returncode != 0:
+        return {'synced': False, 'error': (result.stderr or result.stdout).strip()[-500:]}
+    return {'synced': True}
+
+VSCODE_CLI_CANDIDATES = [
+    '/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code',
+    str(Path.home() / 'Applications/Visual Studio Code.app/Contents/Resources/app/bin/code'),
+]
+
+def _vscode_command() -> list[str]:
+    """`code` on PATH, else the CLI inside the macOS app bundle (installing the shell command is
+    an optional VS Code step), else macOS `open`."""
+    import shutil
+    found = shutil.which('code') or next((c for c in VSCODE_CLI_CANDIDATES if Path(c).exists()), None)
+    if found:
+        return [found]
+    if shutil.which('open'):
+        return ['open', '-a', 'Visual Studio Code']
+    raise FileNotFoundError("VS Code's 'code' command was not found. In VS Code, run "
+                            "'Shell Command: Install code command in PATH'.")
+
 def open_in_vscode(pid: str) -> dict:
     path = repo_dir(pid)
     if not path.exists():
         raise LookupError('The code factory repo does not exist yet.')
+    sync = show_merged_code(path)
     try:
-        subprocess.run(['code', str(path)], check=True, capture_output=True, timeout=10, text=True)
-        return {'opened': True}
+        subprocess.run([*_vscode_command(), str(path)], check=True, capture_output=True, timeout=20, text=True)
     except Exception as e:
         return {'opened': False, 'error': str(e)}
+    result = {'opened': True, 'path': str(path)}
+    if not sync['synced']:
+        result['warning'] = sync['error']
+    return result

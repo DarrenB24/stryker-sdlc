@@ -1,3 +1,4 @@
+from pathlib import Path
 import asyncio
 import pytest
 from factory import db, config, agent, provenance
@@ -40,10 +41,23 @@ def test_delegating_backend_runs_once_and_logs_one_provenance_entry(
     assert entries[0]['agent_role'] == 'fake_cli_role'
     assert entries[0]['tool_calls'] == [{'name': 'cli_agent_run', 'args': {'cwd': str(tmp_path)}}]
 
-def test_delegating_backend_requires_a_working_directory(cfg_with_fake_cli_role, monkeypatch):
-    monkeypatch.setitem(BACKENDS, 'fake_cli', _FakeDelegatingBackend)
-    with pytest.raises(ValueError, match='cwd'):
-        asyncio.run(agent.run_agent(db.uid(), 'fake_cli_role', cfg_with_fake_cli_role, 'sys', 'task', {}))
+def test_a_pure_text_role_on_a_delegating_backend_runs_in_an_empty_scratch_directory(cfg_with_fake_cli_role, monkeypatch):
+    seen = {}
+    class Recording(_FakeDelegatingBackend):
+        async def run(self, cwd, task):
+            seen['cwd'] = cwd
+            seen['contents'] = list(Path(cwd).iterdir())
+            return 'ok'
+    monkeypatch.setitem(BACKENDS, 'fake_cli', Recording)
+    assert asyncio.run(agent.run_agent(db.uid(), 'fake_cli_role', cfg_with_fake_cli_role, 'sys', 'task', {})) == 'ok'
+    assert seen['contents'] == []
+    assert not Path(seen['cwd']).exists()  # removed once the call returns
+
+def test_every_factory_role_has_a_claude_cli_provider():
+    from factory import config
+    from factory.provider import CLAUDE_CLI_ROLE_PROVIDERS
+    assert set(CLAUDE_CLI_ROLE_PROVIDERS) == set(config.load().data['roles'])
+    assert all(name in BACKENDS for name in CLAUDE_CLI_ROLE_PROVIDERS.values())
 
 def test_role_modules_never_choose_the_backend_kind_themselves():
     # The actual "modular" guarantee: agent.run_agent is the *only* place

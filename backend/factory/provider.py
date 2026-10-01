@@ -1,4 +1,5 @@
-import asyncio, json
+import asyncio, json, os, shutil
+from pathlib import Path
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from workspace import ai as workspace_ai
@@ -106,45 +107,96 @@ class AzureBackend(ToolCallingBackend):
         for call_id, output, _ in results:
             self.input.append({'type': 'function_call_output', 'call_id': call_id, 'output': output})
 
+def claude_cli_path() -> str:
+    """CLAUDE_CLI_PATH, else `claude` on PATH, else the binary bundled with the VS Code
+    extension (newest version first)."""
+    configured = os.getenv('CLAUDE_CLI_PATH', '').strip()
+    if configured:
+        return configured
+    found = shutil.which('claude')
+    if found:
+        return found
+    bundled = sorted(Path.home().glob('.vscode/extensions/anthropic.claude-code-*/resources/native-binary/claude'))
+    if bundled:
+        return str(bundled[-1])
+    raise RuntimeError('Claude Code CLI not found: install it, or set CLAUDE_CLI_PATH to its executable.')
+
 class ClaudeCLIBackend(DelegatingBackend):
-    """Reference template for delegating a role to the Claude Code CLI
-    instead of a raw API call. NOT registered in BACKENDS by default — the
-    exact flags/output shape below should be verified against the installed
-    CLI version before opting a role into it (see register_backend()).
+    """Delegates a role to the Claude Code CLI in headless mode ('claude -p'), verified
+    against CLI 2.1.287. The CLI runs its own tool loop with the role's worktree as cwd and
+    returns one final report.
 
-    Runs headless ('claude -p ...') with the worktree as its cwd, and
-    returns its final text report; the CLI's own tool loop replaces
-    agent.py's loop entirely for this call. Token/cost accounting from the
-    CLI's own JSON output isn't parsed into provenance yet — that's a
-    'not implemented', not a 'doesn't exist': --output-format json does
-    return cost/usage fields, wiring them in is future work.
+    Each subclass fixes its tool set with --tools, which removes every other built-in tool
+    rather than asking for restraint. Writes are auto-accepted inside cwd only
+    (acceptEdits); in -p mode anything needing approval, including an edit outside cwd, is
+    denied. Bash is never offered, so a role can't reach outside its worktree through a
+    shell. User/project settings, hooks and MCP servers are not loaded, so this machine's
+    own Claude Code setup doesn't leak into factory runs. worktree.allowlist_violations()
+    and test_author.changed_test_files() still check the result on disk afterwards.
     """
+    tools = ''
+    permission_mode = 'dontAsk'
+    timeout_seconds = 900
 
-    def __init__(self, model: str | None, system: str,
-                 allowed_tools: str | None = None, disallowed_tools: str | None = None):
+    def __init__(self, model: str | None, system: str):
         super().__init__(model, system)
-        self.allowed_tools = allowed_tools
-        self.disallowed_tools = disallowed_tools
+        self.usage = {}
 
     async def run(self, cwd, task: str) -> str:
-        prompt = f"{self.system}\n\n{task}"
-        cmd = ['claude', '-p', prompt, '--output-format', 'json', '--permission-mode', 'bypassPermissions']
+        cmd = [claude_cli_path(), '-p', task, '--output-format', 'json',
+               '--append-system-prompt', self.system,
+               '--tools', self.tools, '--permission-mode', self.permission_mode,
+               '--setting-sources', '', '--strict-mcp-config', '--no-session-persistence']
         if self.model:
             cmd += ['--model', self.model]
-        if self.allowed_tools:
-            cmd += ['--allowedTools', self.allowed_tools]
-        if self.disallowed_tools:
-            cmd += ['--disallowedTools', self.disallowed_tools]
-
         proc = await asyncio.create_subprocess_exec(
-            *cmd, cwd=str(cwd), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
-        stdout, stderr = await proc.communicate()
+            *cmd, cwd=str(cwd), stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+        try:
+            stdout, stderr = await asyncio.wait_for(proc.communicate(), self.timeout_seconds)
+        except asyncio.TimeoutError:
+            proc.kill()
+            raise RuntimeError(f'claude CLI did not finish within {self.timeout_seconds}s')
         if proc.returncode != 0:
-            raise RuntimeError(f"claude CLI exited {proc.returncode}: {stderr.decode()[-2000:]}")
+            raise RuntimeError(f"claude CLI exited {proc.returncode}: {(stderr or stdout).decode()[-2000:]}")
         payload = json.loads(stdout.decode())
-        return payload.get('result') or payload.get('output') or stdout.decode()
+        usage = payload.get('usage') or {}
+        self.usage = {'input_tokens': usage.get('input_tokens', 0)
+                      + usage.get('cache_creation_input_tokens', 0) + usage.get('cache_read_input_tokens', 0),
+                      'output_tokens': usage.get('output_tokens', 0),
+                      'cost_usd': payload.get('total_cost_usd', 0), 'turns': payload.get('num_turns', 0)}
+        if payload.get('is_error'):
+            raise RuntimeError(f"claude CLI reported an error: {str(payload.get('result'))[-2000:]}")
+        return payload.get('result') or ''
 
-BACKENDS = {'azure': AzureBackend}
+class ClaudeCLIReadOnly(ClaudeCLIBackend):
+    """The change planner: reads the worktree, writes nothing."""
+    tools = 'Read,Glob,Grep'
+
+class ClaudeCLIWriter(ClaudeCLIBackend):
+    """The implementer: reads and edits files inside its worktree, no shell."""
+    tools = 'Read,Glob,Grep,Write,Edit'
+    permission_mode = 'acceptEdits'
+
+class ClaudeCLITestAuthor(ClaudeCLIBackend):
+    """The blind test author: may create files, has no tool that reads one."""
+    tools = 'Write'
+    permission_mode = 'acceptEdits'
+
+class ClaudeCLIText(ClaudeCLIBackend):
+    """Checkers and mappers: judge only what is in the prompt, with no tools at all."""
+    tools = ''
+
+CLAUDE_CLI_BACKENDS = {'claude-cli-readonly': ClaudeCLIReadOnly, 'claude-cli-writer': ClaudeCLIWriter,
+                       'claude-cli-test-author': ClaudeCLITestAuthor, 'claude-cli-text': ClaudeCLIText}
+# The provider each factory role uses when it is switched to the Claude Code CLI.
+CLAUDE_CLI_ROLE_PROVIDERS = {
+    'architecture_mapper': 'claude-cli-readonly', 'task_worker': 'claude-cli-readonly',
+    'implementer': 'claude-cli-writer', 'test_author': 'claude-cli-test-author',
+    'task_unit_assigner': 'claude-cli-text', 'dependency_mapper': 'claude-cli-text',
+    'per_task_checker': 'claude-cli-text', 'integration_checker': 'claude-cli-text'}
+
+BACKENDS = {'azure': AzureBackend, **CLAUDE_CLI_BACKENDS}
 
 def register_backend(name: str, backend_cls):
     """Extension point for a new provider (a new API vendor as a

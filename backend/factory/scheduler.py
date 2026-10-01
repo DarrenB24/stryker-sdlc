@@ -99,7 +99,12 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
         run_id = db.uid()
         try:
             try:
-                verdict = await task_worker.run_task(run_id, config, task_id, repo_root, base_commit,
+                # Start from the integration head as it stands now, not the run's original
+                # base commit: a task only becomes ready once its dependencies have merged, and
+                # their code has to be in its checkout. Starting every task from the original
+                # (often empty) commit meant a dependent never saw the code it builds on.
+                start_commit = merge_queue._current_integration_head(base_commit)
+                verdict = await task_worker.run_task(run_id, config, task_id, repo_root, start_commit,
                                                       build_command, test_command)
             except Exception as exc:
                 # An exception here (e.g. an Azure call exceeding its client timeout) must

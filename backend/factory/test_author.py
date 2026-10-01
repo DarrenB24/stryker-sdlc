@@ -1,3 +1,4 @@
+import re
 from . import db, worktree, tools, agent
 
 SYSTEM = (
@@ -16,6 +17,19 @@ SYSTEM = (
     "no further tool calls."
 )
 
+TEST_DIRS = {'test', 'tests', '__tests__', 'spec', 'specs'}
+
+def is_test_file(path: str) -> bool:
+    """A file the test author may write: one whose name says it's a test (test_x.py, x.test.js,
+    x_spec.rb), or any file inside a test directory - a test suite also needs package markers,
+    conftest.py and fixtures, and rejecting tests/__init__.py threw away a whole attempt."""
+    parts = path.replace('\\', '/').strip('/').split('/')
+    name = parts[-1]
+    named_test = (name.lower() == 'conftest.py'
+                  or re.search(r'(^|[._-])(tests?|specs?)([._-]|$)', name.lower())  # test_x.py, x.test.js, x_spec.rb
+                  or re.search(r'^Tests?[A-Z_]|[a-z0-9]Tests?\.', name))          # TestFoo.java, FooTest.java
+    return bool(named_test) or any(p.lower() in TEST_DIRS for p in parts[:-1])
+
 def _test_author_tools(wt) -> dict:
     """Only write_file (test files only) and run_command — no read_file, no
     list_files. This is what actually makes 'requirements and contracts
@@ -26,8 +40,7 @@ def _test_author_tools(wt) -> dict:
     write_file_fn, write_desc, write_schema = all_tools['write_file']
 
     def write_test_file(path: str, content: str) -> str:
-        name = path.rsplit('/', 1)[-1].lower()
-        if 'test' not in name:
+        if not is_test_file(path):
             raise PermissionError(f"test author may only write test files, not '{path}'")
         return write_file_fn(path, content)
 
@@ -68,7 +81,7 @@ def changed_test_files(wt: worktree.Worktree, base_commit: str) -> list[str]:
     re-checks on disk regardless of which kind ran and raises rather than
     silently merging a non-test file in."""
     changed = worktree.changed_files(wt.path, base_commit)
-    non_test = [f for f in changed if 'test' not in f.rsplit('/', 1)[-1].lower()]
+    non_test = [f for f in changed if not is_test_file(f)]
     if non_test:
         raise PermissionError(f"test author touched non-test file(s), discarding this attempt: {non_test}")
     return changed

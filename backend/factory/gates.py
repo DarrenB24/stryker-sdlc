@@ -1,5 +1,6 @@
-import re, subprocess
+import json, py_compile, re, shutil, subprocess
 from .config import ConfigError
+from . import review_policy, worktree
 
 DEPENDENCY_MANIFESTS = ['requirements.txt', 'pyproject.toml', 'package.json', 'Pipfile', 'Cargo.toml', 'go.mod']
 _ANSI_RE = re.compile(r'\x1b\[[0-9;]*m')
@@ -27,6 +28,39 @@ def _changed_dependency_manifests(wt, base_commit) -> list[str]:
                           cwd=wt.path, capture_output=True, text=True)
     return [line for line in diff.stdout.splitlines() if line.strip()]
 
+def _syntax_errors(wt, base_commit) -> tuple[str, list[str]]:
+    """Does every changed file at least parse? Needs no installed dependencies, so it is the
+    one functional signal available when a task has no build_command/test_command (every
+    Code Factory run today). JavaScript is checked with `node --check` when node is on PATH;
+    TypeScript/JSX need a compiler and aren't checked."""
+    node = shutil.which('node')
+    checked, errors = 0, []
+    for rel in worktree.changed_files(wt.path, base_commit):
+        path = wt.path / rel
+        if not path.is_file():
+            continue
+        suffix = path.suffix.lower()
+        try:
+            if suffix == '.py':
+                checked += 1
+                py_compile.compile(str(path), doraise=True, cfile=str(path) + '.syntaxcheck')
+            elif suffix == '.json':
+                checked += 1
+                json.loads(path.read_text())
+            elif suffix in ('.js', '.cjs', '.mjs') and node:
+                checked += 1
+                result = subprocess.run([node, '--check', str(path)], capture_output=True, text=True, timeout=60)
+                if result.returncode != 0:
+                    errors.append(f'{rel}: {_strip_ansi(result.stderr).strip()[-600:]}')
+        except (py_compile.PyCompileError, ValueError) as e:
+            errors.append(f'{rel}: {str(e)[-600:]}')
+        finally:
+            for leftover in path.parent.glob(path.name + '.syntaxcheck'):
+                leftover.unlink(missing_ok=True)
+    if not checked:
+        return 'not_configured', []
+    return ('fail' if errors else 'pass'), errors
+
 def run_gates(wt, base_commit: str, config, safety_class, build_command: str | None, test_command: str | None):
     """Deterministic gates only — no agent involved. Returns (gates, raw_output).
     Coverage/mutation gates are marked 'skipped_no_threshold_set' rather than
@@ -47,8 +81,16 @@ def run_gates(wt, base_commit: str, config, safety_class, build_command: str | N
     else:
         gates['tests'], raw['tests'] = 'not_configured', ''
 
+    gates['syntax'], raw['syntax'] = _syntax_errors(wt, base_commit)
+
     changed = _changed_dependency_manifests(wt, base_commit)
-    gates['new_dependency_check'] = 'fail' if changed else 'pass'
+    # Functional review: the tasks build the project from an empty repo, so its first
+    # package.json/requirements.txt is part of the job, not a dependency smuggled in.
+    # It is still reported (advisory) for a human to review before release.
+    if not changed:
+        gates['new_dependency_check'] = 'pass'
+    else:
+        gates['new_dependency_check'] = 'advisory' if review_policy.functional(config) else 'fail'
     raw['changed_manifests'] = changed
 
     for gate_key, threshold_key in (('coverage', 'coverage_min'), ('mutation_score', 'mutation_min')):
@@ -61,7 +103,7 @@ def run_gates(wt, base_commit: str, config, safety_class, build_command: str | N
     gates['static_analysis'] = 'not_configured'
     return gates, raw
 
-PASSING_GATE_VALUES = {'pass', 'not_configured', 'skipped_no_threshold_set', 'not_implemented'}
+PASSING_GATE_VALUES = {'pass', 'advisory', 'not_configured', 'skipped_no_threshold_set', 'not_implemented'}
 
 def gates_pass(gates: dict) -> bool:
     return all(v in PASSING_GATE_VALUES for v in gates.values())
@@ -71,6 +113,10 @@ def findings_from_gates(gates: dict, raw: dict) -> list[dict]:
     if gates.get('build') == 'fail':
         findings.append({'criterion': 'Build must succeed', 'observed': raw['build'][-2000:],
                           'location': '', 'kind': 'gap'})
+    syntax_errors = (raw.get('syntax') or []) if gates.get('syntax') == 'fail' else []
+    for error in syntax_errors:
+        findings.append({'criterion': 'Every changed file must parse', 'observed': error,
+                          'location': error.split(':', 1)[0], 'kind': 'gap'})
     if gates.get('tests') == 'fail':
         failed = re.findall(r'^FAILED (\S+)', raw['tests'], re.MULTILINE)
         if failed:
@@ -80,8 +126,11 @@ def findings_from_gates(gates: dict, raw: dict) -> list[dict]:
         else:
             findings.append({'criterion': 'All tests must pass', 'observed': raw['tests'][-2000:],
                               'location': '', 'kind': 'gap'})
-    if gates.get('new_dependency_check') == 'fail':
+    if gates.get('new_dependency_check') in ('fail', 'advisory'):
         findings.append({'criterion': 'No new third-party dependency without human review',
                           'observed': ', '.join(raw['changed_manifests']),
-                          'location': ', '.join(raw['changed_manifests']), 'kind': 'scope_creep'})
+                          'location': ', '.join(raw['changed_manifests']), 'kind': 'scope_creep',
+                          'severity': 'advisory' if gates['new_dependency_check'] == 'advisory' else 'blocking'})
+    for f in findings:
+        f.setdefault('severity', 'blocking')  # code-detected failures always block
     return findings

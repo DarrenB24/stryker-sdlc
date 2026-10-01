@@ -32,6 +32,41 @@ this file whenever a phase closes out a gap or opens a new one.
   a `needs_change_request: true` response, not that the model is likely to
   send one. That test is not a substitute for reverting the prompt.
 
+- **The checker only fails a task on blocking findings.** `configs/default.json`
+  → `review_policy.mode: "functional"` (Oct 1, 2026, on request: tasks kept
+  failing over nitpicks and nothing merged). Before this, *any* finding of any
+  kind failed a task, and a live checker almost always returns at least one
+  (missing error middleware, an accessibility note, "also exported a constant").
+  Three retries later the task escalated, and every task depending on it waited
+  forever. `review_policy.py` now gives each finding a severity:
+  - Always blocking: build/test failures, the new `syntax` gate (changed
+    `.py`/`.json`, and `.js` when `node` is on PATH, must parse), and writes
+    outside a task's write scope.
+  - Checker findings: blocking only when the code wouldn't run or a behavior the
+    task explicitly asks for is missing or wrong. Everything else is advisory.
+    If the model omits a severity, `gap`/`contract_violation` block and the
+    other kinds don't.
+  - A new dependency manifest is advisory, not a failure. The tasks build the
+    project from an empty repo, so its first `package.json` is part of the job.
+    This is a real loosening of "any new dependency is blocked": it still has
+    to be reviewed by a human before release (it's in each verdict's findings).
+  - The integration checker follows the same rule, so an advisory finding no
+    longer pauses merges or spawns a fix task.
+  Advisory findings are saved with the verdict, shown in the Code Factory panel,
+  and not fed back to retries. **To revert:** set `review_policy.mode` to
+  `"strict"` (also the behavior when `review_policy` is absent).
+  `scripts/factory_cereal2.py --mode strict|functional` shows both side by side
+  offline.
+
+## Fixed: dependent tasks started from the empty repo
+
+Every task's worktree used to be created from the run's original base commit,
+which for the Code Factory is the empty initial commit. A task that depends on
+the scaffold task never had the scaffold's code in its checkout, however long it
+waited for that dependency to merge and certify, so it failed on every retry.
+`scheduler.launch()` now starts each task from the current integration head.
+Covered by `test_a_dependent_task_starts_from_the_code_its_dependency_merged`.
+
 ## Blocked on a human/QA decision — do not default these
 
 - **Safety class approval.** Every unit `units.py` proposes lands with

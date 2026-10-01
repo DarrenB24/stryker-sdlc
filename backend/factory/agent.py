@@ -1,4 +1,4 @@
-import asyncio
+import asyncio, tempfile
 from . import db, provenance
 from .provider import BACKENDS, DelegatingBackend
 
@@ -39,14 +39,16 @@ async def run_agent(run_id: str, role: str, config, system: str, task: str,
 
     if isinstance(backend, DelegatingBackend):
         if cwd is None:
-            raise ValueError(
-                f"role '{role}' is configured for a delegating (CLI) backend, which has to run "
-                f"somewhere — this call didn't pass cwd=. Pure-text roles (no worktree) can't use a "
-                f"delegating backend today; only worktree-bound roles can.")
-        text = await backend.run(cwd, task)
+            # Pure-text roles (checkers, mappers) have no worktree; a CLI agent still has to
+            # run somewhere, so it gets an empty scratch directory with nothing to read.
+            with tempfile.TemporaryDirectory(prefix=f'factory-{role}-') as scratch:
+                text = await backend.run(scratch, task)
+        else:
+            text = await backend.run(cwd, task)
         with db.connect() as conn:
             provenance.record(conn, run_id, role, backend.model, role_cfg['prompt_version'],
-                               [{'name': 'cli_agent_run', 'args': {'cwd': str(cwd)}}], {})
+                               [{'name': 'cli_agent_run', 'args': {'cwd': str(cwd or 'scratch')}}],
+                               getattr(backend, 'usage', {}))
         return text
 
     tool_specs = [(name, desc, schema) for name, (_, desc, schema) in tools.items()]
