@@ -277,6 +277,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{pid}/answers/redraft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer Redraft
+         * @description Fold already-recorded answers into one redraft, for a batch closed before its last question.
+         */
+        post: operations["answer_redraft_api_projects__pid__answers_redraft_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{pid}/runs": {
         parameters: {
             query?: never;
@@ -356,6 +376,23 @@ export interface paths {
         put?: never;
         /** Code Factory Retry Task */
         post: operations["code_factory_retry_task_api_projects__pid__code_factory_tasks__task_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/code-factory/tasks/{task_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Code Factory Cancel Task */
+        post: operations["code_factory_cancel_task_api_projects__pid__code_factory_tasks__task_id__cancel_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1146,6 +1183,18 @@ export interface components {
              * @default
              */
             answer: string;
+            /**
+             * Redraft
+             * @default true
+             */
+            redraft: boolean;
+            /** Include Question Ids */
+            include_question_ids?: string[];
+        };
+        /** AnswerRedraftInput */
+        AnswerRedraftInput: {
+            /** Question Ids */
+            question_ids: string[];
         };
         /** Approver */
         Approver: {
@@ -3073,6 +3122,41 @@ export interface operations {
             };
         };
     };
+    answer_redraft_api_projects__pid__answers_redraft_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerRedraftInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     run_api_projects__pid__runs_post: {
         parameters: {
             query?: never;
@@ -3206,6 +3290,38 @@ export interface operations {
         };
     };
     code_factory_retry_task_api_projects__pid__code_factory_tasks__task_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    code_factory_cancel_task_api_projects__pid__code_factory_tasks__task_id__cancel_post: {
         parameters: {
             query?: never;
             header?: never;

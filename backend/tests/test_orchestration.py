@@ -780,3 +780,16 @@ def test_continue_anyway_covers_the_rest_of_the_run_and_a_waiting_run_holds_its_
     drain(agents)
     run=next(r for r in ctx(client,project)['runs'] if r['id']==plan['run_id'])
     assert run['status']=='completed' and any(k=='run_stage' and p['stage']=='code' for k,p in agents.calls)
+
+def test_choosing_a_lettered_option_records_the_position_it_stands_for(client,project):
+    # The decision card sends the option label; "A" alone told downstream agents nothing, and an
+    # Implementation task noted the decided value was missing.
+    pid=project['id']
+    with db.connect() as c:
+        d=ontology.create(c,pid,{'key':'data.api_record_identifier','concern':'data','question':'Which identifier do API routes use?','statement':'','authority':'agent','options':[
+            {'label':'A','description':'Asset tag in the route, e.g. /api/instruments/{assetTag}.'},{'label':'B','description':'An internal UUID in the route.'}]},'stage:design','tentative')
+    chose=client.post(f'/api/projects/{pid}/decisions/{d["id"]}/actions',json={'action':'choose','statement':'A'}).json()
+    assert chose['status']=='decided'
+    assert chose['statement']=='Asset tag in the route, e.g. /api/instruments/{assetTag}.'
+    assert len(chose['options'])==2  # the chosen option is not duplicated as a new one
+    assert ontology.option_text([{'label':'30 days','description':'Why: audit window'}],'30 days')=='30 days'

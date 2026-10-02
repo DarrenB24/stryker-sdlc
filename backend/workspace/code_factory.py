@@ -103,11 +103,10 @@ def _load_manifest_tasks(conn, pid: str):
     known_ids = {'mf-' + item['id'] for item in manifest['tasks']}
     for item in manifest['tasks']:
         task_id = 'mf-' + item['id']
-        title = item.get('title') or item['id']
         tasks.append({
             'id': task_id,
             'source_item_id': item['id'],
-            'backlog_text': title + '\n' + (item.get('description') or ''),
+            'backlog_text': _task_text(item),
             'req_ids': list(item.get('requirement_ids') or []) + list(item.get('technical_requirement_ids') or []),
         })
         for dep in item.get('depends_on') or []:
@@ -121,6 +120,76 @@ def _load_manifest_tasks(conn, pid: str):
             unit_rows_by_id.setdefault(unit_id, {'id': unit_id, 'name': path, 'file_globs': [_scope_to_glob(path)]})
         task_units[task_id] = unit_ids
     return tasks, edges, list(unit_rows_by_id.values()), task_units
+
+def _task_text(item: dict) -> str:
+    """The task as every role reads it. The first line stays the title (the
+    Code Factory panel shows it); acceptance criteria and checks follow the
+    description because the test author and checker judge against them -
+    without them the checker only had a title and a paragraph to go on."""
+    parts = [item.get('title') or item['id'], item.get('description') or '']
+    criteria = item.get('acceptance_criteria')
+    if isinstance(criteria, list):
+        criteria = '\n'.join(f'- {c}' for c in criteria if c)
+    if criteria:
+        parts.append('Acceptance criteria:\n' + criteria.strip())
+    checks = [c for c in item.get('checks') or [] if c]
+    if checks:
+        parts.append('Checks:\n' + '\n'.join(f'- {c}' for c in checks))
+    return '\n\n'.join(p for p in parts if p).replace('\n\n', '\n', 1)
+
+def _environment() -> str:
+    """What is actually installed where the factory runs the tests. Nothing
+    is installed into the repo, so tests have to use built-in runners."""
+    found = []
+    for label, cmd in (('Node.js', ['node', '--version']), ('Python', ['python3', '--version'])):
+        try:
+            out = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+            version = (out.stdout or out.stderr).strip()
+            if out.returncode == 0 and version:
+                found.append(f'{label} {version.lstrip("v").replace("Python ", "")}')
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return ('Runtime available for running tests: ' + (', '.join(found) or 'none detected') +
+            '. No packages are installed and there is no network access, database server or cloud '
+            'service: tests must run with the language\'s built-in test runner and standard library only '
+            '(for Node.js, `node --test` with node:test and node:assert; .ts files run directly through '
+            'Node type stripping when relative imports include the .ts extension and use only erasable '
+            'syntax, so no enums or parameter properties).')
+
+def _design_summary(conn, pid: str, limit: int = 6000) -> str:
+    row = conn.execute(
+        "SELECT draft FROM artifacts WHERE project_id=? AND stage='design' AND status='accepted' "
+        'ORDER BY version DESC LIMIT 1', (pid,)).fetchone()
+    if not row:
+        return ''
+    draft = json.loads(row['draft'] or '{}')
+    lines = [draft.get('title') or '', draft.get('summary') or '']
+    for section in draft.get('sections') or []:
+        heading = section.get('term') or section.get('heading') or section.get('title') or ''
+        body = section.get('definition') or section.get('body') or section.get('content') or ''
+        if heading or body:
+            lines.append(f'{heading}: {body}'.strip(': '))
+    text = '\n'.join(l for l in lines if l).strip()
+    return text[:limit] + (' [truncated]' if len(text) > limit else '')
+
+def _binding_decisions(conn, pid: str, limit: int = 4000) -> str:
+    from . import ontology
+    lines = [f"- {d['ref']} {d['key']}: {d['statement']}" for d in ontology.snapshot(conn, pid)
+             if d['status'] in ontology.BINDING and d.get('statement')]
+    text = '\n'.join(lines)
+    return text[:limit] + ('\n[truncated]' if len(text) > limit else '')
+
+def project_context(conn, pid: str) -> str:
+    """Shared by every factory role, so independently working agents start
+    from the same stack, design and decisions instead of each picking its own."""
+    parts = ['PROJECT CONTEXT', _environment()]
+    design = _design_summary(conn, pid)
+    if design:
+        parts.append('Accepted design (summary; the architecture every task builds into):\n' + design)
+    decisions = _binding_decisions(conn, pid)
+    if decisions:
+        parts.append('Binding decisions (follow these; do not re-decide them):\n' + decisions)
+    return '\n\n'.join(parts)
 
 def _scope_to_glob(path: str) -> str:
     """A write_scope entry is either a directory ('backend/auth/') or a specific file
@@ -197,6 +266,7 @@ def run(pid: str) -> dict:
         gate = readiness(conn, pid)
         if not gate['ready']:
             raise ValueError('Design must be approved, and either the Implementation tasks manifest or the Backlog must be approved (and not stale), before starting the code factory.')
+        shared_context = project_context(conn, pid)
         if gate['tasks_ready']:
             manifest_tasks, manifest_edges, manifest_units, manifest_task_units = _load_manifest_tasks(conn, pid)
             tasks = manifest_tasks
@@ -243,6 +313,7 @@ def run(pid: str) -> dict:
         from factory.provider import CLAUDE_CLI_ROLE_PROVIDERS
         for name, role in cfg_data['roles'].items():
             role.update(provider=CLAUDE_CLI_ROLE_PROVIDERS[name], model=os.getenv('SDLC_FACTORY_MODEL', '').strip() or None)
+    cfg_data['project_context'] = shared_context
     cfg = factory_config.Config(cfg_data, factory_config.DEFAULT_PATH)
 
     if manifest_edges is not None:

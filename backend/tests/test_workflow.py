@@ -104,6 +104,55 @@ def test_open_questions_are_capped_and_answering_one_auto_redrafts(client,projec
     assert any(j['kind']=='chat_edit' and j['status'] in ('queued','running') for j in jobs)  # the demo project already has a draft
     assert any(m['target']=='urs' and seeded['question'] in m['content'] for m in ctx(client,project)['chat_messages'])
 
+def _plain_questions(client,project,*specs):
+    with db.connect() as c:
+        worker.result_questions(c,project['id'],{'questions':[dict(spec) for spec in specs]})
+    return {q['topic']:q for q in ctx(client,project)['questions']}
+
+def test_a_multiple_choice_answer_is_stored_as_the_position_it_stands_for(client,project):
+    # Models label options A/B/C and put the position in the description. Storing the label alone
+    # recorded the answer, the evidence and the redraft prompt as just "A".
+    prefix=f'/api/projects/{project["id"]}'
+    q=_plain_questions(client,project,{'topic':'asset_tag','question':'Must asset tags be unique?','options':[
+        {'label':'A','description':'Asset tag must be unique; reject duplicates on save.'},{'label':'B','description':'Duplicates are allowed.'}]})['asset_tag']
+    r=client.post(prefix+'/answers',json={'question_id':q['id'],'answer':'A','status':'answered'});assert r.status_code==200,r.text
+    c=ctx(client,project)
+    assert next(x for x in c['questions'] if x['id']==q['id'])['answer']=='Asset tag must be unique; reject duplicates on save.'
+    assert any('reject duplicates on save' in m['content'] for m in c['chat_messages'])
+    assert any(e['text'].endswith('Asset tag must be unique; reject duplicates on save.') for e in c['evidence'])
+
+def test_answers_in_one_popup_batch_redraft_once_with_every_answer(client,project):
+    # Redrafting per answer raced: the second answer was refused while the first redraft ran and was
+    # silently dropped, and the first redraft's proposal went stale.
+    prefix=f'/api/projects/{project["id"]}'
+    qs=_plain_questions(client,project,{'topic':'b1','question':'Which fields are required?'},{'topic':'b2','question':'Is delete allowed?'})
+    first=client.post(prefix+'/answers',json={'question_id':qs['b1']['id'],'answer':'Asset tag and name.','status':'answered','redraft':False}).json()
+    assert first['drafting'] is False
+    assert not any(j['kind'] in ('chat_edit','chat_urs') for j in ctx(client,project)['jobs'])
+    second=client.post(prefix+'/answers',json={'question_id':qs['b2']['id'],'answer':'No delete in v1.','status':'answered','redraft':True,'include_question_ids':[qs['b1']['id']]}).json()
+    assert second['drafting'] is True
+    c=ctx(client,project)
+    assert len([j for j in c['jobs'] if j['kind']=='chat_edit'])==1
+    message=next(m for m in c['chat_messages'] if m['role']=='user' and 'Incorporate my answers' in m['content'])['content']
+    assert 'Asset tag and name.' in message and 'No delete in v1.' in message
+
+def test_closing_the_popup_early_still_redrafts_the_answers_given(client,project):
+    prefix=f'/api/projects/{project["id"]}'
+    qs=_plain_questions(client,project,{'topic':'c1','question':'Who uses the list screen?'},{'topic':'c2','question':'How many instruments?'})
+    client.post(prefix+'/answers',json={'question_id':qs['c1']['id'],'answer':'Lab technicians.','status':'answered','redraft':False})
+    r=client.post(prefix+'/answers/redraft',json={'question_ids':[qs['c1']['id']]});assert r.status_code==200,r.text
+    assert r.json()['drafting'] is True
+    assert any('Lab technicians.' in m['content'] for m in ctx(client,project)['chat_messages'])
+
+def test_an_answer_during_a_running_redraft_is_reported_not_silently_dropped(client,project):
+    prefix=f'/api/projects/{project["id"]}'
+    qs=_plain_questions(client,project,{'topic':'d1','question':'Overdue colour?'},{'topic':'d2','question':'Sort order?'})
+    assert client.post(prefix+'/answers',json={'question_id':qs['d1']['id'],'answer':'Red with an icon.','status':'answered'}).json()['drafting'] is True
+    revision=current(client,project)['revision']
+    second=client.post(prefix+'/answers',json={'question_id':qs['d2']['id'],'answer':'Next due date first.','status':'answered'}).json()
+    assert second['drafting'] is False and second['redraft_busy'] is True
+    assert current(client,project)['revision']==revision  # the running redraft's proposal stays current
+
 def test_transcript_requires_confirmation(client,project,monkeypatch):
     monkeypatch.setattr('workspace.ai.transcribe',lambda path:'Uncorrected transcript')
     r=client.post(f'/api/projects/{project["id"]}/recordings',files={'file':('answer.webm',b'fixture audio','audio/webm')});assert r.status_code==200

@@ -35,12 +35,23 @@ def save(conn, verdict: Verdict, kind: str = 'task') -> str:
              kind, 'unverified', f.severity, db.now()))
     return verdict_id
 
-def prior_findings(conn, task_id: str) -> list[str]:
+TEST_DEFECT = 'test_defect'
+
+def prior_findings(conn, task_id: str, for_tests: bool = False) -> list[str]:
     """Every finding recorded against this task from an earlier attempt —
     what a retry is given so it addresses the actual problem instead of
     repeating it (build plan: 'send the task back with the checker's
     findings'). Advisory findings didn't fail anything, so a retry isn't asked to
-    chase them."""
-    rows = conn.execute("SELECT detail, evidence FROM findings WHERE task_id=? AND severity='blocking' "
-                        'ORDER BY created_at', (task_id,))
+    chase them.
+
+    Findings go to whoever has to fix them: test defects (a test asserting
+    what the contract doesn't, or tests that can't detect the change) go to
+    the test author, of any severity; everything else goes to the planner and
+    implementer, so they don't bend working code to fit a wrong test."""
+    if for_tests:
+        rows = conn.execute('SELECT detail, evidence FROM findings WHERE task_id=? AND type=? ORDER BY created_at',
+                            (task_id, TEST_DEFECT))
+    else:
+        rows = conn.execute("SELECT detail, evidence FROM findings WHERE task_id=? AND severity='blocking' "
+                            'AND type!=? ORDER BY created_at', (task_id, TEST_DEFECT))
     return [f"{r['detail']}" + (f" (at {r['evidence']})" if r['evidence'] else '') for r in rows]

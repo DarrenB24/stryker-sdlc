@@ -10,11 +10,14 @@ SYSTEM = (
     "your tests, so asserting a name the contract did not state (inventing 'username' when the contract "
     "did not fix it, or renaming a trigger) fails the task even when the code is correct. If some "
     "detail is genuinely not in the contract, assert the OBSERVABLE BEHAVIOR generically rather than a "
-    "specific invented identifier. Do not assume implementation internals beyond the contract. You may run the "
-    "tests you write to sanity-check them (they will fail against the real implementation only if "
-    "you actually got the requirement wrong or the pre-existing code doesn't satisfy it yet — either "
-    "is useful signal). When you're done, reply with a short summary of the tests you added and make "
-    "no further tool calls."
+    "specific invented identifier: do not assert exact error message text, constraint names or "
+    "formatting the contract does not state. Do not assume implementation internals beyond the contract. "
+    "Your tests are executed afterwards with the stated test command against the implementer's code, in "
+    "the stated environment with nothing installed: write them for that runner (for `node --test`, use "
+    "node:test and node:assert; for `python3 -m unittest`, use unittest), put them where that command "
+    "finds them, and import the module from the stated target file location. You cannot run commands "
+    "or read files: write the tests and the factory runs them. When you're done, reply with a short "
+    "summary of the tests you added and make no further tool calls."
 )
 
 TEST_DIRS = {'test', 'tests', '__tests__', 'spec', 'specs'}
@@ -31,11 +34,12 @@ def is_test_file(path: str) -> bool:
     return bool(named_test) or any(p.lower() in TEST_DIRS for p in parts[:-1])
 
 def _test_author_tools(wt) -> dict:
-    """Only write_file (test files only) and run_command — no read_file, no
-    list_files. This is what actually makes 'requirements and contracts
-    only' true: the test author has no tool that could show it an
-    implementation file, so there's nothing to enforce by discipline
-    (build plan: 'Enforce rules in code, not prompts')."""
+    """Only write_file, for test files only — no read_file, no list_files and
+    no run_command. This is what actually makes 'requirements and contracts
+    only' true: a shell could `cat` the implementer's worktree next door, so
+    the test author gets no tool that could show it an implementation file
+    and there's nothing to enforce by discipline (build plan: 'Enforce rules
+    in code, not prompts'). The factory runs its tests afterwards."""
     all_tools = tools.build_tools(wt, writable=True)
     write_file_fn, write_desc, write_schema = all_tools['write_file']
 
@@ -44,14 +48,12 @@ def _test_author_tools(wt) -> dict:
             raise PermissionError(f"test author may only write test files, not '{path}'")
         return write_file_fn(path, content)
 
-    return {
-        'write_file': (write_test_file, write_desc, write_schema),
-        'run_command': all_tools['run_command'],
-    }
+    return {'write_file': (write_test_file, write_desc, write_schema)}
 
 async def write_tests(run_id: str, config, repo_root, base_commit: str, task_id: str,
                        task_row, contracts_text: str = '', module_hint: str = '',
-                       allowed_globs=None) -> worktree.Worktree:
+                       allowed_globs=None, test_command: str = '',
+                       prior_test_defects=None) -> worktree.Worktree:
     """Runs in its OWN worktree, checked out from base_commit — before any
     implementer diff exists. There is nothing to read, not just a rule not
     to read it. Caller is responsible for removing this worktree once its
@@ -65,11 +67,17 @@ async def write_tests(run_id: str, config, repo_root, base_commit: str, task_id:
     """
     wt = worktree.create(repo_root, f'{task_id}-tests', base_commit, allowed_globs=allowed_globs)
     registry = _test_author_tools(wt)
-    prompt = (f"Task (verbatim):\n{task_row['backlog_text']}\n\n"
+    shared = config.project_context
+    prompt = ((f"{shared}\n\n" if shared else '') +
+              f"Task (verbatim):\n{task_row['backlog_text']}\n\n"
               f"Requirement IDs: {', '.join(db.decode(task_row['req_ids']) or []) or 'none'}\n\n"
               f"Interface contracts:\n{contracts_text or '(none supplied)'}\n\n"
               f"Target file(s) to import from (location only, not contents): {module_hint or '(not supplied)'}\n\n"
-              "Write tests for this requirement.")
+              f"Test command that will run your tests: {test_command or '(none; write tests for the stated environment)'}\n\n"
+              + (("This is a retry. Your previous tests were judged wrong in these ways; fix them and keep "
+                  "the rest of the coverage:\n" + '\n'.join(f"- {d}" for d in prior_test_defects) + "\n\n")
+                 if prior_test_defects else '')
+              + "Write tests for this requirement.")
     await agent.run_agent(run_id, 'test_author', config, SYSTEM, prompt, registry, max_turns=20, cwd=wt.path)
     return wt
 

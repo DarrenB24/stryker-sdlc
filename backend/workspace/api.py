@@ -206,50 +206,76 @@ def answer(pid:str,value:AnswerInput):
     with db.connect() as c:
         q=c.execute('SELECT * FROM questions WHERE id=? AND project_id=?',(value.question_id,pid)).fetchone()
         if not q:raise LookupError('Question not found')
+        # A multiple-choice pick arrives as its label ('A'); store the position it stands for, so the
+        # evidence record, the decision and the redraft prompt all carry the actual answer.
+        value.answer=ontology.option_text(db.decode(q['options']) or [],value.answer)
         c.execute('UPDATE questions SET status=?,answer=? WHERE id=?',(value.status,value.answer,q['id']))
         if value.answer.strip():db.add_source(c,pid,'Interview: '+q['topic'],'answer',q['question']+'\n'+value.answer)
         # A clarification answer is a user decision, so waiting agent runs can continue on it.
         decision=ontology.decide_from_answer(c,pid,dict(q),value.answer,value.status)
-        drafting=False
+        drafting=busy=False
         # A plain URS discovery question (origin='') has no run/gate to continue - fold the answer
-        # straight back into another draft automatically, so answering keeps the URS moving toward a
-        # draft with no open questions and no blocking findings, instead of waiting for a manual
-        # "Regenerate" click after every single answer. Orchestrator-sourced questions (techspec/
-        # review/tester) are unaffected: those already continue via decide_from_answer + release_gates.
+        # back into another draft automatically. Orchestrator-sourced questions (techspec/review/
+        # tester) are unaffected: those continue via decide_from_answer + release_gates.
         #
-        # This goes through the SAME path /chat uses (a real chat_messages row + chat_urs/chat_edit),
-        # not a bare 'draft' job: the frontend's "preview the latest AI iteration" logic is keyed off a
-        # chat_messages row with result_kind='proposal', so a 'draft' job with no chat message behind it
-        # produced a real proposal that the UI had no way to ever show - the actual bug behind "it didn't
-        # generate anything". chat_edit (once a draft exists) also degrades gracefully to a plain "no
-        # change needed" answer instead of a hard failure when the model finds nothing to patch.
-        if not q['origin'] and value.status!='deferred':
-            p=db.project(c,pid)
-            message=f'Incorporate my answer to "{q["question"]}": {value.answer}'
-            mid=db.uid()
-            history=[{'role':r['role'],'content':r['content'],'target':r['target']} for r in c.execute("SELECT role,content,target FROM chat_messages WHERE project_id=? AND status='completed' ORDER BY created_at DESC LIMIT 16",(pid,))]
-            history.reverse()
-            chat_context={'page':'sources','section':'','requirement_id':''}
-            c.execute('INSERT INTO chat_messages(id,project_id,role,content,base_revision,status,created_at,target,context) VALUES(?,?,?,?,?,?,?,?,?)',(mid,pid,'user',message,p['revision'],'queued',db.now(),'urs',db.dump(chat_context)))
-            # open_findings grounds the model the same way a readiness-gate "fix with AI" click does
-            # (see start_chat below) - lets an answer round also address an open document finding, not
-            # just the question's own topic.
-            chat_payload={'message':message,'message_id':mid,'chat_history':history,'chat_context':chat_context,'chat_target':'urs','urs':p['urs'],'base_revision':p['revision'],'direct_user_input':True,'open_findings':service.finding_brief(c,pid)}
-            chat_payload.update(ai.context(c,pid,p['urs']))
-            has_draft=bool(p['urs'].get('purpose_and_scope','').strip() or p['urs'].get('user_requirements') or p['urs'].get('non_functional_requirements'))
-            auto_kind='chat_edit' if has_draft else 'chat_urs'
-            try:
-                db.enqueue(c,pid,auto_kind,chat_payload,service.dedup_key_for(auto_kind));drafting=True
-            except ValueError:c.execute("DELETE FROM chat_messages WHERE id=?",(mid,))  # already running; it will pick up this answer too
-        if not drafting:
-            # Only bump the revision (and so the "approved" carry-forward / audit row) here when nothing
-            # else is about to: when a redraft fires, its own chat_messages/proposal IS the record of this
-            # answer, and bumping the revision here too would make a still-in-flight job's proposal look
-            # stale the instant a second answer came in - real revisions only ever move on content the
-            # user actually reviews and approves, never on a bookkeeping-only touch racing a live job.
+        # Answers given one after another in the question popup are batched: the client sends
+        # redraft=false while more questions in the batch remain, then redraft=true (or calls
+        # /answers/redraft when the popup is closed early) with every batched question id, so one
+        # redraft sees all the answers. Redrafting per answer raced: a second answer arrived while
+        # the first redraft ran, was refused as a duplicate and silently dropped, and the revision
+        # bump made the first redraft's proposal stale.
+        if not q['origin'] and value.status!='deferred' and value.redraft:
+            drafting,busy=_queue_answer_redraft(c,pid,[value.question_id,*value.include_question_ids])
+        if not drafting and not busy:
+            # Only bump the revision (the "approved" carry-forward / audit row) when no redraft is
+            # about to run or already running: its chat message and proposal are the record of the
+            # answer, and a bump here would make an in-flight redraft's proposal stale.
             service.touch(c,pid,'Interview answer recorded')
         orchestrator.release_gates(c,pid)
-    return {'status':value.status,'decision':decision['ref'] if decision else '','drafting':drafting}
+    return {'status':value.status,'decision':decision['ref'] if decision else '','drafting':drafting,'redraft_busy':busy}
+
+@app.post('/api/projects/{pid}/answers/redraft')
+def answer_redraft(pid:str,value:AnswerRedraftInput):
+    """Fold already-recorded answers into one redraft, for a batch closed before its last question."""
+    with db.connect() as c:
+        db.project(c,pid)
+        drafting,busy=_queue_answer_redraft(c,pid,value.question_ids)
+    return {'drafting':drafting,'redraft_busy':busy}
+
+def _queue_answer_redraft(c,pid,question_ids):
+    """Queue one URS redraft incorporating the given answered discovery questions. Returns
+    (drafting, busy): busy means a redraft is already running, so nothing was queued.
+
+    This goes through the SAME path /chat uses (a real chat_messages row + chat_urs/chat_edit), not a
+    bare 'draft' job: the frontend previews the latest AI iteration from a chat_messages row with
+    result_kind='proposal', so a bare job's proposal could never be shown. chat_edit also degrades to
+    a plain "no change needed" answer when the model finds nothing to patch."""
+    ids=list(dict.fromkeys(i for i in question_ids if i))
+    if not ids:return False,False
+    rows=c.execute(f"SELECT question,answer,status FROM questions WHERE project_id=? AND origin='' AND status IN ('answered','not_applicable') AND id IN ({','.join('?'*len(ids))})",(pid,*ids)).fetchall()
+    if not rows:return False,False
+    lines=[f'"{r["question"]}": '+(r['answer'] if r['status']=='answered' else 'Not applicable - '+r['answer']) for r in rows]
+    message=('Incorporate my answer to '+lines[0]) if len(lines)==1 else 'Incorporate my answers:\n'+'\n'.join('- '+line for line in lines)
+    p=db.project(c,pid)
+    mid=db.uid()
+    history=[{'role':r['role'],'content':r['content'],'target':r['target']} for r in c.execute("SELECT role,content,target FROM chat_messages WHERE project_id=? AND status='completed' ORDER BY created_at DESC LIMIT 16",(pid,))]
+    history.reverse()
+    chat_context={'page':'sources','section':'','requirement_id':''}
+    c.execute('INSERT INTO chat_messages(id,project_id,role,content,base_revision,status,created_at,target,context) VALUES(?,?,?,?,?,?,?,?,?)',(mid,pid,'user',message,p['revision'],'queued',db.now(),'urs',db.dump(chat_context)))
+    # open_findings grounds the model the same way a readiness-gate "fix with AI" click does (see
+    # start_chat below), so an answer round can also address an open document finding.
+    chat_payload={'message':message,'message_id':mid,'chat_history':history,'chat_context':chat_context,'chat_target':'urs','urs':p['urs'],'base_revision':p['revision'],'direct_user_input':True,'open_findings':service.finding_brief(c,pid)}
+    chat_payload.update(ai.context(c,pid,p['urs']))
+    has_draft=bool(p['urs'].get('purpose_and_scope','').strip() or p['urs'].get('user_requirements') or p['urs'].get('non_functional_requirements'))
+    auto_kind='chat_edit' if has_draft else 'chat_urs'
+    try:
+        db.enqueue(c,pid,auto_kind,chat_payload,service.dedup_key_for(auto_kind))
+        return True,False
+    except ValueError:
+        # A redraft is already running and was built before these answers existed; say so rather
+        # than pretending it will pick them up.
+        c.execute("DELETE FROM chat_messages WHERE id=?",(mid,))
+        return False,True
 
 @app.post('/api/projects/{pid}/runs')
 def run(pid:str,value:RunInput):
@@ -469,6 +495,8 @@ def delete_backlog(pid:str):
         c.execute("DELETE FROM artifacts WHERE project_id=? AND stage='backlog'",(pid,))
     return {'deleted':len(removed)}
 
+STAGE_LABELS={'techspec':'Technical spec','design':'Design','backlog':'Backlog','code':'Implementation tasks','qa':'QA','documentation':'Documentation','handoff':'Support handoff'}
+
 @app.post('/api/projects/{pid}/artifacts/{aid}/decision')
 def artifact_decision(pid:str,aid:str,value:DecisionInput):
     with db.connect() as c:
@@ -476,7 +504,13 @@ def artifact_decision(pid:str,aid:str,value:DecisionInput):
         if not r:raise LookupError('Artifact not found')
         if value.action=='accept':
             if r['stale']:raise ValueError('This artifact is stale. Generate a fresh draft.')
-            if not service.stage_snapshot_is_current(c,pid,r['baseline_id'],db.decode(r['upstream'])):raise ValueError('A source draft used by this deliverable changed; regenerate this stage.')
+            if not service.stage_snapshot_is_current(c,pid,r['baseline_id'],db.decode(r['upstream'])):
+                # A run drafts every stage from its siblings' drafts; acceptance needs those accepted
+                # first. Say which, instead of sending the user off to regenerate a valid draft.
+                upstream=db.decode(r['upstream']) or []
+                pending=[row['stage'] for row in c.execute(f"SELECT stage FROM artifacts WHERE id IN ({','.join('?'*len(upstream))}) AND status!='accepted' AND stale=0",upstream)] if upstream else []
+                if pending:raise ValueError('Accept '+', '.join(STAGE_LABELS.get(s,s) for s in dict.fromkeys(pending))+' first: this draft was generated from '+('its draft' if len(set(pending))==1 else 'their drafts')+'.')
+                raise ValueError('A source draft used by this deliverable changed; regenerate this stage.')
             replaced=[row['id'] for row in c.execute("SELECT id FROM artifacts WHERE project_id=? AND stage=? AND status='accepted' AND stale=0 AND id!=?",(pid,r['stage'],aid))]
             c.execute("UPDATE artifacts SET stale=1 WHERE project_id=? AND stage=? AND id!=?",(pid,r['stage'],aid))
             service.mark_dependents_stale(c,pid,replaced)

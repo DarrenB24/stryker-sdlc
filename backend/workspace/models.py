@@ -105,6 +105,13 @@ class AnswerInput(Model):
     question_id: str
     status: Literal['answered','deferred','not_applicable'] = 'answered'
     answer: str = ''
+    # False while more questions in the same popup batch remain; the last answer then redrafts once
+    # with every batched question id in include_question_ids.
+    redraft: bool = True
+    include_question_ids: list[str] = Field(default_factory=list)
+
+class AnswerRedraftInput(Model):
+    question_ids: list[str] = Field(min_length=1)
 
 class Finding(Model):
     id: str = ''

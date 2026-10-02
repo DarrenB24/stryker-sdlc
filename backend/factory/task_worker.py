@@ -1,4 +1,4 @@
-import asyncio, shutil, subprocess
+import asyncio, re, shlex, shutil, subprocess
 from pydantic import BaseModel, Field
 from . import (db, worktree, tools, agent, jsonreply, review_policy, test_author as test_author_module,
                checker as checker_module, gates as gates_module, verdict as verdict_module)
@@ -7,6 +7,7 @@ class ChangePlan(BaseModel):
     approach: str = ''
     files_to_change: list[str] = Field(default_factory=list)
     contracts: str = ''
+    test_command: str = ''
     needs_change_request: bool = False
     change_request_reason: str = ''
 
@@ -15,9 +16,12 @@ PLAN_SYSTEM = (
     "text, its requirement IDs, and the architecture unit(s) you may touch (with their allowed file "
     "globs), use list_files and read_file to see the actual current interface — do not guess a "
     "signature or calling convention of EXISTING code you haven't verified. The repository starts "
-    "EMPTY and is built up entirely by these tasks, so for an early or foundational task the files "
+    "EMPTY and is built up entirely by these tasks; it contains only what earlier tasks have merged, "
+    "so for an early or foundational task the files "
     "and directories you need may not exist yet — that is expected, NOT a blocker: create them from "
-    "scratch. An empty repository or an empty allowed directory is never, by itself, a reason to "
+    "scratch. Code that earlier tasks merged is the real interface: follow its module names, language "
+    "and conventions rather than starting a parallel version. "
+    "An empty repository or an empty allowed directory is never, by itself, a reason to "
     "raise a change request. (Git cannot track an empty directory, so to 'create a directory' put a "
     "real file in it.) Then decide a concrete approach, which "
     "specific files — within the allowed globs — you'll change, and the interface contract (the "
@@ -31,13 +35,20 @@ PLAN_SYSTEM = (
     "codes. Where the task leaves a name or detail open, YOU pick a specific concrete value and state "
     "it here - do NOT leave it as 'a reasonable field' or 'an appropriate name', because the implementer "
     "and test author will then each invent a different one and the task fails on the mismatch. Make the "
-    "contract a precise enumerated spec of exact names and signatures, not vague prose. "
+    "contract a precise enumerated spec of exact names and signatures, not vague prose. Pin observable "
+    "behavior too: which inputs are rejected and how (error type, status code, exact message only if "
+    "callers depend on it), nullability, defaults and edge cases the acceptance criteria name. "
+    "Also give test_command: one shell command, run from the repository root, that executes only this "
+    "task's tests. It must work in the stated environment with nothing installed (no npm/pip install, "
+    "no network), for example Node's built-in runner `node --test <test files>` or "
+    "`python3 -m unittest <module>`. Leave it empty only when the task has no executable behavior "
+    "(documentation, configuration only). "
     "If the task under-specifies a detail, resolve it here in the contract and proceed; do not stop for "
     "every ambiguity. Reserve needs_change_request for a genuine "
     "structural conflict: the task needs a file outside the allowed globs, or it flatly contradicts "
     "the stated architecture — quote the specific conflicting text in change_request_reason. "
     'Reply with ONLY a fenced ```json code block containing '
-    '{"approach": "...", "files_to_change": ["..."], "contracts": "...", '
+    '{"approach": "...", "files_to_change": ["..."], "contracts": "...", "test_command": "...", '
     '"needs_change_request": false, "change_request_reason": ""}.'
 )
 
@@ -46,18 +57,22 @@ IMPLEMENTER_SYSTEM = (
     "identifiers the change plan's contract states - table/column names, function/trigger/index names, "
     "endpoint paths, request/response field names, module export names - verbatim; do not rename, "
     "pluralize, or substitute your own, because a separate test author is writing tests against those "
-    "same contract names without seeing your code, and any divergence fails the task. You may only "
+    "same contract names without seeing your code, and any divergence fails the task. The test "
+    "author's tests are then executed with the plan's test command, so the code must run in the "
+    "stated environment as-is (no build step or package that isn't already there). You may only "
     "edit files inside your assigned unit; the sandbox will reject anything else. Do not add a new "
     "third-party dependency — if the task seems to need one, stop and say so in your final reply "
     "instead of adding it; a human evaluates new dependencies, not you. When you're done, reply with "
     "a short summary of what you changed and make no further tool calls."
 )
 
-def _context_pack(task_row, unit_rows, prior_findings=None) -> str:
+def _context_pack(task_row, unit_rows, prior_findings=None, config=None) -> str:
     unit_lines = '\n'.join(
         f"- {u['id']}: {u['name']} — allowed files: {', '.join(db.decode(u['file_globs']) or [])}"
         for u in unit_rows)
-    pack = (f"Task (verbatim):\n{task_row['backlog_text']}\n\n"
+    shared = config.project_context if config else ''
+    pack = (f"{shared}\n\n" if shared else '') + (
+            f"Task (verbatim):\n{task_row['backlog_text']}\n\n"
             f"Requirement IDs: {', '.join(db.decode(task_row['req_ids']) or []) or 'none'}\n\n"
             f"Units you may touch:\n{unit_lines or '(none assigned)'}")
     if prior_findings:
@@ -80,7 +95,7 @@ async def _propose_change_plan(run_id, config, task_row, unit_rows, wt: worktree
     the implementer will use — the planner needs to see the actual interface
     to freeze an accurate contract; only the test author is kept fully blind."""
     registry = {k: v for k, v in tools.build_tools(wt, writable=False).items() if k in ('list_files', 'read_file')}
-    prompt = _context_pack(task_row, unit_rows, prior_findings) + "\n\nPropose the change plan."
+    prompt = _context_pack(task_row, unit_rows, prior_findings, config) + "\n\nPropose the change plan."
     reply = await agent.run_agent(run_id, 'task_worker', config, PLAN_SYSTEM, prompt, registry,
                                    max_turns=8, cwd=wt.path)
     return ChangePlan.model_validate(jsonreply.extract(reply))
@@ -99,6 +114,21 @@ def _fetch_task_and_units(task_id: str):
             unit_rows = conn.execute(f'SELECT * FROM units WHERE id IN ({placeholders})', unit_ids).fetchall()
         prior = verdict_module.prior_findings(conn, task_id)
         return dict(row), [dict(u) for u in unit_rows], prior
+
+_TEST_NAME = re.compile(r'(^|[._-])(tests?|specs?)([._-]|$)', re.IGNORECASE)
+
+def fallback_test_command(test_files: list[str]) -> str | None:
+    """A built-in runner command for the test author's files when the plan named none. Only files
+    named as tests are run; helpers, fixtures and package markers in a test directory are not."""
+    tests = [f for f in test_files if _TEST_NAME.search(f.rsplit('/', 1)[-1])]
+    node = [f for f in tests if f.endswith(('.js', '.mjs', '.cjs', '.ts', '.mts'))]
+    python = [f for f in tests if f.endswith('.py')]
+    commands = []
+    if node:
+        commands.append('node --test ' + ' '.join(shlex.quote(f) for f in node))
+    if python:
+        commands.append('python3 -m unittest ' + ' '.join(shlex.quote(f) for f in python))
+    return ' && '.join(commands) or None
 
 def _merge_test_files(test_wt: worktree.Worktree, impl_wt: worktree.Worktree, base_commit: str) -> list[str]:
     """Copy every file the (blind) test author touched into the implementer's
@@ -154,6 +184,15 @@ async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: st
     other and roll back an unrelated task's work if this one raised.
     """
     row, unit_rows, prior_findings = _fetch_task_and_units(task_id)
+    with db.connect() as conn:
+        prior_test_defects = verdict_module.prior_findings(conn, task_id, for_tests=True)
+    if prior_test_defects:
+        # The code roles don't get the test defects themselves (those go to the
+        # test author), only the fact, so they hold to the contract instead of
+        # bending working code to fit a test that was judged wrong.
+        prior_findings = prior_findings + [
+            'Some of the previous tests were judged wrong and sent back to the test author; follow '
+            'the contract and acceptance criteria rather than reproducing what those tests asserted.']
     attempt = row['retries'] + 1
     allowed_globs = [g for u in unit_rows for g in (db.decode(u['file_globs']) or [])]
 
@@ -175,16 +214,21 @@ async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: st
         return verdict_module.Verdict(task_id=task_id, attempt=attempt, result='change_request')
 
     contracts_text = plan.contracts or plan.approach
+    # A caller-configured project test command wins; otherwise the planner's
+    # per-task command runs the tests, so the verdict rests on real results
+    # rather than the checker reading the diff and predicting them.
+    task_test_command = test_command or plan.test_command.strip() or None
     with db.connect() as conn:
         conn.execute("UPDATE tasks SET status='running', worktree=?, branch_base_commit=?, updated_at=? WHERE id=?",
                      (str(impl_wt.path), base_commit, db.now(), task_id))
 
     implementer_prompt = (
-        _context_pack(row, unit_rows, prior_findings) +
+        _context_pack(row, unit_rows, prior_findings, config) +
         f"\n\nApproved change plan — approach: {plan.approach}\nFiles to change: {', '.join(plan.files_to_change)}\n\n"
         # The same contract text the blind test author writes its tests against. Without it the
         # implementer had to invent names, and tests and code disagreed on exports almost every time.
         f"Interface contract (use these exact names; the tests are written against them):\n{contracts_text}\n\n"
+        f"Test command that will run the tests: {task_test_command or '(none; no executable behavior)'}\n\n"
         "Implement the change.")
 
     async def run_implementer():
@@ -199,7 +243,8 @@ async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: st
         # restricts it to test-named files regardless.
         module_hint = ', '.join(plan.files_to_change) or ', '.join(allowed_globs)
         return await test_author_module.write_tests(
-            run_id, config, repo_root, base_commit, task_id, row, contracts_text, module_hint)
+            run_id, config, repo_root, base_commit, task_id, row, contracts_text, module_hint,
+            test_command=task_test_command or '', prior_test_defects=prior_test_defects)
 
     _, test_wt = await asyncio.gather(run_implementer(), run_test_author())
 
@@ -210,19 +255,41 @@ async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: st
     scope_findings = [{'criterion': "Implementer may only edit files in its assigned unit",
                         'observed': f, 'location': f, 'kind': 'contract_violation'}
                        for f in worktree.allowlist_violations(impl_wt, base_commit)]
+    merged_tests = []
     try:
-        _merge_test_files(test_wt, impl_wt, base_commit)
+        merged_tests = _merge_test_files(test_wt, impl_wt, base_commit)
     except PermissionError as e:
         scope_findings.append({'criterion': 'Test author may only write test files',
                                 'observed': str(e), 'location': '', 'kind': 'contract_violation'})
+    # Tests the test author wrote are run even when the plan named no command;
+    # otherwise an unrun, failing test is merged and every later task inherits it.
+    task_test_command = task_test_command or fallback_test_command(merged_tests)
+    # The test author's worktree is the code before this change plus its tests.
+    # Tests that already pass there can't tell a correct implementation from
+    # no implementation, so a pass verdict resting on them proves nothing.
+    detects_change = 'not_configured'
+    if task_test_command and merged_tests:
+        before_status, _ = gates_module._run(test_wt, task_test_command)
+        detects_change = 'pass' if before_status == 'fail' else (
+            'advisory' if review_policy.functional(config) else 'fail')
     worktree.remove(test_wt)
 
     gate_results, raw = gates_module.run_gates(impl_wt, base_commit, config, row['safety_class'],
-                                                build_command, test_command)
+                                                build_command, task_test_command)
+    gate_results['tests_fail_before_change'] = detects_change
     gate_findings = gates_module.findings_from_gates(gate_results, raw)
+    if detects_change in ('advisory', 'fail'):
+        gate_findings.append({
+            'criterion': "The task's tests must fail on the code before this change",
+            'observed': f'`{task_test_command}` already passes without the implementation, so the tests '
+                        "don't exercise the new behavior.",
+            'location': ', '.join(merged_tests), 'kind': verdict_module.TEST_DEFECT,
+            'severity': 'advisory' if detects_change == 'advisory' else 'blocking'})
 
     diff_text = _diff_text(impl_wt, base_commit)
-    checker_findings = await checker_module.check(run_id, config, row, diff_text, gate_results)
+    checker_findings = await checker_module.check(run_id, config, row, diff_text, gate_results,
+                                                  contracts=contracts_text, test_command=task_test_command or '',
+                                                  test_output=raw.get('tests', ''))
 
     # Scope violations are code-detected and always block; the checker's findings carry the
     # severity review_policy gave them. Only blocking findings fail the task — advisory ones

@@ -252,8 +252,22 @@ def supersede(conn,pid,old,p,actor,run_id='',job_id='',note=''):
 
 def _option(label,description=''):return {'label':label,'description':description}
 
+_OPTION_CODE=re.compile(r'^\(?[A-Za-z0-9]{1,2}[.)]?$')
+
+def option_text(options,value):
+    """The position an option choice stands for. Models label options 'A', 'B', ... and put the
+    position in the description, so storing the label alone records a decision of "A" that no later
+    agent or reader can interpret. A real-wording label (e.g. '30 days') is already the position."""
+    value=(value or '').strip()
+    if not _OPTION_CODE.match(value):return value
+    for o in options or []:
+        label=str(o.get('label','')).strip()
+        if label.strip('().').lower()==value.strip('().').lower() and str(o.get('description','')).strip():
+            return str(o['description']).strip()
+    return value
+
 def _with_option(options,statement,description=''):
-    if statement and not any(same_value(o.get('label',''),statement) for o in options):return options+[_option(statement,description)]
+    if statement and not any(same_value(o.get('label',''),statement) or same_value(o.get('description',''),statement) for o in options):return options+[_option(statement,description)]
     return options
 
 def apply_arbitration(conn,pid,proposals,run_id='',job_id='',urs=None):
@@ -317,7 +331,7 @@ def conformance(snapshot_entries,proposals):
 
 def user_action(conn,pid,did,action,statement='',note=''):
     """Apply a user decision. Choosing a new position for a binding decision supersedes it, so history stays immutable."""
-    d=get(conn,pid,did);statement=statement.strip()
+    d=get(conn,pid,did);statement=option_text(d['options'],statement)
     if action=='accept':
         if not d['statement']:raise ValueError('Choose an option or enter a position before accepting this decision.')
         if d['status'] in BINDING:return d

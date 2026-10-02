@@ -20,6 +20,13 @@ class Config:
     def version(self) -> str:
         return self.data['config_version']
 
+    @property
+    def project_context(self) -> str:
+        """Project-wide facts every role works from: the runtime environment,
+        the accepted design and the binding decisions. Set by the caller
+        (workspace/code_factory.py); empty when the factory runs standalone."""
+        return (self.data.get('project_context') or '').strip()
+
     def role(self, name: str) -> dict:
         try:
             return self.data['roles'][name]

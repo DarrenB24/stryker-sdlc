@@ -1,4 +1,4 @@
-import subprocess, sys
+import shlex, subprocess, sys
 import pytest
 from factory import config, gates, worktree
 
@@ -23,7 +23,7 @@ def calc_repo(tmp_path, factory_env):
     head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
     return repo, head
 
-TEST_CMD = f'{sys.executable} -m pytest -q'
+TEST_CMD = f'{shlex.quote(sys.executable)} -m pytest -q'
 
 def test_gates_pass_on_an_untouched_repo(calc_repo):
     repo, head = calc_repo

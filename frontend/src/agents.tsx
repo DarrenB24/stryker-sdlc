@@ -186,7 +186,8 @@ function Experiments({busy,act,toast,stages}:AgentProps&{stages:string[]}){
 export function RunsPage(props:AgentProps&{stages:string[]}){
  const {ctx,prefix,busy,aiReady,act,refresh,toast,stages}=props;
  const buildStages=stages.filter(stage=>stage!=='techspec');
- const [kind,setKind]=useState('delivery'),[selected,setSelected]=useState<string[]>(buildStages),[includeSpec,setIncludeSpec]=useState(true),[repairs,setRepairs]=useState(1),[plan,setPlan]=useState<Plan|null>(null);
+ // Analysts default off once a spec is accepted: re-running them would replace it with a new draft.
+ const [kind,setKind]=useState('delivery'),[selected,setSelected]=useState<string[]>(buildStages),[includeSpec,setIncludeSpec]=useState(()=>!ctx.artifacts.some(a=>a.stage==='techspec'&&a.status==='accepted'&&!a.stale)),[repairs,setRepairs]=useState(1),[plan,setPlan]=useState<Plan|null>(null);
  const body={kind,stages:kind==='delivery'?selected:[],include_techspec:includeSpec,repair_attempts:repairs};
  useEffect(()=>setPlan(null),[kind,selected.join(),includeSpec,repairs]);
  return <main className="page-main">

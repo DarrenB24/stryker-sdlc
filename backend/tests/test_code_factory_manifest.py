@@ -74,3 +74,41 @@ def test_prepare_from_manifest_writes_tasks_deps_and_units_with_no_safety_class(
     assert all(saved[t]['safety_class'] is None for t in saved)  # no safety classification added here
     assert all(units_saved[u]['safety_class'] is None for u in units_saved)
     assert units_saved['path:backend/api/routes.py']['source'] == 'task_manifest_write_scope'
+
+
+def test_factory_tasks_carry_acceptance_criteria_checks_and_shared_project_context(client, project, monkeypatch, tmp_path):
+    # The test author and checker judge against acceptance criteria and checks; before, only the
+    # title and description reached them. Every role also shares the design, decisions and the
+    # environment, so independently working agents start from the same stack.
+    _accept_delivery_run_code_artifact(client, project)
+    monkeypatch.setenv('FACTORY_DATA_DIR', str(tmp_path / 'factory'))
+    with db.connect() as c:
+        tasks, _, _, _ = code_factory._load_manifest_tasks(c, project['id'])
+        manifest = {i['id']: i for i in db.decode(c.execute(
+            "SELECT draft FROM artifacts WHERE project_id=? AND stage='code' AND status='accepted'", (project['id'],)).fetchone()['draft'])['items']}
+        shared = code_factory.project_context(c, project['id'])
+    task = next(t for t in tasks if t['id'] == 'mf-TASK-001')
+    item = manifest['TASK-001']
+    assert task['backlog_text'].split('\n')[0] == item['title']  # the panel still shows the title first
+    assert 'Acceptance criteria:\n' + item['acceptance_criteria'] in task['backlog_text']
+    for check in item.get('checks') or []:
+        assert check in task['backlog_text']
+    assert shared.startswith('PROJECT CONTEXT')
+    assert 'node --test' in shared and 'no network access' in shared
+    assert 'Accepted design' in shared
+    assert 'data.retention_period: 10 years' in shared
+
+
+def test_accepting_a_stage_before_its_upstream_drafts_names_what_to_accept(client, project):
+    prefix = f'/api/projects/{project["id"]}'
+    agents = Agents(blocking_idp=False)
+    client.post(prefix + '/orchestrations', json={'kind': 'delivery'})
+    drain(agents)
+    context = ctx(client, project)
+    conflict = next(d for d in context['decisions'] if d['key'] == 'data.retention_period')
+    client.post(prefix + f'/decisions/{conflict["id"]}/actions', json={'action': 'choose', 'statement': '10 years'})
+    drain(agents)
+    code = next(a for a in ctx(client, project)['artifacts'] if a['stage'] == 'code')
+    r = client.post(prefix + f'/artifacts/{code["id"]}/decision', json={'action': 'accept'})
+    assert r.status_code >= 400
+    assert 'Accept' in r.text and 'Design' in r.text and 'regenerate' not in r.text

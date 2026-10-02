@@ -67,6 +67,51 @@ waited for that dependency to merge and certify, so it failed on every retry.
 `scheduler.launch()` now starts each task from the current integration head.
 Covered by `test_a_dependent_task_starts_from_the_code_its_dependency_merged`.
 
+## Fixed: the generated tests were never run
+
+The Code Factory passes no `test_command`, so the `tests` gate was always
+`not_configured` and the checker predicted test failures by reading the diff.
+In a live 16-task Azure run (Oct 1, 2026) that alone escalated the foundation
+task after 3 attempts with no real defect. Now:
+
+- The planner returns a per-task `test_command` (`ChangePlan.test_command`)
+  that needs nothing installed, such as `node --test <files>` or
+  `python3 -m unittest <module>`. If it gives none but the test author wrote
+  test files, `task_worker.fallback_test_command()` runs those anyway, so a
+  failing test can't be merged unrun.
+- The test author is told which command will run its tests.
+- The checker sees the contract, the real test output, and the task's
+  acceptance criteria and checks (now part of `backlog_text` for manifest
+  tasks). It's told to take executed results at face value.
+- Every role gets `config.project_context`, set by `workspace/code_factory.py`:
+  the runtime environment, the accepted design summary and the binding
+  decisions. Independently working agents then start from the same stack.
+
+Follow-ups, same day:
+- **The test author has no shell.** With `run_command` it could `cat` the
+  implementer's worktree next door. It now has only `write_file`, for test
+  files; the factory runs its tests.
+- **Tests must fail before the change.** The test author's worktree (the old
+  code plus its tests) runs the test command first. If the tests already pass
+  there, gate `tests_fail_before_change` is `advisory`, or `fail` in strict
+  mode, with a `test_defect` finding.
+- **The checker reports per acceptance criterion** (`criteria`: met, missing
+  or untested). `missing` blocks; `untested` is advisory.
+- **Test defects are routed to the test author.** For a failed test, the
+  checker says whether the code or the test is at fault (`kind: test_defect`).
+  On a retry `verdict.prior_findings(for_tests=True)` goes to the test author.
+  The planner and implementer get only the code findings, plus a note not to
+  bend code to fit the rejected tests.
+
+The rerun after these changes merged the foundation task and its dependents on
+their first attempts with tests actually executed. Two things remain:
+- The first escalation was genuine: an Azure timeout, a real bug a test caught,
+  and a design-versus-environment conflict (the Design names Azure SQL, while
+  the test environment has no database).
+- The planner's `test_command` is model-written shell, run with the same trust
+  as `run_command`. Neither is contained beyond the worktree's working
+  directory.
+
 ## Blocked on a human/QA decision — do not default these
 
 - **Safety class approval.** Every unit `units.py` proposes lands with
