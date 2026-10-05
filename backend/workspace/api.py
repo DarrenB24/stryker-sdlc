@@ -607,6 +607,21 @@ def cancel_orchestration(pid:str,rid:str):
         cancelled=scheduler.cancel_run(c,pid,rid);orchestrator.refresh_run(c,rid)
         return {'cancelled':cancelled}
 
+@app.post('/api/projects/{pid}/orchestrations/{rid}/stop')
+def stop_orchestration(pid:str,rid:str):
+    """Pause a run: park its not-yet-started tasks so you can explain or redirect; nothing new starts."""
+    with db.connect() as c:
+        if not c.execute('SELECT 1 FROM runs WHERE id=? AND project_id=?',(rid,pid)).fetchone():raise LookupError('Run not found')
+        paused=scheduler.stop_run(c,pid,rid);orchestrator.refresh_run(c,rid)
+        return {'paused':paused}
+
+@app.post('/api/projects/{pid}/orchestrations/{rid}/resume')
+def resume_orchestration(pid:str,rid:str):
+    with db.connect() as c:
+        if not c.execute('SELECT 1 FROM runs WHERE id=? AND project_id=?',(rid,pid)).fetchone():raise LookupError('Run not found')
+        resumed=scheduler.resume_run(c,pid,rid);orchestrator.refresh_run(c,rid)
+        return {'resumed':resumed}
+
 @app.post('/api/projects/{pid}/gates/release')
 def release_all_gates(pid:str,value:GateRelease):
     """Continue anyway: release every waiting gate in the project, recording the note with each run."""

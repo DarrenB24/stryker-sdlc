@@ -116,6 +116,22 @@ def cancel_run(conn,pid,run_id):
     """Cancel tasks that have not started; running tasks finish and keep their results."""
     return conn.execute("UPDATE jobs SET status='cancelled',progress='Cancelled',updated_at=? WHERE run_id=? AND project_id=? AND status IN ('blocked','queued','waiting')",(db.now(),run_id,pid)).rowcount
 
+def stop_run(conn,pid,run_id):
+    """User Stop: park every not-yet-started task of a run in 'waiting' so the worker skips it. A task
+    already running finishes (a model call in flight cannot be pulled back), but nothing new starts until
+    the user resumes."""
+    return conn.execute("UPDATE jobs SET status='waiting',progress='Paused by you',updated_at=? WHERE run_id=? AND project_id=? AND status IN ('blocked','queued')",(db.now(),run_id,pid)).rowcount
+
+def resume_run(conn,pid,run_id):
+    """Undo stop_run: a parked task with unfinished dependencies waits ('blocked') again, otherwise it is
+    ready ('queued'). promote() then unblocks any whose dependencies have since completed."""
+    paused=conn.execute("SELECT id,depends_on FROM jobs WHERE run_id=? AND project_id=? AND status='waiting'",(run_id,pid)).fetchall()
+    for r in paused:
+        blocked=bool(db.decode(r['depends_on']))
+        conn.execute("UPDATE jobs SET status=?,progress=?,updated_at=? WHERE id=?",('blocked' if blocked else 'queued','Waiting for upstream tasks' if blocked else 'Queued',db.now(),r['id']))
+    promote(conn)
+    return len(paused)
+
 def reset(conn,job):
     """Retry a task in place so dependents keep pointing at it."""
     conn.execute("UPDATE jobs SET status=?,progress=?,error='',result='{}',not_before='',deferrals=0,started_at='',finished_at='',updated_at=? WHERE id=?",('blocked' if db.decode(job['depends_on']) else 'queued','Queued for retry',db.now(),job['id']))

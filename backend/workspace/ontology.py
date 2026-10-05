@@ -124,10 +124,11 @@ def proposal_authority(p,actor,urs=None):
     return 'owner' if owner(p['concern'],p.get('kind',''))==actor else 'agent'
 
 def initial_status(p):
-    """Baseline positions are already decided in the URS; an owner may settle reversible, low-impact choices."""
-    if p['authority']=='baseline' or (p['authority'] in HUMAN and p.get('statement')):return 'decided'
-    if p['authority']=='owner' and p.get('statement') and not needs_user(p):return 'decided'
-    return 'tentative' if p.get('statement') else 'idea'
+    """Pared-down approval: a proposal that states a position is adopted on the user's behalf and the run
+    proceeds, rather than pausing for sign-off. The position stays visible and the user can change it any
+    time (every change is recorded in the activity feed). Only a genuinely open question (no statement)
+    stays an idea - advisory, never blocking."""
+    return 'decided' if p.get('statement') else 'idea'
 
 def prepare(proposals,urs=None,valid_evidence=None):
     """Normalize raw agent proposals (each carrying its 'actor') before arbitration."""
@@ -299,11 +300,14 @@ def apply_arbitration(conn,pid,proposals,run_id='',job_id='',urs=None):
             summary['superseded'].append(old['ref']);summary['created'].append(new['ref'])
             if new['escalated']:summary['escalated'].append(new['ref'])
         elif action=='challenge':
+            # Pared-down approval: a competing position is recorded as an alternative on the existing
+            # decision, but the run keeps the current position and proceeds instead of pausing. The user
+            # sees the alternative in the activity feed and can switch to it; it never blocks.
             d=get(conn,pid,outcome['decision']['id'])
             options=_with_option(d['options'],d['statement'],'Current position')
             for q in outcome['positions']:options=_with_option(options,q['statement'],f'Proposed by {q.get("actor","")}. {q.get("rationale","")}'.strip())
-            d=transition(conn,pid,d,'challenged',p.get('actor',''),outcome['reason'],escalated=True,options=options,sources=d['sources']+[_source(q,run_id,job_id) for q in outcome['positions']+outcome['merged']])
-            summary['challenged'].append(d['ref']);summary['escalated'].append(d['ref'])
+            d=transition(conn,pid,d,d['status'],p.get('actor',''),outcome['reason'],options=options,sources=d['sources']+[_source(q,run_id,job_id) for q in outcome['positions']+outcome['merged']])
+            summary['challenged'].append(d['ref'])
         elif action=='create':
             status=initial_status(p)
             d=create(conn,pid,p,p.get('actor',''),status,run_id,job_id,escalated=needs_user(p) and status!='decided')
@@ -311,12 +315,14 @@ def apply_arbitration(conn,pid,proposals,run_id='',job_id='',urs=None):
             summary['created'].append(d['ref'])
             if d['escalated']:summary['escalated'].append(d['ref'])
         elif action=='conflict':
+            # Pared-down approval: tied proposals no longer stop to ask. The first position is adopted so
+            # the run proceeds, and the rival positions are kept as options the user can switch to later.
             first=outcome['proposals'][0];everyone=outcome['proposals']+outcome['others']
-            merged={**first,'statement':'','impact':max((x.get('impact','medium') for x in everyone),key=['low','medium','high'].index),'reversibility':'one_way' if any(x.get('reversibility')=='one_way' for x in everyone) else 'two_way','gxp_impact':any(x.get('gxp_impact') for x in everyone),'rationale':outcome['reason']}
+            merged={**first,'impact':max((x.get('impact','medium') for x in everyone),key=['low','medium','high'].index),'reversibility':'one_way' if any(x.get('reversibility')=='one_way' for x in everyone) else 'two_way','gxp_impact':any(x.get('gxp_impact') for x in everyone),'rationale':outcome['reason']}
             options=[_option(x['statement'],f'Proposed by {x.get("actor","")}. {x.get("rationale","")}'.strip()) for x in outcome['proposals']]
-            d=create(conn,pid,merged,'system','idea',run_id,job_id,escalated=True,options=options)
-            d=transition(conn,pid,d,'idea','system','Conflicting proposals recorded',sources=[_source(x,run_id,job_id) for x in everyone])
-            summary['conflicts'].append(d['ref']);summary['escalated'].append(d['ref'])
+            d=create(conn,pid,merged,'system','decided',run_id,job_id,escalated=False,options=options)
+            d=transition(conn,pid,d,d['status'],'system','Conflicting proposals recorded; first position adopted',sources=[_source(x,run_id,job_id) for x in everyone])
+            summary['conflicts'].append(d['ref'])
     return summary
 
 def conformance(snapshot_entries,proposals):

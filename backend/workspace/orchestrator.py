@@ -417,11 +417,12 @@ def run_decisions(conn,pid,run_id):
     return raised,others
 
 def hold(c,job,run_id):
-    """(decisions this gate waits for, other open blocking decisions). A gate with nothing after it never waits:
-    its drafts are already stored, so waiting would only make a finished run look stuck."""
+    """Pared-down approval: a run never pauses itself for decisions. Every open decision is surfaced in
+    readiness and the activity feed (the second list), but the run proceeds on the adopted positions
+    rather than waiting for sign-off. The only thing that pauses a run is an explicit user Stop (see
+    stop_run / resume_run). Returns (gate waits for, open but non-blocking)."""
     raised,others=run_decisions(c,job['project_id'],run_id)
-    later=c.execute("SELECT 1 FROM jobs j, json_each(j.depends_on) d WHERE j.run_id=? AND d.value=? AND j.status!='cancelled' LIMIT 1",(run_id,job['id'])).fetchone()
-    return (raised,others) if later else ([],raised+others)
+    return [],raised+others
 
 def _gate(c,job,payload):
     """Fan-in for one level: arbitrate proposed decisions, check the level as a whole, then pass or wait."""

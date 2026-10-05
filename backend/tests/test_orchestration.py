@@ -82,10 +82,13 @@ def test_arbitration_resolves_by_authority_and_ownership():
     # Technology choices belong to the architecture agent even inside another concern.
     out=ontology.arbitrate([],prepared({'key':'data.database_engine','concern':'data','kind':'executive','statement':'PostgreSQL','actor':'analyst:architecture'},{'key':'data.database_engine','concern':'data','kind':'executive','statement':'SQL Server','actor':'analyst:functional'}))
     assert [o['action'] for o in out]==['create','reject'] and out[0]['proposal']['actor']=='analyst:architecture'
-    # Owners settle reversible low-impact choices themselves; one-way choices stay open and block.
+    # Pared-down approval: any stated position is adopted so the run proceeds; only a question with no
+    # position stays an open idea. needs_user still flags one-way/high-impact choices for the activity
+    # feed, but it no longer blocks the pipeline.
     low=prepared({'key':'process.x','concern':'process','statement':'A','actor':'analyst:functional','impact':'low'})[0]
     high=prepared({'key':'process.y','concern':'process','statement':'B','actor':'analyst:functional','reversibility':'one_way'})[0]
-    assert ontology.initial_status(low)=='decided' and ontology.initial_status(high)=='tentative' and ontology.needs_user(high)
+    openq=prepared({'key':'process.z','concern':'process','actor':'analyst:functional'})[0]
+    assert ontology.initial_status(low)=='decided' and ontology.initial_status(high)=='decided' and ontology.initial_status(openq)=='idea' and ontology.needs_user(high)
     assert ontology.normalize_key('Security.Auth-Method','integration')=='integration.auth_method'
 
 def test_decision_lifecycle_is_append_only(client,project):
@@ -156,7 +159,7 @@ def test_spec_run_parallel_analysts_merge_gate_and_refine(client,project):
     # Nothing in a spec run comes after the merge, so an open decision is reported, not waited on.
     assert run['id']==started['run_id'] and run['status']=='completed'
     merge=next(t for t in run['tasks'] if t['node']=='integrate:spec')
-    assert merge['result']['blocking_decisions']==[] and merge['result']['open_decisions']
+    assert merge['result']['blocking_decisions']==[]  # pared-down approval: nothing blocks the run
     spec=next(a for a in context['artifacts'] if a['stage']=='implementation_spec')
     items=spec['draft']['items']
     assert [i['id'] for i in items]==[f'TR-00{n}' for n in range(1,6)]
@@ -166,19 +169,19 @@ def test_spec_run_parallel_analysts_merge_gate_and_refine(client,project):
     assert any(v['verifier']=='coverage.requirements' and v['target']=='UR-003' for v in verdicts)  # the lost step
     decisions={d['key']:d for d in context['decisions']}
     assert decisions['performance.status_page_latency']['status']=='decided' and decisions['performance.status_page_latency']['authority']=='baseline'
-    idp=decisions['integration.identity_provider'];assert idp['blocking'] and idp['authority']=='agent'
+    # Pared-down approval: the identity-provider position the analyst proposed is adopted so the run
+    # proceeds, even though it is one-way and high-impact. It is visible and non-blocking; the user can
+    # still change it from the Decisions page.
+    idp=decisions['integration.identity_provider'];assert idp['status']=='decided' and not idp['blocking']
     question=next(q for q in context['questions'] if q['decision_key']=='security.session_timeout')
     assert question['origin']=='spec' and question['recommended']=='15 minutes' and len(question['options'])==2
-    readiness=context['readiness'];assert not readiness['ready']
-    assert not next(g for g in readiness['gates'] if g['key']=='decisions')['passed']
-    chose=client.post(prefix+f'/decisions/{idp["id"]}/actions',json={'action':'choose','statement':'Corporate identity provider over SAML'})
-    assert chose.status_code==200,chose.text
-    assert next(g for g in ctx(client,project)['readiness']['gates'] if g['key']=='decisions')['passed']
+    # No decision blocks, so the decisions gate passes on its own.
+    assert next(g for g in context['readiness']['gates'] if g['key']=='decisions')['passed']
     answered=client.post(prefix+'/answers',json={'question_id':question['id'],'status':'answered','answer':'15 minutes'}).json()
     assert answered['decision']
     refine=client.post(prefix+'/orchestrations',json={'kind':'refine'}).json()
-    # The merge finished before the identity-provider decision, so its analyst re-runs with it too.
-    assert refine['levels'][0]['nodes']==['analyst:integration','analyst:security_compliance','integrate:spec']
+    # Only the analyst whose concern the user answered since the last merge re-runs.
+    assert refine['levels'][0]['nodes']==['analyst:security_compliance','integrate:spec']
     drain(agents)
     spec2=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='implementation_spec')
     assert spec2['version']==spec['version']+1
@@ -298,10 +301,12 @@ def test_a_batch_of_proposals_resolves_once_against_an_existing_decision(client,
         active=[d for d in ontology.list_decisions(c,pid) if d['key']=='data.database_engine' and d['status'] in ontology.ACTIVE]
         assert summary['superseded']==[old['ref']] and len(active)==1 and active[0]['statement']=='PostgreSQL'
         assert summary['rejected'][0]['statement']=='SQL Server'
-        # Two equally strong evidence-backed positions challenge the decision once, with every option kept.
+        # Pared-down approval: two rival evidence-backed positions are recorded as options on the
+        # decision, but the adopted position is kept so the run proceeds - the challenge is advisory, not
+        # a pause. Every option stays visible for the user to switch to.
         summary=ontology.apply_arbitration(c,pid,[{**decision('data.database_engine','data','Which database engine stores requests?',engine),'evidence_ids':[evidence],'actor':actor} for engine,actor in [('MySQL','analyst:quality_operations'),('SQLite','analyst:security_compliance')]])
         active=[d for d in ontology.list_decisions(c,pid) if d['key']=='data.database_engine' and d['status'] in ontology.ACTIVE]
-        assert len(active)==1 and active[0]['status']=='challenged' and summary['challenged']==[active[0]['ref']]
+        assert len(active)==1 and active[0]['statement']=='PostgreSQL' and not active[0]['blocking'] and summary['challenged']==[active[0]['ref']]
         assert {o['label'] for o in active[0]['options']}>={'PostgreSQL','MySQL','SQLite'}
 
 class ArchitectureLabelAgents(Agents):
@@ -583,22 +588,18 @@ def test_a_coverage_gap_is_fixed_by_a_refine_focused_on_the_lost_steps(client,pr
     assert client.post(prefix+'/readiness/coverage/fix').status_code==409  # already passes
     assert client.post(prefix+'/orchestrations',json={'kind':'refine','focus':['UR-999']}).status_code==409
 
-def test_a_checkpoint_holds_the_next_level_until_its_decision_is_made(client,project):
+def test_a_delivery_run_proceeds_without_holding_on_decisions(client,project):
     prefix=f'/api/projects/{project["id"]}';agents=Agents(conflict=False)  # blocking_idp=True
-    # A delivery run raises the one-way identity-provider decision at the spec merge; the build level
-    # depends on that merge, so the spec gate waits for it rather than building on an unresolved choice.
+    # Pared-down approval: the one-way identity-provider decision the spec raises is adopted on the user's
+    # behalf, so the delivery run flows straight through to the build level instead of pausing for sign-off.
     plan=client.post(prefix+'/orchestrations',json={'kind':'delivery'}).json()
     drain(agents)
     run=next(r for r in ctx(client,project)['runs'] if r['id']==plan['run_id'])
     idp=next(d for d in ctx(client,project)['decisions'] if d['key']=='integration.identity_provider')
     gate=next(t for t in run['tasks'] if t['node']=='integrate:spec')
-    assert run['status']=='waiting' and idp['blocking'] and gate['result']['blocking_decisions']==[idp['ref']]
-    assert not any(k=='run_stage' and p['stage']=='iterative_programming' for k,p in agents.calls)
-    # Deciding it releases the run and the build level proceeds.
-    client.post(prefix+f'/decisions/{idp["id"]}/actions',json={'action':'choose','statement':'Corporate identity provider over SAML'})
-    drain(agents)
-    run=next(r for r in ctx(client,project)['runs'] if r['id']==plan['run_id'])
-    assert run['status']=='completed' and any(k=='run_stage' and p['stage']=='iterative_programming' for k,p in agents.calls)
+    assert run['status']=='completed' and idp['status']=='decided' and not idp['blocking']
+    assert gate['result']['blocking_decisions']==[]
+    assert any(k=='run_stage' and p['stage']=='iterative_programming' for k,p in agents.calls)
 
 def test_urs_gates_say_who_can_fix_each_issue_and_the_ai_fix_goes_through_the_urs_chat(client,project):
     prefix=f'/api/projects/{project["id"]}'
@@ -732,19 +733,19 @@ def test_lost_steps_go_to_the_analysts_that_own_them():
     assert owners({'id':'UR-007','description':'The system shall let a requester see the status of a request.','category':'','measurable_criteria':''})=={'functional'}
     assert owners({'id':'NFR-011','description':'The system shall restore service after an outage.','category':'Reliability','measurable_criteria':'Within 4 hours.'})=={'quality_operations'}
 
-def test_continue_anyway_covers_the_rest_of_the_run_and_a_waiting_run_holds_its_inputs(client,project):
+def test_stop_pauses_a_run_and_resume_continues_it(client,project):
     prefix=f'/api/projects/{project["id"]}';agents=Agents(conflict=False)
-    plan=client.post(prefix+'/orchestrations',json={'kind':'delivery'}).json()
+    plan=client.post(prefix+'/orchestrations',json={'kind':'delivery'}).json();rid=plan['run_id']
+    # Stop before any work runs: the not-yet-started tasks park in 'waiting' and the worker skips them.
+    assert client.post(prefix+f'/orchestrations/{rid}/stop').json()['paused']>=1
+    run=next(r for r in ctx(client,project)['runs'] if r['id']==rid)
+    assert run['status']=='waiting'
     drain(agents)
-    run=next(r for r in ctx(client,project)['runs'] if r['id']==plan['run_id'])
-    assert run['status']=='waiting' and next(t for t in run['tasks'] if t['node']=='integrate:spec')['status']=='waiting'
-    # A run that would rebuild the spec this run is waiting to build on is refused with the way out.
-    refused=client.post(prefix+'/orchestrations',json={'kind':'refine'})
-    assert refused.status_code==409 and 'waiting at a decision checkpoint' in refused.json()['detail']
-    released=client.post(prefix+'/gates/release',json={'note':'Proceed on SAML; confirmed in the kickoff.'}).json()['released']
-    assert len(released)==1
+    assert not any(k=='analyst' for k,p in agents.calls) and not any(k=='run_stage' for k,p in agents.calls)
+    # Resume re-queues the parked tasks and the run completes on its own.
+    assert client.post(prefix+f'/orchestrations/{rid}/resume').json()['resumed']>=1
     drain(agents)
-    run=next(r for r in ctx(client,project)['runs'] if r['id']==plan['run_id'])
+    run=next(r for r in ctx(client,project)['runs'] if r['id']==rid)
     assert run['status']=='completed' and any(k=='run_stage' and p['stage']=='iterative_programming' for k,p in agents.calls)
 
 def test_choosing_a_lettered_option_records_the_position_it_stands_for(client,project):
