@@ -166,6 +166,7 @@ def dedup_key_for(kind,stage=''):
     if kind in ('stage','chat_stage'):return f'stage:{stage}' if stage else ''
     if kind in ('chat_urs','chat_edit'):return 'urs-chat'
     if kind in ('draft','review','questions'):return kind
+    if kind=='grill':return 'grill'
     return ''
 
 def validate_edit(conn,row,draft):

@@ -64,6 +64,13 @@ def init():
         CREATE INDEX IF NOT EXISTS idx_decisions_project_key ON decisions(project_id,key);
         CREATE INDEX IF NOT EXISTS idx_decision_events_decision ON decision_events(decision_id,created_at);
         CREATE INDEX IF NOT EXISTS idx_verdicts_job ON verdicts(job_id);
+        CREATE TABLE IF NOT EXISTS documents(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),kind TEXT,version INTEGER,content TEXT,status TEXT,rationale TEXT DEFAULT '',author TEXT DEFAULT '',origin TEXT DEFAULT '',created_at TEXT,agreed_at TEXT DEFAULT '',UNIQUE(project_id,kind,version));
+        CREATE TABLE IF NOT EXISTS grill_turns(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),seq INTEGER,section TEXT,topic TEXT,question TEXT,rationale TEXT DEFAULT '',options TEXT DEFAULT '[]',recommended TEXT DEFAULT '',impact TEXT DEFAULT 'medium',depends_on TEXT DEFAULT '[]',status TEXT DEFAULT 'open',answer TEXT DEFAULT '',decision_ref TEXT DEFAULT '',created_at TEXT,answered_at TEXT DEFAULT '',UNIQUE(project_id,seq));
+        CREATE TABLE IF NOT EXISTS grill_sections(project_id TEXT REFERENCES projects(id),section TEXT,status TEXT DEFAULT 'open',summary TEXT DEFAULT '',agreed_at TEXT DEFAULT '',PRIMARY KEY(project_id,section));
+        CREATE TABLE IF NOT EXISTS contracts(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),version INTEGER,urs_revision INTEGER,constraints_version INTEGER,snapshot TEXT,content TEXT,hash TEXT,note TEXT,status TEXT,signed_at TEXT,UNIQUE(project_id,version));
+        CREATE TABLE IF NOT EXISTS change_proposals(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),source TEXT,source_ref TEXT,fingerprint TEXT,title TEXT,detail TEXT,target_doc TEXT DEFAULT '',target_ids TEXT DEFAULT '[]',classification TEXT DEFAULT '',reasoning TEXT DEFAULT '',proposed_change TEXT DEFAULT '',answer TEXT DEFAULT '',status TEXT,resolution TEXT DEFAULT '',created_at TEXT,resolved_at TEXT DEFAULT '',UNIQUE(project_id,fingerprint));
+        CREATE INDEX IF NOT EXISTS idx_grill_turns_project ON grill_turns(project_id,seq);
+        CREATE INDEX IF NOT EXISTS idx_change_proposals_project ON change_proposals(project_id,created_at);
         ''')
         if 'traceability' not in {r['name'] for r in db.execute('PRAGMA table_info(baselines)')}:
             db.execute("ALTER TABLE baselines ADD COLUMN traceability TEXT DEFAULT '{}'")

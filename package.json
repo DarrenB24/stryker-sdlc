@@ -12,7 +12,9 @@
     "setup": "bash scripts/setup.sh"
   },
   "dependencies": {
+    "dompurify": "3.4.14",
     "lucide-react": "^0.468.0",
+    "marked": "16.4.2",
     "mermaid": "^11.12.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1"

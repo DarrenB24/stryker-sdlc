@@ -1,9 +1,10 @@
 import time, os, socket, threading, fcntl
-from . import db, ai, service, changes, scheduler, orchestrator, verifiers
+from . import db, ai, service, changes, scheduler, orchestrator, verifiers, contract
 from .models import URS
 
 PROGRESS={'chat_urs':'Preparing the first draft','chat_edit':'Preparing targeted edits','chat':'Answering from project context','chat_stage':'Drafting the selected deliverable','validate_ai':'Testing the Azure deployment','transcribe':'Transcribing interview audio','transcribe_prompt':'Transcribing draft instructions',
- 'analyst':'Deriving technical requirements','run_stage':'Drafting in parallel','critic':'Reviewing the specification','integrate_techspec':'Merging technical requirements','integrate_review':'Ranking review findings','gate':'Checking the level','code_factory':'Running the code factory'}
+ 'analyst':'Deriving technical requirements','run_stage':'Drafting in parallel','critic':'Reviewing the specification','integrate_techspec':'Merging technical requirements','integrate_review':'Ranking review findings','gate':'Checking the level','code_factory':'Running the code factory',
+ 'grill':'Preparing the next grill-down question','triage_change':'Checking feedback from the code against the contract'}
 
 QUESTION_BUDGET=10
 
@@ -139,6 +140,7 @@ def _task(job,payload,generator):
     """Do the slow part of a job (model call, conversion) outside any transaction and return its write step."""
     kind=job['kind'];pid=job['project_id']
     if kind in orchestrator.RUN_KINDS:return orchestrator.run_task(kind,job,payload,generator)
+    if kind in contract.KINDS:return contract.run_task(kind,job,payload,generator)
     if kind=='export':
         from . import exporter
         output=exporter.export_stage(pid,job['id'],payload) if payload.get('artifact_id') else exporter.export_urs(pid,job['id'],payload)
@@ -146,7 +148,9 @@ def _task(job,payload,generator):
     if kind=='code_factory':
         from . import code_factory
         output={'results':code_factory.run(pid)}
-        return lambda c:output
+        # What the run left for a person comes back as change proposals against the specs (the back-arrows).
+        items=code_factory.list_human_items(pid)
+        return lambda c:{**output,'change_proposals':contract.file_factory_items(c,pid,items)}
     if kind=='validate_ai':
         output=ai.validate_text_connection();return lambda c:output
     if kind in ['transcribe','transcribe_prompt']:

@@ -129,7 +129,83 @@ def fixture(kind, payload):
         # the orchestrator's run path (kind="run_stage") still needs the wrapped shape.
         time.sleep(float(os.getenv("FIXTURE_DELAY", "0")))
         return run_stage(payload)["draft"]
+    if kind == "grill":
+        return grill(payload)
+    if kind == "triage_change":
+        return triage(payload)
     return {"findings": [], "questions": []}
+
+
+# The grill-down script: two questions per section, asked one at a time in dependency order.
+GRILL_SCRIPT = {
+    "urs": [("scope.release_boundary", "What is out of scope for the first release?", "Everything later depends on where the first release stops.",
+             ["Reporting and analytics", "Mobile apps", "Nothing: build everything in the URS"], "Reporting and analytics"),
+            ("users_roles.roles", "Which roles use the system?", "Stories and permissions are written per role.",
+             ["Requester and approver", "Requester, approver and administrator"], "Requester, approver and administrator")],
+    "stories": [("process.definition_of_done", "When is a user story done?", "Acceptance criteria and the tests are written to this.",
+                 ["Its acceptance criteria pass in an automated test", "A reviewer signs it off by hand"], "Its acceptance criteria pass in an automated test"),
+                ("process.error_paths", "Must every story cover its error path?", "Without it, failures are left to the coding agents to guess.",
+                 ["Yes, one error-path criterion per story", "Only for stories that change data"], "Yes, one error-path criterion per story")],
+    "constraints": [("architecture.tech_stack", "Which tech stack is the system built on?", "The architecture and every coding task depend on it.",
+                     ["TypeScript with Node.js and SQLite", "Python with FastAPI and PostgreSQL"], "TypeScript with Node.js and SQLite"),
+                    ("operations.hosting", "Where is the system hosted?", "Deployment and the allowed services follow from it.",
+                     ["On-premises server", "Azure App Service"], "Azure App Service")],
+    "architecture": [("architecture.components", "How is the system split into components?", "Write scopes for parallel coding tasks follow the component boundaries.",
+                      ["One web app with an API module and a UI module", "Separate API and UI services"], "One web app with an API module and a UI module"),
+                     ("integration.identity_provider", "How do users sign in?", "Every role signs in, so the identity provider shapes the architecture.",
+                      ["Corporate single sign-on (SAML)", "Local accounts in the application"], "Corporate single sign-on (SAML)")],
+}
+
+
+def _constraints(answers, change=None):
+    stack = answers.get("architecture.tech_stack", "TypeScript with Node.js and SQLite")
+    hosting = answers.get("operations.hosting", "to be agreed")
+    sso = answers.get("integration.identity_provider", "")
+    lines = ["# Constraints & architecture", "", "## Tech stack", f"- {stack}", f"- Hosting: {hosting}", "", "## Constraints",
+             "- Tests run with the language's built-in test runner.", "- No network access from tests."]
+    if change:
+        lines.append(f"- Change from the code: {change['proposed_change']}")
+    lines += ["", "## Architecture", "```mermaid", "flowchart LR", '  user["User"] --> ui["Web UI"]', '  ui --> api["API module"]', '  api --> db[("Database")]']
+    if sso:
+        lines.append('  ui --> idp["Identity provider (SSO)"]')
+    lines += ["```", "", "## Allowed dependencies", "- The standard library only.", "", "## Out of scope / forbidden",
+              f"- {answers.get('scope.release_boundary', 'Nothing yet')}", ""]
+    return "\n".join(lines)
+
+
+def grill(payload):
+    time.sleep(float(os.getenv("FIXTURE_DELAY", "0")))
+    history = payload.get("grill_history", [])
+    asked = {h["topic"] for h in history}
+    answers = {h["topic"]: h["answer"] for h in history}
+    status = {s["section"]: s["status"] for s in payload.get("sections", [])}
+    order = ["urs", "stories", "constraints", "architecture"]
+    focus = payload.get("focus_section") or next((s for s in order if status.get(s) == "open"), order[-1])
+    pending = [q for q in GRILL_SCRIPT[focus] if q[0] not in asked]
+    question = None
+    if pending:
+        topic, text, rationale, options, recommended = pending[0]
+        question = {"topic": topic, "question": text, "rationale": rationale, "options": [_option(o) for o in options],
+                    "recommended": recommended, "impact": "high" if focus in ("constraints", "architecture") else "medium"}
+    mine = [f"- {h['question']} **{h['answer']}**" for h in history if h["section"] == focus]
+    settled = not pending
+    has_stack = any(t in answers for t in ("architecture.tech_stack", "operations.hosting", "architecture.components", "integration.identity_provider"))
+    change = payload.get("change_request")
+    return {"section": focus, "question": question, "depends_on": [h["topic"] for h in history if h["section"] == focus][-1:],
+            "section_summary": "\n".join(mine), "section_settled": settled,
+            "constraints_markdown": _constraints(answers, change) if (has_stack and focus in ("constraints", "architecture")) or change else "",
+            "done": settled and all(status.get(s) != "open" for s in order if s != focus)}
+
+
+def triage(payload):
+    detail = (payload["issue"]["title"] + " " + payload["issue"]["detail"]).lower()
+    if any(word in detail for word in ("stack", "architecture", "database", "contradict", "dependency")):
+        return {"classification": "contract_change", "reasoning": "The task needs something the agreed constraints rule out, so the contract has to change first.",
+                "answer": "Wait for the updated constraints, then build on them.", "target_doc": "constraints", "target_ids": payload["issue"]["target_ids"],
+                "proposed_change": "Allow the database the task needs and record it in the tech stack."}
+    return {"classification": "inside_contract", "reasoning": "The contract leaves this implementation detail open.",
+            "answer": "Keep the existing module layout and name the new file after the requirement it implements.", "target_doc": "code",
+            "target_ids": payload["issue"]["target_ids"], "proposed_change": ""}
 
 
 def _fix_patches(payload):

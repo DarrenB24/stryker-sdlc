@@ -102,6 +102,10 @@ def same_issue(a,b):
     return _jaccard(ka,kb)>=0.75 or _jaccard(_tokens(a.get('question','')),_tokens(b.get('question','')))>=0.7
 
 def needs_user(p):
+    # Under a signed, current contract (contract.autonomy) the agents decide what stays inside it, and anything
+    # that would change the contract goes to the user whatever its impact.
+    if p.get('within_contract'):return False
+    if p.get('touches_contract'):return True
     return owner(p['concern'],p.get('kind',''))=='user' or p.get('reversibility')=='one_way' or p.get('impact')=='high' or bool(p.get('gxp_impact'))
 
 def blocks(d):
@@ -124,6 +128,7 @@ def proposal_authority(p,actor,urs=None):
 def initial_status(p):
     """Baseline positions are already decided in the URS; an owner may settle reversible, low-impact choices."""
     if p['authority']=='baseline' or (p['authority'] in HUMAN and p.get('statement')):return 'decided'
+    if p['authority'] in ('owner','agent') and p.get('within_contract') and p.get('statement'):return 'decided'
     if p['authority']=='owner' and p.get('statement') and not needs_user(p):return 'decided'
     return 'tentative' if p.get('statement') else 'idea'
 
@@ -274,6 +279,9 @@ def apply_arbitration(conn,pid,proposals,run_id='',job_id='',urs=None):
     """Arbitrate agent proposals and persist the outcome. Returns what changed and what needs the user."""
     valid={r['id'] for r in conn.execute('SELECT id FROM evidence WHERE project_id=?',(pid,))}
     prepared=prepare(proposals,urs,valid)
+    from . import contract
+    inside=contract.autonomy(conn,pid)
+    for p in prepared:p['within_contract']=bool(inside and inside(p));p['touches_contract']=bool(inside) and not p['within_contract']
     summary={'created':[],'merged':[],'rejected':[],'superseded':[],'challenged':[],'conflicts':[],'escalated':[]}
     for outcome in arbitrate(list_decisions(conn,pid),prepared,urs):
         action=outcome['action'];p=outcome.get('proposal')

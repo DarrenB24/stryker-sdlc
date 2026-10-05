@@ -628,6 +628,145 @@ class ExperimentView(Model):
     created_at: str
     results: dict = Field(default_factory=dict)
 
+# Iterative contract (docs/iterative-contract.md): the URS, user stories, tech stack and architecture are grilled
+# down with the user one question at a time and signed; agents then use their own judgment inside the contract,
+# and anything that would change it comes back to the user as a change proposal.
+GRILL_SECTIONS = ('urs','stories','constraints','architecture')
+SPEC_TARGETS = ('urs','stories','constraints','techspec','design','code')
+
+class GrillQuestion(Model):
+    topic: str
+    question: str
+    rationale: str = ''
+    options: list[DecisionOption] = Field(default_factory=list)
+    recommended: str = ''
+    impact: Literal['low','medium','high'] = 'medium'
+
+class GrillTurn(Model):
+    """One grill-down step: the next question, or word that a section has no open branches left."""
+    section: Literal[GRILL_SECTIONS]
+    question: GrillQuestion | None = None
+    depends_on: list[str] = Field(default_factory=list)
+    section_summary: str = ''
+    section_settled: bool = False
+    constraints_markdown: str = ''
+    done: bool = False
+
+class ChangeTriage(Model):
+    """Whether feedback from the code can be settled inside the signed contract or changes it."""
+    classification: Literal['inside_contract','contract_change']
+    reasoning: str
+    answer: str
+    target_doc: Literal[SPEC_TARGETS] = 'urs'
+    target_ids: list[str] = Field(default_factory=list)
+    proposed_change: str = ''
+
+class DocumentView(Model):
+    model_config = ConfigDict(extra='ignore', json_schema_serialization_defaults_required=True)
+    id: str
+    kind: str
+    version: int
+    content: str
+    status: Literal['draft','agreed','superseded','rejected']
+    rationale: str = ''
+    author: str = ''
+    origin: str = ''
+    created_at: str
+    agreed_at: str = ''
+
+class DocumentEdit(Model):
+    base_version: int
+    content: str = Field(min_length=1, max_length=200000)
+    rationale: str = Field(default='', max_length=2000)
+
+class GrillTurnView(Model):
+    model_config = ConfigDict(extra='ignore', json_schema_serialization_defaults_required=True)
+    id: str
+    seq: int
+    section: str
+    topic: str
+    question: str
+    rationale: str
+    options: list[DecisionOption] = Field(default_factory=list)
+    recommended: str = ''
+    impact: str = ''
+    depends_on: list[str] = Field(default_factory=list)
+    status: Literal['open','answered','skipped']
+    answer: str = ''
+    decision_ref: str = ''
+    created_at: str
+
+class GrillSectionView(Model):
+    model_config = ConfigDict(extra='forbid', json_schema_serialization_defaults_required=True)
+    section: str
+    label: str
+    status: Literal['open','settled','agreed']
+    summary: str = ''
+    agreed_at: str = ''
+
+class GrillNextInput(Model):
+    section: Literal['',*GRILL_SECTIONS] = ''
+
+class GrillAnswerInput(Model):
+    status: Literal['answered','skipped'] = 'answered'
+    answer: str = Field(default='', max_length=4000)
+
+class SectionAgreeInput(Model):
+    summary: str = Field(default='', max_length=20000)
+
+class ContractSignInput(Model):
+    note: str = Field(min_length=1, max_length=2000)
+
+class ContractView(Model):
+    model_config = ConfigDict(extra='ignore', json_schema_serialization_defaults_required=True)
+    id: str
+    version: int
+    urs_revision: int
+    constraints_version: int
+    content: str
+    hash: str
+    note: str
+    status: str
+    signed_at: str
+
+class ContractStateView(Model):
+    model_config = ConfigDict(extra='forbid', json_schema_serialization_defaults_required=True)
+    contract: ContractView | None = None
+    # Signed, and nothing it covers changed since: only then do agents decide on their own inside it.
+    current: bool = False
+    drift: list[str] = Field(default_factory=list)
+    blockers: list[str] = Field(default_factory=list)
+    sections: list[GrillSectionView] = Field(default_factory=list)
+    turns: list[GrillTurnView] = Field(default_factory=list)
+    constraints: DocumentView | None = None
+    constraints_agreed: DocumentView | None = None
+    constraints_template: str = ''
+    grilling: bool = False
+
+class ChangeProposalView(Model):
+    model_config = ConfigDict(extra='ignore', json_schema_serialization_defaults_required=True)
+    id: str
+    source: str
+    source_ref: str
+    title: str
+    detail: str
+    target_doc: str = ''
+    target_ids: list[str] = Field(default_factory=list)
+    classification: str = ''
+    reasoning: str = ''
+    proposed_change: str = ''
+    answer: str = ''
+    status: str
+    resolution: str = ''
+    created_at: str
+    resolved_at: str = ''
+
+class ChangeResolveInput(Model):
+    # accept: update the spec (URS, stories, constraints or a stage) and tell the code how to proceed;
+    # keep_spec: the code must follow the contract as written; answer: guidance only, no spec change.
+    action: Literal['accept','keep_spec','answer']
+    note: str = Field(default='', max_length=4000)
+
 class ContextView(Model):
     sources: list[SourceView]
     evidence: list[EvidenceView]
@@ -642,3 +781,5 @@ class ContextView(Model):
     decisions: list[DecisionView] = Field(default_factory=list)
     runs: list[RunView] = Field(default_factory=list)
     readiness: ReadinessView | None = None
+    contract: ContractStateView | None = None
+    change_proposals: list[ChangeProposalView] = Field(default_factory=list)

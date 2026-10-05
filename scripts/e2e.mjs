@@ -2,7 +2,8 @@
 // by scripts/fixture_worker.py (placeholder Azure settings only enable the AI buttons; nothing leaves the
 // machine). Walks: demo project -> URS draft and approval -> technical spec with decisions, a lost-step fix,
 // a clarification answer and refinement -> design -> backlog epics/stories/tasks -> implementation tasks ->
-// QA, documentation, support handoff -> a parallel delivery run -> JSON export. The Code Factory and
+// QA, documentation, support handoff -> a parallel delivery run -> JSON export -> grill-down, signed contract
+// and a spec gap from the code sent back to the constraints. The Code Factory and
 // Word/PDF export are not covered: they need a real model and LibreOffice.
 import {spawn} from 'node:child_process';
 import {mkdir,mkdtemp,readdir} from 'node:fs/promises';
@@ -146,9 +147,40 @@ try{
 
   await shot('06-agent-runs');
   await nav('Overview');await shot('07-overview');
+
+  // Contract: grill down one question at a time, agree each section as it settles, sign. Then feedback from
+  // the code comes back: a spec gap that changes the stack waits for the user, and accepting it reopens the
+  // tech stack section and leaves the contract out of date until it is signed again.
+  const tab=label=>page.evaluate(l=>[...document.querySelectorAll('[role=tab]')].find(t=>t.textContent.startsWith(l)).click(),label);
+  await nav('Contract');
+  await click('Start the grill-down');
+  await until('every grill-down section agreed',async()=>{
+    const s=await api(`/projects/${pid}/contract`);
+    if(s.sections.every(x=>x.status==='agreed'))return true;
+    if(s.turns.some(t=>t.status==='open')){await waitText('QUESTION ');await click('Answer')}
+    else{const settled=s.sections.find(x=>x.status==='settled');
+      if(settled)await page.evaluate(label=>{const card=[...document.querySelectorAll('.section-card')].find(c=>c.querySelector('header strong')?.textContent===label);[...card.querySelectorAll('button')].find(b=>b.textContent.startsWith('Agree')&&!b.disabled)?.click()},settled.label)}
+    return false},60000);
+  await shot('08a-grill-down');
+  step='approve the URS for signing';
+  if((await api(`/projects/${pid}/contract`)).blockers.some(b=>b.startsWith('Approve the URS'))){const p=await api('/projects/'+pid);
+    await fetch(`${API}/projects/${pid}/urs`,{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({urs:p.urs,base_revision:p.revision,rationale:'Approved for the contract',approve:true})})}
+  await tab('Contract');
+  await page.waitForSelector('.sign-row input');await page.type('.sign-row input','Product owner, browser journey');
+  await click('Sign contract');
+  await waitText('Contract v1 is in force');
+  await shot('08b-contract');
+  step='code feedback';
+  const code=(await api(`/projects/${pid}/context`)).artifacts.find(a=>a.stage==='code'&&a.status==='accepted');
+  await fetch(`${API}/projects/${pid}/artifacts/${code.id}/verdicts`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({verifier:'browser-journey',status:'fail',message:'Queues must survive restarts, which needs a database the agreed stack does not include.',target:code.draft.items[0].id,category:'spec_gap'})});
+  await tab('Code feedback');
+  await waitText('Needs you',30000);
+  await click('Accept: update Constraints & architecture');
+  await waitText('Contract out of date',30000);
+  await shot('08c-code-feedback');
   if(errors.length)throw new Error('Browser errors: '+errors.join(' | '));
   console.log('Screenshots: '+join(dataDir,'screens'));
-  console.log('Browser journey passed: URS → technical spec (decisions, lost step, clarification, refine) → design → backlog (epics, stories, tasks) → implementation tasks → QA → documentation → handoff → delivery run → JSON export.');
+  console.log('Browser journey passed: URS → technical spec (decisions, lost step, clarification, refine) → design → backlog (epics, stories, tasks) → implementation tasks → QA → documentation → handoff → delivery run → JSON export → grill-down → signed contract → code feedback back to the constraints.');
 }catch(e){
   if(page)await page.screenshot({path:join(dataDir,'e2e-failure.png')}).catch(()=>{});
   console.error(`Browser journey failed at: ${step}\n${e.message}\nScreenshot: ${join(dataDir,'e2e-failure.png')}`);

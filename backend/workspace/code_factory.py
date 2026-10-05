@@ -189,6 +189,10 @@ def project_context(conn, pid: str) -> str:
     decisions = _binding_decisions(conn, pid)
     if decisions:
         parts.append('Binding decisions (follow these; do not re-decide them):\n' + decisions)
+    from . import contract
+    agreed = contract.factory_context(conn, pid)
+    if agreed:
+        parts.append(agreed)
     return '\n\n'.join(parts)
 
 def _scope_to_glob(path: str) -> str:
@@ -267,6 +271,8 @@ def run(pid: str) -> dict:
         if not gate['ready']:
             raise ValueError('Design must be approved, and either the Implementation tasks manifest or the Backlog must be approved (and not stale), before starting the code factory.')
         shared_context = project_context(conn, pid)
+        from . import contract
+        documents = contract.repo_documents(conn, pid)
         if gate['tasks_ready']:
             manifest_tasks, manifest_edges, manifest_units, manifest_task_units = _load_manifest_tasks(conn, pid)
             tasks = manifest_tasks
@@ -296,6 +302,8 @@ def run(pid: str) -> dict:
             fconn.execute("UPDATE tasks SET status='pending', updated_at=? WHERE id=?", (factory_db.now(), task_id))
             fconn.execute('DELETE FROM locks WHERE task_id=?', (task_id,))
 
+    head = sync_repo_documents(root, head, documents)
+
     cfg_data = json.loads(factory_config.DEFAULT_PATH.read_text())
     cfg_data['target_repo'] = {'kind': 'local_path', 'path': str(root)}
     cfg_data['limits']['max_parallel'] = 2
@@ -323,6 +331,78 @@ def run(pid: str) -> dict:
     results = asyncio.run(scheduler.run_ready_tasks(cfg, root, head, build_command=None, test_command=None, max_parallel=2))
     show_merged_code(root)
     return {task_id: verdict.result for task_id, verdict in results.items()}
+
+CONTRACT_AUTHOR = ['-c', 'user.name=Code Factory', '-c', 'user.email=code-factory@stryker.local']
+
+def sync_repo_documents(root: Path, head: str, documents: dict) -> str:
+    """Commit the contract's Markdown (docs/CONTRACT.md, docs/ARCHITECTURE.md) into the repository the
+    agents build in, so every agent, and anyone who opens the repo, reads the same spec. No task's write
+    scope covers these paths, so an agent cannot change the contract; it raises a change request instead.
+
+    Tasks branch from the integration head once one exists, so the documents are committed there without
+    touching the checked-out branch (show_merged_code fast-forwards it later). Before anything has merged
+    they are committed on the checked-out branch, and the new HEAD is returned for the tasks to start from."""
+    from factory import db as factory_db
+    if not documents:
+        return head
+    with factory_db.connect() as fconn:
+        row = fconn.execute('SELECT integration_head FROM baseline WHERE id=1').fetchone()
+    base = (row['integration_head'] if row else '') or ''
+    if not base:
+        changed = []
+        for path, content in documents.items():
+            target = root / path
+            if not target.exists() or target.read_text() != content:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(content)
+                changed.append(path)
+        if not changed:
+            return head
+        _git(root, 'add', '--', *changed)
+        _git(root, *CONTRACT_AUTHOR, 'commit', '-m', 'contract: update ' + ', '.join(changed), '--', *changed)
+        return _git(root, 'rev-parse', 'HEAD').stdout.strip()
+    # A private index builds the commit with plumbing, so no working tree is touched.
+    env = {**os.environ, 'GIT_INDEX_FILE': str(root / '.git' / 'contract-index')}
+    run = lambda *args, **kw: subprocess.run(['git', *args], cwd=root, env=env, check=True, capture_output=True, text=True, **kw).stdout.strip()
+    try:
+        run('read-tree', base)
+        changed = []
+        for path, content in documents.items():
+            blob = run('hash-object', '-w', '--stdin', input=content)
+            current = subprocess.run(['git', 'rev-parse', '--verify', '--quiet', f'{base}:{path}'], cwd=root, capture_output=True, text=True).stdout.strip()
+            if current != blob:
+                run('update-index', '--add', '--cacheinfo', f'100644,{blob},{path}')
+                changed.append(path)
+        if not changed:
+            return head
+        commit = run(*CONTRACT_AUTHOR, 'commit-tree', run('write-tree'), '-p', base, '-m', 'contract: update ' + ', '.join(changed))
+        run('update-ref', 'refs/heads/factory-integration', commit, base)
+        with factory_db.connect() as fconn:
+            fconn.execute('UPDATE baseline SET integration_head=? WHERE id=1', (commit,))
+    finally:
+        Path(env['GIT_INDEX_FILE']).unlink(missing_ok=True)
+    return head
+
+def answer_task(pid: str, task_id: str, answer: str) -> bool:
+    """resolve_human_item for the workspace's own callers (an answer from a change proposal): writes the
+    factory database directly instead of setting FACTORY_DATA_DIR, which a running factory job relies on.
+    False when the task is no longer waiting for an answer."""
+    path = factory_data_dir(pid) / 'factory.sqlite3'
+    if not path.exists():
+        return False
+    conn = sqlite3.connect(path)
+    conn.row_factory = sqlite3.Row
+    try:
+        with conn:
+            row = conn.execute('SELECT status FROM tasks WHERE id=?', (task_id,)).fetchone()
+            if not row or row['status'] not in ('change_request', 'escalated'):
+                return False
+            conn.execute("UPDATE change_requests SET status='resolved' WHERE task_id=? AND status='open'", (task_id,))
+            conn.execute("UPDATE tasks SET status='pending', retries=0, human_note=?, updated_at=? WHERE id=?",
+                         (answer, workspace_db.now(), task_id))
+    finally:
+        conn.close()
+    return True
 
 def status(pid: str) -> dict:
     """Read-only status for polling - reads the sqlite file directly rather
@@ -372,15 +452,15 @@ def list_human_items(pid: str) -> list[dict]:
                 "SELECT cr.id as cr_id, cr.task_id, cr.reason, t.backlog_text FROM change_requests cr "
                 "JOIN tasks t ON t.id=cr.task_id WHERE cr.status='open' ORDER BY cr.created_at"):
             items.append({'kind': 'change_request', 'task_id': r['task_id'],
-                          'title': r['backlog_text'].split('\n')[0], 'reason': r['reason']})
-        for r in conn.execute("SELECT id, backlog_text FROM tasks WHERE status='escalated' ORDER BY updated_at"):
+                          'title': r['backlog_text'].split('\n')[0], 'reason': r['reason'], 'ref': r['cr_id']})
+        for r in conn.execute("SELECT id, backlog_text, updated_at FROM tasks WHERE status='escalated' ORDER BY updated_at"):
             latest = conn.execute('SELECT findings FROM verdicts WHERE task_id=? ORDER BY attempt DESC LIMIT 1',
                                    (r['id'],)).fetchone()
             findings = json.loads(latest['findings']) if latest and latest['findings'] else []
             reason = ' · '.join(f"{f.get('criterion', '')}: {f.get('observed', '')}" for f in findings
                                 if f.get('severity', 'blocking') == 'blocking')[:600]
             items.append({'kind': 'escalated', 'task_id': r['id'], 'title': r['backlog_text'].split('\n')[0],
-                          'reason': reason or 'Exceeded the retry cap; no findings were recorded.'})
+                          'reason': reason or 'Exceeded the retry cap; no findings were recorded.', 'ref': r['updated_at']})
     finally:
         conn.close()
     return items

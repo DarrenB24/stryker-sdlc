@@ -284,3 +284,79 @@ input[type=checkbox]{accent-color:#171717}
 /* The 34px width is for icon buttons; the labelled review buttons must size to their text. */
 .word-editor-toolbar .change-review-actions button{width:auto;white-space:nowrap}
 .word-editor-toolbar .addition-summary{white-space:nowrap}
+/* Iterative contract (contract.tsx): the whiteboard flow, grill-down, Markdown documents and code feedback. */
+.nav-count{font-style:normal;margin-left:auto;min-width:18px;padding:1px 6px;border-radius:11px;background:#fff1a9;color:#5f4c00;font-size:10px;font-weight:700;text-align:center}
+.contract-tabs .nav-count{margin-left:6px}
+.contract-flow{display:grid;gap:8px;margin-bottom:16px}
+.flow-row{display:grid;grid-template-columns:repeat(4,minmax(112px,1fr) 20px) minmax(112px,1fr);align-items:stretch;overflow-x:auto;padding-bottom:2px}
+.flow-arrow{display:flex;align-items:center;justify-content:center;color:#8a8b85;font-size:16px}
+.flow-node,.flow-base{display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;margin:0;padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink);text-align:left;font-weight:500}
+.flow-node strong,.flow-base strong{font-size:12px}
+.flow-node small,.flow-base small{font-size:10.5px;color:var(--muted);font-weight:400}
+.flow-node.done,.flow-base.done{border-color:#b9d3b1;background:#f6faf4}
+.flow-node:hover,.flow-base:hover{border-color:#e4bd00;background:#fffbe6}
+.flow-base{flex-direction:row;align-items:center;gap:8px;border-style:dashed}
+.flow-base small{margin-left:4px}
+.contract-tabs{margin-bottom:16px}
+.contract-tabs button{width:auto;padding:9px 14px;margin:0;font-size:12px;border-radius:0}
+.grill-layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px;align-items:start}
+.grill-current h2{font-size:19px;line-height:1.35;margin:6px 0 8px}
+.grill-current .decision-option{margin:6px 0}
+.grill-depends{font-size:11px;color:#6b5a3a;background:#fbf6e4;border-radius:6px;padding:6px 9px}
+.grill-waiting{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;padding:18px 0}
+.grill-history{margin-top:16px;border-top:1px solid var(--line);padding-top:8px}
+.grill-history .text-button{width:auto;gap:5px}
+.grill-history .rotate{transform:rotate(-90deg)}
+.grill-history ol{margin:6px 0 0;padding-left:18px;display:grid;gap:8px}
+.grill-history li{display:grid;gap:2px;font-size:12px}
+.grill-history li small{color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.03em}
+.grill-history li span{color:#3f5b3a}
+.grill-sections{display:grid;gap:12px}
+.section-card{margin:0;padding:15px 16px}
+.section-card header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
+.section-card.agreed{border-color:#b9d3b1}
+.section-card.settled{border-color:#ecd27a}
+.section-card .actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.section-card .actions button{width:auto}
+.markdown-body{font-size:13px;line-height:1.55;color:var(--ink);overflow-wrap:anywhere}
+.markdown-body h1{font-size:20px;margin:4px 0 10px}
+.markdown-body h2{font-size:16px;margin:20px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+.markdown-body h3{font-size:14px;margin:16px 0 6px}
+.markdown-body h4{font-size:13px;margin:12px 0 4px}
+.markdown-body p{margin:6px 0}
+.markdown-body ul,.markdown-body ol{margin:6px 0;padding-left:20px}
+.markdown-body li{margin:2px 0}
+.markdown-body blockquote{margin:10px 0;padding:8px 12px;border-left:3px solid var(--yellow);background:#fffbe6;color:#5f5a45}
+.markdown-body table{border-collapse:collapse;width:100%;margin:8px 0;font-size:12px;display:block;overflow-x:auto}
+.markdown-body th,.markdown-body td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+.markdown-body th{background:var(--soft)}
+.markdown-body code{background:#f2f2ee;border-radius:4px;padding:1px 4px;font-size:12px}
+.markdown-body pre{background:#f7f7f4;border:1px solid var(--line);border-radius:7px;padding:10px;overflow-x:auto}
+.markdown-body pre code{background:none;padding:0}
+.section-card .markdown-body{font-size:12px}
+.markdown-editor{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.markdown-editor textarea{min-height:460px;font-family:ui-monospace,Menlo,monospace;font-size:12px;line-height:1.5}
+.markdown-editor .actions{grid-column:1/-1}
+.constraints-doc .section-intro .actions,.contract-view .section-intro .actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:flex-end}
+.contract-drift,.contract-blockers{margin:0 0 12px;padding:10px 14px 10px 30px;border-radius:8px;font-size:12px;line-height:1.5}
+.contract-drift{background:#fff6df;color:#8a6516;list-style:none;padding-left:14px}
+.contract-drift li{display:flex;gap:6px;align-items:flex-start}
+.contract-blockers{background:var(--soft);color:#55564f}
+.sign-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px}
+.sign-row .field{flex:1 1 280px;margin:0}
+.sign-row button{width:auto}
+.contract-document .eyebrow{display:block;margin-bottom:6px}
+.change-group{margin-top:14px}
+.change-group h3{font-size:13px;display:flex;align-items:center;gap:8px;margin:0 0 8px}
+.change-card{border:1px solid var(--line);border-radius:9px;padding:13px 15px;margin-bottom:10px;display:grid;gap:6px;font-size:12.5px}
+.change-card.open{border-color:#ecd27a;background:#fffdf3}
+.change-card header{display:flex;flex-wrap:wrap;gap:6px}
+.change-card p{margin:0}
+.proposed-change{background:#f6faf4;border:1px solid #cfe1c8;border-radius:7px;padding:8px 10px}
+.proposed-change small{display:block;color:#4b7441;font-weight:600;margin-bottom:3px}
+.change-resolution{color:#3f5b3a}
+.change-card .actions{display:flex;flex-wrap:wrap;gap:6px}
+.change-card .actions button{width:auto}
+@media (max-width:1050px){.grill-layout,.markdown-editor{grid-template-columns:1fr}.flow-node{padding:9px 10px}.flow-node small{font-size:10px}}
+.markdown-body td:first-child{white-space:nowrap}
+.constraints-doc>.markdown-body>div:first-child>h1:first-child{display:none}

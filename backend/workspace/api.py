@@ -8,7 +8,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from pypdf import PdfReader
 from docx import Document
 from PIL import Image
-from . import db, service, ai, changes, word_roundtrip, stage_word_roundtrip, exporter, code_factory, ontology, orchestrator, scheduler, verifiers, experiments
+from . import db, service, ai, changes, word_roundtrip, stage_word_roundtrip, exporter, code_factory, ontology, orchestrator, scheduler, verifiers, experiments, contract, contract_api
 from .models import *
 
 @asynccontextmanager
@@ -17,6 +17,7 @@ async def lifespan(app):
 
 app=FastAPI(title='Local SDLC Workspace',version='0.1.0',lifespan=lifespan)
 app.add_middleware(TrustedHostMiddleware,allowed_hosts=['127.0.0.1','localhost','testserver'])
+app.include_router(contract_api.router)
 
 @app.middleware('http')
 async def local_origin(request:Request,call_next):
@@ -45,6 +46,12 @@ def health():
     key=bool(os.getenv('AZURE_OPENAI_API_KEY','').strip())
     deployment=ai.text_deployment()
     transcription=os.getenv('AZURE_OPENAI_TRANSCRIPTION_DEPLOYMENT','').strip()
+    if ai.backend()=='claude-cli':
+        # Every workspace model call goes through the Claude Code CLI (ai.claude_structured); transcription stays on Azure.
+        from factory.provider import claude_cli_path
+        try:claude_cli_path();configuration_error=''
+        except RuntimeError as exc:configuration_error=str(exc)
+        return {'status':'ok','ai_provider':'Claude Code CLI','ai_configured':not configuration_error,'configuration_error':configuration_error,'text_model':os.getenv('SDLC_AI_MODEL','').strip() or 'Claude CLI default','transcription_configured':bool(endpoint and key and transcription),'pdf_ready':bool(soffice()),'worker_running':heartbeat.exists() and time.time()-heartbeat.stat().st_mtime<15}
     return {'status':'ok','ai_provider':'Azure OpenAI','ai_configured':bool(endpoint and key and deployment),'configuration_error':configuration_error,'text_model':deployment or 'Azure deployment needed','transcription_configured':bool(endpoint and key and transcription),'pdf_ready':bool(soffice()),'worker_running':heartbeat.exists() and time.time()-heartbeat.stat().st_mtime<15}
 
 @app.get('/api/projects',response_model=list[ProjectView])
@@ -86,7 +93,8 @@ def get_context(pid:str):
         for message in messages:
             message['citations']=db.decode(message['citations']);message['context']=db.decode(message.get('context')) if message.get('context') else {}
         return {'sources':sources,'evidence':rows('evidence'),'questions':question_rows(c,pid),'findings':service.all_findings(c,pid),'waived_findings':service.all_findings(c,pid,waived=True),'proposals':proposals,'artifacts':artifacts,'jobs':[db.job_view(r) for r in c.execute('SELECT * FROM jobs WHERE project_id=? ORDER BY created_at DESC LIMIT 30',(pid,))],'revisions':[dict(r) for r in c.execute('SELECT revision,rationale,created_at FROM revisions WHERE project_id=? ORDER BY revision DESC',(pid,))],'chat_messages':messages,
-                'decisions':ontology.list_decisions(c,pid),'runs':orchestrator.list_runs(c,pid),'readiness':orchestrator.readiness(c,pid)}
+                'decisions':ontology.list_decisions(c,pid),'runs':orchestrator.list_runs(c,pid),'readiness':orchestrator.readiness(c,pid),
+                'contract':contract.state(c,pid),'change_proposals':contract.change_proposals(c,pid)}
 
 def question_rows(c,pid):
     questions=[dict(r) for r in c.execute('SELECT * FROM questions WHERE project_id=?',(pid,))]
