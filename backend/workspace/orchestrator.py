@@ -269,7 +269,7 @@ def _stage_context(c,pid,payload):
     gate=c.execute('SELECT result FROM jobs WHERE id=?',(payload.get('gate_id',''),)).fetchone()
     decisions=db.decode(gate['result']).get('decisions') if gate else None
     # Like single-stage drafting, run stages read the confirmed, included source excerpts and answered questions.
-    return {'urs':urs,'upstream':upstream,**ai.context(c,pid,urs,EVIDENCE_LIMIT),'decisions':ontology.snapshot(c,pid) if decisions is None else decisions,'technical_requirements':service.technical_requirements(upstream)}
+    return {'urs':urs,'upstream':upstream,**ai.context(c,pid,urs,EVIDENCE_LIMIT),'decisions':ontology.snapshot(c,pid) if decisions is None else decisions,'technical_requirements':service.technical_requirements(upstream),'constraints':service.get_constraints(c,pid)['constraints']}
 
 def _run_stage(job,payload,generator):
     with db.connect() as c:inputs=_stage_context(c,job['project_id'],payload)

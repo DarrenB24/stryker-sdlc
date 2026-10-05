@@ -86,7 +86,15 @@ def get_context(pid:str):
         for message in messages:
             message['citations']=db.decode(message['citations']);message['context']=db.decode(message.get('context')) if message.get('context') else {}
         return {'sources':sources,'evidence':rows('evidence'),'questions':question_rows(c,pid),'findings':service.all_findings(c,pid),'waived_findings':service.all_findings(c,pid,waived=True),'proposals':proposals,'artifacts':artifacts,'jobs':[db.job_view(r) for r in c.execute('SELECT * FROM jobs WHERE project_id=? ORDER BY created_at DESC LIMIT 30',(pid,))],'revisions':[dict(r) for r in c.execute('SELECT revision,rationale,created_at FROM revisions WHERE project_id=? ORDER BY revision DESC',(pid,))],'chat_messages':messages,
-                'decisions':ontology.list_decisions(c,pid),'runs':orchestrator.list_runs(c,pid),'readiness':orchestrator.readiness(c,pid)}
+                'decisions':ontology.list_decisions(c,pid),'runs':orchestrator.list_runs(c,pid),'readiness':orchestrator.readiness(c,pid),'constraints':service.get_constraints(c,pid)}
+
+@app.get('/api/projects/{pid}/constraints',response_model=ConstraintsView)
+def get_constraints(pid:str):
+    with db.connect() as c:return service.get_constraints(c,pid)
+
+@app.put('/api/projects/{pid}/constraints',response_model=ConstraintsView)
+def put_constraints(pid:str,value:ConstraintsEdit):
+    with db.connect() as c:return service.save_constraints(c,pid,value.base_version,value.constraints.model_dump())
 
 def question_rows(c,pid):
     questions=[dict(r) for r in c.execute('SELECT * FROM questions WHERE project_id=?',(pid,))]

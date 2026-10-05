@@ -60,6 +60,7 @@ def init():
         CREATE TABLE IF NOT EXISTS decision_events(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),decision_id TEXT REFERENCES decisions(id),actor TEXT,event TEXT,from_status TEXT,to_status TEXT,note TEXT DEFAULT '',data TEXT DEFAULT '{}',created_at TEXT);
         CREATE TABLE IF NOT EXISTS verdicts(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),job_id TEXT DEFAULT '',run_id TEXT DEFAULT '',artifact_id TEXT DEFAULT '',category TEXT DEFAULT '',verifier TEXT,target TEXT,status TEXT,severity TEXT,blocking INTEGER DEFAULT 0,message TEXT,locations TEXT DEFAULT '[]',source TEXT DEFAULT 'builtin',created_at TEXT);
         CREATE TABLE IF NOT EXISTS experiments(id TEXT PRIMARY KEY,name TEXT,target TEXT,status TEXT,variants TEXT,created_at TEXT);
+        CREATE TABLE IF NOT EXISTS constraints(project_id TEXT PRIMARY KEY REFERENCES projects(id),version INTEGER DEFAULT 1,data TEXT NOT NULL,updated_at TEXT);
         CREATE INDEX IF NOT EXISTS idx_runs_project ON runs(project_id,created_at);
         CREATE INDEX IF NOT EXISTS idx_decisions_project_key ON decisions(project_id,key);
         CREATE INDEX IF NOT EXISTS idx_decision_events_decision ON decision_events(decision_id,created_at);

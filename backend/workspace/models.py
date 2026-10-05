@@ -224,6 +224,28 @@ class StageEdit(Model):
     base_version: int
     draft: StageDraft
 
+class Constraints(Model):
+    """The swappable tech stack + architecture constraints every generating stage builds within.
+
+    Structured fields cover what every stack needs; notes carries stack-specific detail no field
+    captures. One document per project, versioned on edit. Toy demos use React/Next/Postgres; a real
+    deployment swaps in the Azure stack without touching the pipeline."""
+    frontend: str = ''
+    backend: str = ''
+    database: str = ''
+    hosting: str = ''
+    auth: str = ''
+    notes: str = ''
+
+class ConstraintsEdit(Model):
+    base_version: int
+    constraints: Constraints
+
+class ConstraintsView(Model):
+    version: int
+    constraints: Constraints
+    updated_at: str = ''
+
 class DecisionOption(Model):
     label: str
     description: str = ''
@@ -642,3 +664,4 @@ class ContextView(Model):
     decisions: list[DecisionView] = Field(default_factory=list)
     runs: list[RunView] = Field(default_factory=list)
     readiness: ReadinessView | None = None
+    constraints: ConstraintsView | None = None

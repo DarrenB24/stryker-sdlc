@@ -1,7 +1,38 @@
 import json, re
 from . import db
-from .models import URS, ProjectInput, STAGES, StageDraft
+from .models import URS, ProjectInput, STAGES, StageDraft, Constraints
 from .quality import check
+
+# Default stack for toy/demo projects. A real deployment edits this to the Azure stack; the pipeline
+# reads whatever is stored and never hard-codes a stack of its own.
+DEFAULT_CONSTRAINTS={
+ 'frontend':'React with Next.js (App Router), TypeScript',
+ 'backend':'Next.js route handlers / Node.js, TypeScript',
+ 'database':'PostgreSQL',
+ 'hosting':'Local Docker for demos; single-region cloud for production',
+ 'auth':'Email + password sessions for the toy app',
+ 'notes':'Toy demo stack. Prefer the standard library and built-in runners where possible; keep infrastructure minimal and swappable.',
+}
+
+def get_constraints(conn,pid):
+    """The project's current constraints document, seeding the default toy stack on first read."""
+    db.project(conn,pid)
+    row=conn.execute('SELECT version,data,updated_at FROM constraints WHERE project_id=?',(pid,)).fetchone()
+    if not row:
+        data=Constraints(**DEFAULT_CONSTRAINTS).model_dump();stamp=db.now()
+        conn.execute('INSERT INTO constraints(project_id,version,data,updated_at) VALUES(?,?,?,?)',(pid,1,db.dump(data),stamp))
+        return {'version':1,'constraints':data,'updated_at':stamp}
+    return {'version':row['version'],'constraints':db.decode(row['data']),'updated_at':row['updated_at']}
+
+def save_constraints(conn,pid,base_version,constraints):
+    """Store an edited constraints document as the next version; marks every stage draft stale, since
+    stages read the stack and a stack change can invalidate what they produced."""
+    current=get_constraints(conn,pid)
+    if current['version']!=base_version:raise ValueError('The constraints changed. Reload and review the newer version before saving.')
+    data=Constraints.model_validate(constraints).model_dump();version=base_version+1;stamp=db.now()
+    conn.execute('UPDATE constraints SET version=?,data=?,updated_at=? WHERE project_id=?',(version,db.dump(data),stamp,pid))
+    conn.execute('UPDATE artifacts SET stale=1 WHERE project_id=?',(pid,))
+    return {'version':version,'constraints':data,'updated_at':stamp}
 
 def create_project(conn,value:ProjectInput):
     """No seed questions here on purpose: the point is that the AI drafts a first pass from the user's
@@ -99,7 +130,7 @@ def stage_inputs(conn,pid,stage):
     # marks every document that used it stale.
     from . import ai
     project_context=ai.context(conn,pid,db.decode(b['urs']))
-    return {'stage':stage,'baseline_id':b['id'],'urs':db.decode(b['urs']),'upstream':upstream,**project_context,'decisions':ontology.snapshot(conn,pid),'technical_requirements':technical_requirements(upstream)}
+    return {'stage':stage,'baseline_id':b['id'],'urs':db.decode(b['urs']),'upstream':upstream,**project_context,'decisions':ontology.snapshot(conn,pid),'technical_requirements':technical_requirements(upstream),'constraints':get_constraints(conn,pid)['constraints']}
 
 def stage_snapshot_is_current(conn,pid,baseline_id,upstream_ids,allow_drafts=False):
     """Check the inputs a stage used without requiring newly available optional inputs.

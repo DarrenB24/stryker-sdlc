@@ -179,10 +179,24 @@ def _binding_decisions(conn, pid: str, limit: int = 4000) -> str:
     text = '\n'.join(lines)
     return text[:limit] + ('\n[truncated]' if len(text) > limit else '')
 
+def _constraints_summary(conn, pid: str) -> str:
+    """The project's tech-stack constraints, so every factory role builds within the same stack."""
+    from . import service
+    c = service.get_constraints(conn, pid)['constraints']
+    labels = [('Frontend', 'frontend'), ('Backend', 'backend'), ('Database', 'database'),
+              ('Hosting', 'hosting'), ('Auth', 'auth')]
+    lines = [f'- {label}: {c[key]}' for label, key in labels if c.get(key)]
+    if c.get('notes'):
+        lines.append('- Notes: ' + c['notes'])
+    return '\n'.join(lines)
+
 def project_context(conn, pid: str) -> str:
     """Shared by every factory role, so independently working agents start
     from the same stack, design and decisions instead of each picking its own."""
     parts = ['PROJECT CONTEXT', _environment()]
+    constraints = _constraints_summary(conn, pid)
+    if constraints:
+        parts.append('Tech stack constraints (build within these; do not pick a different stack):\n' + constraints)
     design = _design_summary(conn, pid)
     if design:
         parts.append('Accepted design (summary; the architecture every task builds into):\n' + design)
