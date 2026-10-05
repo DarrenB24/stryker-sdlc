@@ -176,15 +176,17 @@ class TargetedEditResult(Model):
 
 class ChatInput(Model):
     message: str = Field(min_length=1, max_length=8000)
-    target: Literal['ask','urs','techspec','design','backlog','code','qa','documentation','handoff'] = 'ask'
+    target: Literal['ask','urs','implementation_spec','iterative_programming'] = 'ask'
     context: ChatContext = Field(default_factory=ChatContext)
 
 class SourceInclusion(Model):
     included: bool
 
-# The technical specification is the first downstream stage: it derives technical requirements (TR-###)
-# from the frozen URS so later stages build on explicit technical steps instead of guessing them.
-STAGES = ['techspec','design','backlog','code','qa','documentation','handoff']
+# The implementation spec is the one generated specification stage: a parallel concern-analyst
+# fan-out derives technical requirements (TR-###) from the frozen URS and records the architecture, so
+# the iterative-programming stage builds from explicit technical steps instead of guessing them.
+# 'questioning' (the grill-me stage ahead of the spec) is added once its generator exists.
+STAGES = ['implementation_spec','iterative_programming']
 # Decision ontology vocabulary (see ontology.py). Tuples keep one source for the enums used in schemas.
 CONCERNS = ('scope','users_roles','process','data','integration','security','audit_compliance','performance','reliability','operations','usability','architecture','verification','delivery')
 VERIFICATION_METHODS = ('test','inspection','analysis','demonstration')
@@ -323,9 +325,9 @@ class RunInput(Model):
     stage: str = ''
 
 class OrchestrationInput(Model):
-    kind: Literal['techspec','review','refine','delivery'] = 'delivery'
+    kind: Literal['spec','review','refine','delivery'] = 'delivery'
     stages: list[str] = Field(default_factory=list)
-    include_techspec: bool = True
+    include_spec: bool = True
     repair_attempts: int = Field(1, ge=0, le=2)
     # Refine only: URS requirement IDs with no technical requirement yet, or TR IDs to repair.
     focus: list[str] = Field(default_factory=list)
@@ -620,13 +622,13 @@ class ReadinessGate(Model):
     detail: str
     ids: list[str] = Field(default_factory=list)
     # How to get past a failing gate: 'ai' (POST .../readiness/{key}/fix), 'issues' (Document issues),
-    # 'decisions', 'questions' or 'techspec' (pages where the user acts).
-    action: Literal['','ai','issues','decisions','questions','techspec'] = ''
+    # 'decisions', 'questions' or 'spec' (pages where the user acts).
+    action: Literal['','ai','issues','decisions','questions','spec'] = ''
     action_label: str = ''
     needs_you: list[str] = Field(default_factory=list)
     # 'urs': belongs on the Draft URS page (content quality, acceptance criteria) - a bad URS shouldn't
-    # look "almost ready" on the Technical spec page. 'techspec': whether the spec itself is good.
-    scope: Literal['urs','techspec'] = 'techspec'
+    # look "almost ready" on the Implementation spec page. 'spec': whether the spec itself is good.
+    scope: Literal['urs','spec'] = 'spec'
 
 class GateFixView(Model):
     kind: Literal['chat','run']

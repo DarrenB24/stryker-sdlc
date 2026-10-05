@@ -75,18 +75,16 @@ def readiness(conn, pid: str) -> dict:
         return conn.execute(
             "SELECT stale FROM artifacts WHERE project_id=? AND stage=? AND status='accepted' "
             "ORDER BY version DESC LIMIT 1", (pid, stage)).fetchone()
-    design = latest_accepted('design')
-    backlog_row = latest_accepted('backlog')
-    tasks_row = latest_accepted('code')
-    design_ready = bool(design) and not design['stale']
-    backlog_ready = bool(backlog_row) and not backlog_row['stale']
+    spec = latest_accepted('implementation_spec')
+    tasks_row = latest_accepted('iterative_programming')
+    spec_ready = bool(spec) and not spec['stale']
     tasks_ready = bool(tasks_row) and not tasks_row['stale']
-    return {'ready': design_ready and (tasks_ready or backlog_ready),
-            'design_ready': design_ready, 'backlog_ready': backlog_ready, 'tasks_ready': tasks_ready}
+    return {'ready': spec_ready and tasks_ready,
+            'spec_ready': spec_ready, 'tasks_ready': tasks_ready}
 
 def _latest_accepted_code_artifact_id(conn, pid: str):
     row = conn.execute(
-        "SELECT id FROM artifacts WHERE project_id=? AND stage='code' AND status='accepted' AND stale=0 "
+        "SELECT id FROM artifacts WHERE project_id=? AND stage='iterative_programming' AND status='accepted' AND stale=0 "
         "ORDER BY version DESC LIMIT 1", (pid,)).fetchone()
     return row['id'] if row else None
 
@@ -158,7 +156,7 @@ def _environment() -> str:
 
 def _design_summary(conn, pid: str, limit: int = 6000) -> str:
     row = conn.execute(
-        "SELECT draft FROM artifacts WHERE project_id=? AND stage='design' AND status='accepted' "
+        "SELECT draft FROM artifacts WHERE project_id=? AND stage='implementation_spec' AND status='accepted' "
         'ORDER BY version DESC LIMIT 1', (pid,)).fetchone()
     if not row:
         return ''
@@ -279,16 +277,12 @@ def run(pid: str) -> dict:
         p = workspace_db.project(conn, pid)
         gate = readiness(conn, pid)
         if not gate['ready']:
-            raise ValueError('Design must be approved, and either the Implementation tasks manifest or the Backlog must be approved (and not stale), before starting the code factory.')
+            raise ValueError('The implementation specification and the iterative programming plan must both be approved (and not stale) before starting the code factory.')
         shared_context = project_context(conn, pid)
-        if gate['tasks_ready']:
-            manifest_tasks, manifest_edges, manifest_units, manifest_task_units = _load_manifest_tasks(conn, pid)
-            tasks = manifest_tasks
-        else:
-            manifest_edges = None
-            tasks = factory_backlog.load_tasks(conn, pid)
+        manifest_tasks, manifest_edges, manifest_units, manifest_task_units = _load_manifest_tasks(conn, pid)
+        tasks = manifest_tasks
     if not tasks:
-        raise ValueError('No schedulable tasks were found: the Implementation tasks manifest and the approved backlog are both empty.')
+        raise ValueError('No schedulable tasks were found: the iterative programming plan is empty.')
 
     root = repo_dir(pid)
     if (root / '.git').exists():

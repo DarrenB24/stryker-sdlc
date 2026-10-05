@@ -25,20 +25,22 @@ CONCERN_INFO={
  'reliability':{'label':'Availability and recovery','owner':'analyst:quality_operations','checklist':['What availability is required, and during which hours?','What are the backup, restore, recovery point and recovery time expectations?','How are errors surfaced and recovered?']},
  'operations':{'label':'Operations and deployment','owner':'analyst:quality_operations','checklist':['Which environments exist, and how are releases promoted?','What is logged and monitored, and who is alerted?','Who supports the system, and how are incidents handled?']},
  'usability':{'label':'Usability and accessibility','owner':'analyst:quality_operations','checklist':['Which devices, browsers and languages must be supported?','Which accessibility standard applies?']},
- 'architecture':{'label':'Architecture and technology','owner':'stage:design','checklist':['Which components exist, and how do they communicate?','Which hosting platform and technology stack are used?']},
- 'verification':{'label':'Verification','owner':'stage:qa','checklist':['Which test levels and environments are required?','Which requirements need formal verification evidence?']},
- 'delivery':{'label':'Delivery and planning','owner':'stage:backlog','checklist':['How is work sliced and prioritized into releases?','Which dependencies constrain the order of work?']},
+ 'architecture':{'label':'Architecture and technology','owner':'analyst:architecture','checklist':['Which components exist, and how do they communicate?','How do the chosen stack technologies (from the constraints) fit together?']},
+ 'verification':{'label':'Verification','owner':'analyst:quality_operations','checklist':['Which test levels and environments are required?','Which requirements need formal verification evidence?']},
+ 'delivery':{'label':'Delivery and planning','owner':'analyst:functional','checklist':['How is work sliced and prioritized into releases?','Which dependencies constrain the order of work?']},
 }
 assert set(CONCERN_INFO)==set(CONCERNS)
-# Technology, product and tool choices belong to the architecture agent whatever the concern, so the
-# technical requirement agents quantify needs without picking vendors.
+# The architecture analyst owns technology, product and tool choices whatever the concern, working
+# within the project's fixed tech stack (the constraints document); the other analysts quantify needs.
 TECHNOLOGY_CONCERNS={'data','integration','security','audit_compliance','performance','reliability','operations','usability','architecture'}
-# Technical requirement analysts run in parallel; each owns a disjoint set of concerns.
+# Implementation-spec analysts run in parallel; each owns a disjoint set of concerns. The architecture
+# analyst records the concrete stack and system design within the project's constraints.
 ANALYST_ROLES={
- 'functional':{'label':'functional and data analyst','section':'Functional behaviour and data','concerns':['users_roles','process','data']},
+ 'functional':{'label':'functional and data analyst','section':'Functional behaviour and data','concerns':['users_roles','process','data','delivery']},
  'integration':{'label':'integration analyst','section':'Integrations and interfaces','concerns':['integration']},
  'security_compliance':{'label':'security and compliance analyst','section':'Security, audit trail and compliance','concerns':['security','audit_compliance']},
- 'quality_operations':{'label':'quality and operations analyst','section':'Quality attributes and operations','concerns':['performance','reliability','operations','usability']},
+ 'quality_operations':{'label':'quality and operations analyst','section':'Quality attributes and operations','concerns':['performance','reliability','operations','usability','verification']},
+ 'architecture':{'label':'architecture and technology analyst','section':'Architecture and technology','concerns':['architecture']},
 }
 # Spec review panel: independent critics with distinct rubrics, run in parallel over the same snapshot.
 CRITICS={
@@ -66,7 +68,7 @@ STOPWORDS={'the','a','an','of','to','and','or','for','in','on','by','with','is',
 UNITS={'milliseconds':'ms','millisecond':'ms','msec':'ms','ms':'ms','seconds':'s','second':'s','secs':'s','sec':'s','s':'s','minutes':'min','minute':'min','mins':'min','min':'min','hours':'h','hour':'h','hrs':'h','hr':'h','h':'h','days':'d','day':'d','d':'d'}
 
 def owner(concern,kind=''):
-    if kind=='executive' and concern in TECHNOLOGY_CONCERNS:return 'stage:design'
+    if kind=='executive' and concern in TECHNOLOGY_CONCERNS:return 'analyst:architecture'
     return CONCERN_INFO.get(concern,{}).get('owner','')
 
 def normalize_key(key,concern):

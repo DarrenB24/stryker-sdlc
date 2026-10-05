@@ -114,7 +114,7 @@ def accepted_artifact(conn,pid,stage,baseline_id):
 
 def technical_requirements(upstream):
     """TR summaries from the technical specification among a stage's inputs."""
-    spec=next((u for u in upstream if u['stage']=='techspec'),None)
+    spec=next((u for u in upstream if u['stage']=='implementation_spec'),None)
     return [{'id':i['id'],'description':i['description'],'requirement_ids':i.get('requirement_ids',[]),'concern':i.get('concern','')} for i in (spec['draft']['items'] if spec else [])]
 
 def stage_inputs(conn,pid,stage):
@@ -147,16 +147,16 @@ def stage_snapshot_is_current(conn,pid,baseline_id,upstream_ids,allow_drafts=Fal
 
 def upstream_tr_ids(conn,upstream_ids,stage,draft=None):
     """TR IDs an artifact may cite: its own items for the technical specification, else its upstream spec."""
-    if stage=='techspec':return {i['id'] for i in (draft or {}).get('items',[]) if i.get('id')}
+    if stage=='implementation_spec':return {i['id'] for i in (draft or {}).get('items',[]) if i.get('id')}
     for aid in upstream_ids:
-        row=conn.execute("SELECT draft FROM artifacts WHERE id=? AND stage='techspec'",(aid,)).fetchone()
+        row=conn.execute("SELECT draft FROM artifacts WHERE id=? AND stage='implementation_spec'",(aid,)).fetchone()
         if row:return {i['id'] for i in db.decode(row['draft']).get('items',[])}
     return set()
 
 def issue_tr_ids(conn,pid,items):
     """Keep issued TR IDs stable and give new technical requirements the next unused number."""
     issued=set();highest=0
-    for row in conn.execute("SELECT draft FROM artifacts WHERE project_id=? AND stage='techspec'",(pid,)):
+    for row in conn.execute("SELECT draft FROM artifacts WHERE project_id=? AND stage='implementation_spec'",(pid,)):
         for item in db.decode(row['draft']).get('items',[]):
             issued.add(item.get('id',''))
             if re.fullmatch(r'TR-\d+',item.get('id','')):highest=max(highest,int(item['id'][3:]))
@@ -169,8 +169,8 @@ def issue_tr_ids(conn,pid,items):
 def store_artifact(conn,pid,payload,draft,allow_drafts=False):
     """Validate and store a stage draft as the next version; stale when its inputs are no longer current."""
     stage=payload['stage'];upstream_ids=[x['id'] for x in payload['upstream']]
-    if stage=='techspec':draft={**draft,'items':issue_tr_ids(conn,pid,[dict(i) for i in draft.get('items',[])])}
-    tr_ids=upstream_tr_ids(conn,upstream_ids,stage,draft) if stage!='techspec' else {i['id'] for i in draft['items']}
+    if stage=='implementation_spec':draft={**draft,'items':issue_tr_ids(conn,pid,[dict(i) for i in draft.get('items',[])])}
+    tr_ids=upstream_tr_ids(conn,upstream_ids,stage,draft) if stage!='implementation_spec' else {i['id'] for i in draft['items']}
     draft=validate_stage(draft,payload['urs'],tr_ids,stage)
     stale=not stage_snapshot_is_current(conn,pid,payload['baseline_id'],upstream_ids,allow_drafts)
     version=conn.execute('SELECT COALESCE(MAX(version),0)+1 FROM artifacts WHERE project_id=? AND stage=?',(pid,stage)).fetchone()[0]
@@ -202,22 +202,20 @@ def dedup_key_for(kind,stage=''):
 def validate_edit(conn,row,draft):
     """Validate a user's edit of an artifact against the inputs that artifact was generated from."""
     baseline=conn.execute('SELECT urs FROM baselines WHERE id=?',(row['baseline_id'],)).fetchone()
-    if row['stage']=='techspec':draft={**draft,'items':issue_tr_ids(conn,row['project_id'],[dict(i) for i in draft['items']])}
+    if row['stage']=='implementation_spec':draft={**draft,'items':issue_tr_ids(conn,row['project_id'],[dict(i) for i in draft['items']])}
     return validate_stage(draft,db.decode(baseline['urs']),upstream_tr_ids(conn,db.decode(row['upstream']) or [],row['stage'],draft),row['stage'])
 
 def validate_stage(draft,urs,tr_ids=(),stage=''):
     """Linked IDs must exist; an item that links to no requirement is derived.
 
-    Links are optional, but a derived technical requirement must say why it is needed, and a QA
-    test case verifies a requirement, so it can never be derived."""
+    Links are optional, but a derived technical requirement must say why it is needed."""
     parsed=StageDraft.model_validate(draft).model_dump()
     ids={r['id'] for r in urs['user_requirements']+urs['non_functional_requirements']}
     for item in parsed['items']:
         if not set(item['requirement_ids'])<=ids: raise ValueError('A linked requirement no longer exists in the latest saved URS.')
-        if not set(item['technical_requirement_ids'])<=set(tr_ids): raise ValueError('Technical requirement references must exist in the technical specification this draft was generated from.')
+        if not set(item['technical_requirement_ids'])<=set(tr_ids): raise ValueError('Technical requirement references must exist in the implementation specification this draft was generated from.')
         item['derived']=not (item['requirement_ids'] or item['technical_requirement_ids'])
-        if item['derived'] and stage=='qa': raise ValueError('Every QA test case must trace to a URS requirement or a technical requirement.')
-        if item['derived'] and stage=='techspec' and not item['rationale'].strip(): raise ValueError('Every technical requirement must cite its parent URS requirements, or explain in its rationale why it is needed.')
+        if item['derived'] and stage=='implementation_spec' and not item['rationale'].strip(): raise ValueError('Every technical requirement must cite its parent URS requirements, or explain in its rationale why it is needed.')
     return parsed
 
 

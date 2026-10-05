@@ -295,8 +295,8 @@ def run(pid:str,value:RunInput):
             # arbitration and cross-stage checks, not a second, simpler mechanism that skips all of it.
             # This is only the full-draft generation action - manual editing and the per-stage AI chat
             # (chat_stage, below) refine an existing draft and are untouched.
-            kind='techspec' if value.stage=='techspec' else 'delivery'
-            body={'kind':kind} if kind=='techspec' else {'kind':kind,'stages':[value.stage],'include_techspec':False}
+            kind='spec' if value.stage=='implementation_spec' else 'delivery'
+            body={'kind':kind} if kind=='spec' else {'kind':kind,'stages':[value.stage],'include_spec':False}
             plan=orchestrator.plan(c,pid,OrchestrationInput(**body).model_dump())
             return {'id':plan['run_id'],'run_id':plan['run_id']}
         payload={'urs':p['urs'],'base_revision':p['revision']}
@@ -474,36 +474,7 @@ def edit_artifact(pid:str,aid:str,value:StageEdit):
         c.execute('INSERT INTO artifacts(id,project_id,stage,version,baseline_id,upstream,draft,status,stale,created_at,reviewed) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(new_id,pid,r['stage'],latest+1,r['baseline_id'],r['upstream'],db.dump(draft),'draft',r['stale'],db.now(),1))
         return {'id':new_id}
 
-@app.post('/api/projects/{pid}/backlog/generate-layer',response_model=StageDraft)
-def generate_backlog_layer(pid:str,value:BacklogLayerInput):
-    with db.connect() as c:
-        payload=service.stage_inputs(c,pid,'backlog')
-        # TR citations may come from the accepted specification or the one the latest backlog draft used.
-        latest=c.execute("SELECT upstream FROM artifacts WHERE project_id=? AND stage='backlog' ORDER BY version DESC LIMIT 1",(pid,)).fetchone()
-        tr_ids={t['id'] for t in payload['technical_requirements']}|(service.upstream_tr_ids(c,db.decode(latest['upstream']) or [],'backlog') if latest else set())
-        validated=service.validate_stage(value.draft.model_dump(),payload['urs'],tr_ids,'backlog')
-    return _backlog_layer_generator()(payload,validated,value.layer)
-
-def _backlog_layer_generator():
-    """This is the one model call made inside a request rather than by the worker, so the fixture
-    worker can't answer it. SDLC_FIXTURE_AI (set by scripts/demo.mjs and scripts/e2e.mjs) routes it to
-    the same fictional fixtures; nothing else reads that variable."""
-    if not os.getenv('SDLC_FIXTURE_AI'):return ai.generate_backlog_layer
-    import importlib.util
-    spec=importlib.util.spec_from_file_location('fixture_worker',db.ROOT/'scripts'/'fixture_worker.py')
-    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
-    return module.backlog_layer
-
-@app.delete('/api/projects/{pid}/backlog')
-def delete_backlog(pid:str):
-    with db.connect() as c:
-        db.project(c,pid)
-        removed=[row['id'] for row in c.execute("SELECT id FROM artifacts WHERE project_id=? AND stage='backlog'",(pid,))]
-        service.mark_dependents_stale(c,pid,removed)
-        c.execute("DELETE FROM artifacts WHERE project_id=? AND stage='backlog'",(pid,))
-    return {'deleted':len(removed)}
-
-STAGE_LABELS={'techspec':'Technical spec','design':'Design','backlog':'Backlog','code':'Implementation tasks','qa':'QA','documentation':'Documentation','handoff':'Support handoff'}
+STAGE_LABELS={'implementation_spec':'Implementation spec','iterative_programming':'Iterative programming'}
 
 @app.post('/api/projects/{pid}/artifacts/{aid}/decision')
 def artifact_decision(pid:str,aid:str,value:DecisionInput):
@@ -684,10 +655,10 @@ def fix_gate(pid:str,gate:str):
             started=start_chat(c,pid,'urs',orchestrator.gate_fix_message(c,pid,g),{'page':'readiness','section':gate,'requirement_id':''},direct=False)
             return {'kind':'chat','id':started['id'],'page':'sources','message':'The AI is preparing targeted URS edits. Review them on Draft URS before you save.'}
         spec=orchestrator.latest_techspec(c,pid)
-        body={'kind':'techspec'} if not spec else {'kind':'refine','focus':g['ids'] if gate in ('coverage','derived','verifiable','triggers') else []}
+        body={'kind':'spec'} if not spec else {'kind':'refine','focus':g['ids'] if gate in ('coverage','derived','verifiable','triggers') else []}
         plan=orchestrator.plan(c,pid,OrchestrationInput(**body).model_dump())
         what=', '.join(g['ids'][:6])+(' and more' if len(g['ids'])>6 else '')
-        return {'kind':'run','id':plan['run_id'],'page':'techspec','message':('Analysts are now working on '+what+'.') if body.get('focus') else 'The technical specification is being '+('generated.' if not spec else 'refined.')}
+        return {'kind':'run','id':plan['run_id'],'page':'implementation_spec','message':('Analysts are now working on '+what+'.') if body.get('focus') else 'The implementation specification is being '+('generated.' if not spec else 'refined.')}
 
 @app.get('/api/projects/{pid}/readiness',response_model=ReadinessView)
 def readiness(pid:str):

@@ -107,6 +107,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{pid}/constraints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Constraints */
+        get: operations["get_constraints_api_projects__pid__constraints_get"];
+        /** Put Constraints */
+        put: operations["put_constraints_api_projects__pid__constraints_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{pid}/revisions/{revision}": {
         parameters: {
             query?: never;
@@ -564,40 +582,6 @@ export interface paths {
         put: operations["edit_artifact_api_projects__pid__artifacts__aid__put"];
         post?: never;
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{pid}/backlog/generate-layer": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Generate Backlog Layer */
-        post: operations["generate_backlog_layer_api_projects__pid__backlog_generate_layer_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{pid}/backlog": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Delete Backlog */
-        delete: operations["delete_backlog_api_projects__pid__backlog_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1256,15 +1240,6 @@ export interface components {
              */
             title: string;
         };
-        /** BacklogLayerInput */
-        BacklogLayerInput: {
-            /**
-             * Layer
-             * @enum {string}
-             */
-            layer: "stories" | "tasks";
-            draft: components["schemas"]["StageDraft"];
-        };
         /** Body_chat_recording_api_projects__pid__chat_recordings_post */
         Body_chat_recording_api_projects__pid__chat_recordings_post: {
             /** File */
@@ -1307,7 +1282,7 @@ export interface components {
              * @default ask
              * @enum {string}
              */
-            target: "ask" | "urs" | "techspec" | "design" | "backlog" | "code" | "qa" | "documentation" | "handoff";
+            target: "ask" | "urs" | "implementation_spec" | "iterative_programming";
             context?: components["schemas"]["ChatContext"];
         };
         /** ChatMessageView */
@@ -1342,6 +1317,63 @@ export interface components {
             target: string;
             context?: components["schemas"]["ChatContext"];
         };
+        /**
+         * Constraints
+         * @description The swappable tech stack + architecture constraints every generating stage builds within.
+         *
+         *     Structured fields cover what every stack needs; notes carries stack-specific detail no field
+         *     captures. One document per project, versioned on edit. Toy demos use React/Next/Postgres; a real
+         *     deployment swaps in the Azure stack without touching the pipeline.
+         */
+        Constraints: {
+            /**
+             * Frontend
+             * @default
+             */
+            frontend: string;
+            /**
+             * Backend
+             * @default
+             */
+            backend: string;
+            /**
+             * Database
+             * @default
+             */
+            database: string;
+            /**
+             * Hosting
+             * @default
+             */
+            hosting: string;
+            /**
+             * Auth
+             * @default
+             */
+            auth: string;
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+        };
+        /** ConstraintsEdit */
+        ConstraintsEdit: {
+            /** Base Version */
+            base_version: number;
+            constraints: components["schemas"]["Constraints"];
+        };
+        /** ConstraintsView */
+        ConstraintsView: {
+            /** Version */
+            version: number;
+            constraints: components["schemas"]["Constraints"];
+            /**
+             * Updated At
+             * @default
+             */
+            updated_at: string;
+        };
         /** ContextView */
         ContextView: {
             /** Sources */
@@ -1369,6 +1401,7 @@ export interface components {
             /** Runs */
             runs?: components["schemas"]["RunView"][];
             readiness?: components["schemas"]["ReadinessView"] | null;
+            constraints?: components["schemas"]["ConstraintsView"] | null;
         };
         /** DecisionAction */
         DecisionAction: {
@@ -1849,14 +1882,14 @@ export interface components {
              * @default delivery
              * @enum {string}
              */
-            kind: "techspec" | "review" | "refine" | "delivery";
+            kind: "spec" | "review" | "refine" | "delivery";
             /** Stages */
             stages?: string[];
             /**
-             * Include Techspec
+             * Include Spec
              * @default true
              */
-            include_techspec: boolean;
+            include_spec: boolean;
             /**
              * Repair Attempts
              * @default 1
@@ -2013,7 +2046,7 @@ export interface components {
              * @default
              * @enum {string}
              */
-            action: "" | "ai" | "issues" | "decisions" | "questions" | "techspec";
+            action: "" | "ai" | "issues" | "decisions" | "questions" | "spec";
             /**
              * Action Label
              * @default
@@ -2023,10 +2056,10 @@ export interface components {
             needs_you?: string[];
             /**
              * Scope
-             * @default techspec
+             * @default spec
              * @enum {string}
              */
-            scope: "urs" | "techspec";
+            scope: "urs" | "spec";
         };
         /** ReadinessView */
         ReadinessView: {
@@ -2766,6 +2799,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContextView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_constraints_api_projects__pid__constraints_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConstraintsView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_constraints_api_projects__pid__constraints_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConstraintsEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConstraintsView"];
                 };
             };
             /** @description Validation Error */
@@ -3666,72 +3765,6 @@ export interface operations {
                 "application/json": components["schemas"]["StageEdit"];
             };
         };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    generate_backlog_layer_api_projects__pid__backlog_generate_layer_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                pid: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BacklogLayerInput"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StageDraft"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_backlog_api_projects__pid__backlog_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                pid: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

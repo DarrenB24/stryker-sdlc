@@ -43,7 +43,8 @@ class Agents:
         trs={'functional':[tr('Route to approver queue','When a request is submitted, the system shall place it in the assigned approver queue.',['UR-001'],'process')],
              'integration':[tr('Identity provider outage','If the identity provider is unavailable, then the system shall reject sign-in attempts and show a service message.',[],'integration','Every role signs in to use UR-001 to UR-003, so sign-in failures must be handled.')],
              'security_compliance':[tr('Reassignment authorization','The system shall permit reassignment only for users with the operations manager role.',['UR-002'],'security'),tr('Reassignment audit trail','When a request is reassigned, the system shall record the user, time, previous approver and new approver in the audit trail.',[],'audit_compliance','Reassignment changes a controlled record, so data integrity requires an audit trail.')],
-             'quality_operations':[tr('Status page response time','While 50 users are active, the system shall load the status page within 2 seconds for 95% of requests.',['NFR-001'],'performance')]}[role]
+             'quality_operations':[tr('Status page response time','While 50 users are active, the system shall load the status page within 2 seconds for 95% of requests.',['NFR-001'],'performance')],
+             'architecture':[]}[role]
         if role=='security_compliance' and previous:trs.append(tr('Idle session timeout','When a session is idle for 15 minutes, the system shall end it.',['UR-002'],'security'))
         for item in trs:item['id']=previous.get(item['title'],'')
         decisions={'integration':[decision('integration.identity_provider','integration','Which identity provider authenticates users?','Corporate identity provider over SAML',reversibility='one_way' if self.blocking_idp else 'two_way',impact='high' if self.blocking_idp else 'low')],
@@ -53,12 +54,13 @@ class Agents:
     def run_stage(self,payload):
         stage=payload['stage'];trs=[t['id'] for t in payload['technical_requirements']]
         item=lambda i,title,**extra:{'id':i,'title':title,'description':title+'.','requirement_ids':extra.pop('reqs',['UR-001']),'technical_requirement_ids':extra.pop('trs',trs[:1]),'acceptance_criteria':'Given a request, when submitted, then it is routed.','expected_result':'Routed','execution_status':'Not run',**extra}
-        items=[item(f'{stage.upper()}-001',f'{stage} item')]
+        # Iterative programming is the one build stage: coarse epics with checks, no hand-partitioned write scope.
+        items=[item('EPIC-001','Routing service',checks=['pytest tests/test_routing.py']),
+               item('EPIC-002','Routing endpoint',depends_on=['EPIC-001'],checks=['pytest tests/test_routes.py']),
+               item('EPIC-003','Status endpoint',checks=['pytest tests/test_status.py'],trs=trs[1:2])]
         proposals=[]
-        if stage=='qa':items=[item(f'TC-00{n}',f'Verify {rid}',reqs=[rid]) for n,rid in enumerate(['UR-001','UR-002','UR-003','NFR-001'],1)]
-        if stage=='code':items=[item('TASK-001','Routing service',write_scope=['backend/api/'],checks=['pytest tests/test_routing.py']),item('TASK-002','Routing endpoint',depends_on=['TASK-001'],write_scope=['backend/api/routes.py'],checks=['pytest tests/test_routes.py']),item('TASK-003','Status endpoint',write_scope=['backend/api/routes.py'],checks=['pytest tests/test_status.py'],trs=trs[1:2])]
-        if self.conflict and stage in ('design','backlog'):
-            proposals=[decision('data.retention_period','data','How long are requests retained?','7 years' if stage=='design' else '10 years','property',impact='high')]
+        if self.conflict:
+            proposals=[decision('data.retention_period','data','How long are requests retained?','10 years','property',impact='high')]
         return {'draft':{'title':stage+' draft','summary':'Fictional parallel draft','sections':[],'items':items,'assumptions':[],'open_issues':[],'diagram':''},'proposed_decisions':proposals,'applied_decisions':[d['ref'] for d in payload['decisions'] if d['status']=='decided']}
     def critic(self,payload):
         return {'findings':[{'target':'UR-003','quote':'view the status','problem':'Which statuses are visible is not defined.','severity':'high','suggestion':'List the statuses.','question':'Which request statuses must a requester see?','topic':'process.visible_statuses','options':[{'label':'Submitted, assigned, decided','description':''}],'recommended':'Submitted, assigned, decided'}]}
@@ -67,19 +69,19 @@ def test_arbitration_resolves_by_authority_and_ownership():
     register=[{'ref':'DEC-001','key':'security.authentication_method','concern':'security','question':'How do users sign in?','statement':'Single sign-on through the corporate identity provider','status':'decided','authority':'user'}]
     def prepared(*proposals):return ontology.prepare([{'question':'q','options':[],**p} for p in proposals])
     # An agent cannot overturn a user decision; the same position in other words merges.
-    out=ontology.arbitrate(register,prepared({'key':'security.authentication_method','concern':'security','kind':'executive','statement':'Local accounts with passwords','actor':'stage:design'}))
+    out=ontology.arbitrate(register,prepared({'key':'security.authentication_method','concern':'security','kind':'executive','statement':'Local accounts with passwords','actor':'analyst:architecture'}))
     assert out[0]['action']=='reject'
-    out=ontology.arbitrate(register,prepared({'key':'security.authentication_method','concern':'security','statement':'single sign-on through the corporate identity provider.','actor':'stage:qa'}))
+    out=ontology.arbitrate(register,prepared({'key':'security.authentication_method','concern':'security','statement':'single sign-on through the corporate identity provider.','actor':'analyst:security_compliance'}))
     assert out[0]['action']=='merge'
     assert ontology.same_value('95% within 2 seconds','95 percent within 2 s') and not ontology.same_value('within 2 seconds','within 3 seconds')
     # The concern owner outranks another agent; tied agents produce one conflict for the user.
-    out=ontology.arbitrate([],prepared({'key':'delivery.release_slicing','concern':'delivery','statement':'By role','actor':'stage:backlog','kind':'property'},{'key':'delivery.release_slicing','concern':'delivery','statement':'By process step','actor':'stage:design','kind':'property'}))
-    assert [o['action'] for o in out]==['create','reject'] and out[0]['proposal']['actor']=='stage:backlog'
-    out=ontology.arbitrate([],prepared({'key':'data.retention','concern':'data','kind':'property','statement':'7 years','actor':'stage:design'},{'key':'data.retention_period','concern':'data','kind':'property','statement':'10 years','actor':'stage:backlog'}))
+    out=ontology.arbitrate([],prepared({'key':'delivery.release_slicing','concern':'delivery','statement':'By role','actor':'analyst:functional','kind':'property'},{'key':'delivery.release_slicing','concern':'delivery','statement':'By process step','actor':'analyst:architecture','kind':'property'}))
+    assert [o['action'] for o in out]==['create','reject'] and out[0]['proposal']['actor']=='analyst:functional'
+    out=ontology.arbitrate([],prepared({'key':'data.retention','concern':'data','kind':'property','statement':'7 years','actor':'analyst:architecture'},{'key':'data.retention_period','concern':'data','kind':'property','statement':'10 years','actor':'analyst:quality_operations'}))
     assert [o['action'] for o in out]==['conflict']
     # Technology choices belong to the architecture agent even inside another concern.
-    out=ontology.arbitrate([],prepared({'key':'data.database_engine','concern':'data','kind':'executive','statement':'PostgreSQL','actor':'stage:design'},{'key':'data.database_engine','concern':'data','kind':'executive','statement':'SQL Server','actor':'analyst:functional'}))
-    assert [o['action'] for o in out]==['create','reject'] and out[0]['proposal']['actor']=='stage:design'
+    out=ontology.arbitrate([],prepared({'key':'data.database_engine','concern':'data','kind':'executive','statement':'PostgreSQL','actor':'analyst:architecture'},{'key':'data.database_engine','concern':'data','kind':'executive','statement':'SQL Server','actor':'analyst:functional'}))
+    assert [o['action'] for o in out]==['create','reject'] and out[0]['proposal']['actor']=='analyst:architecture'
     # Owners settle reversible low-impact choices themselves; one-way choices stay open and block.
     low=prepared({'key':'process.x','concern':'process','statement':'A','actor':'analyst:functional','impact':'low'})[0]
     high=prepared({'key':'process.y','concern':'process','statement':'B','actor':'analyst:functional','reversibility':'one_way'})[0]
@@ -142,20 +144,20 @@ def test_rate_limit_defers_without_repeating_paid_work(client,project):
     assert job['status']=='failed' and 'after a model call completed' in job['error']
     scheduler.PAUSED_UNTIL=''
 
-def test_techspec_run_parallel_analysts_merge_gate_and_refine(client,project):
+def test_spec_run_parallel_analysts_merge_gate_and_refine(client,project):
     prefix=f'/api/projects/{project["id"]}';agents=Agents()
-    preview=client.post(prefix+'/orchestrations/preview',json={'kind':'techspec'}).json()
-    assert preview['model_calls']==4 and preview['levels'][0]['nodes'][-1]=='integrate:techspec'
-    started=client.post(prefix+'/runs',json={'kind':'stage','stage':'techspec'}).json()
+    preview=client.post(prefix+'/orchestrations/preview',json={'kind':'spec'}).json()
+    assert preview['model_calls']==5 and preview['levels'][0]['nodes'][-1]=='integrate:spec'
+    started=client.post(prefix+'/runs',json={'kind':'stage','stage':'implementation_spec'}).json()
     ready=client.get('/api/scheduler/tasks',params={'project_id':project['id']}).json()
-    assert len([t for t in ready if t['kind']=='analyst'])==4  # all four analysts are claimable at once
+    assert len([t for t in ready if t['kind']=='analyst'])==5  # all five analysts are claimable at once
     drain(agents)
     context=ctx(client,project);run=context['runs'][0]
-    # Nothing in a technical-spec run comes after the merge, so an open decision is reported, not waited on.
+    # Nothing in a spec run comes after the merge, so an open decision is reported, not waited on.
     assert run['id']==started['run_id'] and run['status']=='completed'
-    merge=next(t for t in run['tasks'] if t['node']=='integrate:techspec')
+    merge=next(t for t in run['tasks'] if t['node']=='integrate:spec')
     assert merge['result']['blocking_decisions']==[] and merge['result']['open_decisions']
-    spec=next(a for a in context['artifacts'] if a['stage']=='techspec')
+    spec=next(a for a in context['artifacts'] if a['stage']=='implementation_spec')
     items=spec['draft']['items']
     assert [i['id'] for i in items]==[f'TR-00{n}' for n in range(1,6)]
     assert [i['concern'] for i in items]==['process','integration','security','audit_compliance','performance']
@@ -166,7 +168,7 @@ def test_techspec_run_parallel_analysts_merge_gate_and_refine(client,project):
     assert decisions['performance.status_page_latency']['status']=='decided' and decisions['performance.status_page_latency']['authority']=='baseline'
     idp=decisions['integration.identity_provider'];assert idp['blocking'] and idp['authority']=='agent'
     question=next(q for q in context['questions'] if q['decision_key']=='security.session_timeout')
-    assert question['origin']=='techspec' and question['recommended']=='15 minutes' and len(question['options'])==2
+    assert question['origin']=='spec' and question['recommended']=='15 minutes' and len(question['options'])==2
     readiness=context['readiness'];assert not readiness['ready']
     assert not next(g for g in readiness['gates'] if g['key']=='decisions')['passed']
     chose=client.post(prefix+f'/decisions/{idp["id"]}/actions',json={'action':'choose','statement':'Corporate identity provider over SAML'})
@@ -176,50 +178,39 @@ def test_techspec_run_parallel_analysts_merge_gate_and_refine(client,project):
     assert answered['decision']
     refine=client.post(prefix+'/orchestrations',json={'kind':'refine'}).json()
     # The merge finished before the identity-provider decision, so its analyst re-runs with it too.
-    assert refine['levels'][0]['nodes']==['analyst:integration','analyst:security_compliance','integrate:techspec']
+    assert refine['levels'][0]['nodes']==['analyst:integration','analyst:security_compliance','integrate:spec']
     drain(agents)
-    spec2=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='techspec')
+    spec2=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='implementation_spec')
     assert spec2['version']==spec['version']+1
     ids={i['title']:i['id'] for i in spec2['draft']['items']}
     assert ids['Route to approver queue']=='TR-001' and ids['Reassignment authorization']=='TR-003' and ids['Idle session timeout']=='TR-006'
     exported=client.post(prefix+'/exports',json={'format':'json','artifact_id':spec2['id']});worker.process_one()
-    assert client.get(prefix+f'/exports/{exported.json()["id"]}/download').json()['stage']=='techspec'
+    assert client.get(prefix+f'/exports/{exported.json()["id"]}/download').json()['stage']=='implementation_spec'
 
-def test_delivery_run_levels_share_a_snapshot_and_escalate_sibling_conflicts(client,project):
-    prefix=f'/api/projects/{project["id"]}';agents=Agents(blocking_idp=False)
+def test_delivery_run_spec_then_iterative_programming_shares_a_snapshot(client,project):
+    prefix=f'/api/projects/{project["id"]}';agents=Agents(blocking_idp=False,conflict=False)
     plan=client.post(prefix+'/orchestrations',json={'kind':'delivery'}).json()
-    assert [l['nodes'] for l in plan['levels']][1:]==[['stage:design','stage:backlog','stage:qa','gate:1'],['stage:code','stage:documentation','gate:2'],['stage:handoff','gate:3']]
-    assert plan['model_calls']==10 and plan['max_model_calls']==20
-    for _ in range(5):worker.process_one(agents)  # four analysts and the merge
-    ready=[t['kind'] for t in client.get('/api/scheduler/tasks',params={'project_id':project['id']}).json()]
-    assert ready.count('run_stage')==3  # design, backlog and QA fan out together
+    assert [l['nodes'] for l in plan['levels']][1:]==[['stage:iterative_programming','gate:1']]
+    assert plan['model_calls']==6 and plan['max_model_calls']==12
+    for _ in range(6):worker.process_one(agents)  # five analysts and the merge
     drain(agents)
     context=ctx(client,project);run=context['runs'][0]
-    assert run['status']=='waiting'
-    conflict=next(d for d in context['decisions'] if d['key']=='data.retention_period')
-    assert conflict['status']=='idea' and conflict['blocking'] and {o['label'] for o in conflict['options']}=={'7 years','10 years'}
-    assert not any(k=='run_stage' and p['stage'] in ('code','documentation') for k,p in agents.calls)
-    client.post(prefix+f'/decisions/{conflict["id"]}/actions',json={'action':'choose','statement':'10 years'})
-    drain(agents)
-    context=ctx(client,project);run=context['runs'][0]
-    assert run['status']=='completed' and run['summary']['tasks']==14
-    code_payload=next(p for k,p in agents.calls if k=='run_stage' and p['stage']=='code')
-    assert any(d['key']=='data.retention_period' and d['statement']=='10 years' and d['status']=='decided' for d in code_payload['decisions'])
-    assert {u['stage'] for u in code_payload['upstream']}=={'techspec','design','backlog'}
-    code=next(a for a in context['artifacts'] if a['stage']=='code')
+    assert run['status']=='completed'
+    code_payload=next(p for k,p in agents.calls if k=='run_stage' and p['stage']=='iterative_programming')
+    assert {u['stage'] for u in code_payload['upstream']}=={'implementation_spec'}
+    code=next(a for a in context['artifacts'] if a['stage']=='iterative_programming')
     manifest=client.get(prefix+f'/artifacts/{code["id"]}/manifest').json()
-    assert manifest['waves']==[['TASK-001','TASK-003'],['TASK-002']]
-    assert {c['tasks'] for c in manifest['parallel_conflicts']}=={'TASK-001','TASK-002'}
+    assert manifest['waves']==[['EPIC-001','EPIC-003'],['EPIC-002']]
     assert manifest['technical_spec'] and manifest['spec_hash']
-    assert all(t['write_scope'] and t['checks'] for t in manifest['tasks'])
+    assert all(t['checks'] for t in manifest['tasks'])
 
 def test_verifier_failures_feed_a_bounded_repair(client,project):
     prefix=f'/api/projects/{project["id"]}';seen=[]
     def agent(kind,payload):
         seen.append(payload.get('repair_feedback'))
         rid='UR-001' if payload.get('repair_feedback') else 'UR-999'
-        return {'draft':{'title':'Design','summary':'s','sections':[],'items':[{'id':'D-1','title':'Router','description':'Routes.','requirement_ids':[rid]}],'assumptions':[],'open_issues':[],'diagram':''},'proposed_decisions':[],'applied_decisions':[]}
-    client.post(prefix+'/orchestrations',json={'kind':'delivery','stages':['design'],'include_techspec':False})
+        return {'draft':{'title':'Plan','summary':'s','sections':[],'items':[{'id':'EPIC-1','title':'Router','description':'Routes.','requirement_ids':[rid],'acceptance_criteria':'Given a request, when routed, then queued.','checks':['pytest']}],'assumptions':[],'open_issues':[],'diagram':''},'proposed_decisions':[],'applied_decisions':[]}
+    client.post(prefix+'/orchestrations',json={'kind':'delivery','stages':['iterative_programming'],'include_spec':False})
     drain(agent)
     assert seen[0] is None and any('UR-999' in message for message in seen[1])
     task=next(t for t in ctx(client,project)['runs'][0]['tasks'] if t['kind']=='run_stage')
@@ -232,7 +223,7 @@ def test_worker_threads_run_level_tasks_in_parallel(client,project):
         time.sleep(.3)
         with lock:active[0]-=1
         return agents(kind,payload)
-    client.post(prefix+'/orchestrations',json={'kind':'delivery','stages':['design','backlog','qa'],'include_techspec':False})
+    client.post(prefix+'/orchestrations',json={'kind':'spec'})
     def loop(index):
         idle=0
         while idle<8:
@@ -242,21 +233,21 @@ def test_worker_threads_run_level_tasks_in_parallel(client,project):
     for t in threads:t.start()
     for t in threads:t.join()
     run=ctx(client,project)['runs'][0]
-    assert peak[0]>=2 and run['status']=='completed'
+    assert peak[0]>=2 and run['status']=='completed'  # the five analysts fan out in parallel
     assert run['summary']['speedup']>1.3
 
 def test_tester_verdicts_route_task_defects_and_spec_gaps(client,project):
     prefix=f'/api/projects/{project["id"]}'
-    client.post(prefix+'/orchestrations',json={'kind':'delivery','stages':['design','backlog','code'],'include_techspec':False})
-    drain(Agents(conflict=False))
-    code=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='code')
-    defect=client.post(prefix+f'/artifacts/{code["id"]}/verdicts',json={'verifier':'jarren-tester','status':'fail','message':'test_routing failed: queue empty','target':'TASK-001','category':'task_defect'}).json()
+    client.post(prefix+'/orchestrations',json={'kind':'delivery'})
+    drain(Agents(blocking_idp=False,conflict=False))
+    code=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='iterative_programming')
+    defect=client.post(prefix+f'/artifacts/{code["id"]}/verdicts',json={'verifier':'jarren-tester','status':'fail','message':'test_routing failed: queue empty','target':'EPIC-001','category':'task_defect'}).json()
     assert defect['route']=='retry_task' and defect['max_fix_rounds']==2
-    gap=client.post(prefix+f'/artifacts/{code["id"]}/verdicts',json={'verifier':'jarren-tester','status':'fail','message':'The acceptance criteria do not say which queue is the assigned one','target':'TASK-002','category':'spec_gap'}).json()
+    gap=client.post(prefix+f'/artifacts/{code["id"]}/verdicts',json={'verifier':'jarren-tester','status':'fail','message':'The acceptance criteria do not say which queue is the assigned one','target':'EPIC-002','category':'spec_gap'}).json()
     assert gap['route']=='clarify_spec' and len(gap['question_ids'])==1
     question=next(q for q in ctx(client,project)['questions'] if q['id']==gap['question_ids'][0])
     assert question['origin']=='tester' and question['impact']=='high' and 'UR-001' in question['targets']
-    assert client.post(prefix+f'/artifacts/{code["id"]}/verdicts',json={'verifier':'t','status':'fail','message':'m','target':'TASK-999'}).status_code==404
+    assert client.post(prefix+f'/artifacts/{code["id"]}/verdicts',json={'verifier':'t','status':'fail','message':'m','target':'EPIC-999'}).status_code==404
     stored=client.get(prefix+f'/artifacts/{code["id"]}/verdicts').json()
     assert {v['category'] for v in stored if v['source']=='external'}=={'task_defect','spec_gap'}
 
@@ -274,7 +265,7 @@ def test_experiment_assignment_is_per_run_and_reported(client,project):
     created=client.post('/api/experiments',json={'name':'Stricter analysts','target':'analyst','variants':[{'key':'control','weight':50},{'key':'strict','weight':50,'prompt_addendum':'Prefer fewer, sharper requirements.'}]}).json()
     assert experiments.pick(created,'run-a')==experiments.pick(created,'run-a')
     agents=Agents(blocking_idp=False)
-    client.post(prefix+'/orchestrations',json={'kind':'techspec'});drain(agents)
+    client.post(prefix+'/orchestrations',json={'kind':'spec'});drain(agents)
     run=ctx(client,project)['runs'][0]
     variants={t['variant'] for t in run['tasks'] if t['kind']=='analyst'}
     assert len(variants)==1  # siblings in one run share a variant
@@ -300,15 +291,15 @@ def test_spec_lint_rules_and_quality_findings():
 def test_a_batch_of_proposals_resolves_once_against_an_existing_decision(client,project):
     pid=project['id'];evidence=ctx(client,project)['evidence'][0]['id']
     with db.connect() as c:
-        old=ontology.create(c,pid,{'key':'data.database_engine','concern':'data','kind':'executive','question':'Which database engine stores requests?','statement':'Oracle','authority':'agent'},'stage:qa','tentative')
-        # The owner (design, for technology) outranks the existing agent choice; a weaker rival is recorded as dissent.
-        summary=ontology.apply_arbitration(c,pid,[{**decision('data.database_engine','data','Which database engine stores requests?','PostgreSQL'),'actor':'stage:design'},
+        old=ontology.create(c,pid,{'key':'data.database_engine','concern':'data','kind':'executive','question':'Which database engine stores requests?','statement':'Oracle','authority':'agent'},'analyst:functional','tentative')
+        # The owner (the architecture analyst, for technology) outranks the existing agent choice; a weaker rival is recorded as dissent.
+        summary=ontology.apply_arbitration(c,pid,[{**decision('data.database_engine','data','Which database engine stores requests?','PostgreSQL'),'actor':'analyst:architecture'},
                                                   {**decision('data.database_engine','data','Which database engine stores requests?','SQL Server'),'actor':'analyst:functional'}])
         active=[d for d in ontology.list_decisions(c,pid) if d['key']=='data.database_engine' and d['status'] in ontology.ACTIVE]
         assert summary['superseded']==[old['ref']] and len(active)==1 and active[0]['statement']=='PostgreSQL'
         assert summary['rejected'][0]['statement']=='SQL Server'
         # Two equally strong evidence-backed positions challenge the decision once, with every option kept.
-        summary=ontology.apply_arbitration(c,pid,[{**decision('data.database_engine','data','Which database engine stores requests?',engine),'evidence_ids':[evidence],'actor':actor} for engine,actor in [('MySQL','stage:backlog'),('SQLite','stage:qa')]])
+        summary=ontology.apply_arbitration(c,pid,[{**decision('data.database_engine','data','Which database engine stores requests?',engine),'evidence_ids':[evidence],'actor':actor} for engine,actor in [('MySQL','analyst:quality_operations'),('SQLite','analyst:security_compliance')]])
         active=[d for d in ontology.list_decisions(c,pid) if d['key']=='data.database_engine' and d['status'] in ontology.ACTIVE]
         assert len(active)==1 and active[0]['status']=='challenged' and summary['challenged']==[active[0]['ref']]
         assert {o['label'] for o in active[0]['options']}>={'PostgreSQL','MySQL','SQLite'}
@@ -326,31 +317,31 @@ class ArchitectureLabelAgents(Agents):
 def test_a_full_techspec_run_replaces_carried_requirements_and_keeps_their_ids(client,project):
     prefix=f'/api/projects/{project["id"]}';agents=ArchitectureLabelAgents(blocking_idp=False)
     for _ in range(2):
-        client.post(prefix+'/orchestrations',json={'kind':'techspec'});drain(agents)
-    specs=sorted([a for a in ctx(client,project)['artifacts'] if a['stage']=='techspec'],key=lambda a:a['version'])
+        client.post(prefix+'/orchestrations',json={'kind':'spec'});drain(agents)
+    specs=sorted([a for a in ctx(client,project)['artifacts'] if a['stage']=='implementation_spec'],key=lambda a:a['version'])
     titles=[i['title'] for i in specs[-1]['draft']['items']]
     assert len(titles)==len(set(titles))  # no requirement appears twice
     ids=lambda spec:{i['title']:i['id'] for i in spec['draft']['items']}
     first,second=ids(specs[0]),ids(specs[1])
     assert 'Stateless web tier' in first and {title:second[title] for title in first}==first  # every earlier TR kept its ID
 
-def test_qa_test_cases_must_trace_to_a_requirement(project):
+def test_derived_items_must_explain_why_they_are_needed(project):
     from workspace import service
-    item={'id':'TC-1','title':'Smoke test','description':'Open the home page.','rationale':'Catches broken deployments.'}
+    item={'id':'EPIC-1','title':'Smoke test','description':'Open the home page.','rationale':'Catches broken deployments.'}
     draft={'title':'t','summary':'s','items':[item]}
-    with pytest.raises(ValueError,match='QA test case'):service.validate_stage(draft,project['urs'],(),'qa')
-    assert service.validate_stage(draft,project['urs'],(),'design')['items'][0]['derived'] is True
-    # Links are optional elsewhere, but a derived technical requirement must still say why it is needed.
+    # A derived item (no requirement links) is allowed on a build stage with a rationale...
+    assert service.validate_stage(draft,project['urs'],(),'iterative_programming')['items'][0]['derived'] is True
+    # ...but a derived technical requirement in the implementation spec must still say why it is needed.
     unexplained={**draft,'items':[{**item,'rationale':''}]}
-    assert service.validate_stage(unexplained,project['urs'],(),'backlog')['items'][0]['derived'] is True
-    with pytest.raises(ValueError,match='rationale'):service.validate_stage(unexplained,project['urs'],(),'techspec')
+    assert service.validate_stage(unexplained,project['urs'],(),'iterative_programming')['items'][0]['derived'] is True
+    with pytest.raises(ValueError,match='rationale'):service.validate_stage(unexplained,project['urs'],(),'implementation_spec')
 
 def test_run_tasks_retry_in_place_and_refuse_a_changed_urs(client,project):
     prefix=f'/api/projects/{project["id"]}';agents=Agents(blocking_idp=False);failures={'functional'}
     def flaky(kind,payload):
         if kind=='analyst' and payload['role'] in failures:raise RuntimeError('Model unavailable')
         return agents(kind,payload)
-    client.post(prefix+'/orchestrations',json={'kind':'techspec'});drain(flaky)
+    client.post(prefix+'/orchestrations',json={'kind':'spec'});drain(flaky)
     run=ctx(client,project)['runs'][0];failed=next(t for t in run['tasks'] if t['status']=='failed')
     assert run['status']=='needs_attention' and next(t for t in run['tasks'] if t['kind']=='integrate_techspec')['status']=='blocked'
     failures.clear()
@@ -359,7 +350,7 @@ def test_run_tasks_retry_in_place_and_refuse_a_changed_urs(client,project):
     drain(flaky)
     assert ctx(client,project)['runs'][0]['status']=='completed'
     failures.add('integration')
-    client.post(prefix+'/orchestrations',json={'kind':'techspec'});drain(flaky)
+    client.post(prefix+'/orchestrations',json={'kind':'spec'});drain(flaky)
     failed=next(t for t in ctx(client,project)['runs'][0]['tasks'] if t['status']=='failed')
     current=client.get(prefix).json();urs=current['urs'];urs['purpose_and_scope']+=' Changed.'
     assert client.put(prefix+'/urs',json={'base_revision':current['revision'],'urs':urs}).status_code==200
@@ -398,15 +389,11 @@ def test_api_rejects_invalid_scheduling_and_decision_requests(client,project):
     idea=client.post(prefix+'/decisions',json={'key':'retention','concern':'data','question':'How long are requests kept?'}).json()
     assert idea['status']=='idea' and client.post(prefix+f'/decisions/{idea["id"]}/actions',json={'action':'accept'}).status_code==409
     assert client.post(prefix+'/orchestrations',json={'kind':'delivery','stages':['nonsense']}).status_code==409
-    plan=client.post(prefix+'/orchestrations',json={'kind':'delivery','stages':['design'],'include_techspec':False}).json()
+    plan=client.post(prefix+'/orchestrations',json={'kind':'delivery','stages':['iterative_programming'],'include_spec':False}).json()
     gate=next(t for t in ctx(client,project)['runs'][0]['tasks'] if t['node']=='gate:start')
     assert client.post(prefix+f'/orchestrations/{plan["run_id"]}/gates/{gate["id"]}/release',json={'note':'why'}).status_code==409
     assert client.post(prefix+f'/orchestrations/{plan["run_id"]}/cancel').json()['cancelled']==3
     assert ctx(client,project)['runs'][0]['status']=='cancelled'
-    client.post(prefix+'/runs',json={'kind':'stage','stage':'design'})
-    drain(lambda kind,payload:{'draft':{'title':'Design','summary':'s','sections':[],'items':[{'id':'D-1','title':'Router','description':'Routes.','requirement_ids':['UR-001']}],'assumptions':[],'open_issues':[],'diagram':''},'proposed_decisions':[],'applied_decisions':[]})
-    design=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='design')
-    assert client.get(prefix+f'/artifacts/{design["id"]}/manifest').status_code==409
 
 def test_baseline_decisions_follow_the_urs_and_answers_cannot_override_it(client,project):
     prefix=f'/api/projects/{project["id"]}';pid=project['id']
@@ -441,9 +428,9 @@ def test_a_rate_limit_pause_holds_only_text_model_tasks(client,project,monkeypat
 
 def test_stage_levels_reject_dependency_cycles(monkeypatch):
     from workspace import orchestrator
-    assert orchestrator.levels(['design','backlog','code'])==[['design','backlog'],['code']]
-    monkeypatch.setitem(orchestrator.STAGE_DEPENDENCIES,'design',['code'])
-    with pytest.raises(ValueError,match='cycle'):orchestrator.levels(['design','backlog','code'])
+    assert orchestrator.levels(['implementation_spec','iterative_programming'])==[['implementation_spec'],['iterative_programming']]
+    monkeypatch.setitem(orchestrator.STAGE_DEPENDENCIES,'implementation_spec',['iterative_programming'])
+    with pytest.raises(ValueError,match='cycle'):orchestrator.levels(['implementation_spec','iterative_programming'])
 
 def test_agent_prompts_strip_run_fields_record_usage_and_translate_429(monkeypatch):
     import httpx
@@ -481,46 +468,46 @@ def test_agent_output_schemas_fit_azure_strict_mode_limits():
         properties,depth=size(schema,schema.get('$defs',{}))
         assert properties<=100 and depth<=5,(name,properties,depth)
 
-def test_techspec_and_task_plan_documents_show_derived_rationale_tr_trace_and_checks(tmp_path):
+def test_spec_and_epic_plan_documents_show_derived_rationale_tr_trace_and_checks(tmp_path):
     from docx import Document
     from workspace import exporter
     from workspace.models import StageDraft
-    spec=StageDraft.model_validate({'title':'Technical specification','summary':'Technical requirements.','items':[{'id':'TR-001','title':'Route','description':'When a request is submitted, the system shall place it in the approver queue.','requirement_ids':['UR-001'],'concern':'process'},{'id':'TR-002','title':'Audit trail','description':'When a request is reassigned, the system shall record the user and time.','derived':True,'rationale':'Reassignment changes a controlled record.','concern':'audit_compliance'}]})
-    tasks=StageDraft.model_validate({'title':'Implementation tasks','summary':'Tasks for coding agents.','items':[{'id':'TASK-001','title':'Queue','description':'Add the queue.','requirement_ids':['UR-001'],'technical_requirement_ids':['TR-001'],'write_scope':['backend/queue/'],'checks':['pytest tests/test_queue.py']},{'id':'TASK-002','title':'Audit table','description':'Add the audit table.','technical_requirement_ids':['TR-002'],'depends_on':['TASK-001'],'write_scope':['backend/audit/'],'checks':['pytest tests/test_audit.py']}]})
+    spec=StageDraft.model_validate({'title':'Implementation specification','summary':'Technical requirements.','items':[{'id':'TR-001','title':'Route','description':'When a request is submitted, the system shall place it in the approver queue.','requirement_ids':['UR-001'],'concern':'process'},{'id':'TR-002','title':'Audit trail','description':'When a request is reassigned, the system shall record the user and time.','derived':True,'rationale':'Reassignment changes a controlled record.','concern':'audit_compliance'}]})
+    tasks=StageDraft.model_validate({'title':'Iterative programming plan','summary':'Epics for the coding agent.','items':[{'id':'EPIC-001','title':'Queue','description':'Add the queue.','requirement_ids':['UR-001'],'technical_requirement_ids':['TR-001'],'checks':['pytest tests/test_queue.py']},{'id':'EPIC-002','title':'Audit table','description':'Add the audit table.','technical_requirement_ids':['TR-002'],'depends_on':['EPIC-001'],'checks':['pytest tests/test_audit.py']}]})
     rows={}
-    for stage,draft in [('techspec',spec),('code',tasks)]:
+    for stage,draft in [('implementation_spec',spec),('iterative_programming',tasks)]:
         out=tmp_path/f'{stage}.docx';exporter.create_stage_docx(draft,out,stage,{'system_name':'Fictional System','version':1})
         d=Document(out)
         assert [x.text for x in d.paragraphs if x.style.name=='Heading 1']==exporter.stage_headings(stage)
         rows[stage]=[[c.text for c in r.cells] for t in d.tables for r in t.rows]
-    assert next(r for r in rows['techspec'] if r[0]=='TR-002')[2]=='Derived: Reassignment changes a controlled record.'
-    assert rows['code'][0][-1]=='Checks' and next(r for r in rows['code'] if r[0]=='TASK-002')[-1]=='pytest tests/test_audit.py'
-    assert exporter.stage_traceability_rows(tasks)==[['UR-001','TASK-001'],['TR-001','TASK-001'],['TR-002','TASK-002']]
-    assert ['TR-002','TASK-002'] in rows['code']
+    assert next(r for r in rows['implementation_spec'] if r[0]=='TR-002')[2]=='Derived: Reassignment changes a controlled record.'
+    assert rows['iterative_programming'][0][-1]=='Checks' and next(r for r in rows['iterative_programming'] if r[0]=='EPIC-002')[-1]=='pytest tests/test_audit.py'
+    assert exporter.stage_traceability_rows(tasks)==[['UR-001','EPIC-001'],['TR-001','EPIC-001'],['TR-002','EPIC-002']]
+    assert ['TR-002','EPIC-002'] in rows['iterative_programming']
 
 def test_an_answer_leaves_the_spec_outdated_not_missing_and_a_requirement_edit_refines_every_analyst(client,project):
     prefix=f'/api/projects/{project["id"]}';agents=Agents(blocking_idp=False)
     gates=lambda:{g['key']:g for g in ctx(client,project)['readiness']['gates']}
-    client.post(prefix+'/orchestrations',json={'kind':'techspec'});drain(agents)
-    assert gates()['techspec']['passed']
+    client.post(prefix+'/orchestrations',json={'kind':'spec'});drain(agents)
+    assert gates()['spec']['passed']
     question=next(q for q in ctx(client,project)['questions'] if q['decision_key']=='security.session_timeout')
     client.post(prefix+'/answers',json={'question_id':question['id'],'status':'answered','answer':'15 minutes'})
     after=gates()  # recording the answer created a URS revision
-    assert not after['techspec']['passed'] and 'Refine it' in after['techspec']['detail']
+    assert not after['spec']['passed'] and 'Refine it' in after['spec']['detail']
     assert after['coverage']['detail']=='Lost steps: UR-003'  # the content gates still read version 1
-    assert next(a for a in ctx(client,project)['artifacts'] if a['stage']=='techspec')['revision']==project['revision']  # not the new revision
+    assert next(a for a in ctx(client,project)['artifacts'] if a['stage']=='implementation_spec')['revision']==project['revision']  # not the new revision
     client.post(prefix+'/orchestrations',json={'kind':'review'});drain(agents)
     assert len(next(p for kind,p in agents.calls if kind=='critic')['technical_requirements'])==5  # not an empty spec
-    assert client.post(prefix+'/orchestrations/preview',json={'kind':'refine'}).json()['levels'][0]['nodes']==['analyst:security_compliance','integrate:techspec']
+    assert client.post(prefix+'/orchestrations/preview',json={'kind':'refine'}).json()['levels'][0]['nodes']==['analyst:security_compliance','integrate:spec']
     p=client.get(prefix).json();urs=p['urs'];urs['user_requirements'][0]['description']+=' The requester is notified by email.'
     assert client.put(prefix+'/urs',json={'base_revision':p['revision'],'urs':urs,'rationale':'Notification added'}).status_code==200
     refine=client.post(prefix+'/orchestrations/preview',json={'kind':'refine'}).json()
-    assert len(refine['levels'][0]['nodes'])==5 and 'requirements changed' in refine['notes'][0]
+    assert len(refine['levels'][0]['nodes'])==6 and 'requirements changed' in refine['notes'][0]
 
 def test_writing_runs_do_not_overlap_and_an_answer_keeps_an_approved_urs_approved(client,project):
     prefix=f'/api/projects/{project["id"]}';p=client.get(prefix).json()
     assert client.put(prefix+'/urs',json={'base_revision':p['revision'],'urs':p['urs'],'rationale':'Approved for drafting','approve':True}).status_code==200
-    assert client.post(prefix+'/orchestrations',json={'kind':'techspec'}).status_code==200
+    assert client.post(prefix+'/orchestrations',json={'kind':'spec'}).status_code==200
     second=client.post(prefix+'/orchestrations',json={'kind':'refine'})
     assert second.status_code==409 and 'already in progress' in second.json()['detail']
     assert client.post(prefix+'/orchestrations',json={'kind':'review'}).status_code==200  # critics write no drafts
@@ -535,9 +522,9 @@ def test_word_round_trips_keep_derived_rationale_and_task_lists(client,project):
     from docx import Document
     from workspace import stage_word_roundtrip
     prefix=f'/api/projects/{project["id"]}'
-    client.post(prefix+'/orchestrations',json={'kind':'delivery','stages':['code']});drain(Agents(blocking_idp=False,conflict=False))
-    traced=lambda a:[{k:i[k] for k in ('id','title','requirement_ids','technical_requirement_ids','rationale','depends_on','write_scope','checks')} for i in a['draft']['items']]
-    for stage in ['techspec','code']:
+    client.post(prefix+'/orchestrations',json={'kind':'delivery','stages':['iterative_programming']});drain(Agents(blocking_idp=False,conflict=False))
+    traced=lambda a:[{k:i[k] for k in ('id','title','requirement_ids','technical_requirement_ids','rationale','depends_on','checks')} for i in a['draft']['items']]
+    for stage in ['implementation_spec','iterative_programming']:
         artifact=next(a for a in ctx(client,project)['artifacts'] if a['stage']==stage)
         assert client.post(prefix+f'/artifacts/{artifact["id"]}/word-working-copy').status_code==200
         path,_=stage_word_roundtrip.paths(project['id'],stage);document=Document(path)
@@ -548,29 +535,19 @@ def test_word_round_trips_keep_derived_rationale_and_task_lists(client,project):
         latest=next(a for a in ctx(client,project)['artifacts'] if a['stage']==stage)
         assert latest['version']==artifact['version']+1 and latest['draft']['summary']=='Edited in Word.'
         assert traced(latest)==traced(artifact)  # derived rationale and list columns survive the round trip
-    spec=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='techspec')
+    spec=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='implementation_spec')
     assert any(i['derived'] and i['rationale'] for i in spec['draft']['items'])  # the derived path was exercised
 
-def test_backlog_layers_accept_citations_of_the_accepted_spec(client,project,monkeypatch):
-    prefix=f'/api/projects/{project["id"]}'
-    client.post(prefix+'/orchestrations',json={'kind':'techspec'});drain(Agents(blocking_idp=False))
-    spec=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='techspec')
-    assert client.post(prefix+f'/artifacts/{spec["id"]}/decision',json={'action':'accept'}).status_code==200
-    monkeypatch.setattr(ai,'generate_backlog_layer',lambda payload,draft,layer:draft)
-    epic={'id':'EP-1','title':'EPIC: Routing','description':'Route requests to approvers.','technical_requirement_ids':['TR-001']}
-    layer=lambda item:client.post(prefix+'/backlog/generate-layer',json={'layer':'stories','draft':{'title':'Backlog','summary':'Epics.','items':[item]}})
-    assert layer(epic).status_code==200,layer(epic).text
-    assert layer({**epic,'technical_requirement_ids':['TR-999']}).status_code==409
-
-def test_run_stages_read_evidence_and_the_handoff_reads_design_and_code(client,project,monkeypatch):
+def test_iterative_programming_reads_evidence_the_spec_and_sanitizes_diagrams(client,project,monkeypatch):
     prefix=f'/api/projects/{project["id"]}';agents=Agents(blocking_idp=False,conflict=False)
     client.post(prefix+'/orchestrations',json={'kind':'delivery'});drain(agents)
     calls={p['stage']:p for kind,p in agents.calls if kind=='run_stage'}
-    assert calls['design']['evidence'] and 'questions_and_answers' in calls['design']
-    assert {u['stage'] for u in calls['handoff']['upstream']}=={'techspec','documentation','qa','design','code'}
+    assert calls['iterative_programming']['evidence'] and 'questions_and_answers' in calls['iterative_programming']
+    assert {u['stage'] for u in calls['iterative_programming']['upstream']}=={'implementation_spec'}
+    assert calls['iterative_programming']['constraints']['database']=='PostgreSQL'  # the stack constraints reach the build stage
     diagram='flowchart TD\n  A[App Service: web (HTTPS)] --> B'
-    monkeypatch.setattr(ai,'structured',lambda task,data,model,deployment='':{'draft':{'title':'Design','summary':'s','diagram':diagram},'proposed_decisions':[],'applied_decisions':[]})
-    assert 'A["App Service: web (HTTPS)"]' in ai.generate('run_stage',{'stage':'design','urs':{}})['draft']['diagram']
+    monkeypatch.setattr(ai,'structured',lambda task,data,model,deployment='':{'draft':{'title':'Spec','summary':'s','diagram':diagram},'proposed_decisions':[],'applied_decisions':[]})
+    assert 'A["App Service: web (HTTPS)"]' in ai.generate('run_stage',{'stage':'iterative_programming','urs':{}})['draft']['diagram']
 
 class LostStepAgents(Agents):
     """Covers a lost step only when a focused refine names it, as the real analysts are told to."""
@@ -585,54 +562,43 @@ class LostStepAgents(Agents):
 def test_a_coverage_gap_is_fixed_by_a_refine_focused_on_the_lost_steps(client,project):
     prefix=f'/api/projects/{project["id"]}';agents=LostStepAgents(blocking_idp=False)
     gates=lambda:{g['key']:g for g in ctx(client,project)['readiness']['gates']}
-    assert gates()['techspec']['action']=='ai' and gates()['techspec']['action_label']=='Generate with AI'
-    client.post(prefix+'/orchestrations',json={'kind':'techspec'});drain(agents)
+    assert gates()['spec']['action']=='ai' and gates()['spec']['action_label']=='Generate with AI'
+    client.post(prefix+'/orchestrations',json={'kind':'spec'});drain(agents)
     coverage=gates()['coverage']
     assert not coverage['passed'] and coverage['ids']==['UR-003'] and coverage['action']=='ai'
     # Only the analyst who owns UR-003 re-runs, and it is told what is missing.
     preview=client.post(prefix+'/orchestrations/preview',json={'kind':'refine','focus':['UR-003']}).json()
-    assert preview['levels'][0]['nodes']==['analyst:functional','integrate:techspec'] and 'UR-003' in preview['notes'][0]
+    assert preview['levels'][0]['nodes']==['analyst:functional','integrate:spec'] and 'UR-003' in preview['notes'][0]
     agents.calls.clear()
     fixed=client.post(prefix+'/readiness/coverage/fix')
     assert fixed.status_code==200,fixed.text
-    assert fixed.json()['kind']=='run' and fixed.json()['page']=='techspec' and 'UR-003' in fixed.json()['message']
+    assert fixed.json()['kind']=='run' and fixed.json()['page']=='implementation_spec' and 'UR-003' in fixed.json()['message']
     drain(agents)
     (kind,payload),=[call for call in agents.calls if call[0]=='analyst']
     assert payload['role']=='functional' and payload['focus']==[{'id':'UR-003','description':project['urs']['user_requirements'][2]['description'],'need':'no technical requirement cites it yet'}]
     after=gates()
     assert after['coverage']['passed'] and after['coverage']['action']==''
-    spec=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='techspec')
+    spec=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='implementation_spec')
     assert {i['concern'] for i in spec['draft']['items']}>={'integration','security','performance'}  # other concerns carried over
     assert client.post(prefix+'/readiness/coverage/fix').status_code==409  # already passes
     assert client.post(prefix+'/orchestrations',json={'kind':'refine','focus':['UR-999']}).status_code==409
 
-def test_a_checkpoint_waits_only_for_decisions_its_own_run_raised(client,project):
-    prefix=f'/api/projects/{project["id"]}'
-    client.post(prefix+'/orchestrations',json={'kind':'techspec'});drain(Agents(conflict=False))
+def test_a_checkpoint_holds_the_next_level_until_its_decision_is_made(client,project):
+    prefix=f'/api/projects/{project["id"]}';agents=Agents(conflict=False)  # blocking_idp=True
+    # A delivery run raises the one-way identity-provider decision at the spec merge; the build level
+    # depends on that merge, so the spec gate waits for it rather than building on an unresolved choice.
+    plan=client.post(prefix+'/orchestrations',json={'kind':'delivery'}).json()
+    drain(agents)
+    run=next(r for r in ctx(client,project)['runs'] if r['id']==plan['run_id'])
     idp=next(d for d in ctx(client,project)['decisions'] if d['key']=='integration.identity_provider')
-    assert idp['blocking']
-    # A single-stage Generate never stalls on an older, unrelated decision.
-    started=client.post(prefix+'/runs',json={'kind':'stage','stage':'design'}).json()
-    drain(Agents(conflict=False))
-    run=next(r for r in ctx(client,project)['runs'] if r['id']==started['run_id'])
-    assert run['status']=='completed' and any(a['stage']=='design' for a in ctx(client,project)['artifacts'])
-    assert idp['ref'] in next(t for t in run['tasks'] if t['node']=='gate:0')['result']['open_decisions']
-    # In a multi-level run, a decision raised by this run holds the next level, and deciding it releases the run
-    # even though the older decision is still open.
-    agents=Agents(conflict=True)
-    plan=client.post(prefix+'/orchestrations',json={'kind':'delivery','stages':['design','backlog','code'],'include_techspec':False}).json()
+    gate=next(t for t in run['tasks'] if t['node']=='integrate:spec')
+    assert run['status']=='waiting' and idp['blocking'] and gate['result']['blocking_decisions']==[idp['ref']]
+    assert not any(k=='run_stage' and p['stage']=='iterative_programming' for k,p in agents.calls)
+    # Deciding it releases the run and the build level proceeds.
+    client.post(prefix+f'/decisions/{idp["id"]}/actions',json={'action':'choose','statement':'Corporate identity provider over SAML'})
     drain(agents)
     run=next(r for r in ctx(client,project)['runs'] if r['id']==plan['run_id'])
-    gate=next(t for t in run['tasks'] if t['node']=='gate:0')
-    retention=next(d for d in ctx(client,project)['decisions'] if d['key']=='data.retention_period')
-    assert run['status']=='waiting' and gate['result']['blocking_decisions']==[retention['ref']] and idp['ref'] in gate['result']['open_decisions']
-    assert not any(k=='run_stage' and p['stage']=='code' for k,p in agents.calls)
-    client.post(prefix+f'/decisions/{retention["id"]}/actions',json={'action':'choose','statement':'10 years'})
-    drain(agents)
-    run=next(r for r in ctx(client,project)['runs'] if r['id']==plan['run_id'])
-    assert run['status']=='completed' and any(k=='run_stage' and p['stage']=='code' for k,p in agents.calls)
-    assert next(d for d in ctx(client,project)['decisions'] if d['key']=='integration.identity_provider')['blocking']
-    assert not next(g for g in ctx(client,project)['readiness']['gates'] if g['key']=='decisions')['passed']
+    assert run['status']=='completed' and any(k=='run_stage' and p['stage']=='iterative_programming' for k,p in agents.calls)
 
 def test_urs_gates_say_who_can_fix_each_issue_and_the_ai_fix_goes_through_the_urs_chat(client,project):
     prefix=f'/api/projects/{project["id"]}'
@@ -752,10 +718,10 @@ class DeltaAgents(LostStepAgents):
 
 def test_a_focused_refine_keeps_what_it_was_not_asked_to_change(client,project):
     prefix=f'/api/projects/{project["id"]}';agents=DeltaAgents(blocking_idp=False)
-    client.post(prefix+'/orchestrations',json={'kind':'techspec'});drain(agents)
-    before={i['id']:i['description'] for i in next(a for a in ctx(client,project)['artifacts'] if a['stage']=='techspec')['draft']['items']}
+    client.post(prefix+'/orchestrations',json={'kind':'spec'});drain(agents)
+    before={i['id']:i['description'] for i in next(a for a in ctx(client,project)['artifacts'] if a['stage']=='implementation_spec')['draft']['items']}
     client.post(prefix+'/readiness/coverage/fix');drain(agents)
-    after={i['id']:i['description'] for i in next(a for a in ctx(client,project)['artifacts'] if a['stage']=='techspec')['draft']['items']}
+    after={i['id']:i['description'] for i in next(a for a in ctx(client,project)['artifacts'] if a['stage']=='implementation_spec')['draft']['items']}
     assert before.items()<=after.items() and len(after)==len(before)+1
     assert next(g for g in ctx(client,project)['readiness']['gates'] if g['key']=='coverage')['passed']
 
@@ -768,10 +734,10 @@ def test_lost_steps_go_to_the_analysts_that_own_them():
 
 def test_continue_anyway_covers_the_rest_of_the_run_and_a_waiting_run_holds_its_inputs(client,project):
     prefix=f'/api/projects/{project["id"]}';agents=Agents(conflict=False)
-    plan=client.post(prefix+'/orchestrations',json={'kind':'delivery','stages':['design','backlog','code']}).json()
+    plan=client.post(prefix+'/orchestrations',json={'kind':'delivery'}).json()
     drain(agents)
     run=next(r for r in ctx(client,project)['runs'] if r['id']==plan['run_id'])
-    assert run['status']=='waiting' and next(t for t in run['tasks'] if t['node']=='integrate:techspec')['status']=='waiting'
+    assert run['status']=='waiting' and next(t for t in run['tasks'] if t['node']=='integrate:spec')['status']=='waiting'
     # A run that would rebuild the spec this run is waiting to build on is refused with the way out.
     refused=client.post(prefix+'/orchestrations',json={'kind':'refine'})
     assert refused.status_code==409 and 'waiting at a decision checkpoint' in refused.json()['detail']
@@ -779,7 +745,7 @@ def test_continue_anyway_covers_the_rest_of_the_run_and_a_waiting_run_holds_its_
     assert len(released)==1
     drain(agents)
     run=next(r for r in ctx(client,project)['runs'] if r['id']==plan['run_id'])
-    assert run['status']=='completed' and any(k=='run_stage' and p['stage']=='code' for k,p in agents.calls)
+    assert run['status']=='completed' and any(k=='run_stage' and p['stage']=='iterative_programming' for k,p in agents.calls)
 
 def test_choosing_a_lettered_option_records_the_position_it_stands_for(client,project):
     # The decision card sends the option label; "A" alone told downstream agents nothing, and an

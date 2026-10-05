@@ -117,7 +117,7 @@ def check_analysis(analysis,urs,role_concerns=(),**_):
             results.append(verdict('lint.'+rule,'fail' if severity=='error' else 'warn',f'{label}: {message} [{source}]'+(f' Found: "{matched}".' if matched else ''),label,severity='major' if severity=='error' else 'minor' if severity=='warning' else 'info'))
     return results
 
-@register('techspec','techspec.checks')
+@register('implementation_spec','implementation_spec.checks')
 def check_techspec(draft,urs,**_):
     items=draft.get('items',[])
     results=_trace_checks(items,urs,{i['id'] for i in items})
@@ -136,11 +136,7 @@ def check_techspec(draft,urs,**_):
 def check_stage(stage,draft,urs,tr_ids=(),tr_items=(),**_):
     items=draft.get('items',[])
     results=_trace_checks(items,urs,set(tr_ids))
-    if stage=='qa':
-        covered={rid for i in items for rid in i.get('requirement_ids',[])}
-        missing=sorted(_requirement_ids(urs)-covered)
-        if missing:results.append(verdict('qa.coverage','fail',f'The test plan does not cover {", ".join(missing)}. Add at least one test case per requirement.','qa'))
-    if stage=='code':results.extend(check_tasks(items,tr_items))
+    if stage=='iterative_programming':results.extend(check_tasks(items,tr_items))
     return results
 
 def check_tasks(items,tr_items=()):
@@ -166,7 +162,6 @@ def check_tasks(items,tr_items=()):
         cycle=visit(node,[])
         if cycle:results.append(verdict('tasks.cycle','fail','Task dependencies form a cycle: '+' -> '.join(cycle)+'. Remove one dependency.','tasks'));break
     for item in items:
-        if not item.get('write_scope'):results.append(verdict('tasks.write_scope','fail',f'{item.get("id")} has no write_scope. List the files or directories it may change so parallel tasks do not overwrite each other.',item.get('id','')))
         if not item.get('checks') and not (item.get('acceptance_criteria') or '').strip():results.append(verdict('tasks.checks','fail',f'{item.get("id")} has no checks or acceptance criteria for the tester.',item.get('id','')))
     reach={}
     def ancestors(node,seen=None):
@@ -190,7 +185,7 @@ def check_tasks(items,tr_items=()):
 @register('level','level.checks')
 def check_level(drafts,urs,tr_items=(),**_):
     """Cross-stage checks after a level: technical requirements nobody downstream picked up are lost steps."""
-    build=[d for stage,d in drafts.items() if stage in ('design','backlog','code')]
+    build=[d for stage,d in drafts.items() if stage in ('iterative_programming',)]
     if not build or not tr_items:return []
     cited={t for d in build for i in d.get('items',[]) for t in i.get('technical_requirement_ids',[])}
     missing=[t['id'] for t in tr_items if t['id'] not in cited]

@@ -8,20 +8,19 @@ arbitrate proposed decisions, run cross-stage checks and pause for the user only
 decision is unresolved.
 
 Run kinds:
-  techspec  technical requirement analysts in parallel -> merge into the Technical Requirements Spec
+  spec      implementation-spec analysts in parallel -> merge into the Implementation Specification
   review    spec review panel (independent critics) -> ranked findings and at most five questions
   refine    re-run only the analysts whose concerns the user's new decisions touched
-  delivery  optional techspec level, then design | backlog | qa -> code | documentation -> handoff
+  delivery  optional spec level, then iterative_programming
 """
 import hashlib, json, re
 from datetime import datetime
 from . import db, ai, service, ontology, verifiers, experiments, scheduler
 from .models import STAGES, CONCERNS, TechnicalAnalysis, StageResult, Critique
 
-# Declared inputs of each stage agent. Every stage also reads the technical specification (the hub).
-# The handoff runbook grounds its checklist in the design and code Terraform, so it reads both.
-STAGE_DEPENDENCIES={'techspec':[],'design':['techspec'],'backlog':['techspec'],'qa':['techspec'],'code':['design','backlog'],'documentation':['design'],'handoff':['documentation','qa','design','code']}
-BUILD_STAGES=[s for s in STAGES if s!='techspec']
+# Declared inputs of each stage agent. Every build stage also reads the implementation spec (the hub).
+STAGE_DEPENDENCIES={'implementation_spec':[],'iterative_programming':['implementation_spec']}
+BUILD_STAGES=[s for s in STAGES if s!='implementation_spec']
 QUESTION_BUDGET=5
 EVIDENCE_LIMIT=60000
 MODEL_TASKS=('analyst','run_stage','critic')
@@ -37,7 +36,7 @@ CONCERN_TRIGGERS=[
 ]
 
 def dependencies(stage,selected):
-    deps=set(STAGE_DEPENDENCIES[stage])|({'techspec'} if stage!='techspec' else set())
+    deps=set(STAGE_DEPENDENCIES[stage])|({'implementation_spec'} if stage!='implementation_spec' else set())
     return {d for d in deps if d in selected}
 
 def levels(stages):
@@ -125,7 +124,7 @@ def focus_targets(conn,pid,focus,urs):
     return targets,[r for r in ontology.ANALYST_ROLES if r in roles]
 
 def latest_techspec(conn,pid,baseline_id=None):
-    query="SELECT * FROM artifacts WHERE project_id=? AND stage='techspec' AND status!='rejected'"+(' AND baseline_id=?' if baseline_id else '')+' ORDER BY version DESC LIMIT 1'
+    query="SELECT * FROM artifacts WHERE project_id=? AND stage='implementation_spec' AND status!='rejected'"+(' AND baseline_id=?' if baseline_id else '')+' ORDER BY version DESC LIMIT 1'
     return conn.execute(query,(pid,baseline_id) if baseline_id else (pid,)).fetchone()
 
 def plan(conn,pid,value,create=True):
@@ -135,35 +134,35 @@ def plan(conn,pid,value,create=True):
         stages=list(dict.fromkeys(value.get('stages') or BUILD_STAGES))
         unknown=[s for s in stages if s not in STAGES]
         if unknown:raise ValueError('Unknown stage: '+', '.join(unknown))
-        if value.get('include_techspec',True) and 'techspec' not in stages:stages=['techspec']+stages
+        if value.get('include_spec',True) and 'implementation_spec' not in stages:stages=['implementation_spec']+stages
         grouped=levels(stages)
     else:
-        grouped=[['techspec']]
+        grouped=[['implementation_spec']]
     focus=list(dict.fromkeys(value.get('focus') or [])) if kind=='refine' else [];targets=[]
     roles=affected_roles(conn,pid) if kind=='refine' else list(ontology.ANALYST_ROLES)
     if focus:
         urs_now=db.project(conn,pid)['urs'];targets,focus_roles=focus_targets(conn,pid,focus,urs_now)
-        if not targets:raise ValueError('None of these IDs is in the current URS or technical specification: '+', '.join(focus))
+        if not targets:raise ValueError('None of these IDs is in the current URS or implementation specification: '+', '.join(focus))
         decided=affected_roles(conn,pid,fallback=False)
         roles=list(ontology.ANALYST_ROLES) if set(decided)==set(ontology.ANALYST_ROLES) else [r for r in ontology.ANALYST_ROLES if r in set(focus_roles)|set(decided)]
     view_levels=[];calls=0
     for i,level in enumerate(grouped):
         if kind=='review':nodes=['critic:'+c for c in ontology.CRITICS]+['integrate:review'];calls+=len(ontology.CRITICS)
-        elif level==['techspec']:nodes=['analyst:'+r for r in roles]+['integrate:techspec'];calls+=len(roles)
+        elif level==['implementation_spec']:nodes=['analyst:'+r for r in roles]+['integrate:spec'];calls+=len(roles)
         else:nodes=['stage:'+s for s in level]+[f'gate:{i}'];calls+=len(level)
         view_levels.append({'level':i,'nodes':nodes})
-    if kind=='delivery' and 'techspec' not in [s for level in grouped for s in level]:notes.append('Stages read the accepted technical specification; without one they cannot cite TR IDs.')
+    if kind=='delivery' and 'implementation_spec' not in [s for level in grouped for s in level]:notes.append('Stages read the accepted implementation specification; without one they cannot cite TR IDs.')
     if kind=='refine' and focus:notes.append('Focused on '+', '.join(t['id'] for t in targets)+': '+', '.join(roles)+' re-run and are told what each one needs.')
     elif kind=='refine':notes.append('Every analyst re-runs because the URS requirements changed since the last merge.' if requirements_changed(conn,pid) else 'Only analysts for concerns you decided on since the last merge re-run: '+', '.join(roles)+'.')
     view={'kind':kind,'levels':view_levels,'tasks':sum(len(l['nodes']) for l in view_levels),'model_calls':calls,'max_model_calls':calls*(1+attempts) if kind!='review' else calls,'run_id':'','notes':notes}
     if not create:return view
     # Like the dedup guard on single-stage jobs: runs that write drafts must not race each other.
-    group=['review'] if kind=='review' else ['techspec','refine','delivery']
+    group=['review'] if kind=='review' else ['spec','refine','delivery']
     if conn.execute(f"SELECT 1 FROM runs WHERE project_id=? AND status='running' AND kind IN ({','.join('?'*len(group))})",(pid,*group)).fetchone():
         raise ValueError('A run is already in progress. Wait for it to finish, or cancel it on Agent runs.')
-    writes={'techspec'} if kind in ('techspec','refine') else {s for level in grouped for s in level} if kind=='delivery' else set()
+    writes={'implementation_spec'} if kind in ('spec','refine') else {s for level in grouped for s in level} if kind=='delivery' else set()
     for r in conn.execute("SELECT id,kind,config FROM runs WHERE project_id=? AND status='waiting'",(pid,)).fetchall():
-        reads={'techspec' if n.startswith(('analyst:','integrate:techspec')) else n.split(':',1)[1] for level in db.decode(r['config']).get('levels',[]) for n in level['nodes'] if n.startswith(('stage:','analyst:','integrate:techspec'))}
+        reads={'implementation_spec' if n.startswith(('analyst:','integrate:spec')) else n.split(':',1)[1] for level in db.decode(r['config']).get('levels',[]) for n in level['nodes'] if n.startswith(('stage:','analyst:','integrate:spec'))}
         clash=sorted(writes&reads,key=STAGES.index)
         if clash:raise ValueError(f'A {r["kind"]} run is waiting at a decision checkpoint and will build on {", ".join(clash)}. Decide on Decisions, continue anyway, or cancel that run on Agent runs first.')
     b=service.baseline(conn,pid);urs=db.decode(b['urs']);run_id=db.uid();stamp=db.now()
@@ -173,9 +172,9 @@ def plan(conn,pid,value,create=True):
     else:
         run_jobs={};gate=None
         for i,level in enumerate(grouped):
-            if level==['techspec']:
+            if level==['implementation_spec']:
                 gate=_plan_techspec(conn,pid,run_id,b,urs,roles,attempts,targets)
-                run_jobs['techspec']=gate;continue
+                run_jobs['implementation_spec']=gate;continue
             if gate is None:gate=db.enqueue(conn,pid,'gate',{'run_id':run_id,'level':-1,'baseline_id':b['id'],'stages':[]},run_id=run_id,node='gate:start')
             ids=[]
             for stage in level:
@@ -207,7 +206,7 @@ def _plan_techspec(conn,pid,run_id,b,urs,roles,attempts,focus=()):
     # inserted in the same loop, so giving it to all of them would make the second analyst's own enqueue
     # collide with the first's. One job per resource is enough - it's blocked/queued/running for the
     # analysts' whole run, so a chat-driven edit on techspec is refused for the full duration either way.
-    return db.enqueue(conn,pid,'integrate_techspec',{'run_id':run_id,'baseline_id':b['id'],'roles':roles,'previous_id':previous['id'] if previous else '','focus_ids':[t['id'] for t in focus]},dedup_key='stage:techspec',run_id=run_id,node='integrate:techspec',depends_on=ids,concurrency_key=f'stage:{pid}:techspec')
+    return db.enqueue(conn,pid,'integrate_techspec',{'run_id':run_id,'baseline_id':b['id'],'roles':roles,'previous_id':previous['id'] if previous else '','focus_ids':[t['id'] for t in focus]},dedup_key='stage:implementation_spec',run_id=run_id,node='integrate:spec',depends_on=ids,concurrency_key=f'stage:{pid}:implementation_spec')
 
 def _plan_review(conn,pid,run_id,b,urs):
     # An answer creates a new URS revision, so fall back to the latest specification until it is refined.
@@ -257,7 +256,7 @@ def _critic(job,payload,generator):
 def _stage_context(c,pid,payload):
     b=c.execute('SELECT * FROM baselines WHERE id=?',(payload['baseline_id'],)).fetchone()
     urs=db.decode(b['urs']);upstream=[]
-    for dep in ['techspec']+STAGE_DEPENDENCIES[payload['stage']]:
+    for dep in ['implementation_spec']+STAGE_DEPENDENCIES[payload['stage']]:
         if dep==payload['stage'] or any(u['stage']==dep for u in upstream):continue
         row=None;jid=payload.get('run_jobs',{}).get(dep)
         if jid:
@@ -359,25 +358,25 @@ def _integrate_techspec(c,job,payload):
     proposals=[{**p,'actor':'analyst:'+r['role'],'job_id':r['job_id']} for r in analyses for p in r['analysis']['decisions']]
     arbitration=ontology.apply_arbitration(c,pid,proposals,payload['run_id'],job['id'],urs) if proposals else dict(EMPTY_ARBITRATION)
     budget=max(0,QUESTION_BUDGET-len(arbitration['escalated']))
-    questions=add_questions(c,pid,[q for r in analyses for q in r['analysis']['questions']],'techspec',budget)
+    questions=add_questions(c,pid,[q for r in analyses for q in r['analysis']['questions']],'spec',budget)
     open_issues=[f'{d["ref"]}: {d["question"]}' for d in ontology.list_decisions(c,pid) if d['escalated'] and d['status'] in ('idea','tentative','challenged')]
-    open_issues+=[r['question'] for r in c.execute("SELECT question FROM questions WHERE project_id=? AND origin='techspec' AND status='open'",(pid,))]
+    open_issues+=[r['question'] for r in c.execute("SELECT question FROM questions WHERE project_id=? AND origin='spec' AND status='open'",(pid,))]
     order={c:i for i,c in enumerate(CONCERNS)};number=lambda i:int(i['id'][3:]) if re.fullmatch(r'TR-\d+',i.get('id') or '') else 10**6
     items=sorted(carried+merged,key=lambda i:(order.get(i['concern'],99),number(i)))
     derived=sum(1 for i in items if not i['requirement_ids'])
     who=f'{len(analyses)} parallel analysts' if len(analyses)>1 else f'the {ontology.ANALYST_ROLES[analyses[0]["role"]]["label"]}' if analyses else 'no analysts'
-    draft={'title':'Technical Requirements Specification','summary':f'Technical requirements derived from URS revision {b["revision"]} by {who}{" (refinement; other concerns carried over)" if carried else ""}: {len(items)} requirements, {derived} derived requirement{"s" if derived!=1 else ""} that need{"s" if derived==1 else ""} confirmation.','sections':sections,'items':items,
+    draft={'title':'Implementation Specification','summary':f'Technical requirements and architecture derived from URS revision {b["revision"]} by {who}{" (refinement; other concerns carried over)" if carried else ""}: {len(items)} requirements, {derived} derived requirement{"s" if derived!=1 else ""} that need{"s" if derived==1 else ""} confirmation.','sections':sections,'items':items,
            'assumptions':list(dict.fromkeys([a for a in prev.get('assumptions',[]) if carried]+[a for r in analyses for a in r['analysis']['assumptions']])),'open_issues':open_issues,'diagram':''}
-    aid,stale=service.store_artifact(c,pid,{'stage':'techspec','baseline_id':payload['baseline_id'],'upstream':[],'urs':urs},draft)
+    aid,stale=service.store_artifact(c,pid,{'stage':'implementation_spec','baseline_id':payload['baseline_id'],'upstream':[],'urs':urs},draft)
     stored=db.decode(c.execute('SELECT draft FROM artifacts WHERE id=?',(aid,)).fetchone()['draft'])
-    checks=verifiers.run('techspec',draft=stored,urs=urs)
+    checks=verifiers.run('implementation_spec',draft=stored,urs=urs)
     checks+=[verifiers.verdict('coverage.concern_trigger','warn',f'{rid}: {why}, but the specification has no {concern} requirement.',rid,severity='major',blocking=False) for rid,concern,why in concern_gaps(urs,stored['items'])]
-    checks+=[verifiers.verdict('merge.dropped','fail',f'Dropped "{title}": it had no valid parent requirement and no rationale.','techspec',blocking=False) for title in dropped]
+    checks+=[verifiers.verdict('merge.dropped','fail',f'Dropped "{title}": it had no valid parent requirement and no rationale.','implementation_spec',blocking=False) for title in dropped]
     checks+=[verifiers.verdict('decisions.dissent','warn',f'{r["actor"]} proposed "{r["statement"]}" for {r["key"]}: {r["reason"]}.',r['key'],severity='minor') for r in arbitration['rejected']]
     verifiers.store(c,pid,checks,job_id=job['id'],run_id=payload['run_id'],artifact_id=aid)
     blocking,others=hold(c,job,payload['run_id'])
     release_gates(c,pid)
-    return {'_status':'waiting' if blocking else 'completed','stage':'techspec','artifact_id':aid,'stale':stale,'decisions':ontology.snapshot(c,pid),'arbitration':arbitration,'questions':questions,'verdicts':verifiers.counts(checks),'blocking_decisions':blocking,'open_decisions':others}
+    return {'_status':'waiting' if blocking else 'completed','stage':'implementation_spec','artifact_id':aid,'stale':stale,'decisions':ontology.snapshot(c,pid),'arbitration':arbitration,'questions':questions,'verdicts':verifiers.counts(checks),'blocking_decisions':blocking,'open_decisions':others}
 
 def _integrate_review(c,job,payload):
     """Merge critic findings: agreement across independent critics ranks a finding higher."""
@@ -393,7 +392,7 @@ def _integrate_review(c,job,payload):
     merged.sort(key=lambda m:(-weight[m['severity']]*len(m['critics']),m['target']))
     checks=[verifiers.verdict('review.'+'+'.join(sorted(m['critics'])),'warn',f'{m["target"]}: {m["problem"]}'+(f' Suggested: {m["suggestion"]}' if m['suggestion'] else ''),m['target'],severity={'high':'major','medium':'minor','low':'info'}[m['severity']],blocking=False,locations=[m['quote']] if m['quote'] else []) for m in merged]
     verifiers.store(c,pid,checks,job_id=job['id'],run_id=payload['run_id'],artifact_id=payload.get('techspec_id',''))
-    open_count=c.execute("SELECT COUNT(*) FROM questions WHERE project_id=? AND status='open' AND origin IN ('techspec','review')",(pid,)).fetchone()[0]
+    open_count=c.execute("SELECT COUNT(*) FROM questions WHERE project_id=? AND status='open' AND origin IN ('spec','review')",(pid,)).fetchone()[0]
     asks=[{'topic':m['topic'] or f'scope.{m["target"].lower()}_clarification','question':m['question'],'rationale':m['problem'],'options':m['options'],'recommended':m['recommended'],'impact':m['severity'],'targets':[m['target']]} for m in merged if m['question']]
     questions=add_questions(c,pid,asks,'review',max(0,QUESTION_BUDGET-open_count))
     return {'findings':len(merged),'agreed':sum(1 for m in merged if len(m['critics'])>1),'questions':questions,'verdicts':verifiers.counts(checks)}
@@ -436,8 +435,8 @@ def _gate(c,job,payload):
         if not row:continue
         drafts[d['result']['stage']]=db.decode(row['draft'])
         for upstream_id in db.decode(row['upstream']) or []:
-            spec=c.execute("SELECT draft FROM artifacts WHERE id=? AND stage='techspec'",(upstream_id,)).fetchone()
-            if spec and not tr_items:tr_items=service.technical_requirements([{'stage':'techspec','draft':db.decode(spec['draft'])}])
+            spec=c.execute("SELECT draft FROM artifacts WHERE id=? AND stage='implementation_spec'",(upstream_id,)).fetchone()
+            if spec and not tr_items:tr_items=service.technical_requirements([{'stage':'implementation_spec','draft':db.decode(spec['draft'])}])
     checks=verifiers.run('level',drafts=drafts,urs=urs,tr_items=tr_items) if drafts else []
     verifiers.store(c,pid,checks,job_id=job['id'],run_id=payload['run_id'])
     for r in arbitration['rejected']:
@@ -519,7 +518,7 @@ def readiness(conn,pid):
     waived=sum(1 for f in service.all_findings(conn,pid,waived=True) if f['severity']=='error')
     # The current specification, else the latest outdated one: every answer or URS edit creates a revision and marks
     # drafts stale, and the content gates below keep checking the latest version until it is refined.
-    spec=conn.execute("SELECT a.*,b.revision AS built_from FROM artifacts a JOIN baselines b ON b.id=a.baseline_id WHERE a.project_id=? AND a.stage='techspec' AND a.status!='rejected' ORDER BY a.stale,a.version DESC LIMIT 1",(pid,)).fetchone()
+    spec=conn.execute("SELECT a.*,b.revision AS built_from FROM artifacts a JOIN baselines b ON b.id=a.baseline_id WHERE a.project_id=? AND a.stage='implementation_spec' AND a.status!='rejected' ORDER BY a.stale,a.version DESC LIMIT 1",(pid,)).fetchone()
     current=bool(spec) and not spec['stale'] and spec['built_from']==p['revision']
     outdated=f'Version {spec["version"]} was built before your latest answers or URS edits. Refine it to apply them.' if spec and not current else ''
     items=db.decode(spec['draft']).get('items',[]) if spec else []
@@ -538,21 +537,21 @@ def readiness(conn,pid):
     gates=[
      ('urs_findings','The URS has no blocking findings',not errors,True,finding_detail,list(dict.fromkeys(f['target'] for f in errors)),('ai','Fix with AI') if ai_errors else ('issues','Review issues'),[f'{f["target"]}: {f["message"]}' for f in user_errors]),
      ('acceptance','Every requirement has acceptance criteria',not no_acceptance,False,'Missing: '+listing(no_acceptance) if no_acceptance else 'All requirements have acceptance criteria',no_acceptance,('ai','Write them with AI'),[]),
-     ('techspec','A technical specification exists for this revision',current,True,outdated or (f'Version {spec["version"]} ({spec["status"]})' if spec else 'Generate the technical specification'),[],spec_action,[]),
-     ('coverage','Every requirement traces to a technical requirement',bool(spec) and not uncovered,True,'Lost steps: '+listing(uncovered) if uncovered and spec else 'Full coverage' if spec else 'Needs a technical specification',uncovered if spec else [],('ai','Cover them with AI') if spec else ('',''),[]),
-     ('derived','Derived technical requirements are justified',bool(spec) and not unjustified,True,'Needs a technical specification' if not spec else 'Unjustified: '+listing(unjustified) if unjustified else f'{sum(1 for i in items if not i.get("requirement_ids"))} derived, all with a rationale',unjustified,('ai','Fix with AI') if spec else ('',''),[]),
-     ('verifiable','Technical requirements are verifiable',bool(spec) and not unverifiable,True,'Needs a technical specification' if not spec else 'Missing method or criteria: '+listing(unverifiable) if unverifiable else 'All have a method and acceptance criteria',unverifiable,('ai','Fix with AI') if spec else ('',''),[]),
+     ('spec','An implementation specification exists for this revision',current,True,outdated or (f'Version {spec["version"]} ({spec["status"]})' if spec else 'Generate the implementation specification'),[],spec_action,[]),
+     ('coverage','Every requirement traces to a technical requirement',bool(spec) and not uncovered,True,'Lost steps: '+listing(uncovered) if uncovered and spec else 'Full coverage' if spec else 'Needs an implementation specification',uncovered if spec else [],('ai','Cover them with AI') if spec else ('',''),[]),
+     ('derived','Derived technical requirements are justified',bool(spec) and not unjustified,True,'Needs an implementation specification' if not spec else 'Unjustified: '+listing(unjustified) if unjustified else f'{sum(1 for i in items if not i.get("requirement_ids"))} derived, all with a rationale',unjustified,('ai','Fix with AI') if spec else ('',''),[]),
+     ('verifiable','Technical requirements are verifiable',bool(spec) and not unverifiable,True,'Needs an implementation specification' if not spec else 'Missing method or criteria: '+listing(unverifiable) if unverifiable else 'All have a method and acceptance criteria',unverifiable,('ai','Fix with AI') if spec else ('',''),[]),
      ('decisions','No unresolved one-way or high-impact decisions',not blocking,True,'Decide: '+listing(blocking) if blocking else 'None open',blocking,('decisions','Decide'),[]),
      ('conflicts','No challenged decisions',not challenged,True,'Resolve: '+listing(challenged) if challenged else 'None challenged',challenged,('decisions','Resolve'),[]),
      ('triggers','Implied technical concerns are addressed',not gaps,False,'; '.join(f'{rid} implies {concern}' for rid,concern,_ in gaps[:4]) if gaps else 'No implied concern is missing',list(dict.fromkeys(rid for rid,_,_ in gaps)),('ai','Fix with AI'),[]),
      ('questions','High-impact clarification questions are answered',not open_high,False,f'{len(open_high)} open' if open_high else 'None open',open_high,('questions','Answer'),[]),
-     ('accepted','The technical specification is accepted',current and spec['status']=='accepted',False,'Refine it, then accept the new version' if outdated else 'Accept it on the Technical spec page' if spec and spec['status']!='accepted' else 'Accepted' if spec else 'Not generated',[],('','') if outdated or not spec else ('techspec','Open Technical spec'),[]),
+     ('accepted','The implementation specification is accepted',current and spec['status']=='accepted',False,'Refine it, then accept the new version' if outdated else 'Accept it on the Implementation spec page' if spec and spec['status']!='accepted' else 'Accepted' if spec else 'Not generated',[],('','') if outdated or not spec else ('spec','Open Implementation spec'),[]),
     ]
     # The URS's own gates (content quality, acceptance criteria) belong on the Draft URS page, so a bad
-    # URS never gets to look "almost ready" on the Technical spec page - that page only shows whether the
-    # spec itself is good, red until it is, green once it is, without URS concerns muddying the picture.
+    # URS never gets to look "almost ready" on the Implementation spec page - that page only shows whether
+    # the spec itself is good, red until it is, green once it is, without URS concerns muddying the picture.
     URS_SCOPE={'urs_findings','acceptance'}
-    view=[{'key':k,'label':label,'passed':bool(ok),'blocking':block,'detail':detail,'ids':[] if ok else ids,'action':'' if ok else action[0],'action_label':'' if ok else action[1],'needs_you':[] if ok else needs,'scope':'urs' if k in URS_SCOPE else 'techspec'} for k,label,ok,block,detail,ids,action,needs in gates]
+    view=[{'key':k,'label':label,'passed':bool(ok),'blocking':block,'detail':detail,'ids':[] if ok else ids,'action':'' if ok else action[0],'action_label':'' if ok else action[1],'needs_you':[] if ok else needs,'scope':'urs' if k in URS_SCOPE else 'spec'} for k,label,ok,block,detail,ids,action,needs in gates]
     return {'ready':all(g['passed'] for g in view if g['blocking']),'passed':sum(g['passed'] for g in view),'total':len(view),'gates':view}
 
 def gate_fix_message(conn,pid,gate):
@@ -578,9 +577,9 @@ def task_manifest(conn,pid,aid):
     """The contract handed to an external coordinator and tester for one implementation-task draft."""
     row=conn.execute('SELECT * FROM artifacts WHERE id=? AND project_id=?',(aid,pid)).fetchone()
     if not row:raise LookupError('Artifact not found')
-    if row['stage']!='code':raise ValueError('Task manifests come from the implementation tasks (code planning) stage.')
+    if row['stage']!='iterative_programming':raise ValueError('Task manifests come from the iterative programming stage.')
     draft=db.decode(row['draft']);baseline_row=conn.execute('SELECT revision FROM baselines WHERE id=?',(row['baseline_id'],)).fetchone()
-    spec_id=next((u for u in db.decode(row['upstream']) or [] if conn.execute("SELECT 1 FROM artifacts WHERE id=? AND stage='techspec'",(u,)).fetchone()),'')
+    spec_id=next((u for u in db.decode(row['upstream']) or [] if conn.execute("SELECT 1 FROM artifacts WHERE id=? AND stage='implementation_spec'",(u,)).fetchone()),'')
     spec=conn.execute('SELECT id,version,draft FROM artifacts WHERE id=?',(spec_id,)).fetchone() if spec_id else None
     fields=['id','title','description','concern','requirement_ids','technical_requirement_ids','depends_on','write_scope','acceptance_criteria','checks','verification_method']
     tasks=[{k:item.get(k) for k in fields} for item in draft['items']]

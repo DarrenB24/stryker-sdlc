@@ -1,9 +1,11 @@
-// Browser journey through the whole pipeline on an isolated data directory, with every model call answered
-// by scripts/fixture_worker.py (placeholder Azure settings only enable the AI buttons; nothing leaves the
-// machine). Walks: demo project -> URS draft and approval -> technical spec with decisions, a lost-step fix,
-// a clarification answer and refinement -> design -> backlog epics/stories/tasks -> implementation tasks ->
-// QA, documentation, support handoff -> a parallel delivery run -> JSON export. The Code Factory and
-// Word/PDF export are not covered: they need a real model and LibreOffice.
+// Browser journey through the whole pipeline on an isolated data directory, driven by the REAL worker and
+// REAL model calls (Azure OpenAI, or the Claude CLI when SDLC_FACTORY_BACKEND=claude-cli) - it needs working
+// credentials in the local .env. Walks: demo project -> URS draft and approval -> questioning (grill-down)
+// -> implementation spec with decisions, a lost-step fix, a clarification answer and refinement ->
+// iterative programming -> a parallel delivery run -> JSON export. The Code Factory and Word/PDF export
+// are not covered: they also need LibreOffice.
+// NOTE: the click-through journey below is being realigned to the new frontend (URS -> Questioning ->
+// Implementation spec -> Iterative programming); re-validate the UI labels after the frontend lands.
 import {spawn} from 'node:child_process';
 import {mkdir,mkdtemp,readdir} from 'node:fs/promises';
 import {homedir,tmpdir} from 'node:os';
@@ -11,9 +13,8 @@ import {join} from 'node:path';
 import puppeteer from 'puppeteer';
 
 const dataDir=await mkdtemp(join(tmpdir(),'sdlc-e2e-'));
-const env={...process.env,SDLC_FIXTURE_AI:'1',SDLC_DATA_DIR:dataDir,SDLC_API_PORT:'8021',SDLC_WEB_PORT:'5190',
-  PYTHONPATH:['backend',process.env.PYTHONPATH].filter(Boolean).join(':'),
-  AZURE_OPENAI_ENDPOINT:'https://fixture.invalid',AZURE_OPENAI_API_KEY:'fixture-only',AZURE_OPENAI_GPT_MODEL:'fixture',FIXTURE_DELAY:'0'};
+const env={...process.env,SDLC_DATA_DIR:dataDir,SDLC_API_PORT:'8021',SDLC_WEB_PORT:'5190',
+  PYTHONPATH:['backend',process.env.PYTHONPATH].filter(Boolean).join(':')};
 const children=[];
 function start(command,args){const child=spawn(command,args,{env,stdio:['ignore','pipe','pipe']});children.push(child);child.stderr.on('data',chunk=>{if(/Traceback|Error/.test(chunk))process.stderr.write(chunk)});return child;}
 function stop(){for(const child of children)child.kill('SIGTERM');}
@@ -57,7 +58,7 @@ const errors=[];
 const shot=async name=>{await mkdir(join(dataDir,'screens'),{recursive:true});await page.screenshot({path:join(dataDir,'screens',name+'.png'),fullPage:true})};
 
 start('.venv/bin/python',['-m','uvicorn','workspace.api:app','--host','127.0.0.1','--port','8021','--no-access-log']);
-start('.venv/bin/python',['scripts/fixture_worker.py']);
+start('.venv/bin/python',['-m','workspace.worker']);
 start('node',['node_modules/vite/bin/vite.js','--config','frontend/vite.config.ts']);
 let browser;
 try{
