@@ -284,3 +284,72 @@ input[type=checkbox]{accent-color:#171717}
 /* The 34px width is for icon buttons; the labelled review buttons must size to their text. */
 .word-editor-toolbar .change-review-actions button{width:auto;white-space:nowrap}
 .word-editor-toolbar .addition-summary{white-space:nowrap}
+/* Guided flow (flow.tsx): stepper, constraints, grill-down, user stories, build preview. */
+.flow-stepper{display:flex;gap:6px;margin:-8px 35px 20px;padding:6px;background:#fff;border:1px solid var(--line);border-radius:10px;overflow-x:auto;max-width:1510px}
+.flow-stepper button{flex:1 1 0;min-width:130px;justify-content:flex-start;border:0;background:transparent;color:#6a756d;font-weight:500;padding:9px 12px;gap:10px}
+.flow-stepper button>span:last-child{display:flex;flex-direction:column;align-items:flex-start;line-height:1.3}
+.flow-stepper button small{font-size:10px;color:#936b1d}
+.flow-stepper button.active{background:#edf3ea;color:#274b36}
+.flow-step-number{display:grid;place-items:center;width:22px;height:22px;flex-shrink:0;border-radius:50%;border:1px solid #cfd8cc;font-size:11px;font-weight:700;background:#fff}
+.flow-stepper button.done .flow-step-number{background:var(--green);border-color:var(--green);color:#fff}
+.flow-stepper button.active .flow-step-number{border-color:var(--green);color:var(--green)}
+.flow-stepper button.active.done .flow-step-number{color:#fff}
+.flow-stepper{margin-left:auto;margin-right:auto;width:calc(100% - 70px);max-width:1440px}
+.flow-page .panel{max-width:1180px}
+.flow-actions{justify-content:flex-end;margin-top:6px}
+.flow-presets{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-bottom:20px}
+.flow-preset{flex-direction:column;align-items:stretch;justify-content:flex-start;text-align:left;padding:14px 16px;gap:6px;font-weight:400}
+.flow-preset.selected{border-color:var(--green);background:#eef4ea}
+.flow-preset-head{display:flex;align-items:center;gap:8px;font-size:13px}
+.flow-preset small{font-size:11.5px;line-height:1.5}
+.flow-constraint-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px}
+.flow-constraint-grid textarea{min-height:76px}
+.flow-banner{display:flex;align-items:center;gap:10px;padding:10px 14px;margin-bottom:14px;border-radius:8px;background:#fff3d7;color:#7a5a1a;font-size:12px}
+.flow-banner button{margin-left:auto;padding:0;color:#7a5a1a}
+.flow-next{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:18px;padding:16px 18px;border-radius:10px;background:#eef4ea}
+.flow-next>div:first-child{display:flex;align-items:center;gap:12px;color:var(--green)}
+.flow-next small{display:block;font-size:11.5px}
+.grill-transcript{display:flex;flex-direction:column;gap:14px}
+.grill-turn{display:flex;flex-direction:column;gap:6px}
+.grill-q,.grill-a{max-width:78%;padding:10px 14px;border-radius:12px}
+.grill-q{display:flex;gap:10px;align-items:flex-start;background:#f5f7f2;border:1px solid var(--line);border-top-left-radius:4px}
+.grill-q p,.grill-a p{margin:0;line-height:1.5;color:var(--ink)}
+.grill-q .badge{margin-left:8px}
+.grill-who{font-size:9px;font-weight:700;letter-spacing:1px;color:#fff;background:var(--green);border-radius:4px;padding:3px 5px;margin-top:2px}
+.grill-a{align-self:flex-end;background:var(--green);border-top-right-radius:4px}
+.grill-a p{color:#fff}
+.grill-a small{display:flex;align-items:center;gap:4px;margin-top:4px;color:#cfe0d3;font-size:10px}
+.grill-current{border:1px solid #cfd8cc;border-radius:12px;padding:18px 20px;background:#fff;box-shadow:0 3px 12px #11111110}
+.grill-current header{display:flex;align-items:center;gap:10px}
+.grill-current h3{font-size:16px;margin:10px 0 4px}
+.grill-current>p{font-size:12px;margin:0 0 10px}
+.grill-other{display:flex;gap:10px;align-items:flex-end;margin-top:8px}
+.grill-other textarea{min-height:60px}
+.grill-current-actions{display:flex;justify-content:flex-end}
+.grill-thinking{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);padding:6px 2px}
+.stories-board{display:flex;flex-direction:column;gap:22px}
+.story-epic>header{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:10px}
+.story-epic>header h3{margin:0;font-size:16px}
+.story-epic>header p{flex-basis:100%;margin:0;font-size:12px}
+.story-card{border:1px solid var(--line);border-left:3px solid #9fb99a;border-radius:8px;padding:14px 16px;margin:8px 0;background:#fff}
+.story-card.editing{border-left-color:var(--yellow);background:#fffdf6}
+.story-card-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.story-card-head strong{font-size:13px;line-height:1.5;color:var(--ink)}
+.story-card-tools{display:flex;gap:2px;opacity:.55}
+.story-card:hover .story-card-tools{opacity:1}
+.story-card>p{font-size:12px;margin:6px 0}
+.story-criteria{margin:8px 0 0;padding-left:18px;font-size:12px;color:#4d5b51;line-height:1.55}
+.story-links{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.story-add{margin-left:4px}
+.stories-assumptions{margin-top:18px;font-size:12px;color:var(--muted)}
+.stories-assumptions summary{cursor:pointer}
+.stories-revise{display:flex;gap:10px;margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
+.stories-revise button{flex-shrink:0}
+.build-preview{margin-top:22px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.build-preview>header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 16px;background:#fafbf8;border-bottom:1px solid var(--line)}
+.build-preview>header>div:first-child{display:flex;flex-direction:column;gap:2px}
+.build-preview>header a{font-size:11px}
+.build-preview-frame{display:block;width:100%;height:640px;border:0;background:#fff}
+.build-preview-log{margin:0;padding:12px 16px;max-height:220px;overflow:auto;font-size:11px;background:#1d2420;color:#d7e3d9;white-space:pre-wrap}
+.build-preview-log.error{background:#3a1d1a;color:#ffd9d2}
+@media (max-width:900px){.flow-constraint-grid{grid-template-columns:1fr}.flow-stepper{margin:0 14px 14px}.grill-q,.grill-a{max-width:100%}}

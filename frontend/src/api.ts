@@ -31,3 +31,5 @@ export async function api<T>(path:string,method='GET',body?:unknown):Promise<T>{
  if(!r.ok){let e;try{e=await r.json()}catch{e={detail:r.statusText}}throw new Error(typeof e.detail==='string'?e.detail:JSON.stringify(e.detail))}
  return r.json();
 }
+export type Constraints=components['schemas']['Constraints'];
+export type ConstraintsView=components['schemas']['ConstraintsView'];

@@ -404,6 +404,44 @@ class JobView(Model):
     created_at: str
     dedup_key: str = ''
 
+class Constraints(Model):
+    """The constraints / architecture spec of the guided flow: settled choices that grill-down must not
+    re-ask, that user stories respect and that every coding agent builds within. preset 'node-web'
+    also starts the Code Factory from the runnable templates/node-web scaffold."""
+    preset: Literal['node-web','custom'] = 'node-web'
+    stack: str = ''
+    frontend: str = ''
+    data_storage: str = ''
+    auth: str = ''
+    deployment: str = ''
+    compliance: str = ''
+    coding_standards: str = ''
+    other: str = ''
+
+class FlowState(Model):
+    model_config = ConfigDict(extra='ignore')
+    grill_round: int = 0
+    grill_done: bool = False
+
+class GrillResult(Model):
+    summary: str = ''
+    questions: list[Question] = Field(default_factory=list)
+    done: bool = False
+
+class GrillInput(Model):
+    restart: bool = False
+
+class StoriesInput(Model):
+    instruction: str = Field('', max_length=4000)
+
+class BuildInput(Model):
+    replan: bool = False
+
+class ConstraintsView(Model):
+    constraints: Constraints | None
+    effective: Constraints
+    presets: dict[str, Constraints]
+
 class ProjectView(Model):
     model_config = ConfigDict(extra="ignore")
     id: str
@@ -414,6 +452,8 @@ class ProjectView(Model):
     created_at: str
     updated_at: str
     urs_approved_revision: int = 0
+    constraints: Constraints | None = None
+    flow: FlowState = Field(default_factory=FlowState)
 
 class RecordView(Model):
     model_config = ConfigDict(extra='ignore')
@@ -642,3 +682,6 @@ class ContextView(Model):
     decisions: list[DecisionView] = Field(default_factory=list)
     runs: list[RunView] = Field(default_factory=list)
     readiness: ReadinessView | None = None
+    # Guided flow state, polled with the rest of the context so the flow pages stay current.
+    flow: FlowState = Field(default_factory=FlowState)
+    constraints: Constraints | None = None

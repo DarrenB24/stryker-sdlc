@@ -433,6 +433,111 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{pid}/constraints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Constraints */
+        get: operations["get_constraints_api_projects__pid__constraints_get"];
+        /** Put Constraints */
+        put: operations["put_constraints_api_projects__pid__constraints_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/grill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Grill */
+        post: operations["grill_api_projects__pid__grill_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/grill/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Grill Finish */
+        post: operations["grill_finish_api_projects__pid__grill_finish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/stories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stories */
+        post: operations["stories_api_projects__pid__stories_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/build": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Build */
+        post: operations["build_api_projects__pid__build_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/code-factory/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview Status */
+        get: operations["preview_status_api_projects__pid__code_factory_preview_get"];
+        put?: never;
+        /** Preview Start */
+        post: operations["preview_start_api_projects__pid__code_factory_preview_post"];
+        /** Preview Stop */
+        delete: operations["preview_stop_api_projects__pid__code_factory_preview_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{pid}/code-factory/open-vscode": {
         parameters: {
             query?: never;
@@ -1280,6 +1385,14 @@ export interface components {
             /** File */
             file: string;
         };
+        /** BuildInput */
+        BuildInput: {
+            /**
+             * Replan
+             * @default false
+             */
+            replan: boolean;
+        };
         /** ChatContext */
         ChatContext: {
             /**
@@ -1342,6 +1455,69 @@ export interface components {
             target: string;
             context?: components["schemas"]["ChatContext"];
         };
+        /**
+         * Constraints
+         * @description The constraints / architecture spec of the guided flow: settled choices that grill-down must not
+         *     re-ask, that user stories respect and that every coding agent builds within. preset 'node-web'
+         *     also starts the Code Factory from the runnable templates/node-web scaffold.
+         */
+        Constraints: {
+            /**
+             * Preset
+             * @default node-web
+             * @enum {string}
+             */
+            preset: "node-web" | "custom";
+            /**
+             * Stack
+             * @default
+             */
+            stack: string;
+            /**
+             * Frontend
+             * @default
+             */
+            frontend: string;
+            /**
+             * Data Storage
+             * @default
+             */
+            data_storage: string;
+            /**
+             * Auth
+             * @default
+             */
+            auth: string;
+            /**
+             * Deployment
+             * @default
+             */
+            deployment: string;
+            /**
+             * Compliance
+             * @default
+             */
+            compliance: string;
+            /**
+             * Coding Standards
+             * @default
+             */
+            coding_standards: string;
+            /**
+             * Other
+             * @default
+             */
+            other: string;
+        };
+        /** ConstraintsView */
+        ConstraintsView: {
+            constraints: components["schemas"]["Constraints"] | null;
+            effective: components["schemas"]["Constraints"];
+            /** Presets */
+            presets: {
+                [key: string]: components["schemas"]["Constraints"];
+            };
+        };
         /** ContextView */
         ContextView: {
             /** Sources */
@@ -1369,6 +1545,8 @@ export interface components {
             /** Runs */
             runs?: components["schemas"]["RunView"][];
             readiness?: components["schemas"]["ReadinessView"] | null;
+            flow?: components["schemas"]["FlowState"];
+            constraints?: components["schemas"]["Constraints"] | null;
         };
         /** DecisionAction */
         DecisionAction: {
@@ -1766,6 +1944,19 @@ export interface components {
              */
             waived_revision: number;
         };
+        /** FlowState */
+        FlowState: {
+            /**
+             * Grill Round
+             * @default 0
+             */
+            grill_round: number;
+            /**
+             * Grill Done
+             * @default false
+             */
+            grill_done: boolean;
+        };
         /** GateFixView */
         GateFixView: {
             /**
@@ -1787,6 +1978,14 @@ export interface components {
         GateRelease: {
             /** Note */
             note: string;
+        };
+        /** GrillInput */
+        GrillInput: {
+            /**
+             * Restart
+             * @default false
+             */
+            restart: boolean;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1937,6 +2136,8 @@ export interface components {
              * @default 0
              */
             urs_approved_revision: number;
+            constraints?: components["schemas"]["Constraints"] | null;
+            flow?: components["schemas"]["FlowState"];
         };
         /** ProposalView */
         ProposalView: {
@@ -2340,6 +2541,14 @@ export interface components {
             confirmed: boolean;
             /** Evidence Ids */
             evidence_ids?: string[];
+        };
+        /** StoriesInput */
+        StoriesInput: {
+            /**
+             * Instruction
+             * @default
+             */
+            instruction: string;
         };
         /** TaskView */
         TaskView: {
@@ -3399,6 +3608,301 @@ export interface operations {
                 "application/json": components["schemas"]["HumanAnswerInput"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_constraints_api_projects__pid__constraints_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConstraintsView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_constraints_api_projects__pid__constraints_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Constraints"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    grill_api_projects__pid__grill_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrillInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    grill_finish_api_projects__pid__grill_finish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stories_api_projects__pid__stories_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoriesInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    build_api_projects__pid__build_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BuildInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_status_api_projects__pid__code_factory_preview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_start_api_projects__pid__code_factory_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_stop_api_projects__pid__code_factory_preview_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

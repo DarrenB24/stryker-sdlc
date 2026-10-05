@@ -1,0 +1,181 @@
+import React,{useState,useEffect,useRef} from 'react';
+import {Check,ArrowRight,RefreshCw,Sparkles,Plus,Trash2,ExternalLink,Play,Square,MessageSquare,Pencil,X,Hammer,ShieldCheck,SkipForward,AlertTriangle} from 'lucide-react';
+import {api,type Context,type Project,type Question,type StageDraft,type StageItem,type Constraints,type ConstraintsView} from './api';
+
+// The guided flow: functional spec (URS) -> grill-down <-> user stories <-> build, with the constraints /
+// architecture spec feeding all three. Mirrors backend/workspace/flow.py. Nothing on this path needs a
+// separate approval click: answers, stories and the build plan are accepted as they are produced, and
+// the user steers by answering and editing in place.
+export type FlowProps={project:Project;ctx:Context;prefix:string;busy:boolean;aiReady:boolean;act:(fn:()=>Promise<void>)=>void;refresh:()=>Promise<void>;toast:(message:string)=>void;go:(page:string)=>void};
+export const flowSteps=[['sources','Functional spec'],['constraints','Constraints'],['grill','Grill-down'],['stories','User stories'],['factory','Build']] as const;
+const fieldLabels:[keyof Constraints,string,string][]=[
+ ['stack','Technology stack','Languages, runtimes and frameworks the code must use.'],
+ ['frontend','Frontend','How the user interface is built and delivered.'],
+ ['data_storage','Data storage','Where and how records are kept.'],
+ ['auth','Authentication','Sign-in and who can do what.'],
+ ['deployment','Deployment','Where it runs and how it starts.'],
+ ['compliance','Compliance / regulatory','For example 21 CFR Part 11, GxP, HIPAA. Leave empty when none apply.'],
+ ['coding_standards','Coding standards','Rules every change follows.'],
+ ['other','Other constraints','Anything else the build must respect.']];
+const presetInfo:{[key:string]:{title:string;text:string}}={
+ 'node-web':{title:'Node web app',text:'A runnable zero-dependency web app: the Code Factory starts from a working scaffold and adds one feature slice per task, so you can try the result in the browser.'},
+ custom:{title:'Custom stack',text:'Describe your own stack. The Code Factory starts from an empty repository and builds whatever the tasks describe.'}};
+
+const activeJob=(ctx:Context,kind:string)=>ctx.jobs.find(j=>j.kind===kind&&['queued','running'].includes(j.status));
+const latestJob=(ctx:Context,kind:string)=>ctx.jobs.find(j=>j.kind===kind);
+export const grillQuestions=(ctx:Context)=>ctx.questions.filter(q=>q.origin==='grill');
+export const storiesArtifact=(ctx:Context)=>ctx.artifacts.find(a=>a.stage==='backlog'&&a.status!=='rejected');
+const errorOf=(job?:{status:string;error:string})=>job&&['failed','interrupted'].includes(job.status)?job.error||'The last attempt did not finish.':'';
+
+export function stepDone(step:string,project:Project,ctx:Context){
+ const flow=ctx.flow,stories=storiesArtifact(ctx);
+ if(step==='sources')return project.urs_approved_revision===project.revision&&!!project.urs.user_requirements?.length;
+ if(step==='constraints')return !!ctx.constraints;
+ if(step==='grill')return !!flow?.grill_done&&!grillQuestions(ctx).some(q=>q.status==='open');
+ if(step==='stories')return !!stories&&stories.status==='accepted'&&!stories.stale;
+ return latestJob(ctx,'build')?.status==='completed';
+}
+
+export function FlowStepper({project,ctx,page,go}:{project:Project;ctx:Context;page:string;go:(page:string)=>void}){
+ const open=grillQuestions(ctx).filter(q=>q.status==='open').length;
+ return <nav className="flow-stepper" aria-label="Guided flow">{flowSteps.map(([id,label],index)=>{const done=stepDone(id,project,ctx);return <button key={id} className={(page===id?'active ':'')+(done?'done':'')} onClick={()=>go(id)} aria-current={page===id?'step':undefined}>
+  <span className="flow-step-number">{done?<Check size={12}/>:index+1}</span><span>{label}{id==='grill'&&open>0&&<small>{open} open</small>}</span></button>})}</nav>;
+}
+
+export function ConstraintsPage({project,prefix,busy,act,refresh,toast,go}:FlowProps){
+ const [view,setView]=useState<ConstraintsView|null>(null),[value,setValue]=useState<Constraints|null>(null);
+ useEffect(()=>{let active=true;api<ConstraintsView>(prefix+'/constraints').then(v=>{if(!active)return;setView(v);setValue(v.constraints||v.effective)}).catch(()=>{});return()=>{active=false}},[prefix]);
+ if(!view||!value)return <main className="page-main"><p className="muted">Loading…</p></main>;
+ const dirty=JSON.stringify(value)!==JSON.stringify(view.constraints);
+ const save=async(next:boolean)=>{const p=await api<Project>(prefix+'/constraints','PUT',value);setView({...view,constraints:p.constraints||value});await refresh();
+  if(!next){toast('Constraints saved. Grill-down, user stories and every coding agent will follow them.');return}
+  if(!p.flow?.grill_round)await api(prefix+'/grill','POST',{});go('grill')};
+ return <main className="page-main flow-page">
+  <section className="panel">
+   <div className="section-intro"><div><span className="eyebrow">ARCHITECTURE SPEC</span><h2>What is already decided</h2><p>Grill-down will not ask about these. User stories respect them, and every coding agent builds within them.</p></div>{!view.constraints&&<span className="badge amber">Not saved yet · the recommended preset is used</span>}</div>
+   <div className="flow-presets">{Object.entries(view.presets).map(([key,preset])=><button key={key} className={'flow-preset '+(value.preset===key?'selected':'')} onClick={()=>setValue({...preset})}>
+    <span className="flow-preset-head">{key==='node-web'?<Hammer size={16}/>:<Pencil size={16}/>}<strong>{presetInfo[key]?.title||key}</strong>{key==='node-web'&&<i className="recommended">Recommended</i>}{value.preset===key&&<Check size={14} className="right"/>}</span>
+    <small>{presetInfo[key]?.text}</small></button>)}</div>
+   <div className="flow-constraint-grid">{fieldLabels.map(([key,label,hint])=><label className="field" key={key}><span>{label}</span><textarea value={String(value[key]||'')} placeholder={hint} onChange={event=>setValue({...value,[key]:event.target.value})}/></label>)}</div>
+   <div className="actions flow-actions"><button disabled={busy||!dirty} onClick={()=>act(()=>save(false))}>Save</button><button className="primary" disabled={busy} onClick={()=>act(()=>save(true))}>Save & start grill-down<ArrowRight size={15}/></button></div>
+  </section>
+ </main>;
+}
+
+export function GrillPage({project,ctx,prefix,busy,aiReady,act,refresh,toast,go}:FlowProps){
+ const questions=grillQuestions(ctx),open=questions.filter(q=>q.status==='open'),closed=questions.filter(q=>q.status!=='open');
+ const job=activeJob(ctx,'grill'),failed=errorOf(latestJob(ctx,'grill')),storiesJob=activeJob(ctx,'stories');
+ const flow=ctx.flow||{grill_round:0,grill_done:false},stories=storiesArtifact(ctx);
+ const current=open[0];
+ const [other,setOther]=useState(''),[otherMode,setOtherMode]=useState(false);
+ const transcriptEnd=useRef<HTMLDivElement|null>(null);
+ useEffect(()=>{setOther('');setOtherMode(false)},[current?.id]);
+ useEffect(()=>{transcriptEnd.current?.scrollIntoView({behavior:'smooth',block:'nearest'})},[closed.length,current?.id]);
+ const answer=(q:Question,text:string,status:'answered'|'deferred'='answered')=>act(async()=>{await api(prefix+'/answers','POST',{question_id:q.id,answer:text,status});await refresh()});
+ const start=()=>act(async()=>{await api(prefix+'/grill','POST',{});await refresh()});
+ const writeStories=()=>act(async()=>{if(open.length)await api(prefix+'/grill/finish','POST');await api(prefix+'/stories','POST',{});await refresh();toast('Writing user stories from the spec, constraints and your answers.');go('stories')});
+ const finished=flow.grill_done&&!open.length&&!job;
+ const fromStories=closed.some(q=>q.targets?.includes('stories'))||open.some(q=>q.targets?.includes('stories'));
+ return <main className="page-main flow-page">
+  <section className="panel grill-panel">
+   <div className="section-intro"><div><span className="eyebrow">GRILL-DOWN{flow.grill_round?' · ROUND '+flow.grill_round:''}</span><h2>Questions that change what gets built</h2><p>The AI reads the functional spec and constraints and asks only what matters. Each answer becomes a binding decision for the user stories and the code. When a round is answered, the next one starts on its own.</p></div>
+    {open.length>0&&<button className="text-button" disabled={busy} onClick={writeStories}>That's enough · write the stories<SkipForward size={13}/></button>}</div>
+   <div className="grill-transcript" aria-live="polite">
+    {!questions.length&&!job&&<div className="empty-inline"><MessageSquare size={26}/><p>{failed?'The last round failed: '+failed:'Start when the functional spec says what the system should do. Expect a few short rounds of multiple-choice questions.'}</p><button className="primary" disabled={busy||!aiReady} onClick={start}><Sparkles size={15}/>{failed?'Try again':'Start grill-down'}</button></div>}
+    {closed.map(q=><div className="grill-turn" key={q.id}><div className="grill-q"><span className="grill-who">AI</span><p>{q.question}{q.targets?.includes('stories')&&<span className="badge">from user stories</span>}</p></div><div className="grill-a"><p>{q.status==='answered'?q.answer:q.status==='deferred'?'Skipped':'Not applicable'}</p>{q.decision_key&&q.status==='answered'&&<small><ShieldCheck size={11}/>Decision · {q.decision_key}</small>}</div></div>)}
+    {current&&<article className="grill-current" key={current.id}>
+     <header><span className="eyebrow">QUESTION {closed.length+1}{open.length>1?' · '+(open.length-1)+' more in this round':''}</span>{current.impact==='high'&&<span className="badge amber">High impact</span>}</header>
+     <h3>{current.question}</h3>{current.rationale&&<p>{current.rationale}</p>}
+     {!!current.options?.length&&<div className="question-options">{current.options.map(option=><button key={option.label} className="decision-option" disabled={busy} onClick={()=>answer(current,option.label)}><span><strong>{option.label}{option.label===current.recommended&&<i className="recommended">Recommended</i>}</strong>{option.description&&<small>{option.description}</small>}</span><ArrowRight size={14}/></button>)}
+      <button className={'decision-option '+(otherMode?'selected':'')} disabled={busy} onClick={()=>setOtherMode(true)}><span><strong>Something else…</strong></span></button></div>}
+     {(otherMode||!current.options?.length)&&<form className="grill-other" onSubmit={event=>{event.preventDefault();if(other.trim())answer(current,other.trim())}}><textarea autoFocus value={other} onChange={event=>setOther(event.target.value)} placeholder="Type your answer…" aria-label="Your answer"/><button className="primary" disabled={busy||!other.trim()}>Answer<ArrowRight size={14}/></button></form>}
+     <div className="grill-current-actions"><button className="text-button" disabled={busy} onClick={()=>answer(current,'','deferred')}>Skip this question</button></div>
+    </article>}
+    {job&&<div className="grill-thinking"><RefreshCw size={14} className="spin"/>{job.status==='running'?job.progress||'Preparing grill-down questions':'Preparing grill-down questions'}…</div>}
+    <div ref={transcriptEnd}/>
+   </div>
+   {finished&&<div className="flow-next"><div><Check size={18}/><div><strong>Grill-down complete</strong><small>{closed.filter(q=>q.status==='answered').length} answers recorded as decisions{fromStories?', including questions raised while writing the stories':''}.</small></div></div>
+    <div className="actions"><button disabled={busy||!aiReady} onClick={start}>Ask more questions</button>
+     {stories&&!fromStories?<button className="primary" onClick={()=>go('stories')}>Continue to user stories<ArrowRight size={15}/></button>
+     :<button className="primary" disabled={busy||!aiReady||!!storiesJob} onClick={writeStories}>{storiesJob?<><RefreshCw size={14} className="spin"/>Writing stories…</>:<>{stories?'Update user stories':'Write user stories'}<ArrowRight size={15}/></>}</button>}</div></div>}
+  </section>
+ </main>;
+}
+
+type Group={epic?:StageItem;epicIndex:number;stories:{item:StageItem;index:number}[]};
+function groupStories(items:StageItem[]):Group[]{
+ const groups:Group[]=[];
+ items.forEach((item,index)=>{if(item.title.startsWith('EPIC:'))groups.push({epic:item,epicIndex:index,stories:[]});else{if(!groups.length)groups.push({epicIndex:-1,stories:[]});groups[groups.length-1].stories.push({item,index})}});
+ return groups;
+}
+const strip=(title:string)=>title.replace(/^(EPIC|US|TASK):\s*/,'');
+
+export function StoriesPage({project,ctx,prefix,busy,aiReady,act,refresh,toast,go}:FlowProps){
+ const artifact=storiesArtifact(ctx),job=activeJob(ctx,'stories'),failed=errorOf(latestJob(ctx,'stories')),buildJob=ctx.jobs.find(j=>['build','code_factory'].includes(j.kind)&&['queued','running'].includes(j.status));
+ const [editing,setEditing]=useState<number|null>(null),[draft,setDraft]=useState<StageItem|null>(null),[instruction,setInstruction]=useState('');
+ const openFromStories=grillQuestions(ctx).filter(q=>q.status==='open');
+ const items=artifact?.draft.items||[],groups=groupStories(items);
+ const decisions=(ctx.decisions||[]).filter(d=>['decided','approved'].includes(d.status)).length;
+ const generate=(text='')=>act(async()=>{await api(prefix+'/stories','POST',{instruction:text});setInstruction('');await refresh();toast('Writing user stories…')});
+ // Saving an edit stores a new version and accepts it in one step: the edit is the review.
+ const saveItems=async(next:StageItem[],message:string)=>{if(!artifact)return;const saved=await api<{id:string}>(prefix+'/artifacts/'+artifact.id,'PUT',{base_version:artifact.version,draft:{...artifact.draft,items:next} as StageDraft});await api(prefix+'/artifacts/'+saved.id+'/decision','POST',{action:'accept'});setEditing(null);setDraft(null);await refresh();toast(message)};
+ const build=()=>act(async()=>{await api(prefix+'/build','POST',{});await refresh();toast('Build started: planning tasks from your stories, then coding agents build them in parallel.');go('factory')});
+ const addStory=(group:Group)=>{const last=group.stories.length?group.stories[group.stories.length-1].index:group.epicIndex;const item:StageItem={id:'US-'+Date.now().toString(36),title:'US: As a user, I want … so that …',description:'',requirement_ids:[],technical_requirement_ids:[],acceptance_criteria:'Given …, when …, then …',expected_result:'',execution_status:'Not run',concern:'',derived:false,rationale:'',verification_method:'',depends_on:[],write_scope:[],checks:[]};const next=[...items];next.splice(last+1,0,item);act(async()=>{await saveItems(next,'Story added.');})};
+ return <main className="page-main flow-page">
+  {openFromStories.length>0&&<div className="flow-banner"><AlertTriangle size={15}/><span>{openFromStories.length} question{openFromStories.length>1?'s are':' is'} waiting in grill-down{openFromStories.some(q=>q.targets?.includes('stories'))?', raised while writing these stories':''}.</span><button className="text-button" onClick={()=>go('grill')}>Answer now<ArrowRight size={13}/></button></div>}
+  {artifact?.stale&&<div className="flow-banner"><AlertTriangle size={15}/><span>The functional spec changed after these stories were written.</span><button className="text-button" disabled={busy||!!job} onClick={()=>generate()}>Rewrite them<ArrowRight size={13}/></button></div>}
+  {!artifact?<section className="panel"><div className="empty-inline">{job?<><RefreshCw size={26} className="spin"/><p>Writing user stories… They use the functional spec, the constraints and {decisions} decision{decisions===1?'':'s'} from grill-down.</p></>:<><Sparkles size={26}/><p>{failed?'The last attempt failed: '+failed:`Turn the functional spec, the constraints and ${decisions} grill-down decision${decisions===1?'':'s'} into epics and user stories with acceptance criteria.`}</p><button className="primary" disabled={busy||!aiReady} onClick={()=>generate()}><Sparkles size={15}/>Write user stories</button></>}</div></section>
+  :<section className="panel stories-panel">
+   <div className="section-intro"><div><span className="eyebrow">USER STORIES · VERSION {artifact.version}</span><h2>{artifact.draft.title||'User stories'}</h2><p>{artifact.draft.summary}</p></div>
+    <div className="actions"><button className="primary" disabled={busy||!!buildJob||!!job||artifact.stale} onClick={build}>{buildJob?<><RefreshCw size={14} className="spin"/>Building…</>:<><Hammer size={15}/>Build it<ArrowRight size={15}/></>}</button></div></div>
+   <div className="stories-board">{groups.map((group,g)=><section className="story-epic" key={group.epic?.id||g}>
+    {group.epic&&<header><span className="badge green">EPIC</span><h3>{strip(group.epic.title)}</h3>{group.epic.description&&<p>{group.epic.description}</p>}</header>}
+    {group.stories.map(({item,index})=>editing===index&&draft?<article className="story-card editing" key={item.id||index}>
+      <label className="field"><span>Story</span><textarea value={strip(draft.title)} onChange={event=>setDraft({...draft,title:(item.title.match(/^(EPIC|US|TASK):\s*/)?.[0]||'US: ')+event.target.value})}/></label>
+      <label className="field"><span>Details</span><textarea value={draft.description} onChange={event=>setDraft({...draft,description:event.target.value})}/></label>
+      <label className="field"><span>Acceptance criteria · one per line</span><textarea value={draft.acceptance_criteria} onChange={event=>setDraft({...draft,acceptance_criteria:event.target.value})}/></label>
+      <div className="actions"><button className="primary" disabled={busy} onClick={()=>act(()=>saveItems(items.map((x,i)=>i===index?draft:x),'Story saved.'))}><Check size={14}/>Save</button><button disabled={busy} onClick={()=>{setEditing(null);setDraft(null)}}>Cancel</button></div>
+     </article>
+     :<article className="story-card" key={item.id||index}>
+      <div className="story-card-head"><strong>{strip(item.title)}</strong><span className="story-card-tools"><button className="icon-button" aria-label="Edit story" title="Edit" disabled={busy} onClick={()=>{setEditing(index);setDraft({...item})}}><Pencil size={13}/></button><button className="icon-button" aria-label="Delete story" title="Delete" disabled={busy} onClick={()=>act(()=>saveItems(items.filter((_,i)=>i!==index),'Story removed.'))}><Trash2 size={13}/></button></span></div>
+      {item.description&&<p>{item.description}</p>}
+      {item.acceptance_criteria&&<ul className="story-criteria">{item.acceptance_criteria.split('\n').filter(line=>line.trim()).map((line,i)=><li key={i}>{line}</li>)}</ul>}
+      {!!item.requirement_ids?.length&&<div className="story-links">{item.requirement_ids.map(id=><span className="badge" key={id}>{id}</span>)}</div>}
+     </article>)}
+    {group.epic&&<button className="text-button story-add" disabled={busy} onClick={()=>addStory(group)}><Plus size={13}/>Add a story</button>}
+   </section>)}</div>
+   {!!artifact.draft.assumptions?.length&&<details className="stories-assumptions"><summary>{artifact.draft.assumptions.length} assumption{artifact.draft.assumptions.length>1?'s':''} the AI made</summary><ul>{artifact.draft.assumptions.map((a,i)=><li key={i}>{a}</li>)}</ul></details>}
+   <form className="stories-revise" onSubmit={event=>{event.preventDefault();if(instruction.trim())generate(instruction.trim())}}><input value={instruction} onChange={event=>setInstruction(event.target.value)} placeholder="Ask the AI to change the stories, for example “split the approval epic” or “add CSV export”" aria-label="Instruction for rewriting the stories" disabled={busy||!!job}/><button disabled={busy||!!job||!aiReady||!instruction.trim()}>{job?<><RefreshCw size={13} className="spin"/>Rewriting…</>:<><Sparkles size={13}/>Rewrite</>}</button></form>
+  </section>}
+ </main>;
+}
+
+// The Build page's launcher: one click plans tasks from the stories and runs the Code Factory.
+export function BuildLauncher({ctx,prefix,busy,aiReady,act,refresh,toast,go,planning}:FlowProps&{planning:boolean}){
+ const stories=storiesArtifact(ctx),ready=!!stories&&stories.status==='accepted'&&!stories.stale;
+ const count=(stories?.draft.items||[]).filter(i=>i.title.startsWith('US:')).length;
+ if(planning)return <div className="empty-inline"><RefreshCw size={26} className="spin"/><p>Planning the build: turning {count} user stor{count===1?'y':'ies'} into tasks that coding agents can build in parallel…</p></div>;
+ return <div className="empty-inline"><Hammer size={26}/>{ready?<><p>Plan tasks from {count} user stor{count===1?'y':'ies'} and the constraints, then build them with parallel coding agents. Each task is implemented, tested by a separate agent and checked before it merges.</p><button className="primary" disabled={busy||!aiReady} onClick={()=>act(async()=>{await api(prefix+'/build','POST',{});await refresh();toast('Build started.')})}><Hammer size={15}/>Build the app</button></>
+  :<><p>The build is planned from the user stories. Write them first.</p><button className="primary" onClick={()=>go('stories')}>Go to user stories<ArrowRight size={15}/></button></>}</div>;
+}
+
+type PreviewState={running:boolean;url:string;log:string;exited?:number;started_at?:number};
+// Runs the merged app and shows it inline. It starts on its own once a build finishes with merged
+// work, and restarts on the newest code when a later build finishes.
+export function BuildPreview({prefix,busy,act,toast,mergedCount,finishedAt}:{prefix:string;busy:boolean;act:(fn:()=>Promise<void>)=>void;toast:(message:string)=>void;mergedCount:number;finishedAt:string}){
+ const [state,setState]=useState<PreviewState|null>(null),[starting,setStarting]=useState(false),[error,setError]=useState(''),[reload,setReload]=useState(0);
+ const autoStarted=useRef('');
+ const poll=()=>api<PreviewState>(prefix+'/code-factory/preview').then(setState).catch(()=>{});
+ useEffect(()=>{poll();const id=setInterval(poll,4000);return()=>clearInterval(id)},[prefix]);
+ const start=async()=>{setStarting(true);setError('');try{const next=await api<PreviewState>(prefix+'/code-factory/preview','POST');setState(next);setReload(n=>n+1)}catch(e){setError((e as Error).message)}finally{setStarting(false)}};
+ useEffect(()=>{if(!finishedAt||!mergedCount||!state||autoStarted.current===finishedAt)return;autoStarted.current=finishedAt;const stale=!state.running||(state.started_at||0)*1000<Date.parse(finishedAt);if(stale)start()},[finishedAt,mergedCount,state?.running]);
+ if(!mergedCount)return null;
+ return <section className="build-preview">
+  <header><div><span className="eyebrow">LIVE PREVIEW</span><strong>{state?.running?'Your app is running':'Run the app to try it'}</strong>{state?.running&&<a href={state.url} target="_blank" rel="noreferrer">{state.url}</a>}</div>
+   <div className="actions">{state?.running?<><button disabled={busy||starting} onClick={()=>act(start)}><RefreshCw size={13} className={starting?'spin':''}/>Restart on latest code</button><a className="button" href={state.url} target="_blank" rel="noreferrer"><ExternalLink size={13}/>Open in new tab</a><button disabled={busy} onClick={()=>act(async()=>{setState(await api<PreviewState>(prefix+'/code-factory/preview','DELETE'));toast('App stopped.')})}><Square size={13}/>Stop</button></>
+    :<button className="primary" disabled={busy||starting} onClick={()=>act(start)}>{starting?<><RefreshCw size={13} className="spin"/>Starting…</>:<><Play size={13}/>Run app</>}</button>}</div></header>
+  {error&&<pre className="build-preview-log error"><X size={12}/> {error}</pre>}
+  {state?.running?<iframe key={state.url+reload} src={state.url} title="Built app preview" className="build-preview-frame"/>
+   :state?.log&&!error?<pre className="build-preview-log">{state.log}</pre>:null}
+ </section>;
+}

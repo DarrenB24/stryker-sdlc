@@ -52,6 +52,27 @@ STAGE_INSTRUCTIONS={
  'documentation':'Functional Design Document and Technical Design Document sections, covering intended behavior, interfaces and configuration. Summarize the architecture, Mermaid diagram and Terraform infrastructure from any accepted upstream design artifact rather than repeating its raw source.',
  'handoff':'Runbook, configuration checklist, troubleshooting, operational ownership and open issues. When an accepted upstream design or code artifact supplies Terraform, ground configuration checklist and troubleshooting steps in its actual resource names. Leave unconfirmed details unresolved.'}
 
+# Guided flow (flow.py): grill-down, user stories and the build plan. CONSTRAINTS in the project data is
+# the constraints / architecture spec; it settles technology and architecture so none of these re-decide them.
+GRILL_TASK='''You are grilling the product owner before any user stories or code are written. Read the functional spec (urs), CONSTRAINTS (settled technology and architecture choices), binding decisions, questions_and_answers and, when present, user_stories. Ask the questions whose answers would most change what gets built and how it behaves: unclear workflows and states, edge cases and error handling, validation rules and limits, who can do what, what data is captured and shown, conflicts, empty states, and what is out of scope. Never ask about something the constraints, a binding decision or an answered question already settles, and never ask for a technology choice the constraints make. Where the URS conflicts with a constraint, ask which one wins. Ask at most {limit} questions, most important first. Each question has: topic, a decision key "<concern>.<issue>" in snake_case where concern is one of {concerns}; one short question; a rationale naming what the answer changes; 2-4 concrete options with a recommended one (the user can always type a different answer); and impact. This is round {round} of at most {max_rounds}: in later rounds ask only what still matters. Set done to true and return no questions when the remaining unknowns would not change the user stories or the code. summary is one sentence on what this round clarifies.'''
+STORIES_TASK='''Write the user stories a development team builds this product from, using the functional spec (urs), CONSTRAINTS, binding DECISIONS and every answered question. Items are EPIC and US items only, ordered as each EPIC followed by its US items, with titles prefixed exactly "EPIC: " or "US: ". An epic is one feature that can be built as a vertical slice (its data, API and screen), with 2-6 epics in total. A story title reads "US: As a <role>, I want <capability> so that <benefit>". Its description states the behaviour details that answers and decisions settle (fields, rules, limits, states). acceptance_criteria are Given/When/Then lines covering the main flow, validation, and edge or error cases, one per line. requirement_ids cite the UR/NFR IDs a story delivers. Together the stories must cover every user requirement. Respect the constraints and binding decisions and never contradict an answered question. Do not write TASK items. When a detail would otherwise be a guess, choose a sensible default, record it in assumptions, and put one direct question about it in open_issues (at most 3). summary is two sentences on what will be built.'''
+BUILD_TASK='''Plan the build of the accepted user stories (the backlog in upstream) for coding agents that work in parallel. Each task delivers working, user-visible behaviour end to end: usually one epic as a vertical slice with its API, UI and tests, never a horizontal layer such as "all models" or "all endpoints". Use 2-6 tasks. Every acceptance criterion of every story must be covered by exactly one task: copy the relevant Given/When/Then lines into that task's acceptance_criteria. A task's description is concrete instructions: the endpoints (method, path, request and response fields, status codes, error cases), the stored records and their fields, and the UI (views, forms, actions, validation messages, empty and error states). The UI must call the API and update in place; no static mock-ups or hard-coded sample data. Add depends_on only when a task truly needs another task's code; independent feature slices have none. Respect CONSTRAINTS and binding DECISIONS.'''
+BUILD_SCAFFOLD_RULE=''' For each task, write_scope is exactly routes/<feature>.js, public/features/<feature>.js and tests/<feature>.test.js, with a distinct <feature> name per task. Never include shared scaffold files. checks is ["node --test tests/<feature>.test.js"]. Sections describe the features and their API contracts. SCAFFOLD:
+'''
+
+def _flow_task(kind,payload):
+    """Task text and model for a guided-flow generation; the payload keeps the data, not the rules."""
+    from .models import GrillResult
+    if kind=='grill':
+        from .flow import GRILL_QUESTIONS_PER_ROUND
+        return GRILL_TASK.format(limit=GRILL_QUESTIONS_PER_ROUND,concerns=', '.join(CONCERNS),round=payload.get('round',1),max_rounds=payload.get('max_rounds',3)),GrillResult,payload
+    if kind=='stories':
+        task=STORIES_TASK+(' Follow this additional user instruction: '+payload['message'] if payload.get('message') else '')
+        return task,StageDraft,payload
+    task=STAGE_INSTRUCTIONS['code']+' '+BUILD_TASK
+    if payload.get('scaffold'):task+=BUILD_SCAFFOLD_RULE+payload['scaffold']
+    return task,StageDraft,{k:v for k,v in payload.items() if k!='scaffold'}
+
 def azure_endpoint():
     endpoint=os.getenv('AZURE_OPENAI_ENDPOINT','').strip().rstrip('/')
     if endpoint.endswith('/openai/v1'):endpoint=endpoint[:-len('/openai/v1')]
@@ -220,6 +241,9 @@ def extract(payload):
 
 def generate(kind,payload):
     if kind in ['analyst','run_stage','critic']:return generate_agent(kind,payload)
+    if kind in ['grill','stories','build_tasks']:
+        task,model,data=_flow_task(kind,payload)
+        return structured(task,data,model)
     extraction=None
     if kind=='draft':
         extraction=extract(payload)

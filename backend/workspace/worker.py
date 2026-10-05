@@ -1,9 +1,10 @@
 import time, os, socket, threading, fcntl
-from . import db, ai, service, changes, scheduler, orchestrator, verifiers
+from . import db, ai, service, changes, scheduler, orchestrator, verifiers, flow
 from .models import URS
 
 PROGRESS={'chat_urs':'Preparing the first draft','chat_edit':'Preparing targeted edits','chat':'Answering from project context','chat_stage':'Drafting the selected deliverable','validate_ai':'Testing the Azure deployment','transcribe':'Transcribing interview audio','transcribe_prompt':'Transcribing draft instructions',
- 'analyst':'Deriving technical requirements','run_stage':'Drafting in parallel','critic':'Reviewing the specification','integrate_techspec':'Merging technical requirements','integrate_review':'Ranking review findings','gate':'Checking the level','code_factory':'Running the code factory'}
+ 'analyst':'Deriving technical requirements','run_stage':'Drafting in parallel','critic':'Reviewing the specification','integrate_techspec':'Merging technical requirements','integrate_review':'Ranking review findings','gate':'Checking the level','code_factory':'Running the code factory',
+ 'grill':'Preparing grill-down questions','stories':'Writing user stories','build':'Planning the build from the user stories'}
 
 QUESTION_BUDGET=10
 
@@ -11,7 +12,7 @@ def result_questions(conn,pid,result):
     """Keeps at most QUESTION_BUDGET open discovery questions per project at once - the model can
     propose more than that in one round, but the rest wait for a later round once some are answered,
     rather than dumping an unbounded wall of questions on the user all at once."""
-    budget=QUESTION_BUDGET-conn.execute("SELECT COUNT(*) FROM questions WHERE project_id=? AND status='open'",(pid,)).fetchone()[0]
+    budget=QUESTION_BUDGET-conn.execute("SELECT COUNT(*) FROM questions WHERE project_id=? AND status='open' AND origin=''",(pid,)).fetchone()[0]
     for q in result.get('questions',[]):
         if budget<=0:break
         # Previously answered/deferred topics remain closed unless the user reopens them; a topic
@@ -118,6 +119,8 @@ def _store_generation(c,job,payload,result):
         result['citations']=[citation for citation in result.get('citations',[]) if citation in valid]
         stale=current['revision']!=payload['base_revision']
         output={'message_id':complete_chat(c,pid,payload,result['answer'],'answer','',result.get('citations',[]),stale),'stale':stale}
+    elif kind=='grill':output=flow.store_grill(c,pid,payload,result)
+    elif kind=='stories':output=flow.store_stories(c,pid,payload,result)
     else:output={'findings':len(result.get('findings',[])),'questions':len(result.get('questions',[]))}
     if kind in ['review','draft','questions','chat_urs','chat_edit'] and current['revision']==payload['base_revision']:
         if kind in ['review','draft']:c.execute('DELETE FROM findings WHERE project_id=? AND revision=?',(pid,current['revision']))
@@ -143,6 +146,7 @@ def _task(job,payload,generator):
         from . import exporter
         output=exporter.export_stage(pid,job['id'],payload) if payload.get('artifact_id') else exporter.export_urs(pid,job['id'],payload)
         return lambda c:output
+    if kind=='build':return _build(job,payload,generator)
     if kind=='code_factory':
         from . import code_factory
         output={'results':code_factory.run(pid)}
@@ -157,6 +161,24 @@ def _task(job,payload,generator):
         return lambda c:{'text':text}
     result=generator(kind,payload)
     return lambda c:_store_generation(c,job,payload,result)
+
+def _build(job,payload,generator):
+    """The guided flow's one-click build: plan tasks from the accepted user stories and constraints
+    (reusing a plan already made from those same stories unless replan is set), accept the plan, then
+    run the Code Factory on it. A new plan starts the factory over from a fresh repository."""
+    from . import code_factory
+    pid=job['project_id']
+    def progress(text):
+        with db.connect() as c:c.execute('UPDATE jobs SET progress=?,updated_at=? WHERE id=?',(text,db.now(),job['id']))
+    with db.connect() as c:
+        inputs=None if flow.current_build_tasks(c,pid) and not payload.get('replan') else flow.build_inputs(c,pid)
+    if inputs:
+        draft=generator('build_tasks',inputs)
+        with db.connect() as c:flow.store_build_tasks(c,pid,inputs,draft)
+        code_factory.archive_run(pid)
+    progress('Coding agents are building and checking each task')
+    output={'results':code_factory.run(pid),'planned':bool(inputs)}
+    return lambda c:output
 
 def _claimed(c,job):
     c.execute('UPDATE jobs SET progress=? WHERE id=?',(PROGRESS.get(job['kind'],'Working'),job['id']))

@@ -121,6 +121,9 @@ def fixture(kind, payload):
     if kind in {"analyst", "run_stage", "critic"}:
         time.sleep(float(os.getenv("FIXTURE_DELAY", "0")))
         return {"analyst": analyst, "run_stage": run_stage, "critic": critic}[kind](payload)
+    if kind in {"grill", "stories", "build_tasks"}:
+        time.sleep(float(os.getenv("FIXTURE_DELAY", "0")))
+        return {"grill": grill, "stories": stories, "build_tasks": build_tasks}[kind](payload)
     if kind in {"stage", "chat_stage"}:
         # The single-stage "Generate with AI" button (outside a parallel run) expects the
         # draft itself back, not run_stage()'s {draft, proposed_decisions, applied_decisions}
@@ -287,6 +290,99 @@ def run_stage(payload):
     return {"draft": {"title": stage.title() + " draft", "summary": STAGE_SUMMARY.get(stage, "Fictional parallel draft."), "sections": sections,
                       "items": items, "assumptions": ["Fictional demonstration content."], "open_issues": [], "diagram": DESIGN_DIAGRAM if stage == "design" else ""},
             "proposed_decisions": proposals, "applied_decisions": [d["ref"] for d in payload["decisions"] if d["status"] == "decided"]}
+
+
+# Guided flow (workspace/flow.py): grill-down rounds, user stories and the build plan.
+GRILL_ROUNDS = [
+    [("process.request_statuses", "Which statuses does a request move through?", "The status page, filters and every hand-off depend on this.",
+      ["Submitted, assigned, approved or rejected", "Submitted, in review, done", "Custom statuses per team"], "Submitted, assigned, approved or rejected", "high"),
+     ("data.request_fields", "What must a requester fill in to submit a request?", "Sets the form, validation and what approvers see.",
+      ["Title, details and priority", "Title and details only", "Title, details, priority and due date"], "Title, details and priority", "medium"),
+     ("users_roles.reassignment", "Who can assign or reassign the approver of a request?", "Decides which screens and checks the assignment feature needs.",
+      ["Operations managers only", "Managers and the current approver", "Anyone"], "Operations managers only", "high")],
+    [("process.rejection_reason", "Must an approver give a reason when rejecting a request?", "Changes the decision form and what the requester sees.",
+      ["Yes, a reason is required", "Optional", "No reason is captured"], "Yes, a reason is required", "medium"),
+     ("usability.status_search", "How do people find a request on the status page?", "Changes the list view and the API's query parameters.",
+      ["Filter by status and search by title", "Newest first, no filters", "Filter by requester only"], "Filter by status and search by title", "low")],
+]
+STORY_ISSUE = "Should requesters be notified when their request is decided?"
+
+
+def _answers(payload):
+    return {q["topic"]: q.get("answer", "") for q in payload.get("questions_and_answers", []) if q.get("status") == "answered"}
+
+
+def grill(payload):
+    asked = {q["topic"] for q in payload.get("questions_and_answers", [])}
+    round_ = payload.get("round", 1)
+    pending = [q for batch in GRILL_ROUNDS[:round_] for q in batch if q[0] not in asked]
+    questions = [{"topic": t, "question": q, "rationale": r, "options": [_option(o) for o in opts], "recommended": rec, "impact": impact}
+                 for t, q, r, opts, rec, impact in pending]
+    return {"summary": "Clarifying workflow states, inputs and who may act." if questions else "Nothing left that would change the stories or code.",
+            "questions": questions, "done": not questions}
+
+
+def stories(payload):
+    urs = payload["urs"]
+    ids = [r["id"] for r in urs["user_requirements"] + urs["non_functional_requirements"] if r.get("id")] or []
+    pick = lambda n: ids[n % len(ids):n % len(ids) + 1] if ids else []
+    answers = _answers(payload)
+    fields = answers.get("data.request_fields", "Title, details and priority")
+    who = answers.get("users_roles.reassignment", "Operations managers only")
+    reason = answers.get("process.rejection_reason", "Yes, a reason is required")
+
+    def story(sid, title, description, criteria, n):
+        return {"id": sid, "title": title, "description": description, "requirement_ids": pick(n), "technical_requirement_ids": [],
+                "acceptance_criteria": "\n".join(criteria), "expected_result": "", "execution_status": "Not run"}
+    items = [
+        {**story("EPIC-1", "EPIC: Submit and track requests", "Requesters submit requests and follow their status.", [], 0)},
+        story("US-1.1", "US: As a requester, I want to submit a request so that operations can act on it", f"Required fields: {fields}.",
+              ["Given the request form, when I submit a title, my name and a priority, then the request is listed as submitted",
+               "Given a missing title or name, when I submit, then I see which field is missing and nothing is saved"], 0),
+        story("US-1.2", "US: As a requester, I want to find my request and see its status so that I know what happens next",
+              "The list shows newest first with a status filter and a title search.",
+              ["Given several requests, when I filter by a status, then only requests with that status are shown",
+               "Given a search term, when I search, then only requests whose title matches are shown"], 1),
+        {**story("EPIC-2", "EPIC: Assign approvers", "Operations managers route each request to an approver.", [], 1)},
+        story("US-2.1", "US: As an operations manager, I want to assign or reassign an approver so that every request has an owner",
+              f"Who may assign: {who}. Reassignment is allowed until the request is decided.",
+              ["Given an open request, when a manager picks an approver, then the request becomes assigned to them",
+               "Given an assigned request, when a manager picks another approver, then it is reassigned and the history records it",
+               "Given a decided request, when a manager tries to reassign it, then it is refused"], 1),
+        {**story("EPIC-3", "EPIC: Decide requests", "Approvers approve or reject what is assigned to them.", [], 2)},
+        story("US-3.1", "US: As an approver, I want to approve or reject my assigned requests so that requesters get a decision",
+              f"Rejection reason: {reason}.",
+              ["Given a request assigned to me, when I approve it, then its status becomes approved and it leaves my queue",
+               "Given a request assigned to me, when I reject it without a reason, then I am asked for a reason",
+               "Given a request assigned to someone else, when I try to decide it, then it is refused"], 2),
+    ]
+    asked = {q["question"] for q in payload.get("questions_and_answers", [])}
+    return {"title": "User stories", "summary": "Three features: submitting and tracking requests, assigning approvers, and deciding requests. Each epic is built as one vertical slice.",
+            "sections": [], "items": items, "assumptions": ["Fictional demonstration content."],
+            "open_issues": [] if STORY_ISSUE in asked else [STORY_ISSUE], "diagram": "", "terraform": ""}
+
+
+def build_tasks(payload):
+    if not payload.get("scaffold"):
+        return run_stage({**payload, "stage": "code"})["draft"]
+    urs = payload["urs"]
+    ids = [r["id"] for r in urs["user_requirements"] + urs["non_functional_requirements"] if r.get("id")]
+    specs = [
+        ("TASK-001", "requests", "Submit and track requests",
+         "Build the requests feature in routes/requests.js, public/features/requests.js and tests/requests.test.js. API: POST /api/requests {title, requester, priority low|medium|high, description} returns 201 with status submitted; GET /api/requests with status and q filters; GET /api/requests/:id. UI: a submit form with validation messages, and a filterable, searchable list with status badges and history."),
+        ("TASK-002", "assignments", "Assign approvers",
+         "Build the assignments feature in routes/assignments.js, public/features/assignments.js and tests/assignments.test.js. API: GET/POST /api/approvers and PUT /api/requests/:id/assignee {approver, manager}. UI: a table of open requests with an approver picker that assigns or reassigns in place, and a form to add approvers."),
+        ("TASK-003", "approvals", "Decide requests",
+         "Build the approvals feature in routes/approvals.js, public/features/approvals.js and tests/approvals.test.js. API: GET /api/approvals?approver= and POST /api/requests/:id/decision {approver, decision, reason}; a rejection needs a reason. UI: the approver's queue with approve and reject actions."),
+    ]
+    items = [{"id": tid, "title": title, "description": description, "requirement_ids": ids[n:n + 1], "technical_requirement_ids": [],
+              "acceptance_criteria": "Given the feature is merged, when its tests run with node --test, then they pass and the tab works in the running app.",
+              "expected_result": "", "execution_status": "Not run", "concern": "process", "depends_on": [],
+              "write_scope": [f"routes/{feature}.js", f"public/features/{feature}.js", f"tests/{feature}.test.js"],
+              "checks": [f"node --test tests/{feature}.test.js"]} for n, (tid, feature, title, description) in enumerate(specs)]
+    return {"title": "Build plan", "summary": "Three independent feature slices on the node-web scaffold, built in parallel.",
+            "sections": [{"term": "Layout", "acronym": "", "definition": "One routes/, public/features/ and tests/ file per feature; shared scaffold files are untouched."}],
+            "items": items, "assumptions": [], "open_issues": [], "diagram": "", "terraform": ""}
 
 
 def backlog_layer(payload, draft, layer):

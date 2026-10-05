@@ -1,0 +1,14 @@
+{
+  "name": "__APP_SLUG__",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "__APP_TITLE__ - built by the Code Factory from the approved user stories.",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

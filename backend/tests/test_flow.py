@@ -1,0 +1,149 @@
+"""The guided flow: constraints -> grill-down rounds -> user stories -> one-click build -> live preview,
+driven by the deterministic fixture AI (scripts/fixture_worker.py) and fixture factory agents."""
+import shutil, subprocess, sys, urllib.request
+from pathlib import Path
+import pytest
+from fastapi.testclient import TestClient
+from workspace.api import app
+from workspace import db, worker, scheduler, flow, code_factory
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'scripts'))
+import fixture_worker  # noqa: E402
+
+needs_node = pytest.mark.skipif(not shutil.which('node'), reason='Node.js is needed to run the built app and its tests')
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setenv('SDLC_DATA_DIR', str(tmp_path))
+    monkeypatch.setenv('SDLC_FACTORY_BACKEND', 'fixture')
+    monkeypatch.setattr(scheduler, 'POLICY', None)
+    monkeypatch.setattr(scheduler, 'PAUSED_UNTIL', '')
+    with TestClient(app) as c:
+        yield c
+
+
+@pytest.fixture
+def project(client):
+    return client.post('/api/demo').json()
+
+
+def drain(limit=40):
+    for _ in range(limit):
+        if not worker.process_one(fixture_worker.fixture):
+            return
+    raise AssertionError('The queue did not drain')
+
+
+def grill_questions(client, pid, status='open'):
+    return [q for q in client.get(f'/api/projects/{pid}/context').json()['questions'] if q['origin'] == 'grill' and q['status'] == status]
+
+
+def answer_all(client, pid):
+    for q in grill_questions(client, pid):
+        r = client.post(f'/api/projects/{pid}/answers', json={'question_id': q['id'], 'answer': q['recommended']})
+        assert r.status_code == 200, r.text
+
+
+def test_constraints_default_to_the_node_web_preset_until_saved(client, project):
+    pid = project['id']
+    view = client.get(f'/api/projects/{pid}/constraints').json()
+    assert view['constraints'] is None and view['effective']['preset'] == 'node-web'
+    assert set(view['presets']) == {'node-web', 'custom'}
+    saved = client.put(f'/api/projects/{pid}/constraints', json={**view['effective'], 'compliance': '21 CFR Part 11 audit trail'}).json()
+    assert saved['constraints']['compliance'] == '21 CFR Part 11 audit trail'
+
+
+def test_grill_rounds_continue_on_their_own_and_answers_become_decisions(client, project):
+    pid = project['id']
+    assert client.post(f'/api/projects/{pid}/grill', json={}).status_code == 200
+    drain()
+    first = grill_questions(client, pid)
+    assert len(first) == 3 and all(q['options'] and q['recommended'] for q in first)
+    revision = client.get(f'/api/projects/{pid}').json()['revision']
+    answer_all(client, pid)
+    # The last answer of a round queued the next one, and grill answers do not bump the URS revision.
+    assert client.get(f'/api/projects/{pid}').json()['revision'] == revision
+    drain()
+    assert len(grill_questions(client, pid)) == 2
+    answer_all(client, pid)
+    drain()
+    state = client.get(f'/api/projects/{pid}').json()['flow']
+    assert state['grill_done'] and not grill_questions(client, pid)
+    keys = {d['key'] for d in client.get(f'/api/projects/{pid}/context').json()['decisions'] if d['status'] == 'decided'}
+    assert {'process.request_statuses', 'users_roles.reassignment', 'process.rejection_reason'} <= keys
+    # Constraints were saved with the default preset when grill-down started without them.
+    assert client.get(f'/api/projects/{pid}').json()['constraints']['preset'] == 'node-web'
+
+
+def test_finish_defers_open_questions(client, project):
+    pid = project['id']
+    client.post(f'/api/projects/{pid}/grill', json={})
+    drain()
+    assert client.post(f'/api/projects/{pid}/grill/finish').json()['grill_done']
+    assert not grill_questions(client, pid) and len(grill_questions(client, pid, 'deferred')) == 3
+
+
+def test_stories_are_accepted_and_open_issues_return_to_grill_down(client, project):
+    pid = project['id']
+    client.post(f'/api/projects/{pid}/grill', json={})
+    drain()
+    client.post(f'/api/projects/{pid}/grill/finish')
+    assert client.post(f'/api/projects/{pid}/build', json={}).status_code == 409  # no stories yet
+    assert client.post(f'/api/projects/{pid}/stories', json={}).status_code == 200
+    drain()
+    backlog = [a for a in client.get(f'/api/projects/{pid}/context').json()['artifacts'] if a['stage'] == 'backlog']
+    assert backlog[0]['status'] == 'accepted' and not backlog[0]['stale']
+    assert any(i['title'].startswith('US:') and 'Given' in i['acceptance_criteria'] for i in backlog[0]['draft']['items'])
+    issue = grill_questions(client, pid)
+    assert len(issue) == 1 and issue[0]['targets'] == ['stories']
+    assert not client.get(f'/api/projects/{pid}').json()['flow']['grill_done']
+    gate = client.get(f'/api/projects/{pid}/code-factory/status').json()['gate']
+    assert gate['ready'] and gate['constraints_ready'] and not gate['design_ready']
+
+
+def test_scaffold_is_committed_for_the_node_web_preset(tmp_path):
+    head = code_factory.scaffold_and_commit(tmp_path / 'repo', 'Ops <Hub>', 'node-web')
+    assert head
+    repo = tmp_path / 'repo'
+    assert (repo / 'server.js').exists() and (repo / 'routes' / '.gitkeep').exists() and (repo / '.gitignore').exists()
+    assert '"name": "ops-hub"' in (repo / 'package.json').read_text()
+    assert '<title>Ops Hub</title>' in (repo / 'public' / 'index.html').read_text()
+    assert not subprocess.run(['git', 'status', '--porcelain'], cwd=repo, capture_output=True, text=True).stdout.strip()
+
+
+@needs_node
+def test_build_plans_tasks_runs_the_factory_and_previews_a_working_app(client, project):
+    pid = project['id']
+    client.post(f'/api/projects/{pid}/grill', json={})
+    drain()
+    client.post(f'/api/projects/{pid}/grill/finish')
+    client.post(f'/api/projects/{pid}/stories', json={})
+    drain()
+    assert client.post(f'/api/projects/{pid}/build', json={}).status_code == 200
+    drain()
+    status = client.get(f'/api/projects/{pid}/code-factory/status').json()
+    assert status['job']['kind'] == 'build' and status['job']['status'] == 'completed', status['job']
+    assert len(status['tasks']) == 3 and all(t['merged'] for t in status['tasks']), status['tasks']
+    plan = [a for a in client.get(f'/api/projects/{pid}/context').json()['artifacts'] if a['stage'] == 'code'][0]
+    assert plan['status'] == 'accepted' and plan['draft']['items'][0]['write_scope'][0] == 'routes/requests.js'
+    repo = code_factory.repo_dir(pid)
+    tests = subprocess.run(['node', '--test'], cwd=repo, capture_output=True, text=True)
+    assert tests.returncode == 0, tests.stdout[-2000:]
+
+    preview = client.post(f'/api/projects/{pid}/code-factory/preview').json()
+    try:
+        assert preview['running']
+        with urllib.request.urlopen(preview['url'] + '__features', timeout=5) as r:
+            assert sorted(r.read().decode().strip('[]').replace('"', '').split(',')) == ['/features/approvals.js', '/features/assignments.js', '/features/requests.js']
+        with urllib.request.urlopen(preview['url'], timeout=5) as r:
+            assert project['system_name'] in r.read().decode()
+    finally:
+        assert client.delete(f'/api/projects/{pid}/code-factory/preview').json() == {'running': False}
+
+    # A rebuild with unchanged stories reuses the plan rather than re-planning.
+    client.post(f'/api/projects/{pid}/build', json={})
+    drain()
+    jobs = client.get(f'/api/projects/{pid}/context').json()['jobs']
+    assert [j for j in jobs if j['kind'] == 'build'][0]['result']['planned'] is False

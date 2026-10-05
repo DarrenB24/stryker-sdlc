@@ -76,6 +76,9 @@ def init():
         if 'context' not in chat_columns:db.execute("ALTER TABLE chat_messages ADD COLUMN context TEXT DEFAULT '{}'")
         project_columns={r['name'] for r in db.execute('PRAGMA table_info(projects)')}
         if 'urs_approved_revision' not in project_columns:db.execute('ALTER TABLE projects ADD COLUMN urs_approved_revision INTEGER DEFAULT 0')
+        # Guided flow (flow.py): the constraints / architecture spec, and grill-down progress.
+        if 'constraints' not in project_columns:db.execute("ALTER TABLE projects ADD COLUMN constraints TEXT DEFAULT ''")
+        if 'flow' not in project_columns:db.execute("ALTER TABLE projects ADD COLUMN flow TEXT DEFAULT '{}'")
         artifact_columns={r['name'] for r in db.execute('PRAGMA table_info(artifacts)')}
         if 'reviewed' not in artifact_columns:db.execute('ALTER TABLE artifacts ADD COLUMN reviewed INTEGER DEFAULT 1')
         job_columns={r['name'] for r in db.execute('PRAGMA table_info(jobs)')}
@@ -92,6 +95,7 @@ def project(db,pid):
     row=db.execute('SELECT * FROM projects WHERE id=?',(pid,)).fetchone()
     if not row: raise LookupError('Project not found')
     result=dict(row);result['urs']=decode(result['urs'])
+    result['constraints']=decode(result.get('constraints')) or None;result['flow']=decode(result.get('flow'))
     return result
 
 def save_revision(db,pid,base,urs,rationale,approve=False):

@@ -8,6 +8,7 @@
     "build": "tsc -p frontend/tsconfig.json && vite build --config frontend/vite.config.ts",
     "test": ".venv/bin/python -m pytest backend/tests -q",
     "test:e2e": "node scripts/e2e.mjs",
+    "test:e2e:flow": "node scripts/e2e-flow.mjs",
     "types": ".venv/bin/python scripts/schema.py && openapi-typescript data/openapi.json -o frontend/src/schema.d.ts",
     "setup": "bash scripts/setup.sh"
   },

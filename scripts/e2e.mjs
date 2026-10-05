@@ -48,7 +48,8 @@ async function settleDialogs(){
   }
 }
 async function waitText(text,timeout=30000){step='wait for "'+text+'"';await page.waitForFunction(t=>document.body.innerText.includes(t),{timeout},text)}
-async function nav(label){await click(label);await sleep(600)}
+// The full SDLC pages sit in the collapsible "Full SDLC" sidebar group; open it when the page is not listed.
+async function nav(label){if(!await page.evaluate(l=>[...document.querySelectorAll('aside nav button')].some(b=>b.textContent.trim()===l),label))await click('Full SDLC');await click(label);await sleep(600)}
 async function until(label,check,timeout=30000){step=label;for(const end=Date.now()+timeout;Date.now()<end;await sleep(300))if(await check())return;throw new Error('Timed out: '+label)}
 const readiness=()=>api(`/projects/${pid}/readiness`);
 const accepted=async()=>{const runs=await api(`/projects/${pid}/code-factory/status`);return runs.gate};
@@ -119,8 +120,7 @@ try{
   await shot('04-backlog');
 
   // Implementation tasks, then the other deliverables.
-  for(const [menu,label] of [[null,'Implementation tasks'],['Other deliverables','Quality assurance'],['Other deliverables','Documentation'],['Other deliverables','Support handoff']]){
-    if(menu&&!await page.evaluate(l=>[...document.querySelectorAll('button')].some(b=>b.textContent.trim()===l&&b.offsetParent),label))await click(menu);
+  for(const label of ['Implementation tasks','Quality assurance','Documentation','Support handoff']){
     await nav(label);
     await click('Generate with AI');
     await waitText('Accept changes');

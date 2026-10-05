@@ -18,7 +18,18 @@ Without complete Azure OpenAI configuration, all manual editing, document upload
 
 On first launch select **Explore a fictional project**, or **Create your first project**. All demonstration identities and content are fictional; formal approver names remain empty.
 
-## Working through a project
+## Guided flow
+
+The sidebar's main line takes a project from requirements to a running app. There is no separate approval step anywhere on this path: you steer by answering questions and editing in place.
+
+1. **Functional spec.** Draft the URS as described below. **Continue to grill-down** saves and approves the spec, including a previewed AI iteration, and starts the first round.
+2. **Constraints.** This is the architecture spec: stack, frontend, storage, auth, deployment, compliance and coding standards. Grill-down does not ask about these choices, user stories respect them, and every coding agent builds within them. The recommended **Node web app** preset is applied automatically if you skip this page. That preset makes the Code Factory start from the runnable, zero-dependency scaffold in `templates/node-web`. With **Custom stack**, the factory starts from an empty repository.
+3. **Grill-down.** The AI asks short rounds of multiple-choice questions grounded in the spec and the constraints. Each answer becomes a binding decision in the decision register. Answering the last question of a round starts the next round, until nothing left would change the stories or the code (at most three rounds). **That's enough** skips the remaining questions.
+4. **User stories.** Epics and stories with Given/When/Then acceptance criteria are written from the spec, the constraints and your answers, and accepted as they are produced. Edit, add or delete a story in place, or ask the AI to rewrite the set. A detail the story writer would otherwise guess comes back to grill-down as a question.
+5. **Build.** One click plans implementation tasks from the stories. On the scaffold, each task is a vertical feature slice with an API route, a UI module and tests, in files no other task touches. Parallel coding agents then build them: each task is implemented, tested by a blind test author, checked, and merged. **Live preview** starts the merged app in the page; you can also open it in a new tab or in VS Code. **Run again** reuses the plan. **Re-plan & rebuild** plans again from the current stories, starting from a fresh scaffold; the previous run is kept beside it.
+
+The full controlled SDLC (Technical spec, Design, Backlog, Implementation tasks, QA, Documentation, Support handoff, Decisions and Agent runs) stays available under **Full SDLC** in the sidebar.
+
 
 1. Create a project with the system name/version, work ID and author.
 2. Start in **Draft URS**. Describe the system in the conversational drafting box, dictate instructions through Azure transcription, upload source files, or paste meeting transcripts and notes. Text-based PDF, DOCX, TXT and Markdown are extracted locally with page/paragraph references. PNG/JPEG files remain available as attachments. The upload area accepts multiple files and drag-and-drop; each confirmed source can be included in or excluded from the next AI request. Maximum upload size is 25 MB; OCR is not included.
@@ -49,6 +60,8 @@ Changing requirements or source evidence marks downstream work stale. Editing an
   - `ontology.py`: the decision register and deterministic arbitration.
   - `verifiers.py`: code checks and requirement lint.
   - `experiments.py`: A/B variants.
+  - `flow.py`: the guided flow (constraint presets, grill-down rounds, auto-accepted stories and build plans). `preview.py` runs the built app for the live preview.
+- `templates/node-web/`: the runnable starter app that the Code Factory builds into for the Node web app preset. `scripts/fixture_factory.py` and `scripts/fixture_app/` are the demo's scripted factory agents and the feature slices they write.
 - `templates/`: original logo extracted from the supplied PDF and a reconstructed Word template. The deterministic template builder preserves the header, ten URS sections, approval statements, table columns and confidentiality footer. Only the URS form was supplied. The Technical spec, Implementation tasks, QA, Documentation and Support handoff forms in `STAGE_TEMPLATES` reuse its page furniture with placeholder document numbers. `STAGE_TEMPLATES` lives in `backend/workspace/exporter.py` and is mirrored by `stageTemplates` in `frontend/src/main.tsx`. Replace the numbers and table columns when the real controlled forms arrive.
 - `data/`: local database, uploads, recordings, exports, generated schema and worker state. It is excluded from Git, as are `.env` and the virtual environment.
 
@@ -85,9 +98,11 @@ For backup, stop the application and copy the entire `data` folder. Copying only
 ```sh
 pnpm test                         # Deterministic API/workflow regression tests
 pnpm build                        # TypeScript and production build
-pnpm test:e2e                     # Isolated browser journey with deterministic AI
+pnpm test:e2e                     # Isolated browser journey with deterministic AI (full SDLC)
+pnpm test:e2e:flow                # Guided flow journey: spec → grill-down → stories → build → uses the built app in the preview
 pnpm types                        # Regenerate frontend API types
-node scripts/demo.mjs             # Parallel-agent demo on :5180 with a deterministic worker; no Azure calls
+node scripts/demo.mjs             # Demo on :5180 with deterministic AI and scripted factory agents that build a real app; no paid calls
+SDLC_FACTORY_BACKEND=claude-cli node scripts/demo.mjs  # Same demo, but real Claude Code agents build the app
 .venv/bin/python scripts/verify_exports.py  # Real Word/PDF/JSON + long-table pagination
 SDLC_LIVE_TEST=1 pnpm test          # Optional paid Azure OpenAI smoke test
 ```
