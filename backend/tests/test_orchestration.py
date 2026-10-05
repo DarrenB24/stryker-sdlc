@@ -793,3 +793,27 @@ def test_choosing_a_lettered_option_records_the_position_it_stands_for(client,pr
     assert chose['statement']=='Asset tag in the route, e.g. /api/instruments/{assetTag}.'
     assert len(chose['options'])==2  # the chosen option is not duplicated as a new one
     assert ontology.option_text([{'label':'30 days','description':'Why: audit window'}],'30 days')=='30 days'
+
+class ModelAgents(DeltaAgents):
+    """Analysts that also describe the logical model: the functional analyst owns a Request entity and an operation."""
+    def analyst(self,payload):
+        result=super().analyst(payload)
+        if payload['role']=='functional' and not payload.get('focus'):
+            result['data_model']=[{'name':'Request','description':'An operations request.','fields':[{'name':'status','type':'string','required':True}],'concern':'data','technical_requirement_ids':[]}]
+            result['operations']=[{'name':'Submit request','kind':'command','actor':'Requester','description':'Create a request.','inputs':[],'outputs':[],'errors':[],'entities':['Request'],'concern':'process','technical_requirement_ids':[]}]
+        return result
+
+def test_a_focused_refine_keeps_the_logical_model_it_was_not_asked_to_change(client,project):
+    prefix=f'/api/projects/{project["id"]}';agents=ModelAgents(blocking_idp=False)
+    client.post(prefix+'/orchestrations',json={'kind':'techspec'});drain(agents)
+    spec=lambda:next(a for a in ctx(client,project)['artifacts'] if a['stage']=='techspec')['draft']
+    assert [e['name'] for e in spec()['data_model']]==['Request'] and [o['name'] for o in spec()['operations']]==['Submit request']
+    client.post(prefix+'/readiness/coverage/fix');drain(agents)
+    assert [e['name'] for e in spec()['data_model']]==['Request'] and [o['name'] for o in spec()['operations']]==['Submit request']
+
+def test_analysts_are_told_the_structure_rules_and_stage_agents_keep_their_own_prompt(monkeypatch):
+    seen={}
+    monkeypatch.setattr(ai,'structured',lambda task,data,model,deployment='':seen.setdefault(model.__name__,task) and {'draft':{'title':'t','summary':'s'},'proposed_decisions':[],'applied_decisions':[]})
+    ai.generate('analyst',{'role':'functional','role_label':'functional and data analyst','concerns':['data'],'checklist':{'data':['Which records?']},'structure_rules':'STRUCTURE RULES HERE','urs':{}})
+    ai.generate('run_stage',{'stage':'design','urs':{}})
+    assert 'STRUCTURE RULES HERE' in seen['TechnicalAnalysis'] and 'functional and data analyst' not in seen['StageResult']

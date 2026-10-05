@@ -181,6 +181,8 @@ def validate_stage(draft,urs,tr_ids=(),stage=''):
     Links are optional, but a derived technical requirement must say why it is needed, and a QA
     test case verifies a requirement, so it can never be derived."""
     parsed=StageDraft.model_validate(draft).model_dump()
+    if stage!='techspec':
+        for key in ('data_model','relationships','operations','screens'):parsed[key]=[]
     ids={r['id'] for r in urs['user_requirements']+urs['non_functional_requirements']}
     for item in parsed['items']:
         if not set(item['requirement_ids'])<=ids: raise ValueError('A linked requirement no longer exists in the latest saved URS.')

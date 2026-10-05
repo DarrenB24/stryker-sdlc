@@ -15,7 +15,7 @@ Run kinds:
 """
 import hashlib, json, re
 from datetime import datetime
-from . import db, ai, service, ontology, verifiers, experiments, scheduler, contract
+from . import db, ai, service, ontology, verifiers, experiments, scheduler, contract, techspec_structures
 from .models import STAGES, CONCERNS, TechnicalAnalysis, StageResult, Critique
 
 # Declared inputs of each stage agent. Every stage also reads the technical specification (the hub).
@@ -192,12 +192,13 @@ def plan(conn,pid,value,create=True):
 def _plan_techspec(conn,pid,run_id,b,urs,roles,attempts,focus=()):
     evidence=ai.context(conn,pid,urs,EVIDENCE_LIMIT)
     previous=latest_techspec(conn,pid)
-    previous_items=db.decode(previous['draft']).get('items',[]) if previous else []
+    previous_draft=db.decode(previous['draft']) if previous else {}
+    previous_items=previous_draft.get('items',[])
     decisions=ontology.snapshot(conn,pid);ids=[]
     for role in roles:
         info=ontology.ANALYST_ROLES[role]
         variant=experiments.assign(conn,[f'analyst:{role}','analyst'],run_id) or {}
-        payload={'run_id':run_id,'baseline_id':b['id'],'role':role,'role_label':info['label'],'concerns':info['concerns'],'checklist':{c:ontology.CONCERN_INFO[c]['checklist'] for c in info['concerns']},'urs':urs,'evidence':evidence['evidence'],'questions_and_answers':evidence['questions_and_answers'],'decisions':decisions,'previous':[i for i in previous_items if i.get('concern') in info['concerns']],'repair_attempts':attempts,'variant':variant}
+        payload={'run_id':run_id,'baseline_id':b['id'],'role':role,'role_label':info['label'],'concerns':info['concerns'],'checklist':{c:ontology.CONCERN_INFO[c]['checklist'] for c in info['concerns']},'urs':urs,'evidence':evidence['evidence'],'questions_and_answers':evidence['questions_and_answers'],'decisions':decisions,'previous':[i for i in previous_items if i.get('concern') in info['concerns']],'repair_attempts':attempts,'variant':variant,'previous_structures':techspec_structures.previous_for_role(previous_draft,info['concerns']),'structure_rules':techspec_structures.structure_prompt(role)}
         if evidence.get('contract'):payload['contract']=evidence['contract']
         mine=[t for t in focus if role in t['roles']]
         if mine:
@@ -246,7 +247,7 @@ def run_task(kind,job,payload,generator):
     raise ValueError('Unknown run task '+kind)
 
 def _analyst(job,payload,generator):
-    check=lambda a:verifiers.run('analysis',analysis=a,urs=payload['urs'],role_concerns=payload['concerns'])
+    check=lambda a:verifiers.run('analysis',analysis=a,urs=payload['urs'],role_concerns=payload['concerns'],previous_ids=[i['id'] for i in payload.get('previous',[]) if i.get('id')])
     analysis,checks,repairs=_generate(job,'analyst',payload,generator,TechnicalAnalysis,check)
     def write(c):
         verifiers.store(c,job['project_id'],checks,job_id=job['id'],run_id=payload['run_id'])
@@ -294,17 +295,18 @@ def _dependency_results(c,job):
 
 def merge_requirements(analyses,urs_ids):
     """Deterministic fan-in: analysts own disjoint concerns, so TRs concatenate in role order and near-duplicates merge."""
-    items=[];dropped=[]
+    items=[];dropped=[];refs={}
     for r in analyses:
         for tr in r['analysis']['technical_requirements']:
             parents=sorted({p for p in tr.get('parent_ids',[]) if p in urs_ids})
             if not parents and not tr.get('rationale','').strip():dropped.append(tr.get('title') or tr.get('statement','')[:60]);continue
             item={'id':tr.get('id',''),'title':tr['title'],'description':tr['statement'],'requirement_ids':parents,'technical_requirement_ids':[],'acceptance_criteria':tr.get('acceptance_criteria',''),'expected_result':'','execution_status':'Not run','concern':tr['concern'],'derived':not parents,'rationale':tr.get('rationale',''),'verification_method':tr.get('verification_method','test'),'depends_on':[],'write_scope':[],'checks':[]}
             twin=next((x for x in items if verifiers.similar(x['description'],item['description'])>=0.9),None)
-            if twin:twin['requirement_ids']=sorted(set(twin['requirement_ids'])|set(parents));twin['derived']=not twin['requirement_ids'];continue
-            items.append(item)
+            if twin:twin['requirement_ids']=sorted(set(twin['requirement_ids'])|set(parents));twin['derived']=not twin['requirement_ids']
+            else:items.append(item)
+            if tr.get('ref'):refs[(r['role'],tr['ref'])]=twin or item
     order={c:i for i,c in enumerate(CONCERNS)}
-    return sorted(items,key=lambda i:order.get(i['concern'],99)),dropped
+    return sorted(items,key=lambda i:order.get(i['concern'],99)),dropped,refs
 
 def add_questions(c,pid,questions,origin,budget):
     """Rank clarification questions by impact and ask at most `budget`, never repeating a topic."""
@@ -342,7 +344,7 @@ def _integrate_techspec(c,job,payload):
     # A refinement carries the concerns nobody re-analysed; a full run replaces everything.
     full={r['role'] for r in analyses}==set(ontology.ANALYST_ROLES)
     carried=[] if full else [i for i in prev['items'] if i.get('concern') not in rerun and set(i.get('requirement_ids',[]))<=urs_ids]
-    merged,dropped=merge_requirements(analyses,urs_ids)
+    merged,dropped,refs=merge_requirements(analyses,urs_ids)
     for item in merged:
         # A regenerated requirement keeps its earlier ID instead of reappearing under a new one.
         twin=next((x for x in carried if verifiers.similar(x['description'],item['description'])>=0.9),None)
@@ -367,13 +369,18 @@ def _integrate_techspec(c,job,payload):
     open_issues+=[r['question'] for r in c.execute("SELECT question FROM questions WHERE project_id=? AND origin='techspec' AND status='open'",(pid,))]
     order={c:i for i,c in enumerate(CONCERNS)};number=lambda i:int(i['id'][3:]) if re.fullmatch(r'TR-\d+',i.get('id') or '') else 10**6
     items=sorted(carried+merged,key=lambda i:(order.get(i['concern'],99),number(i)))
+    items=service.issue_tr_ids(c,pid,items)
+    # A focused refine keeps every earlier element too and merges the analysts' changes on top, as for its TRs.
+    focused=bool(payload.get('focus_ids'))
+    structures,structure_notes=techspec_structures.merge_structures(analyses,refs,{i['id'] for i in items},previous=prev,rerun_concerns=() if focused else rerun,full=full and not focused)
     derived=sum(1 for i in items if not i['requirement_ids'])
     who=f'{len(analyses)} parallel analysts' if len(analyses)>1 else f'the {ontology.ANALYST_ROLES[analyses[0]["role"]]["label"]}' if analyses else 'no analysts'
     draft={'title':'Technical Requirements Specification','summary':f'Technical requirements derived from URS revision {b["revision"]} by {who}{" (refinement; other concerns carried over)" if carried else ""}: {len(items)} requirements, {derived} derived requirement{"s" if derived!=1 else ""} that need{"s" if derived==1 else ""} confirmation.','sections':sections,'items':items,
-           'assumptions':list(dict.fromkeys([a for a in prev.get('assumptions',[]) if carried]+[a for r in analyses for a in r['analysis']['assumptions']])),'open_issues':open_issues,'diagram':''}
+           'assumptions':list(dict.fromkeys([a for a in prev.get('assumptions',[]) if carried]+[a for r in analyses for a in r['analysis']['assumptions']])),'open_issues':open_issues,'diagram':'',**structures}
     aid,stale=service.store_artifact(c,pid,{'stage':'techspec','baseline_id':payload['baseline_id'],'upstream':[],'urs':urs},draft)
     stored=db.decode(c.execute('SELECT draft FROM artifacts WHERE id=?',(aid,)).fetchone()['draft'])
     checks=verifiers.run('techspec',draft=stored,urs=urs)
+    checks+=structure_notes
     checks+=[verifiers.verdict('coverage.concern_trigger','warn',f'{rid}: {why}, but the specification has no {concern} requirement.',rid,severity='major',blocking=False) for rid,concern,why in concern_gaps(urs,stored['items'])]
     checks+=[verifiers.verdict('merge.dropped','fail',f'Dropped "{title}": it had no valid parent requirement and no rationale.','techspec',blocking=False) for title in dropped]
     checks+=[verifiers.verdict('decisions.dissent','warn',f'{r["actor"]} proposed "{r["statement"]}" for {r["key"]}: {r["reason"]}.',r['key'],severity='minor') for r in arbitration['rejected']]
