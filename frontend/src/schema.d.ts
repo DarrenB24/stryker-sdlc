@@ -1589,6 +1589,67 @@ export interface components {
              */
             approve: boolean;
         };
+        /** Entity */
+        Entity: {
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Fields */
+            fields?: components["schemas"]["EntityField"][];
+            /**
+             * Concern
+             * @default data
+             * @enum {string}
+             */
+            concern: "scope" | "users_roles" | "process" | "data" | "integration" | "security" | "audit_compliance" | "performance" | "reliability" | "operations" | "usability" | "architecture" | "verification" | "delivery";
+            /** Technical Requirement Ids */
+            technical_requirement_ids?: string[];
+        };
+        /** EntityField */
+        EntityField: {
+            /** Name */
+            name: string;
+            /**
+             * Type
+             * @default string
+             * @enum {string}
+             */
+            type: "string" | "text" | "integer" | "decimal" | "boolean" | "date" | "datetime" | "duration" | "enum" | "reference" | "file";
+            /**
+             * Required
+             * @default false
+             */
+            required: boolean;
+            /**
+             * Unique
+             * @default false
+             */
+            unique: boolean;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Enum Values */
+            enum_values?: string[];
+            /**
+             * References
+             * @default
+             */
+            references: string;
+            /**
+             * Concern
+             * @default data
+             * @enum {string}
+             */
+            concern: "scope" | "users_roles" | "process" | "data" | "integration" | "security" | "audit_compliance" | "performance" | "reliability" | "operations" | "usability" | "architecture" | "verification" | "delivery";
+            /** Technical Requirement Ids */
+            technical_requirement_ids?: string[];
+        };
         /** EvidenceView */
         EvidenceView: {
             /** Id */
@@ -1842,6 +1903,81 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** Operation */
+        Operation: {
+            /** Name */
+            name: string;
+            /**
+             * Kind
+             * @default query
+             * @enum {string}
+             */
+            kind: "query" | "command" | "event";
+            /**
+             * Actor
+             * @default
+             */
+            actor: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Inputs */
+            inputs?: components["schemas"]["OperationParam"][];
+            /** Outputs */
+            outputs?: components["schemas"]["OperationParam"][];
+            /** Errors */
+            errors?: components["schemas"]["OperationError"][];
+            /** Entities */
+            entities?: string[];
+            /**
+             * Concern
+             * @default process
+             * @enum {string}
+             */
+            concern: "scope" | "users_roles" | "process" | "data" | "integration" | "security" | "audit_compliance" | "performance" | "reliability" | "operations" | "usability" | "architecture" | "verification" | "delivery";
+            /** Technical Requirement Ids */
+            technical_requirement_ids?: string[];
+        };
+        /** OperationError */
+        OperationError: {
+            /** Condition */
+            condition: string;
+            /** Response */
+            response: string;
+        };
+        /** OperationParam */
+        OperationParam: {
+            /** Name */
+            name: string;
+            /**
+             * Type
+             * @default string
+             * @enum {string}
+             */
+            type: "string" | "text" | "integer" | "decimal" | "boolean" | "date" | "datetime" | "duration" | "enum" | "reference" | "file";
+            /**
+             * Entity
+             * @default
+             */
+            entity: string;
+            /**
+             * Required
+             * @default true
+             */
+            required: boolean;
+            /**
+             * Many
+             * @default false
+             */
+            many: boolean;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+        };
         /** OrchestrationInput */
         OrchestrationInput: {
             /**
@@ -2057,6 +2193,36 @@ export interface components {
              */
             source_id: string;
         };
+        /** Relationship */
+        Relationship: {
+            /** From Entity */
+            from_entity: string;
+            /** To Entity */
+            to_entity: string;
+            /**
+             * Cardinality
+             * @enum {string}
+             */
+            cardinality: "one_to_one" | "one_to_many" | "many_to_many";
+            /**
+             * Required
+             * @default false
+             */
+            required: boolean;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Concern
+             * @default data
+             * @enum {string}
+             */
+            concern: "scope" | "users_roles" | "process" | "data" | "integration" | "security" | "audit_compliance" | "performance" | "reliability" | "operations" | "usability" | "architecture" | "verification" | "delivery";
+            /** Technical Requirement Ids */
+            technical_requirement_ids?: string[];
+        };
         /** Requirement */
         Requirement: {
             /**
@@ -2147,6 +2313,43 @@ export interface components {
             /** Priority */
             priority?: number | null;
         };
+        /** Screen */
+        Screen: {
+            /** Name */
+            name: string;
+            /**
+             * Purpose
+             * @default
+             */
+            purpose: string;
+            /**
+             * Actor
+             * @default
+             */
+            actor: string;
+            /** Shows */
+            shows?: string[];
+            /** Actions */
+            actions?: components["schemas"]["ScreenAction"][];
+            /**
+             * Concern
+             * @default process
+             * @enum {string}
+             */
+            concern: "scope" | "users_roles" | "process" | "data" | "integration" | "security" | "audit_compliance" | "performance" | "reliability" | "operations" | "usability" | "architecture" | "verification" | "delivery";
+            /** Technical Requirement Ids */
+            technical_requirement_ids?: string[];
+        };
+        /** ScreenAction */
+        ScreenAction: {
+            /** Label */
+            label: string;
+            /**
+             * Operation
+             * @default
+             */
+            operation: string;
+        };
         /** SemanticChange */
         SemanticChange: {
             /** Id */
@@ -2220,6 +2423,14 @@ export interface components {
              * @default
              */
             terraform: string;
+            /** Data Model */
+            data_model?: components["schemas"]["Entity"][];
+            /** Relationships */
+            relationships?: components["schemas"]["Relationship"][];
+            /** Operations */
+            operations?: components["schemas"]["Operation"][];
+            /** Screens */
+            screens?: components["schemas"]["Screen"][];
         };
         /** StageEdit */
         StageEdit: {
