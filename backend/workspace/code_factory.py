@@ -1,0 +1,501 @@
+"""Bridges the webapp's approved Design + Backlog into a real run of the
+`factory` package's multi-agent scheduler, against an EMPTY git repository -
+the tasks themselves build the whole project (repo layout, config files,
+README, .gitignore, source). The factory no longer imposes a fixed stack:
+earlier it scaffolded a React+Express+Postgres starting point, but that fought
+the generated tasks whenever the design described a different layout (e.g. a
+task planning `backend/`/`db/` while the scaffold had `server/`, or a task to
+"add a README" when one already existed - the implementer then had nothing
+real to do and produced test-only diffs the checker rejected). An empty repo
+lets whatever the design/backlog actually describes be built as-is.
+
+Simplifications made to fit this into one working, honestly-scoped slice:
+- On the backlog-text path only (no manifest yet, see below): no
+  dependency-mapper step is run, so those tasks have no ordering edges
+  between them (fine for a first draft pass - real cross-task ordering is
+  a later refinement, not needed to prove this pipeline out).
+- No build_command/test_command is wired up (nothing is installed, and the
+  stack is whatever the tasks build), so factory/gates.py's build/test gates
+  report 'not_configured' rather than actually compiling/running anything.
+
+Units ARE proposed and assigned (see run()) - an earlier version of this
+skipped that step to save time, and every single task came back
+'change_request' as a result: task_worker.py's planner is told "units you
+may touch: (none assigned)" when a task has no units, and correctly reads
+that as "nothing is in scope" rather than "unrestricted" - a real bug
+caught by actually running this live, not a hypothetical.
+
+Two task sources, chosen per run by readiness() (prefers the manifest):
+- The 'code' stage artifact (the orchestrator's Implementation tasks
+  manifest - see docs/agent-orchestration.md and orchestrator.task_manifest)
+  already carries depends_on, write_scope, acceptance_criteria and checks
+  per task, worked out by the parallel technical analysts and the level
+  gates. _load_manifest_tasks() turns those directly into factory tasks,
+  deps edges and one synthetic 'unit' per write-scope path (so two tasks
+  that touch the same path land in the same unit and graph.py's existing
+  conflict check catches them) - no units.propose()/task_units.assign()
+  LLM calls needed, and no safety classification is added here (units stay
+  safety_class=NULL, same as every other unit, per the existing fail-safe
+  default in graph.ready_tasks()).
+- The approved backlog's TASK: items (factory_backlog.load_tasks()), used
+  only when no accepted, non-stale manifest exists yet. This is the
+  original path: units.py/task_units.py (LLM-proposed architecture units)
+  and deps.py (LLM-proposed ordering) still run for it, unchanged.
+"""
+import json, os, sqlite3, subprocess
+from pathlib import Path
+from . import db as workspace_db
+
+def repo_dir(pid: str) -> Path:
+    return workspace_db.data_dir() / 'code-factory' / pid / 'repo'
+
+def factory_data_dir(pid: str) -> Path:
+    return workspace_db.data_dir() / 'code-factory' / pid / 'factory-data'
+
+def _git(repo_root: Path, *args):
+    return subprocess.run(['git', *args], cwd=repo_root, check=True, capture_output=True, text=True)
+
+def scaffold_and_commit(repo_root: Path, project_name: str) -> str:
+    """Create an EMPTY git repository - no stack, no files, just an initial
+    empty commit so there is a HEAD for the factory's per-task worktrees to
+    branch from. The tasks build everything (repo layout, config, README,
+    .gitignore, source) from scratch, matching whatever the design/backlog
+    describes rather than a fixed stack the factory imposes."""
+    repo_root.mkdir(parents=True, exist_ok=True)
+    _git(repo_root, 'init')
+    _git(repo_root, 'config', 'user.email', 'code-factory@stryker.local')
+    _git(repo_root, 'config', 'user.name', 'Code Factory')
+    # --allow-empty: a commit with an empty tree - worktrees need a HEAD, but the
+    # working tree starts with nothing, so the first tasks genuinely create the project.
+    _git(repo_root, 'commit', '--allow-empty', '-m', 'Empty repository; tasks build the project from scratch')
+    return subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=repo_root, capture_output=True, text=True).stdout.strip()
+
+def readiness(conn, pid: str) -> dict:
+    def latest_accepted(stage):
+        return conn.execute(
+            "SELECT stale FROM artifacts WHERE project_id=? AND stage=? AND status='accepted' "
+            "ORDER BY version DESC LIMIT 1", (pid, stage)).fetchone()
+    design = latest_accepted('design')
+    backlog_row = latest_accepted('backlog')
+    tasks_row = latest_accepted('code')
+    design_ready = bool(design) and not design['stale']
+    backlog_ready = bool(backlog_row) and not backlog_row['stale']
+    tasks_ready = bool(tasks_row) and not tasks_row['stale']
+    return {'ready': design_ready and (tasks_ready or backlog_ready),
+            'design_ready': design_ready, 'backlog_ready': backlog_ready, 'tasks_ready': tasks_ready}
+
+def _latest_accepted_code_artifact_id(conn, pid: str):
+    row = conn.execute(
+        "SELECT id FROM artifacts WHERE project_id=? AND stage='code' AND status='accepted' AND stale=0 "
+        "ORDER BY version DESC LIMIT 1", (pid,)).fetchone()
+    return row['id'] if row else None
+
+def _load_manifest_tasks(conn, pid: str):
+    """Shapes the orchestrator's task manifest into factory tasks, dependency
+    edges and synthetic write-scope units. Returns (tasks, edges, unit_rows,
+    task_units) where edges is [(task_id, depends_on_task_id), ...] and
+    task_units is {task_id: [unit_id, ...]}."""
+    from . import orchestrator
+    aid = _latest_accepted_code_artifact_id(conn, pid)
+    manifest = orchestrator.task_manifest(conn, pid, aid)
+    tasks, edges, task_units = [], [], {}
+    unit_rows_by_id = {}
+    known_ids = {'mf-' + item['id'] for item in manifest['tasks']}
+    for item in manifest['tasks']:
+        task_id = 'mf-' + item['id']
+        tasks.append({
+            'id': task_id,
+            'source_item_id': item['id'],
+            'backlog_text': _task_text(item),
+            'req_ids': list(item.get('requirement_ids') or []) + list(item.get('technical_requirement_ids') or []),
+        })
+        for dep in item.get('depends_on') or []:
+            dep_id = 'mf-' + dep
+            if dep_id in known_ids:
+                edges.append((task_id, dep_id))
+        unit_ids = []
+        for path in item.get('write_scope') or []:
+            unit_id = 'path:' + path
+            unit_ids.append(unit_id)
+            unit_rows_by_id.setdefault(unit_id, {'id': unit_id, 'name': path, 'file_globs': [_scope_to_glob(path)]})
+        task_units[task_id] = unit_ids
+    return tasks, edges, list(unit_rows_by_id.values()), task_units
+
+def _task_text(item: dict) -> str:
+    """The task as every role reads it. The first line stays the title (the
+    Code Factory panel shows it); acceptance criteria and checks follow the
+    description because the test author and checker judge against them -
+    without them the checker only had a title and a paragraph to go on."""
+    parts = [item.get('title') or item['id'], item.get('description') or '']
+    criteria = item.get('acceptance_criteria')
+    if isinstance(criteria, list):
+        criteria = '\n'.join(f'- {c}' for c in criteria if c)
+    if criteria:
+        parts.append('Acceptance criteria:\n' + criteria.strip())
+    checks = [c for c in item.get('checks') or [] if c]
+    if checks:
+        parts.append('Checks:\n' + '\n'.join(f'- {c}' for c in checks))
+    return '\n\n'.join(p for p in parts if p).replace('\n\n', '\n', 1)
+
+def _environment() -> str:
+    """What is actually installed where the factory runs the tests. Nothing
+    is installed into the repo, so tests have to use built-in runners."""
+    found = []
+    for label, cmd in (('Node.js', ['node', '--version']), ('Python', ['python3', '--version'])):
+        try:
+            out = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+            version = (out.stdout or out.stderr).strip()
+            if out.returncode == 0 and version:
+                found.append(f'{label} {version.lstrip("v").replace("Python ", "")}')
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return ('Runtime available for running tests: ' + (', '.join(found) or 'none detected') +
+            '. No packages are installed and there is no network access, database server or cloud '
+            'service: tests must run with the language\'s built-in test runner and standard library only '
+            '(for Node.js, `node --test` with node:test and node:assert; .ts files run directly through '
+            'Node type stripping when relative imports include the .ts extension and use only erasable '
+            'syntax, so no enums or parameter properties).')
+
+def _design_summary(conn, pid: str, limit: int = 6000) -> str:
+    row = conn.execute(
+        "SELECT draft FROM artifacts WHERE project_id=? AND stage='design' AND status='accepted' "
+        'ORDER BY version DESC LIMIT 1', (pid,)).fetchone()
+    if not row:
+        return ''
+    draft = json.loads(row['draft'] or '{}')
+    lines = [draft.get('title') or '', draft.get('summary') or '']
+    for section in draft.get('sections') or []:
+        heading = section.get('term') or section.get('heading') or section.get('title') or ''
+        body = section.get('definition') or section.get('body') or section.get('content') or ''
+        if heading or body:
+            lines.append(f'{heading}: {body}'.strip(': '))
+    text = '\n'.join(l for l in lines if l).strip()
+    return text[:limit] + (' [truncated]' if len(text) > limit else '')
+
+def _binding_decisions(conn, pid: str, limit: int = 4000) -> str:
+    from . import ontology
+    lines = [f"- {d['ref']} {d['key']}: {d['statement']}" for d in ontology.snapshot(conn, pid)
+             if d['status'] in ontology.BINDING and d.get('statement')]
+    text = '\n'.join(lines)
+    return text[:limit] + ('\n[truncated]' if len(text) > limit else '')
+
+def project_context(conn, pid: str) -> str:
+    """Shared by every factory role, so independently working agents start
+    from the same stack, design and decisions instead of each picking its own."""
+    parts = ['PROJECT CONTEXT', _environment()]
+    design = _design_summary(conn, pid)
+    if design:
+        parts.append('Accepted design (summary; the architecture every task builds into):\n' + design)
+    decisions = _binding_decisions(conn, pid)
+    if decisions:
+        parts.append('Binding decisions (follow these; do not re-decide them):\n' + decisions)
+    return '\n\n'.join(parts)
+
+def _scope_to_glob(path: str) -> str:
+    """A write_scope entry is either a directory ('backend/auth/') or a specific file
+    ('backend/api/routes.py'). The factory's write allowlist matches with fnmatch against repo-
+    RELATIVE paths (no leading slash), where a bare directory path never matches a file inside it -
+    'backend/auth/' does NOT match 'backend/auth/mw.js'. A directory must become a recursive glob so
+    the implementer can actually create files in it; without this, every write was silently rejected
+    and tasks produced test-only diffs. (fnmatch's '*' spans '/', so 'backend/auth/**' matches files
+    at any depth.) Leading slashes (the manifest writes '/frontend/', '/README.md') are stripped so
+    the pattern is repo-relative like the paths it is matched against."""
+    p = path.strip().lstrip('/')
+    if any(ch in p for ch in '*?['):
+        return p  # already a glob
+    if p.endswith('/'):
+        return p + '**'
+    last = p.rsplit('/', 1)[-1]
+    if '.' in last:
+        return p  # a specific file
+    return p.rstrip('/') + '/**'
+
+async def _prepare(cfg, root, head, tasks: list[dict]):
+    """Real architecture-unit proposal + task/unit assignment against the
+    scaffolded repo, then the tasks and edges the scheduler needs. Two
+    extra Azure calls total (one per step, not per task)."""
+    from factory import db as factory_db, backlog as factory_backlog, units, task_units
+
+    with factory_db.connect() as fconn:
+        factory_backlog.save(fconn, tasks)
+
+    run_id = factory_db.uid()
+    proposed_units, _uncovered = await units.propose(run_id, cfg, root, head)
+    with factory_db.connect() as fconn:
+        units.save(fconn, proposed_units)
+
+    unit_dicts = [{'id': u.id, 'name': u.name, 'description': u.description} for u in proposed_units]
+    task_dicts = [{'id': t['id'], 'backlog_text': t['backlog_text'], 'req_ids': t['req_ids']} for t in tasks]
+    assignments = await task_units.assign(run_id, cfg, task_dicts, unit_dicts)
+    with factory_db.connect() as fconn:
+        for t in tasks:
+            factory_backlog.set_units(fconn, t['id'], assignments.get(t['id'], []))
+
+def _prepare_from_manifest(tasks: list[dict], edges: list[tuple], unit_rows: list[dict], task_units_map: dict):
+    """No-LLM counterpart to _prepare(): the manifest already supplies
+    dependencies and write scopes, so this just writes them in - deps.py's
+    and units.py's LLM-proposal steps are skipped for this run (they stay
+    available, unchanged, for the no-manifest backlog path above)."""
+    from factory import db as factory_db, backlog as factory_backlog, deps as factory_deps
+
+    with factory_db.connect() as fconn:
+        factory_backlog.save(fconn, tasks)
+        for u in unit_rows:
+            fconn.execute(
+                'INSERT INTO units(id, name, description, file_globs, safety_class, status, source, created_at) '
+                "VALUES(?,?,?,?,NULL,'pending_human_approval','task_manifest_write_scope',?) "
+                # DO UPDATE the file_globs (not DO NOTHING): a re-run must pick up corrected globs
+                # rather than keeping a prior run's stale ones. safety_class/status are left alone.
+                'ON CONFLICT(id) DO UPDATE SET file_globs=excluded.file_globs, name=excluded.name',
+                (u['id'], u['name'], 'Write scope from the implementation tasks manifest', factory_db.dump(u['file_globs']), factory_db.now()))
+        for task_id, unit_ids in task_units_map.items():
+            factory_backlog.set_units(fconn, task_id, unit_ids)
+        edge_objs = [factory_deps.DependencyEdge(task_id=t, depends_on_task_id=d, source='task_manifest') for t, d in edges]
+        factory_deps.save(fconn, edge_objs)
+
+def run(pid: str) -> dict:
+    """Runs inside workspace/worker.py's single-job loop - blocking here is
+    the same model every other job kind already uses. Real Azure calls
+    throughout (factory/provider.py's AzureBackend reuses workspace/ai.py's
+    same configured deployment)."""
+    import asyncio
+    from factory import db as factory_db, backlog as factory_backlog, scheduler, config as factory_config
+
+    with workspace_db.connect() as conn:
+        p = workspace_db.project(conn, pid)
+        gate = readiness(conn, pid)
+        if not gate['ready']:
+            raise ValueError('Design must be approved, and either the Implementation tasks manifest or the Backlog must be approved (and not stale), before starting the code factory.')
+        shared_context = project_context(conn, pid)
+        if gate['tasks_ready']:
+            manifest_tasks, manifest_edges, manifest_units, manifest_task_units = _load_manifest_tasks(conn, pid)
+            tasks = manifest_tasks
+        else:
+            manifest_edges = None
+            tasks = factory_backlog.load_tasks(conn, pid)
+    if not tasks:
+        raise ValueError('No schedulable tasks were found: the Implementation tasks manifest and the approved backlog are both empty.')
+
+    root = repo_dir(pid)
+    if (root / '.git').exists():
+        head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=root, capture_output=True, text=True).stdout.strip()
+    else:
+        head = scaffold_and_commit(root, p['system_name'])
+
+    os.environ['FACTORY_DATA_DIR'] = str(factory_data_dir(pid))
+    factory_db.init()
+    with factory_db.connect() as fconn:
+        # A task can only be legitimately 'running' while a run_ready_tasks() call
+        # is executing - this is the only place that starts one, and it isn't
+        # running yet. Any 'running' row here is orphaned from a run that crashed
+        # (e.g. one task's Azure call timed out and, before the scheduler fix,
+        # took the whole run down with it) - put it back to 'pending' and drop
+        # its stale unit locks so it's picked up again instead of stuck forever.
+        stuck = [r['id'] for r in fconn.execute("SELECT id FROM tasks WHERE status='running'")]
+        for task_id in stuck:
+            fconn.execute("UPDATE tasks SET status='pending', updated_at=? WHERE id=?", (factory_db.now(), task_id))
+            fconn.execute('DELETE FROM locks WHERE task_id=?', (task_id,))
+
+    cfg_data = json.loads(factory_config.DEFAULT_PATH.read_text())
+    cfg_data['target_repo'] = {'kind': 'local_path', 'path': str(root)}
+    cfg_data['limits']['max_parallel'] = 2
+    # cohort_size=1 (default is 5): these projects have no safety classification, so every unit is
+    # treated as the strict path where a dependent waits for its dependency to be CERTIFIED (not just
+    # merged), and certification only runs when a cohort of N merges closes. With a dependency chain
+    # (TASK-002 needs TASK-001 certified, etc.) and N=5, the chain deadlocks: nothing past the first
+    # mergeable task can ever start, because 5 tasks can't merge while each waits on the previous being
+    # certified. Certifying after every single merge keeps certification in step with the chain.
+    cfg_data['limits']['cohort_size'] = 1
+    # SDLC_FACTORY_BACKEND=claude-cli runs every role through the Claude Code CLI instead of the
+    # Azure deployment (factory/provider.py's role-scoped ClaudeCLI* backends); SDLC_FACTORY_MODEL
+    # picks its model (e.g. 'sonnet'), otherwise the CLI's own default.
+    if os.getenv('SDLC_FACTORY_BACKEND', '').strip() == 'claude-cli':
+        from factory.provider import CLAUDE_CLI_ROLE_PROVIDERS
+        for name, role in cfg_data['roles'].items():
+            role.update(provider=CLAUDE_CLI_ROLE_PROVIDERS[name], model=os.getenv('SDLC_FACTORY_MODEL', '').strip() or None)
+    cfg_data['project_context'] = shared_context
+    cfg = factory_config.Config(cfg_data, factory_config.DEFAULT_PATH)
+
+    if manifest_edges is not None:
+        _prepare_from_manifest(tasks, manifest_edges, manifest_units, manifest_task_units)
+    else:
+        asyncio.run(_prepare(cfg, root, head, tasks))
+    results = asyncio.run(scheduler.run_ready_tasks(cfg, root, head, build_command=None, test_command=None, max_parallel=2))
+    show_merged_code(root)
+    return {task_id: verdict.result for task_id, verdict in results.items()}
+
+def status(pid: str) -> dict:
+    """Read-only status for polling - reads the sqlite file directly rather
+    than going through factory/db.py, which picks its path from a process-
+    global env var; a GET request running concurrently with another
+    project's run() must not race that mutation."""
+    fdir = factory_data_dir(pid)
+    db_path = fdir / 'factory.sqlite3'
+    if not db_path.exists():
+        return {'started': False, 'tasks': [], 'repo_path': str(repo_dir(pid))}
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    try:
+        tasks = [dict(r) for r in conn.execute(
+            'SELECT id, backlog_text, status, retries FROM tasks ORDER BY created_at')]
+        merged = {r['task_id'] for r in conn.execute('SELECT task_id FROM merges')}
+        latest = {}
+        for r in conn.execute('SELECT task_id, findings FROM verdicts ORDER BY task_id, attempt'):
+            latest[r['task_id']] = json.loads(r['findings'] or '[]')  # ascending attempt -> last wins
+    finally:
+        conn.close()
+    for t in tasks:
+        t['merged'] = t['id'] in merged
+        # Why the latest attempt failed (blocking) and what a reviewer may still want to read
+        # (advisory, never blocks - see factory/review_policy.py). Verdicts saved before
+        # severity existed have none, and every finding blocked then.
+        findings = latest.get(t['id'], [])
+        t['blocking'] = [f"{f.get('criterion', '')}: {f.get('observed', '')}"[:300]
+                         for f in findings if f.get('severity', 'blocking') == 'blocking']
+        t['advisory'] = [f"{f.get('criterion', '')}: {f.get('observed', '')}"[:300]
+                         for f in findings if f.get('severity') == 'advisory']
+    return {'started': True, 'tasks': tasks, 'repo_path': str(repo_dir(pid))}
+
+def list_human_items(pid: str) -> list[dict]:
+    """Everything currently waiting on a person: an open change request (the
+    planner refused to guess) and any task that exhausted its retry cap
+    (escalated). Each carries enough of the real reason to actually answer
+    it, not just a status label."""
+    db_path = factory_data_dir(pid) / 'factory.sqlite3'
+    if not db_path.exists():
+        return []
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    try:
+        items = []
+        for r in conn.execute(
+                "SELECT cr.id as cr_id, cr.task_id, cr.reason, t.backlog_text FROM change_requests cr "
+                "JOIN tasks t ON t.id=cr.task_id WHERE cr.status='open' ORDER BY cr.created_at"):
+            items.append({'kind': 'change_request', 'task_id': r['task_id'],
+                          'title': r['backlog_text'].split('\n')[0], 'reason': r['reason']})
+        for r in conn.execute("SELECT id, backlog_text FROM tasks WHERE status='escalated' ORDER BY updated_at"):
+            latest = conn.execute('SELECT findings FROM verdicts WHERE task_id=? ORDER BY attempt DESC LIMIT 1',
+                                   (r['id'],)).fetchone()
+            findings = json.loads(latest['findings']) if latest and latest['findings'] else []
+            reason = ' · '.join(f"{f.get('criterion', '')}: {f.get('observed', '')}" for f in findings
+                                if f.get('severity', 'blocking') == 'blocking')[:600]
+            items.append({'kind': 'escalated', 'task_id': r['id'], 'title': r['backlog_text'].split('\n')[0],
+                          'reason': reason or 'Exceeded the retry cap; no findings were recorded.'})
+    finally:
+        conn.close()
+    return items
+
+def resolve_human_item(pid: str, task_id: str, answer: str) -> dict:
+    """A human answers a change request or an escalation. The task goes
+    back to 'pending' with a fresh retry budget and the answer attached, so
+    the very next planner attempt reads it (task_worker.py's _context_pack)
+    instead of hitting the exact same wall again."""
+    answer = answer.strip()
+    if not answer:
+        raise ValueError('Enter an answer before sending it back to the factory.')
+    os.environ['FACTORY_DATA_DIR'] = str(factory_data_dir(pid))
+    from factory import db as factory_db
+    factory_db.init()
+    with factory_db.connect() as conn:
+        row = conn.execute('SELECT status FROM tasks WHERE id=?', (task_id,)).fetchone()
+        if not row:
+            raise LookupError('Task not found.')
+        if row['status'] not in ('change_request', 'escalated'):
+            raise ValueError('This task is not currently waiting on a human answer.')
+        conn.execute("UPDATE change_requests SET status='resolved' WHERE task_id=? AND status='open'", (task_id,))
+        conn.execute("UPDATE tasks SET status='pending', retries=0, human_note=?, updated_at=? WHERE id=?",
+                     (answer, factory_db.now(), task_id))
+    return {'task_id': task_id, 'status': 'pending'}
+
+def retry_task(pid: str, task_id: str) -> dict:
+    """Manually resets one task back to 'pending' with a fresh retry budget
+    and drops any lock it holds, regardless of why it's stuck (a bad merge,
+    a crashed worker that left it 'running', a failed check, or anything
+    else) - unlike resolve_human_item(), this doesn't require an answer, so
+    it also covers tasks that aren't waiting on one. The next Code Factory
+    run (or the current one, if a run_ready_tasks() loop is still polling)
+    picks it up. Lets a single stuck task be retried without restarting the
+    whole run."""
+    os.environ['FACTORY_DATA_DIR'] = str(factory_data_dir(pid))
+    from factory import db as factory_db
+    factory_db.init()
+    with factory_db.connect() as conn:
+        row = conn.execute('SELECT status FROM tasks WHERE id=?', (task_id,)).fetchone()
+        if not row:
+            raise LookupError('Task not found.')
+        if row['status'] == 'merged':
+            raise ValueError('This task already merged; there is nothing to retry.')
+        if row['status'] == 'pending':
+            raise ValueError('This task is already queued to run.')
+        conn.execute("UPDATE change_requests SET status='resolved' WHERE task_id=? AND status='open'", (task_id,))
+        conn.execute("UPDATE tasks SET status='pending', retries=0, updated_at=? WHERE id=?", (factory_db.now(), task_id))
+        conn.execute('DELETE FROM locks WHERE task_id=?', (task_id,))
+    return {'task_id': task_id, 'status': 'pending'}
+
+def cancel_task(pid: str, task_id: str) -> dict:
+    """Permanently drop a task from this run without answering it. Unlike
+    retry_task/resolve_human_item (which put a task back to 'pending'), this
+    sets it to 'cancelled' - graph.ready_tasks() only ever schedules
+    'pending', so a cancelled task is never run again and leaves the
+    'needs a human' list. For a task the factory can't build at all (e.g. it
+    targets a stack this run didn't scaffold), where answering it would only
+    make the agent guess. Already-merged work is kept."""
+    os.environ['FACTORY_DATA_DIR'] = str(factory_data_dir(pid))
+    from factory import db as factory_db
+    factory_db.init()
+    with factory_db.connect() as conn:
+        row = conn.execute('SELECT status FROM tasks WHERE id=?', (task_id,)).fetchone()
+        if not row:
+            raise LookupError('Task not found.')
+        if row['status'] == 'merged':
+            raise ValueError('This task already merged; it cannot be cancelled.')
+        conn.execute("UPDATE change_requests SET status='resolved' WHERE task_id=? AND status='open'", (task_id,))
+        conn.execute("UPDATE tasks SET status='cancelled', updated_at=? WHERE id=?", (factory_db.now(), task_id))
+        conn.execute('DELETE FROM locks WHERE task_id=?', (task_id,))
+    return {'task_id': task_id, 'status': 'cancelled'}
+
+def show_merged_code(repo_root: Path) -> dict:
+    """Fast-forward the repo's own checked-out branch to the integration branch. Merges only
+    move the factory-integration ref (the work happens in separate worktrees), so without this
+    the repo folder stays at the empty first commit and looks as if nothing was produced.
+    Fast-forward only: if someone committed in the folder by hand, report it, don't overwrite."""
+    has_integration = subprocess.run(['git', 'rev-parse', '--verify', '--quiet', 'factory-integration'],
+                                     cwd=repo_root, capture_output=True, text=True).returncode == 0
+    if not has_integration:
+        return {'synced': False, 'error': 'Nothing has merged yet.'}
+    result = subprocess.run(['git', 'merge', '--ff-only', 'factory-integration'], cwd=repo_root,
+                            capture_output=True, text=True)
+    if result.returncode != 0:
+        return {'synced': False, 'error': (result.stderr or result.stdout).strip()[-500:]}
+    return {'synced': True}
+
+VSCODE_CLI_CANDIDATES = [
+    '/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code',
+    str(Path.home() / 'Applications/Visual Studio Code.app/Contents/Resources/app/bin/code'),
+]
+
+def _vscode_command() -> list[str]:
+    """`code` on PATH, else the CLI inside the macOS app bundle (installing the shell command is
+    an optional VS Code step), else macOS `open`."""
+    import shutil
+    found = shutil.which('code') or next((c for c in VSCODE_CLI_CANDIDATES if Path(c).exists()), None)
+    if found:
+        return [found]
+    if shutil.which('open'):
+        return ['open', '-a', 'Visual Studio Code']
+    raise FileNotFoundError("VS Code's 'code' command was not found. In VS Code, run "
+                            "'Shell Command: Install code command in PATH'.")
+
+def open_in_vscode(pid: str) -> dict:
+    path = repo_dir(pid)
+    if not path.exists():
+        raise LookupError('The code factory repo does not exist yet.')
+    sync = show_merged_code(path)
+    try:
+        subprocess.run([*_vscode_command(), str(path)], check=True, capture_output=True, timeout=20, text=True)
+    except Exception as e:
+        return {'opened': False, 'error': str(e)}
+    result = {'opened': True, 'path': str(path)}
+    if not sync['synced']:
+        result['warning'] = sync['error']
+    return result

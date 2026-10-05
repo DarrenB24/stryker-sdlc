@@ -1,0 +1,296 @@
+# Coding factory — open items
+
+Tracked here rather than only in commit messages/chat, so anyone picking this
+up later (including a future session) doesn't have to reconstruct it. Update
+this file whenever a phase closes out a gap or opens a new one.
+
+## Temporary relaxation — make this strict again before trusting the output
+
+- **The task planner is currently allowed to guess.** `task_worker.py`'s
+  `PLAN_SYSTEM` originally required `needs_change_request: true` for *any*
+  ambiguity in a task's text — "do not guess your way past it." On request
+  (Sep 25, 2026), that was relaxed for now: an under-specified detail (an
+  exact schema, field, validation rule, etc.) gets a stated assumption and
+  a plan proceeds anyway, rather than stopping for a human. This was a live
+  problem, not theoretical — a real 56-task run against a real AI-generated
+  backlog came back 100% `change_request` once genuine architecture units
+  were in place, because the tasks themselves didn't specify things like a
+  DB schema.
+- **Why this matters:** the whole point of "enforce rules in code, not
+  prompts" (build plan) was that an LLM's restraint is not something to
+  rely on. This relaxation is exactly the opposite — it deliberately trades
+  away that restraint for a faster, less-blocked first pass. Every
+  assumption an implementer makes here is invisible to review unless
+  someone reads the diff/plan text; nothing routes it to a human by
+  construction anymore.
+- **To revert:** put back the original instruction — ambiguous task text
+  gets `needs_change_request: true`, not a guess — once there's an actual
+  need for that rigor (e.g. real safety-classified units, or QA asking for
+  it). `test_an_ambiguous_task_raises_a_change_request_instead_of_guessing`
+  (`tests/test_factory_task_worker.py`) still passes either way — it mocks
+  the model's reply directly, so it only proves the code correctly handles
+  a `needs_change_request: true` response, not that the model is likely to
+  send one. That test is not a substitute for reverting the prompt.
+
+- **The checker only fails a task on blocking findings.** `configs/default.json`
+  → `review_policy.mode: "functional"` (Oct 1, 2026, on request: tasks kept
+  failing over nitpicks and nothing merged). Before this, *any* finding of any
+  kind failed a task, and a live checker almost always returns at least one
+  (missing error middleware, an accessibility note, "also exported a constant").
+  Three retries later the task escalated, and every task depending on it waited
+  forever. `review_policy.py` now gives each finding a severity:
+  - Always blocking: build/test failures, the new `syntax` gate (changed
+    `.py`/`.json`, and `.js` when `node` is on PATH, must parse), and writes
+    outside a task's write scope.
+  - Checker findings: blocking only when the code wouldn't run or a behavior the
+    task explicitly asks for is missing or wrong. Everything else is advisory.
+    If the model omits a severity, `gap`/`contract_violation` block and the
+    other kinds don't.
+  - A new dependency manifest is advisory, not a failure. The tasks build the
+    project from an empty repo, so its first `package.json` is part of the job.
+    This is a real loosening of "any new dependency is blocked": it still has
+    to be reviewed by a human before release (it's in each verdict's findings).
+  - The integration checker follows the same rule, so an advisory finding no
+    longer pauses merges or spawns a fix task.
+  Advisory findings are saved with the verdict, shown in the Code Factory panel,
+  and not fed back to retries. **To revert:** set `review_policy.mode` to
+  `"strict"` (also the behavior when `review_policy` is absent).
+  `scripts/factory_cereal2.py --mode strict|functional` shows both side by side
+  offline.
+
+## Fixed: dependent tasks started from the empty repo
+
+Every task's worktree used to be created from the run's original base commit,
+which for the Code Factory is the empty initial commit. A task that depends on
+the scaffold task never had the scaffold's code in its checkout, however long it
+waited for that dependency to merge and certify, so it failed on every retry.
+`scheduler.launch()` now starts each task from the current integration head.
+Covered by `test_a_dependent_task_starts_from_the_code_its_dependency_merged`.
+
+## Fixed: the generated tests were never run
+
+The Code Factory passes no `test_command`, so the `tests` gate was always
+`not_configured` and the checker predicted test failures by reading the diff.
+In a live 16-task Azure run (Oct 1, 2026) that alone escalated the foundation
+task after 3 attempts with no real defect. Now:
+
+- The planner returns a per-task `test_command` (`ChangePlan.test_command`)
+  that needs nothing installed, such as `node --test <files>` or
+  `python3 -m unittest <module>`. If it gives none but the test author wrote
+  test files, `task_worker.fallback_test_command()` runs those anyway, so a
+  failing test can't be merged unrun.
+- The test author is told which command will run its tests.
+- The checker sees the contract, the real test output, and the task's
+  acceptance criteria and checks (now part of `backlog_text` for manifest
+  tasks). It's told to take executed results at face value.
+- Every role gets `config.project_context`, set by `workspace/code_factory.py`:
+  the runtime environment, the accepted design summary and the binding
+  decisions. Independently working agents then start from the same stack.
+
+Follow-ups, same day:
+- **The test author has no shell.** With `run_command` it could `cat` the
+  implementer's worktree next door. It now has only `write_file`, for test
+  files; the factory runs its tests.
+- **Tests must fail before the change.** The test author's worktree (the old
+  code plus its tests) runs the test command first. If the tests already pass
+  there, gate `tests_fail_before_change` is `advisory`, or `fail` in strict
+  mode, with a `test_defect` finding.
+- **The checker reports per acceptance criterion** (`criteria`: met, missing
+  or untested). `missing` blocks; `untested` is advisory.
+- **Test defects are routed to the test author.** For a failed test, the
+  checker says whether the code or the test is at fault (`kind: test_defect`).
+  On a retry `verdict.prior_findings(for_tests=True)` goes to the test author.
+  The planner and implementer get only the code findings, plus a note not to
+  bend code to fit the rejected tests.
+
+The rerun after these changes merged the foundation task and its dependents on
+their first attempts with tests actually executed. Two things remain:
+- The first escalation was genuine: an Azure timeout, a real bug a test caught,
+  and a design-versus-environment conflict (the Design names Azure SQL, while
+  the test environment has no database).
+- The planner's `test_command` is model-written shell, run with the same trust
+  as `run_command`. Neither is contained beyond the worktree's working
+  directory.
+
+## Blocked on a human/QA decision — do not default these
+
+- **Safety class approval.** Every unit `units.py` proposes lands with
+  `safety_class = NULL`, `status = 'pending_human_approval'`. Nothing in the
+  factory assigns A/B/C — that's a risk-based (ISO 14971) determination for a
+  human, never the model. Until units are classified, `graph.ready_tasks()`
+  treats every task as Class B/C-strict (the slow, safe path) by construction.
+- **Coverage/mutation thresholds** (`configs/default.json` →
+  `safety_class_policy.*.coverage_min` / `mutation_min`). `config.py` raises
+  `ConfigError` rather than guessing whenever something tries to read one of
+  these before QA sets it. Consequences of this staying unset:
+  - `gates.py`'s coverage and mutation-score gates report
+    `skipped_no_threshold_set`, never pass/fail.
+  - **Mutation testing for Class B/C is effectively unbuilt** — Phase 3 called
+    for it, but there's nothing to gate on and no way to verify a real
+    mutation-testing integration live without a real threshold and a real
+    target codebase's test suite to run it against. Revisit once QA gives
+    numbers and a real target repo exists.
+- **Cohort size / cohort close policy** — defaulted (`cohort_size: 5`,
+  `cohort_close_policy: "count"`) per go-ahead on Sep 24, 2026, but this really
+  depends on how long the eventual target repo's full test suite takes to
+  run. Treat the default as a placeholder to revisit once there's a real
+  suite to time, not a considered number.
+
+## Swapping in a CLI agent (Claude Code, Codex CLI, ...) instead of the API
+
+Added Sep 25, 2026, on request, so the factory can later use a CLI coding
+agent for some or all roles instead of the raw Azure API. `provider.py` now
+defines two backend interfaces instead of one:
+
+- `ToolCallingBackend` — a raw model API (AzureBackend is the only one
+  implemented). `agent.py` owns the tool loop itself: it executes each call
+  and feeds the result back, turn by turn.
+- `DelegatingBackend` — a CLI coding agent that runs its *own* internal tool
+  loop against a working directory and hands back one final report.
+  `agent.py` doesn't execute anything for this kind; it just calls
+  `backend.run(cwd, task)` once.
+
+`agent.run_agent()` is the only place that inspects which kind a role's
+`provider` resolves to (checked in this session by
+`test_role_modules_never_choose_the_backend_kind_themselves`) — no role
+module (`units.py`, `task_worker.py`, `test_author.py`, `checker.py`, ...)
+imports either interface or knows which kind ran. Swapping a role to a CLI
+agent later is: implement a `DelegatingBackend` subclass, register it via
+`provider.register_backend(name, cls)`, and change that role's `"provider"`
+in `configs/default.json`. `provider.ClaudeCLIBackend` is a **reference
+template only** — plausible headless-mode flags (`-p`, `--output-format
+json`, `--permission-mode bypassPermissions`, `--allowedTools`), not
+registered in `BACKENDS` by default, and never actually invoked (spawning a
+real nested CLI agent from in here wasn't appropriate to test). Verify its
+exact flags/output shape against the installed CLI version before opting a
+role into it. A Codex CLI equivalent doesn't exist yet at all.
+
+What changes about the safety guarantees when a role moves to a
+`DelegatingBackend`, and what doesn't:
+
+- **Still solid, unconditionally:** the test author's blindness. Its
+  worktree is a separate checkout from *before* the implementer's diff
+  exists — there's nothing to read regardless of what tools the backend
+  has, because the diff isn't physically present yet, not because we
+  withheld a `read_file` tool.
+- **Weaker unless backed up — and now backed up:** the implementer's
+  per-unit file allowlist and "test author may only write test files" were
+  enforced by `tools.py`'s `write_file` wrapper refusing the call. A
+  delegating backend's own file tools never go through that wrapper at
+  all. `worktree.allowlist_violations()` and the rewritten
+  `test_author.changed_test_files()` are the backend-agnostic backstop:
+  they check what actually changed on disk *after* the agent finishes,
+  regardless of which kind ran, and `task_worker.run_task()` now always
+  calls both and turns a violation into a `contract_violation` finding
+  rather than trusting either backend's restraint. Verified by directly
+  simulating a bypassing write (straight to `cwd`, skipping `tools.py`
+  entirely) in `test_an_out_of_scope_write_that_bypasses_the_tool_wrapper_is_still_caught`.
+- **Weaker, not backed up yet:** per-turn provenance. A delegating run logs
+  one entry for the whole call, not a step-by-step trace — there's no
+  per-turn boundary to log. Token/cost accounting from the CLI's own JSON
+  output also isn't parsed into provenance yet.
+- A role calling a `DelegatingBackend` must be given a `cwd`
+  (`agent.run_agent(..., cwd=worktree_path)`); the read-only planner step,
+  the implementer, and the test author all pass one today. The pure-text
+  roles (`task_unit_assigner`, `dependency_mapper`, `per_task_checker`,
+  `integration_checker`) don't have a natural worktree and would need a
+  scratch directory if ever pointed at a delegating backend — not built,
+  since none of them need file access today.
+
+## Known, accepted gap
+
+- **"Different model/vendor" independence is not real yet.** The build plan
+  wants the checker (and ideally the test author) on a different model than
+  the implementer — same idea as a second reviewer who doesn't share the
+  first reviewer's blind spots. Everything currently points at the same
+  Azure OpenAI deployment (`configs/default.json` → every role's `provider:
+  "azure"`). The provider adapter (`provider.py`) is shaped so a second
+  vendor is an addition, not a rewrite, but until one is actually approved
+  and wired in, don't describe this factory's verification as fully
+  independent — it isn't, on this specific axis.
+- **GitHub-link target repo was deferred, not built.** `config.py`'s
+  `target_repo_path()` only supports `kind: "local_path"` and raises for
+  anything else. If a GitHub-link target is ever wanted, that's new code, not
+  a config flip.
+- **No real target codebase chosen yet.** `target_repo.path` in
+  `configs/default.json` is still `null`. Every verification so far (Phases
+  0–3) has been against synthetic throwaway repos created for the occasion.
+  Nothing here has run against actual product code.
+
+## Phase 7 (Recovery) notes
+
+- **A merged task's own branch/worktree name isn't cleaned up on success.**
+  `scheduler.py`'s post-merge cleanup calls `git worktree remove` directly on
+  a path string (not `worktree.remove()`, since only a path survives across
+  the async boundary by then), so it doesn't delete the branch the way
+  `worktree.remove()` now does. Harmless today — attempt-qualified naming
+  means it's never reused — but it's a cosmetic ref leak worth folding into
+  the same cleanup eventually.
+- **A "running" task can't be caught mid-flight for the recheck sweep.**
+  `recovery.mark_descendants_needs_recheck()` only looks at merged tasks,
+  by real git ancestry. The build plan's phrasing ("every running or merged
+  task") assumes a persistent scheduler daemon that could interrupt an
+  in-flight task; this one is single-pass per call, so there's nothing to
+  interrupt — a real limitation of the current scheduler shape, not
+  something silently skipped.
+- **Fix-attempt cap is a defensive addition, not something the build plan
+  states explicitly.** Only the per-task failure path has a stated retry
+  cap; nothing in the doc says what happens if a fix task's *own*
+  integration check also fails. Discovered as a real, reproduced bug during
+  testing (an unmocked live agent call plus no cap meant a failing fix
+  spawned another fix, forever, and hung a test run for ~4.5 minutes before
+  being killed for memory pressure) — `baseline.fix_attempts`, capped at
+  `max_retries` the same as per-task retries, then escalates and leaves
+  merges paused for a human. Applying the same principle to both paths was
+  a judgment call, not something the plan asked for.
+
+## Phase 9 (Validation) — not started, blocked on real data
+
+Deliberately not built (Sep 25, 2026 — asked directly, and the answer was to
+stop rather than build a demo). The build plan calls for "a replay benchmark
+of requirements Stryker has already implemented" as validation evidence,
+reporting success rate, cost per task, retries, escalation rate, and checker
+false-positive/negative rates *against known-good results*. That last phrase
+is the blocker: it needs real historical requirements Stryker has already
+built, plus their actual known-good implementations/tests, to compare the
+factory's output against. That's proprietary internal data with no
+substitute — synthetic cases I made up wouldn't be validation evidence, only
+a demonstration that a metrics harness runs, which is a different (and much
+weaker) claim than what this phase is supposed to produce.
+
+What actually exists to build this on, once real data is available:
+- Every piece a replay run needs already exists and is exercised throughout
+  Phases 0–8: `scheduler.run_ready_tasks()` for the run itself,
+  `verdict.py`/`findings` table for per-attempt results, `provenance` for
+  cost (though see the gap below), `tasks.retries` and `status='escalated'`
+  for retry/escalation counting.
+- **Real gap worth knowing about before building this**: `provenance` rows
+  have no `task_id` column — only `run_id`, and a retried task gets a fresh
+  `run_id` per attempt (`scheduler.py`'s `launch()`). Computing "cost per
+  task" precisely means either adding that column (a real schema/call-site
+  change, not just a query) or approximating via a timestamp window around
+  each case's run, which is honest but imprecise if anything else writes to
+  the same store concurrently.
+- Checker false-positive/negative rate needs a *ground-truth* check
+  independent of the factory's own checker/gates — e.g. running each
+  benchmark case's known-good historical test suite against whatever the
+  factory actually produced, separate from whatever test command the task
+  itself used. That comparison logic doesn't exist yet either.
+
+## Engineering follow-ups (not blocking, just not built)
+
+- **`gates.py`'s `build` and `static_analysis` gates are `not_configured`
+  placeholders.** `build_command`/`test_command` are caller-supplied strings
+  (stack-agnostic by design), but no SAST/static-analysis tool is wired to
+  anything. Same honesty policy as coverage/mutation: report
+  `not_configured`, never fake a pass.
+- **Contract checks** (signatures and dependency rules, per the plan's
+  "Per-task check" gates list) aren't implemented as a distinct deterministic
+  gate — the closest thing today is the change-plan step's freeform
+  `contracts` text plus the checker agent's judgment call, which is softer
+  than a real signature diff.
+- multi_agent_harness.py, the plan's named starting-point harness, never
+  turned up anywhere on this machine (see `reference/multi_agent_harness.py`
+  for the pasted copy). Phase 0 was built from scratch reusing its shapes.
+  Worth a final check that it isn't sitting somewhere unexpected before
+  assuming it never existed.

@@ -1,96 +1,159 @@
+// Browser journey through the whole pipeline on an isolated data directory, with every model call answered
+// by scripts/fixture_worker.py (placeholder Azure settings only enable the AI buttons; nothing leaves the
+// machine). Walks: demo project -> URS draft and approval -> technical spec with decisions, a lost-step fix,
+// a clarification answer and refinement -> design -> backlog epics/stories/tasks -> implementation tasks ->
+// QA, documentation, support handoff -> a parallel delivery run -> JSON export. The Code Factory and
+// Word/PDF export are not covered: they need a real model and LibreOffice.
 import {spawn} from 'node:child_process';
-import {mkdtemp,readdir,writeFile} from 'node:fs/promises';
+import {mkdir,mkdtemp,readdir} from 'node:fs/promises';
 import {homedir,tmpdir} from 'node:os';
 import {join} from 'node:path';
 import puppeteer from 'puppeteer';
 
 const dataDir=await mkdtemp(join(tmpdir(),'sdlc-e2e-'));
-const sourcePath=join(dataDir,'discovery.txt');
-const secondSourcePath=join(dataDir,'exceptions.md');
-await writeFile(sourcePath,'Requesters submit intake forms. Operations reviewers triage each submission.');
-await writeFile(secondSourcePath,'# Exceptions\nIncomplete requests return to the requester.');
-const env={...process.env,SDLC_DATA_DIR:dataDir,SDLC_API_PORT:'8011',SDLC_WEB_PORT:'5180'};
+const env={...process.env,SDLC_FIXTURE_AI:'1',SDLC_DATA_DIR:dataDir,SDLC_API_PORT:'8021',SDLC_WEB_PORT:'5190',
+  PYTHONPATH:['backend',process.env.PYTHONPATH].filter(Boolean).join(':'),
+  AZURE_OPENAI_ENDPOINT:'https://fixture.invalid',AZURE_OPENAI_API_KEY:'fixture-only',AZURE_OPENAI_GPT_MODEL:'fixture',FIXTURE_DELAY:'0'};
 const children=[];
-function start(command,args){const child=spawn(command,args,{env,stdio:['ignore','pipe','pipe']});children.push(child);child.stderr.on('data',chunk=>process.stderr.write(chunk));return child;}
+function start(command,args){const child=spawn(command,args,{env,stdio:['ignore','pipe','pipe']});children.push(child);child.stderr.on('data',chunk=>{if(/Traceback|Error/.test(chunk))process.stderr.write(chunk)});return child;}
 function stop(){for(const child of children)child.kill('SIGTERM');}
-async function waitFor(url){for(let i=0;i<80;i++){try{const response=await fetch(url);if(response.ok)return}catch{}await new Promise(resolve=>setTimeout(resolve,125))}throw new Error('Timed out waiting for '+url)}
-async function clickText(page,selector,text){await page.waitForFunction((selector,text)=>[...document.querySelectorAll(selector)].some(node=>node.textContent?.includes(text)),{},selector,text);await page.evaluate((selector,text)=>{const node=[...document.querySelectorAll(selector)].find(node=>node.textContent?.includes(text));node.click()},selector,text)}
-async function fillLabel(page,container,label,value){await page.evaluate(({container,label,value})=>{const match=[...document.querySelectorAll(container+' label')].find(node=>node.textContent?.toLowerCase().includes(label.toLowerCase()));const input=match?.querySelector('input,textarea');if(!input)throw new Error('Field not found: '+label);const setter=Object.getOwnPropertyDescriptor(input instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,'value').set;setter.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}))},{container,label,value})}
-async function browserExecutable(){const root=join(homedir(),'.cache','puppeteer','chrome-headless-shell');const entries=await readdir(root,{recursive:true});const relative=entries.find(value=>value.endsWith('chrome-headless-shell-mac-arm64/chrome-headless-shell')||value.endsWith('chrome-headless-shell-linux64/chrome-headless-shell'));if(!relative)throw new Error('Run pnpm setup to install the local headless browser.');return join(root,relative)}
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function waitFor(url){for(let i=0;i<120;i++){try{const response=await fetch(url);if(response.ok)return}catch{}await sleep(125)}throw new Error('Timed out waiting for '+url)}
+async function browserExecutable(){const root=join(homedir(),'.cache','puppeteer','chrome-headless-shell');const entries=await readdir(root,{recursive:true}).catch(()=>[]);const relative=entries.find(value=>value.endsWith('chrome-headless-shell-mac-arm64/chrome-headless-shell')||value.endsWith('chrome-headless-shell-linux64/chrome-headless-shell'));if(!relative)throw new Error('Run pnpm setup (or pnpm exec puppeteer browsers install chrome-headless-shell) to install the local headless browser.');return join(root,relative)}
 
-start('.venv/bin/python',['-m','uvicorn','workspace.api:app','--host','127.0.0.1','--port','8011','--no-access-log']);
+const API='http://127.0.0.1:8021/api';
+const api=async path=>(await fetch(API+path)).json();
+let page,pid,step='startup';
+
+// Click the enabled button/link whose text matches exactly, else the first that contains it.
+async function click(text,{timeout=20000}={}){
+  step='click "'+text+'"';
+  await page.waitForFunction(t=>[...document.querySelectorAll('button,a,[role=tab]')].some(n=>!n.disabled&&n.textContent.trim().includes(t)),{timeout},text);
+  await page.evaluate(t=>{const nodes=[...document.querySelectorAll('button,a,[role=tab]')].filter(n=>!n.disabled&&n.textContent.trim().includes(t));
+    const node=nodes.find(n=>n.textContent.trim()===t)||nodes[0];node.scrollIntoView({block:'center'});node.click()},text);
+  await sleep(300);
+}
+// Settle whatever decision/question dialogs the agents raised: accept each proposed decision, answer
+// the session-timeout question with its recommended option.
+async function settleDialogs(){
+  for(let i=0;i<8;i++){
+    const open=await page.waitForSelector('[role=dialog]',{timeout:i?1500:4000}).then(()=>true).catch(()=>false);
+    if(!open)return;
+    const text=await page.$eval('[role=dialog]',n=>n.innerText);
+    step='settle dialog: '+text.split('\n').slice(0,3).join(' / ');
+    const label=text.includes('INPUTS CHANGED')?(text.includes('Refine now')?'Refine now':'Regenerate now'):text.includes('15 minutes')?'15 minutes':'Accept';
+    await page.evaluate(l=>{const b=[...document.querySelectorAll('[role=dialog] button')].find(n=>!n.disabled&&n.textContent.trim().startsWith(l));b.click()},label);
+    if(label==='15 minutes'){await sleep(300);await page.evaluate(()=>[...document.querySelectorAll('[role=dialog] button')].find(n=>n.textContent.trim()==='Save answer').click())}
+    await sleep(1200);
+  }
+}
+async function waitText(text,timeout=30000){step='wait for "'+text+'"';await page.waitForFunction(t=>document.body.innerText.includes(t),{timeout},text)}
+async function nav(label){await click(label);await sleep(600)}
+async function until(label,check,timeout=30000){step=label;for(const end=Date.now()+timeout;Date.now()<end;await sleep(300))if(await check())return;throw new Error('Timed out: '+label)}
+const readiness=()=>api(`/projects/${pid}/readiness`);
+const accepted=async()=>{const runs=await api(`/projects/${pid}/code-factory/status`);return runs.gate};
+const errors=[];
+// A screenshot of each stage, kept with the run's data so a failure (or a demo dry run) can be reviewed.
+const shot=async name=>{await mkdir(join(dataDir,'screens'),{recursive:true});await page.screenshot({path:join(dataDir,'screens',name+'.png'),fullPage:true})};
+
+start('.venv/bin/python',['-m','uvicorn','workspace.api:app','--host','127.0.0.1','--port','8021','--no-access-log']);
 start('.venv/bin/python',['scripts/fixture_worker.py']);
 start('node',['node_modules/vite/bin/vite.js','--config','frontend/vite.config.ts']);
 let browser;
 try{
-  await waitFor('http://127.0.0.1:8011/api/health');
-  await waitFor('http://127.0.0.1:5180/');
-  browser=await puppeteer.launch({headless:true,executablePath:await browserExecutable()});
-  const page=await browser.newPage();
-  await page.goto('http://127.0.0.1:5180/',{waitUntil:'networkidle0'});
+  await waitFor(API+'/health');
+  await waitFor('http://127.0.0.1:5190/');
+  browser=await puppeteer.launch({headless:true,executablePath:await browserExecutable(),defaultViewport:{width:1440,height:1000}});
+  page=await browser.newPage();
+  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+  await page.goto('http://127.0.0.1:5190/',{waitUntil:'networkidle0'});
 
-  await clickText(page,'button','Create your first project');
-  await page.waitForSelector('[role="dialog"]');
-  await fillLabel(page,'[role="dialog"]','system name','Fictional browser project');
-  await fillLabel(page,'[role="dialog"]','work id','E2E-001');
-  await fillLabel(page,'[role="dialog"]','author','Browser Test');
-  await fillLabel(page,'[role="dialog"]','description','A fictional request intake flow.');
-  await clickText(page,'[role="dialog"] button','Create project');
+  // URS: demo project, generate a draft, accept it, approve.
+  await click('Explore a fictional project');
   await page.waitForSelector('#draft-prompt');
+  pid=(await api('/projects'))[0].id;
+  await page.type('#draft-prompt','Create a URS for the operations request hub: requesters submit requests, operations managers assign and reassign approvers, and the status page loads within 2 seconds.');
+  await click('Generate draft & continue');
+  await click('Accept changes',{timeout:30000});
+  await click('Approve');
+  await until('URS approved',async()=>{const p=await api('/projects/'+pid);return p.urs_approved_revision===p.revision});
+  await shot('01-urs');
 
-  const upload=await page.$('input[aria-label="Upload context for the URS"]');
-  await upload.uploadFile(sourcePath,secondSourcePath);
-  await page.waitForFunction(()=>document.body.textContent.includes('discovery.txt')&&document.body.textContent.includes('exceptions.md'));
-  const includeToggle=await page.$('.source-item input[type="checkbox"]');
-  await includeToggle.click();
-  await page.waitForFunction(()=>{const input=document.querySelector('.source-item input[type="checkbox"]');return input&&!input.checked&&!input.disabled});
-  const reincludeToggle=await page.$('.source-item input[type="checkbox"]');
-  await reincludeToggle.click();
-  await page.waitForFunction(()=>{const input=document.querySelector('.source-item input[type="checkbox"]');return input&&input.checked&&!input.disabled});
-  await page.type('#draft-prompt','Create the first URS from the fictional intake context.');
-  await page.waitForFunction(()=>{const button=[...document.querySelectorAll('button')].find(node=>node.textContent.includes('Generate first draft'));return button&&!button.disabled});
-  await clickText(page,'button','Generate first draft');
-  await page.waitForFunction(()=>document.body.textContent.includes('proposal ready'),{timeout:15000});
-  await clickText(page,'button','Review proposal');
-  await page.waitForSelector('.semantic-change');
-  if(await page.$('.diff-grid'))throw new Error('Whole-document comparison is still rendered.');
+  // Technical spec: generate, settle the decisions, fix the lost step, answer the question, refine, approve.
+  await nav('Technical spec');
+  await click('Generate with AI');
+  await until('technical spec generated',async()=>(await readiness()).gates.find(g=>g.key==='techspec')?.passed);
+  await settleDialogs();
+  await shot('02a-techspec-review');
+  if(!(await readiness()).gates.find(g=>g.key==='coverage').passed){await nav('Overview');await click('Cover them with AI');
+    await until('lost steps covered',async()=>(await readiness()).gates.find(g=>g.key==='coverage').passed)}
+  await nav('Technical spec');
+  await settleDialogs();
+  const questions=(await readiness()).gates.find(g=>g.action==='questions'&&!g.passed);
+  if(questions){await click('Answer');await settleDialogs()}
+  if(!(await readiness()).gates.find(g=>g.key==='techspec')?.passed)await click('Refine with my answers').catch(()=>{});
+  await until('refined after the answer',async()=>(await readiness()).gates.find(g=>g.key==='techspec')?.passed);
+  await settleDialogs();
+  await click('Save & approve');
+  await until('technical spec ready (all gates pass)',async()=>(await readiness()).ready);
+  await shot('02-techspec');
 
-  while(await page.$('.semantic-change.pending')){
-    const card=await page.$('.semantic-change.pending');
-    const button=await card.$('button');
-    await button.click();
-    await page.waitForFunction(()=>!document.querySelector('.semantic-change.pending button:focus'),{timeout:3000}).catch(()=>{});
-    await new Promise(resolve=>setTimeout(resolve,180));
+  // Design: generate, accept its decision, accept the design.
+  await nav('Design');
+  await click('Generate with AI');
+  await waitText('Accept for next stage');
+  await settleDialogs();
+  await click('Accept for next stage');
+  await until('design accepted',async()=>(await accepted()).design_ready);
+  await shot('03-design');
+
+  // Backlog: epics -> user stories -> tasks -> approve.
+  await nav('Backlog');
+  await click('Generate backlog from previous content');
+  await waitText('EP-01');
+  await settleDialogs();
+  await click('Generate user stories from these epics');
+  await click('Generate tasks from these stories',{timeout:30000});
+  await click('Save and approve',{timeout:30000});
+  await waitText('Backlog saved and approved');
+  await shot('04-backlog');
+
+  // Implementation tasks, then the other deliverables.
+  for(const [menu,label] of [[null,'Implementation tasks'],['Other deliverables','Quality assurance'],['Other deliverables','Documentation'],['Other deliverables','Support handoff']]){
+    if(menu&&!await page.evaluate(l=>[...document.querySelectorAll('button')].some(b=>b.textContent.trim()===l&&b.offsetParent),label))await click(menu);
+    await nav(label);
+    await click('Generate with AI');
+    await waitText('Accept changes');
+    await settleDialogs();
+    await click('Accept changes');
+    await click('Save & approve');
+    await sleep(1500);
+    await shot('05-'+label.toLowerCase().replace(/ /g,'-'));
   }
-  await clickText(page,'button','Apply accepted changes');
-  await page.waitForFunction(()=>!document.body.textContent.includes('Apply accepted changes'));
+  const gate=await accepted();
+  if(!gate.ready||!gate.tasks_ready)throw new Error('Expected design and implementation tasks to be accepted: '+JSON.stringify(gate));
 
-  await clickText(page,'nav button','Requirements');
-  await page.waitForSelector('.requirement textarea');
-  if(await page.$('.section-tabs'))throw new Error('The crowded section button strip is still rendered.');
-  const visibleEditors=await page.$$('.requirement-editor');
-  if(visibleEditors.length!==1)throw new Error('Requirements should use one focused editor.');
-  await clickText(page,'button','Review context');
-  await page.waitForSelector('.context-drawer');
-  await page.click('button[aria-label="Close review context"]');
-  await clickText(page,'.requirement button','Ask AI');
-  await page.waitForFunction(()=>document.body.textContent.includes('Current context')&&document.body.textContent.includes('UR-001'));
-  await page.click('button[aria-label="Close assistant"]');
-  const requirement=await page.$('.requirement textarea');
-  await requirement.focus();
-  await page.keyboard.press('End');
-  await page.keyboard.type(' Confirmed by a manual browser edit.');
-  await clickText(page,'button','Save changes');
-  await page.waitForFunction(()=>document.body.textContent.includes('Changes saved as revision'));
+  // A parallel delivery run over every stage.
+  await nav('Agent runs');
+  await click('Delivery run');
+  await click('Start run');
+  await until('delivery run completed',async()=>{const runs=await api(`/projects/${pid}/orchestrations`);const latest=(runs.runs||runs)[0];if(latest?.status==='failed')throw new Error('Delivery run failed');return latest?.status==='completed'},60000);
 
-  await clickText(page,'nav button','Review & export');
-  await page.waitForFunction(()=>document.body.textContent.includes('Edit in Word')&&document.body.textContent.includes('Sync changes from Word'));
-  await clickText(page,'button','JSON');
-  await page.waitForFunction(()=>[...document.querySelectorAll('a')].some(node=>node.textContent.includes('Download')),{timeout:10000});
-  const persisted=await page.evaluate(async()=>{const projects=await (await fetch('/api/projects')).json();const project=await (await fetch('/api/projects/'+projects[0].id)).json();return project.urs.user_requirements.some(item=>item.description.includes('Confirmed by a manual browser edit.'))});
-  if(!persisted)throw new Error('Manual edit did not persist into the review journey.');
-  console.log('Browser journey passed: create → upload → prompt → semantic review → manual edit → Word controls → export.');
-} finally {
+  // JSON export of the URS.
+  step='JSON export';
+  const job=await (await fetch(`${API}/projects/${pid}/exports`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({format:'json'})})).json();
+  await until('JSON export completed',async()=>{const j=await api(`/projects/${pid}/jobs/${job.id}`);if(j.status==='failed')throw new Error('Export failed: '+j.error);return j.status==='completed'});
+
+  await shot('06-agent-runs');
+  await nav('Overview');await shot('07-overview');
+  if(errors.length)throw new Error('Browser errors: '+errors.join(' | '));
+  console.log('Screenshots: '+join(dataDir,'screens'));
+  console.log('Browser journey passed: URS → technical spec (decisions, lost step, clarification, refine) → design → backlog (epics, stories, tasks) → implementation tasks → QA → documentation → handoff → delivery run → JSON export.');
+}catch(e){
+  if(page)await page.screenshot({path:join(dataDir,'e2e-failure.png')}).catch(()=>{});
+  console.error(`Browser journey failed at: ${step}\n${e.message}\nScreenshot: ${join(dataDir,'e2e-failure.png')}`);
+  process.exitCode=1;
+}finally{
   if(browser)await browser.close();
   stop();
 }

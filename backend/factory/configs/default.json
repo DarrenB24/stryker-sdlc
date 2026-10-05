@@ -1,0 +1,37 @@
+{
+  "config_version": "0.3.0",
+  "target_repo": {
+    "kind": "local_path",
+    "path": null
+  },
+  "limits": {
+    "max_parallel": 4,
+    "max_retries": 3,
+    "cohort_size": 5,
+    "cohort_close_policy": "count"
+  },
+  "starting_policy": "class_a_only",
+  "review_policy_status": "temporary relaxation (see TODO.md) - 'functional' fails a task only on blocking findings; set 'strict' to fail on any finding",
+  "review_policy": {
+    "mode": "functional"
+  },
+  "sandbox": {
+    "mode": "worktree_path_allowlist"
+  },
+  "roles": {
+    "architecture_mapper": {"provider": "azure", "model": null, "prompt_version": "v1"},
+    "task_unit_assigner": {"provider": "azure", "model": null, "prompt_version": "v1"},
+    "dependency_mapper": {"provider": "azure", "model": null, "prompt_version": "v1"},
+    "task_worker": {"provider": "azure", "model": null, "prompt_version": "v1"},
+    "implementer": {"provider": "azure", "model": null, "prompt_version": "v1"},
+    "test_author": {"provider": "azure", "model": null, "prompt_version": "v1"},
+    "per_task_checker": {"provider": "azure", "model": null, "prompt_version": "v1"},
+    "integration_checker": {"provider": "azure", "model": null, "prompt_version": "v1"}
+  },
+  "safety_class_policy_status": "pending_qa_approval — coverage_min/mutation_min stay null until QA sets them; do not default these",
+  "safety_class_policy": {
+    "A": {"coverage_min": null, "mutation_min": null, "wait_for_certification": false},
+    "B": {"coverage_min": null, "mutation_min": null, "wait_for_certification": true},
+    "C": {"coverage_min": null, "mutation_min": null, "wait_for_certification": true}
+  }
+}
