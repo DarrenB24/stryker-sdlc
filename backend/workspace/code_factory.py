@@ -42,7 +42,7 @@ Two task sources, chosen per run by readiness() (prefers the manifest):
   original path: units.py/task_units.py (LLM-proposed architecture units)
   and deps.py (LLM-proposed ordering) still run for it, unchanged.
 """
-import json, os, sqlite3, subprocess
+import json, os, re, sqlite3, subprocess
 from pathlib import Path
 from . import db as workspace_db
 
@@ -55,8 +55,27 @@ def factory_data_dir(pid: str) -> Path:
 def _git(repo_root: Path, *args):
     return subprocess.run(['git', *args], cwd=repo_root, check=True, capture_output=True, text=True)
 
-def scaffold_and_commit(repo_root: Path, project_name: str) -> str:
-    """Create an EMPTY git repository - no stack, no files, just an initial
+SCAFFOLDS = {'node-web': workspace_db.ROOT / 'templates' / 'node-web'}
+
+def _copy_scaffold(template: Path, repo_root: Path, project_name: str):
+    """Copy a runnable starter app into the repo, naming it after the project. Its conventions are what
+    flow.NODE_WEB_CONTRACT tells the agents, so features land in files nothing else edits."""
+    slug = re.sub(r'[^a-z0-9]+', '-', project_name.lower()).strip('-') or 'app'
+    for source in template.rglob('*'):
+        if source.is_dir():
+            continue
+        relative = source.relative_to(template)
+        target = repo_root / ('.gitignore' if relative.as_posix() == 'gitignore' else relative)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        text = source.read_text().replace('__APP_SLUG__', slug).replace('__APP_TITLE__', project_name.replace('<', '').replace('>', ''))
+        target.write_text(text)
+    for folder in ('routes', 'public/features'):
+        (repo_root / folder).mkdir(parents=True, exist_ok=True)
+        (repo_root / folder / '.gitkeep').write_text('')
+
+def scaffold_and_commit(repo_root: Path, project_name: str, preset: str = 'custom') -> str:
+    """With a scaffold preset (the guided flow's default 'node-web' constraints), commit the runnable
+    starter app so tasks add features to something that already works. Otherwise create an EMPTY git repository - no stack, no files, just an initial
     empty commit so there is a HEAD for the factory's per-task worktrees to
     branch from. The tasks build everything (repo layout, config, README,
     .gitignore, source) from scratch, matching whatever the design/backlog
@@ -67,7 +86,12 @@ def scaffold_and_commit(repo_root: Path, project_name: str) -> str:
     _git(repo_root, 'config', 'user.name', 'Code Factory')
     # --allow-empty: a commit with an empty tree - worktrees need a HEAD, but the
     # working tree starts with nothing, so the first tasks genuinely create the project.
-    _git(repo_root, 'commit', '--allow-empty', '-m', 'Empty repository; tasks build the project from scratch')
+    if preset in SCAFFOLDS:
+        _copy_scaffold(SCAFFOLDS[preset], repo_root, project_name)
+        _git(repo_root, 'add', '-A')
+        _git(repo_root, 'commit', '-m', f'Scaffold: {preset} starter app; tasks add one feature slice each')
+    else:
+        _git(repo_root, 'commit', '--allow-empty', '-m', 'Empty repository; tasks build the project from scratch')
     return subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=repo_root, capture_output=True, text=True).stdout.strip()
 
 def readiness(conn, pid: str) -> dict:
@@ -81,8 +105,13 @@ def readiness(conn, pid: str) -> dict:
     design_ready = bool(design) and not design['stale']
     backlog_ready = bool(backlog_row) and not backlog_row['stale']
     tasks_ready = bool(tasks_row) and not tasks_row['stale']
-    return {'ready': design_ready and (tasks_ready or backlog_ready),
-            'design_ready': design_ready, 'backlog_ready': backlog_ready, 'tasks_ready': tasks_ready}
+    # Saved constraints are the guided flow's architecture spec, so they stand in for an accepted Design.
+    constraints_ready = bool(workspace_db.project(conn, pid).get('constraints'))
+    return {'ready': (design_ready or constraints_ready) and (tasks_ready or backlog_ready),
+            'design_ready': design_ready, 'constraints_ready': constraints_ready, 'backlog_ready': backlog_ready, 'tasks_ready': tasks_ready}
+
+NOT_READY = ('Approve the Design or save the Constraints, and approve the user stories (Backlog) or the '
+             'Implementation tasks, before starting the code factory.')
 
 def _latest_accepted_code_artifact_id(conn, pid: str):
     row = conn.execute(
@@ -182,7 +211,16 @@ def _binding_decisions(conn, pid: str, limit: int = 4000) -> str:
 def project_context(conn, pid: str) -> str:
     """Shared by every factory role, so independently working agents start
     from the same stack, design and decisions instead of each picking its own."""
+    from . import flow
     parts = ['PROJECT CONTEXT', _environment()]
+    constraints = flow.constraints_of(workspace_db.project(conn, pid))
+    if constraints:
+        if flow.constraints_text(constraints):
+            parts.append('Constraints / architecture spec (settled; build within them):\n' + flow.constraints_text(constraints))
+        if flow.scaffold_contract(constraints):
+            parts.append(flow.scaffold_contract(constraints))
+    parts.append('Build real, working behaviour: the UI calls the API and shows what it returns, forms validate and '
+                 'report errors, actions update the view in place. No placeholder screens or hard-coded sample data.')
     design = _design_summary(conn, pid)
     if design:
         parts.append('Accepted design (summary; the architecture every task builds into):\n' + design)
@@ -269,8 +307,11 @@ def run(pid: str) -> dict:
         p = workspace_db.project(conn, pid)
         gate = readiness(conn, pid)
         if not gate['ready']:
-            raise ValueError('Design must be approved, and either the Implementation tasks manifest or the Backlog must be approved (and not stale), before starting the code factory.')
+            raise ValueError(NOT_READY)
         shared_context = project_context(conn, pid)
+        from . import flow
+        saved = flow.constraints_of(p)
+        preset = saved.preset if saved else 'custom'
         from . import contract
         documents = contract.repo_documents(conn, pid)
         if gate['tasks_ready']:
@@ -286,7 +327,7 @@ def run(pid: str) -> dict:
     if (root / '.git').exists():
         head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=root, capture_output=True, text=True).stdout.strip()
     else:
-        head = scaffold_and_commit(root, p['system_name'])
+        head = scaffold_and_commit(root, p['system_name'], preset)
 
     os.environ['FACTORY_DATA_DIR'] = str(factory_data_dir(pid))
     factory_db.init()
@@ -321,6 +362,15 @@ def run(pid: str) -> dict:
         from factory.provider import CLAUDE_CLI_ROLE_PROVIDERS
         for name, role in cfg_data['roles'].items():
             role.update(provider=CLAUDE_CLI_ROLE_PROVIDERS[name], model=os.getenv('SDLC_FACTORY_MODEL', '').strip() or None)
+    elif os.getenv('SDLC_FACTORY_BACKEND', '').strip() == 'fixture':
+        # Offline demo and browser journey: scripted agents that write scripts/fixture_app's real feature slices.
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('fixture_factory', workspace_db.ROOT / 'scripts' / 'fixture_factory.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        name = module.register()
+        for role in cfg_data['roles'].values():
+            role.update(provider=name, model=None)
     cfg_data['project_context'] = shared_context
     cfg = factory_config.Config(cfg_data, factory_config.DEFAULT_PATH)
 
@@ -403,6 +453,14 @@ def answer_task(pid: str, task_id: str, answer: str) -> bool:
     finally:
         conn.close()
     return True
+
+def archive_run(pid: str):
+    """Set the previous run's repo and factory database aside when a new task plan replaces it, so the
+    next run starts from a fresh scaffold instead of mixing old and new task IDs. Kept, not deleted."""
+    base = workspace_db.data_dir() / 'code-factory' / pid
+    if base.exists():
+        from datetime import datetime
+        base.rename(base.parent / f"{pid}-previous-{datetime.now().strftime('%Y%m%d-%H%M%S')}")
 
 def status(pid: str) -> dict:
     """Read-only status for polling - reads the sqlite file directly rather

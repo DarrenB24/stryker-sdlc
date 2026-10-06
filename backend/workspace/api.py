@@ -8,7 +8,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from pypdf import PdfReader
 from docx import Document
 from PIL import Image
-from . import db, service, ai, changes, word_roundtrip, stage_word_roundtrip, exporter, code_factory, ontology, orchestrator, scheduler, verifiers, experiments, contract, contract_api
+from . import db, service, ai, changes, word_roundtrip, stage_word_roundtrip, exporter, code_factory, ontology, orchestrator, scheduler, verifiers, experiments, flow, preview, contract, contract_api
 from .models import *
 
 @asynccontextmanager
@@ -94,11 +94,12 @@ def get_context(pid:str):
             message['citations']=db.decode(message['citations']);message['context']=db.decode(message.get('context')) if message.get('context') else {}
         return {'sources':sources,'evidence':rows('evidence'),'questions':question_rows(c,pid),'findings':service.all_findings(c,pid),'waived_findings':service.all_findings(c,pid,waived=True),'proposals':proposals,'artifacts':artifacts,'jobs':[db.job_view(r) for r in c.execute('SELECT * FROM jobs WHERE project_id=? ORDER BY created_at DESC LIMIT 30',(pid,))],'revisions':[dict(r) for r in c.execute('SELECT revision,rationale,created_at FROM revisions WHERE project_id=? ORDER BY revision DESC',(pid,))],'chat_messages':messages,
                 'decisions':ontology.list_decisions(c,pid),'runs':orchestrator.list_runs(c,pid),'readiness':orchestrator.readiness(c,pid),
+                'flow':p.get('flow') or {},'constraints':p.get('constraints'),
                 'contract':contract.state(c,pid),'change_proposals':contract.change_proposals(c,pid)}
 
 def question_rows(c,pid):
-    questions=[dict(r) for r in c.execute('SELECT * FROM questions WHERE project_id=?',(pid,))]
-    for q in questions:q['options']=db.decode(q.get('options')) or [];q['targets']=db.decode(q.get('targets')) or []
+    questions=[dict(r) for r in c.execute('SELECT * FROM questions WHERE project_id=? ORDER BY rowid',(pid,))]
+    for q in questions:q['options']=db.decode(q.get('options')) or [];q['targets']=db.decode(q.get('targets')) or [];q['depends_on']=db.decode(q.get('depends_on')) or []
     return questions
 
 @app.get('/api/projects/{pid}/revisions/{revision}',response_model=URS)
@@ -222,6 +223,13 @@ def answer(pid:str,value:AnswerInput):
         # A clarification answer is a user decision, so waiting agent runs can continue on it.
         decision=ontology.decide_from_answer(c,pid,dict(q),value.answer,value.status)
         drafting=busy=False
+        if q['origin']==flow.ORIGIN:
+            # Grill-down answers steer stories and code through the decision register; they are not a URS
+            # edit, so no revision bump (that would mark the user stories stale mid-flow). The last
+            # answer of a round starts the next round.
+            next_round=flow.after_answer(c,pid,dict(q))
+            orchestrator.release_gates(c,pid)
+            return {'status':value.status,'decision':decision['ref'] if decision else '','drafting':False,'redraft_busy':False,'next_round':bool(next_round)}
         # A plain URS discovery question (origin='') has no run/gate to continue - fold the answer
         # back into another draft automatically. Orchestrator-sourced questions (techspec/review/
         # tester) are unaffected: those continue via decide_from_answer + release_gates.
@@ -334,7 +342,7 @@ def code_factory_status(pid: str):
     with db.connect() as c:
         db.project(c, pid)
         gate = code_factory.readiness(c, pid)
-        job = c.execute("SELECT * FROM jobs WHERE project_id=? AND kind='code_factory' ORDER BY created_at DESC LIMIT 1", (pid,)).fetchone()
+        job = c.execute("SELECT * FROM jobs WHERE project_id=? AND kind IN ('code_factory','build') ORDER BY created_at DESC LIMIT 1", (pid,)).fetchone()
     result = code_factory.status(pid)
     result['gate'] = gate
     result['job'] = db.job_view(job) if job else None
@@ -345,7 +353,7 @@ def code_factory_start(pid: str):
     with db.connect() as c:
         db.project(c, pid)
         if not code_factory.readiness(c, pid)['ready']:
-            raise ValueError('Design must be approved, and either the Implementation tasks manifest or the Backlog must be approved (and not stale), before starting the code factory.')
+            raise ValueError(code_factory.NOT_READY)
         return {'id': db.enqueue(c, pid, 'code_factory', {'pid': pid}, dedup_key=f'code-factory:{pid}')}
 
 @app.post('/api/projects/{pid}/code-factory/tasks/{task_id}/retry')
@@ -384,6 +392,59 @@ def code_factory_resolve_human_item(pid: str, task_id: str, value: HumanAnswerIn
         except ValueError:
             pass  # a run is already queued/running - the resolved task will be picked up by it
     return result
+
+# Guided flow: functional spec -> grill-down <-> user stories <-> build, fed by the constraints (flow.py).
+@app.get('/api/projects/{pid}/constraints',response_model=ConstraintsView)
+def get_constraints(pid:str):
+    with db.connect() as c:
+        p=db.project(c,pid)
+    return {'constraints':flow.constraints_of(p),'effective':flow.effective_constraints(p),'presets':flow.PRESETS}
+
+@app.put('/api/projects/{pid}/constraints',response_model=ProjectView)
+def put_constraints(pid:str,value:Constraints):
+    with db.connect() as c:return flow.save_constraints(c,pid,value)
+
+@app.post('/api/projects/{pid}/grill')
+def grill(pid:str,value:GrillInput):
+    with db.connect() as c:
+        p=db.project(c,pid)
+        if not flow.constraints_of(p):flow.save_constraints(c,pid,flow.PRESETS['node-web'])
+        return {'id':flow.start_grill(c,pid,value.restart)}
+
+@app.post('/api/projects/{pid}/grill/finish')
+def grill_finish(pid:str):
+    with db.connect() as c:return flow.finish_grill(c,pid).model_dump()
+
+@app.post('/api/projects/{pid}/stories')
+def stories(pid:str,value:StoriesInput):
+    with db.connect() as c:
+        p=db.project(c,pid)
+        if not flow.constraints_of(p):flow.save_constraints(c,pid,flow.PRESETS['node-web'])
+        return {'id':flow.start_stories(c,pid,value.instruction)}
+
+@app.post('/api/projects/{pid}/build')
+def build(pid:str,value:BuildInput):
+    with db.connect() as c:
+        p=db.project(c,pid)
+        if not flow.accepted_stories(c,pid):raise ValueError('Generate the user stories first; the build is planned from them.')
+        if not flow.constraints_of(p):flow.save_constraints(c,pid,flow.PRESETS['node-web'])
+        return {'id':db.enqueue(c,pid,'build',{'pid':pid,'replan':value.replan},dedup_key=f'code-factory:{pid}')}
+
+@app.get('/api/projects/{pid}/code-factory/preview')
+def preview_status(pid:str):
+    with db.connect() as c:db.project(c,pid)
+    return preview.status(pid)
+
+@app.post('/api/projects/{pid}/code-factory/preview')
+def preview_start(pid:str):
+    with db.connect() as c:db.project(c,pid)
+    try:return preview.start(pid)
+    except RuntimeError as exc:raise HTTPException(409,str(exc))
+
+@app.delete('/api/projects/{pid}/code-factory/preview')
+def preview_stop(pid:str):
+    with db.connect() as c:db.project(c,pid)
+    return preview.stop(pid)
 
 @app.post('/api/projects/{pid}/code-factory/open-vscode')
 def code_factory_open_vscode(pid: str):

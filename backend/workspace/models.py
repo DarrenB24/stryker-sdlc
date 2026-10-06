@@ -491,6 +491,50 @@ class JobView(Model):
     created_at: str
     dedup_key: str = ''
 
+class Constraints(Model):
+    """The constraints / architecture spec of the guided flow: settled choices that grill-down must not
+    re-ask, that user stories respect and that every coding agent builds within. preset 'node-web'
+    also starts the Code Factory from the runnable templates/node-web scaffold."""
+    preset: Literal['node-web','custom'] = 'node-web'
+    stack: str = ''
+    frontend: str = ''
+    data_storage: str = ''
+    auth: str = ''
+    deployment: str = ''
+    compliance: str = ''
+    coding_standards: str = ''
+    other: str = ''
+    # The architecture diagram: Markdown with a ```mermaid flowchart of the components, data stores and integrations.
+    architecture: str = ''
+
+class FlowState(Model):
+    model_config = ConfigDict(extra='ignore')
+    grill_round: int = 0
+    grill_done: bool = False
+
+class GrillQuestion(Question):
+    # Topics of answered questions this one builds on: its prerequisites in the design tree (the grill-me skill's frontier).
+    depends_on: list[str] = Field(default_factory=list)
+
+class GrillResult(Model):
+    summary: str = ''
+    questions: list[GrillQuestion] = Field(default_factory=list)
+    done: bool = False
+
+class GrillInput(Model):
+    restart: bool = False
+
+class StoriesInput(Model):
+    instruction: str = Field('', max_length=4000)
+
+class BuildInput(Model):
+    replan: bool = False
+
+class ConstraintsView(Model):
+    constraints: Constraints | None
+    effective: Constraints
+    presets: dict[str, Constraints]
+
 class ProjectView(Model):
     model_config = ConfigDict(extra="ignore")
     id: str
@@ -501,6 +545,8 @@ class ProjectView(Model):
     created_at: str
     updated_at: str
     urs_approved_revision: int = 0
+    constraints: Constraints | None = None
+    flow: FlowState = Field(default_factory=FlowState)
 
 class RecordView(Model):
     model_config = ConfigDict(extra='ignore')
@@ -531,6 +577,7 @@ class QuestionView(RecordView):
     impact: str = ''
     targets: list[str] = Field(default_factory=list)
     origin: str = ''
+    depends_on: list[str] = Field(default_factory=list)
 
 class ChatMessageView(RecordView):
     role: Literal['user','assistant']
@@ -715,34 +762,9 @@ class ExperimentView(Model):
     created_at: str
     results: dict = Field(default_factory=dict)
 
-# Iterative contract (docs/iterative-contract.md): the URS, user stories, tech stack and architecture are grilled
-# down with the user in rounds and signed; agents then use their own judgment inside the contract,
-# and anything that would change it comes back to the user as a change proposal.
-GRILL_SECTIONS = ('urs','stories','constraints','architecture')
+# The contract over the guided flow (contract.py, docs/iterative-contract.md): what the flow agreed is signed; agents
+# then use their own judgment inside it, and anything that would change it comes back as a change proposal.
 SPEC_TARGETS = ('urs','stories','constraints','techspec','design','code')
-
-class GrillQuestion(Model):
-    section: Literal[GRILL_SECTIONS]
-    topic: str
-    question: str
-    rationale: str = ''
-    options: list[DecisionOption] = Field(default_factory=list)
-    recommended: str = ''
-    impact: Literal['low','medium','high'] = 'medium'
-    # Topics of answered questions this one builds on (its prerequisites in the design tree).
-    depends_on: list[str] = Field(default_factory=list)
-
-class GrillSectionUpdate(Model):
-    section: Literal[GRILL_SECTIONS]
-    summary: str = ''
-    settled: bool = False
-
-class GrillTurn(Model):
-    """One grill-down round: every question whose prerequisites are settled (the frontier), asked together."""
-    questions: list[GrillQuestion] = Field(default_factory=list)
-    sections: list[GrillSectionUpdate] = Field(default_factory=list)
-    constraints_markdown: str = ''
-    done: bool = False
 
 class ChangeTriage(Model):
     """Whether feedback from the code can be settled inside the signed contract or changes it."""
@@ -752,66 +774,6 @@ class ChangeTriage(Model):
     target_doc: Literal[SPEC_TARGETS] = 'urs'
     target_ids: list[str] = Field(default_factory=list)
     proposed_change: str = ''
-
-class DocumentView(Model):
-    model_config = ConfigDict(extra='ignore', json_schema_serialization_defaults_required=True)
-    id: str
-    kind: str
-    version: int
-    content: str
-    status: Literal['draft','agreed','superseded','rejected']
-    rationale: str = ''
-    author: str = ''
-    origin: str = ''
-    created_at: str
-    agreed_at: str = ''
-
-class DocumentEdit(Model):
-    base_version: int
-    content: str = Field(min_length=1, max_length=200000)
-    rationale: str = Field(default='', max_length=2000)
-
-class GrillTurnView(Model):
-    model_config = ConfigDict(extra='ignore', json_schema_serialization_defaults_required=True)
-    id: str
-    seq: int
-    round: int = 0
-    section: str
-    topic: str
-    question: str
-    rationale: str
-    options: list[DecisionOption] = Field(default_factory=list)
-    recommended: str = ''
-    impact: str = ''
-    depends_on: list[str] = Field(default_factory=list)
-    status: Literal['open','answered','skipped']
-    answer: str = ''
-    decision_ref: str = ''
-    created_at: str
-
-class GrillSectionView(Model):
-    model_config = ConfigDict(extra='forbid', json_schema_serialization_defaults_required=True)
-    section: str
-    label: str
-    status: Literal['open','settled','agreed']
-    summary: str = ''
-    agreed_at: str = ''
-
-class GrillNextInput(Model):
-    section: Literal['',*GRILL_SECTIONS] = ''
-
-class GrillAnswerInput(Model):
-    status: Literal['answered','skipped'] = 'answered'
-    answer: str = Field(default='', max_length=4000)
-
-class GrillRoundAnswer(GrillAnswerInput):
-    turn_id: str
-
-class GrillRoundInput(Model):
-    answers: list[GrillRoundAnswer] = Field(min_length=1, max_length=20)
-
-class SectionAgreeInput(Model):
-    summary: str = Field(default='', max_length=20000)
 
 class ContractSignInput(Model):
     note: str = Field(min_length=1, max_length=2000)
@@ -835,12 +797,6 @@ class ContractStateView(Model):
     current: bool = False
     drift: list[str] = Field(default_factory=list)
     blockers: list[str] = Field(default_factory=list)
-    sections: list[GrillSectionView] = Field(default_factory=list)
-    turns: list[GrillTurnView] = Field(default_factory=list)
-    constraints: DocumentView | None = None
-    constraints_agreed: DocumentView | None = None
-    constraints_template: str = ''
-    grilling: bool = False
 
 class ChangeProposalView(Model):
     model_config = ConfigDict(extra='ignore', json_schema_serialization_defaults_required=True)
@@ -880,5 +836,8 @@ class ContextView(Model):
     decisions: list[DecisionView] = Field(default_factory=list)
     runs: list[RunView] = Field(default_factory=list)
     readiness: ReadinessView | None = None
+    # Guided flow state, polled with the rest of the context so the flow pages stay current.
+    flow: FlowState = Field(default_factory=FlowState)
+    constraints: Constraints | None = None
     contract: ContractStateView | None = None
     change_proposals: list[ChangeProposalView] = Field(default_factory=list)

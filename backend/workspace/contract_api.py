@@ -1,10 +1,9 @@
-"""Routes for the iterative contract: grill-down, Constraints & architecture document, signing and the
-change proposals the code sends back. See contract.py and docs/iterative-contract.md."""
+"""Routes for the contract (contract.py): signing what the guided flow agreed, the change proposals the code
+sends back, and the arrow from the grill-down back to the functional spec. See docs/iterative-contract.md."""
 from fastapi import APIRouter
 from fastapi.responses import PlainTextResponse
 from . import db, contract
-from .models import (ContractStateView, ContractView, DocumentView, DocumentEdit, GrillNextInput, GrillAnswerInput, GrillRoundInput,
-                     SectionAgreeInput, ContractSignInput, ChangeProposalView, ChangeResolveInput)
+from .models import ContractStateView, ContractView, ContractSignInput, ChangeProposalView, ChangeResolveInput
 
 router=APIRouter(prefix='/api/projects/{pid}')
 
@@ -17,56 +16,24 @@ def get_contract(pid:str):
     with db.connect() as c:db.project(c,pid);return contract.state(c,pid)
 
 @router.get('/contract.md',response_class=PlainTextResponse)
-def contract_markdown(pid:str):
-    with db.connect() as c:db.project(c,pid);return contract.contract_markdown(c,pid)
+def contract_markdown(pid:str,draft:bool=False):
+    with db.connect() as c:db.project(c,pid);return contract.contract_markdown(c,pid,draft)
 
-@router.post('/contract/grill/next')
-def grill_next(pid:str,value:GrillNextInput):
-    with db.connect() as c:db.project(c,pid);return {'id':contract.request_turn(c,pid,value.section)}
-
-@router.post('/contract/grill/turns/{tid}/answer')
-def grill_answer(pid:str,tid:str,value:GrillAnswerInput):
-    with db.connect() as c:return contract.answer_turn(c,pid,tid,value.status,value.answer)
-
-@router.post('/contract/grill/answers')
-def grill_round(pid:str,value:GrillRoundInput):
-    """Answer a whole round at once; the next round is prepared from all of them."""
-    with db.connect() as c:db.project(c,pid);return contract.answer_round(c,pid,[a.model_dump() for a in value.answers])
-
-@router.post('/contract/sections/{section}/agree')
-def agree_section(pid:str,section:str,value:SectionAgreeInput):
-    with db.connect() as c:db.project(c,pid);return contract.agree_section(c,pid,section,value.summary)
-
-@router.post('/contract/sections/{section}/reopen')
-def reopen_section(pid:str,section:str):
-    with db.connect() as c:db.project(c,pid);return {'id':contract.reopen_section(c,pid,section)}
-
-@router.post('/contract/sections/{section}/apply')
-def apply_section(pid:str,section:str):
-    """The URS arrow: send what a section agreed to the URS assistant, which proposes the edits for review."""
-    if section not in ('urs','stories'):raise LookupError('Only the URS and user stories sections update the URS.')
-    with db.connect() as c:
-        db.project(c,pid)
-        return _start_chat(c,pid,'urs',contract.section_brief(c,pid,section),{'page':'contract','section':section})
-
-@router.put('/contract/documents/constraints',response_model=DocumentView)
-def save_constraints(pid:str,value:DocumentEdit):
-    with db.connect() as c:db.project(c,pid);return contract.save_document(c,pid,'constraints',value.content,value.base_version,value.rationale)
-
-@router.post('/contract/documents/constraints/{version}/agree',response_model=DocumentView)
-def agree_constraints(pid:str,version:int):
-    with db.connect() as c:db.project(c,pid);return contract.agree_document(c,pid,'constraints',version)
-
-@router.get('/contract/documents/constraints.md',response_class=PlainTextResponse)
+@router.get('/constraints.md',response_class=PlainTextResponse)
 def constraints_markdown(pid:str):
-    with db.connect() as c:
-        db.project(c,pid);doc=contract.agreed_document(c,pid) or contract.latest_document(c,pid)
-        if not doc:raise LookupError('No Constraints & architecture document yet')
-        return doc['content']
+    from . import flow
+    with db.connect() as c:return contract.constraints_markdown(flow.effective_constraints(db.project(c,pid)))
 
 @router.post('/contract/sign',response_model=ContractView)
 def sign(pid:str,value:ContractSignInput):
     with db.connect() as c:db.project(c,pid);return contract.sign(c,pid,value.note)
+
+@router.post('/grill/update-urs')
+def grill_update_urs(pid:str):
+    """The grill-down to functional spec arrow: the URS assistant proposes the edits the answers settle, for review."""
+    with db.connect() as c:
+        db.project(c,pid)
+        return _start_chat(c,pid,'urs',contract.grill_brief(c,pid),{'page':'grill'})
 
 @router.get('/change-proposals',response_model=list[ChangeProposalView])
 def change_proposals(pid:str):

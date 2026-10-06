@@ -121,6 +121,9 @@ def fixture(kind, payload):
     if kind in {"analyst", "run_stage", "critic"}:
         time.sleep(float(os.getenv("FIXTURE_DELAY", "0")))
         return {"analyst": analyst, "run_stage": run_stage, "critic": critic}[kind](payload)
+    if kind in {"grill", "stories", "build_tasks"}:
+        time.sleep(float(os.getenv("FIXTURE_DELAY", "0")))
+        return {"grill": grill, "stories": stories, "build_tasks": build_tasks}[kind](payload)
     if kind in {"stage", "chat_stage"}:
         # The single-stage "Generate with AI" button (outside a parallel run) expects the
         # draft itself back, not run_stage()'s {draft, proposed_decisions, applied_decisions}
@@ -129,73 +132,21 @@ def fixture(kind, payload):
         # the orchestrator's run path (kind="run_stage") still needs the wrapped shape.
         time.sleep(float(os.getenv("FIXTURE_DELAY", "0")))
         return run_stage(payload)["draft"]
-    if kind == "grill":
-        return grill(payload)
     if kind == "triage_change":
         return triage(payload)
+    if kind == "constraints_edit":
+        return constraints_edit(payload)
     return {"findings": [], "questions": []}
 
 
-# The grill-down design tree: each question lists the topics it depends on, so a round asks only the frontier.
-GRILL_SCRIPT = [
-    ("urs", "scope.release_boundary", [], "What is out of scope for the first release?", "Everything later depends on where the first release stops.",
-     ["Reporting and analytics", "Mobile apps", "Nothing: build everything in the URS"], "Reporting and analytics"),
-    ("urs", "users_roles.roles", [], "Which roles use the system?", "Stories and permissions are written per role.",
-     ["Requester and approver", "Requester, approver and administrator"], "Requester, approver and administrator"),
-    ("constraints", "architecture.tech_stack", [], "Which tech stack is the system built on?", "The architecture and every coding task depend on it.",
-     ["TypeScript with Node.js and SQLite", "Python with FastAPI and PostgreSQL"], "TypeScript with Node.js and SQLite"),
-    ("stories", "process.definition_of_done", ["users_roles.roles"], "When is a user story done?", "Acceptance criteria and the tests are written to this.",
-     ["Acceptance criteria pass in an automated test", "A reviewer signs it off by hand"], "Acceptance criteria pass in an automated test"),
-    ("constraints", "operations.hosting", ["architecture.tech_stack"], "Where is the system hosted?", "Deployment and the allowed services follow from it.",
-     ["On-premises server", "Azure App Service"], "Azure App Service"),
-    ("architecture", "architecture.components", ["architecture.tech_stack"], "How is the system split into components?", "Write scopes for parallel coding tasks follow the component boundaries.",
-     ["One web app, API and UI modules", "Separate API and UI services"], "One web app, API and UI modules"),
-    ("architecture", "integration.identity_provider", ["users_roles.roles"], "How do users sign in?", "Every role signs in, so the identity provider shapes the architecture.",
-     ["Corporate SSO (SAML)", "Local accounts"], "Corporate SSO (SAML)"),
-    ("stories", "process.error_paths", ["process.definition_of_done"], "Must every story cover its error path?", "Without it, failures are left to the coding agents to guess.",
-     ["Yes, one error-path criterion each", "Only stories that change data"], "Yes, one error-path criterion each"),
-]
-
-
-def _constraints(answers, change=None):
-    stack = answers.get("architecture.tech_stack", "TypeScript with Node.js and SQLite")
-    hosting = answers.get("operations.hosting", "to be agreed")
-    sso = answers.get("integration.identity_provider", "")
-    lines = ["# Constraints & architecture", "", "## Tech stack", f"- {stack}", f"- Hosting: {hosting}", "", "## Constraints",
-             "- Tests run with the language's built-in test runner.", "- No network access from tests."]
-    if change:
-        lines.append(f"- Change from the code: {change['proposed_change']}")
-    lines += ["", "## Architecture", "```mermaid", "flowchart LR", '  user["User"] --> ui["Web UI"]', '  ui --> api["API module"]', '  api --> db[("Database")]']
-    if sso:
-        lines.append('  ui --> idp["Identity provider (SSO)"]')
-    lines += ["```", "", "## Allowed dependencies", "- The standard library only.", "", "## Out of scope / forbidden",
-              f"- {answers.get('scope.release_boundary', 'Nothing yet')}", ""]
-    return "\n".join(lines)
-
-
-def grill(payload):
-    time.sleep(float(os.getenv("FIXTURE_DELAY", "0")))
-    history = payload.get("grill_history", [])
-    asked = {h["topic"] for h in history}
-    answers = {h["topic"]: h["answer"] for h in history}
-    status = {s["section"]: s["status"] for s in payload.get("sections", [])}
-    focus = payload.get("focus_section")
-    open_sections = {s for s, value in status.items() if value != "agreed"} if not focus else {focus}
-    frontier = [q for q in GRILL_SCRIPT if q[0] in open_sections and q[1] not in asked and all(d in answers for d in q[2])]
-    questions = [{"section": section, "topic": topic, "question": text, "rationale": rationale, "options": [_option(o) for o in options],
-                  "recommended": recommended, "impact": "high" if section in ("constraints", "architecture") else "medium", "depends_on": deps}
-                 for section, topic, deps, text, rationale, options, recommended in frontier]
-    sections = []
-    for section in ("urs", "stories", "constraints", "architecture"):
-        mine = [f"- {h['question']} **{h['answer']}**" for h in history if h["section"] == section]
-        if mine and status.get(section) != "agreed":
-            remaining = [q for q in GRILL_SCRIPT if q[0] == section and q[1] not in asked]
-            sections.append({"section": section, "summary": "\n".join(mine), "settled": not remaining})
-    has_stack = any(t in answers for t in ("architecture.tech_stack", "operations.hosting", "architecture.components", "integration.identity_provider"))
-    change = payload.get("change_request")
-    return {"questions": questions, "sections": sections,
-            "constraints_markdown": _constraints(answers, change) if has_stack or change else "",
-            "done": not questions and not [q for q in GRILL_SCRIPT if q[0] in open_sections and q[1] not in asked]}
+def constraints_edit(payload):
+    """Apply an accepted change from the code to the constraints, as the real model is asked to."""
+    constraints = dict(payload["constraints"])
+    change = payload["change"]["proposed_change"]
+    constraints["other"] = (constraints.get("other", "").rstrip() + "\n" if constraints.get("other", "").strip() else "") + "Change from the code: " + change
+    if "database" in change.lower() and constraints.get("architecture"):
+        constraints["architecture"] = constraints["architecture"].replace('store --> file[("data/db.json")]', 'store --> sql[("Database the code needs")]')
+    return constraints
 
 
 def triage(payload):
@@ -364,6 +315,101 @@ def run_stage(payload):
     return {"draft": {"title": stage.title() + " draft", "summary": STAGE_SUMMARY.get(stage, "Fictional parallel draft."), "sections": sections,
                       "items": items, "assumptions": ["Fictional demonstration content."], "open_issues": [], "diagram": DESIGN_DIAGRAM if stage == "design" else ""},
             "proposed_decisions": proposals, "applied_decisions": [d["ref"] for d in payload["decisions"] if d["status"] == "decided"]}
+
+
+# Guided flow (workspace/flow.py): grill-down rounds, user stories and the build plan.
+GRILL_ROUNDS = [
+    [("process.request_statuses", "Which statuses does a request move through?", "The status page, filters and every hand-off depend on this.",
+      ["Submitted, assigned, approved or rejected", "Submitted, in review, done", "Custom statuses per team"], "Submitted, assigned, approved or rejected", "high"),
+     ("data.request_fields", "What must a requester fill in to submit a request?", "Sets the form, validation and what approvers see.",
+      ["Title, details and priority", "Title and details only", "Title, details, priority and due date"], "Title, details and priority", "medium"),
+     ("users_roles.reassignment", "Who can assign or reassign the approver of a request?", "Decides which screens and checks the assignment feature needs.",
+      ["Operations managers only", "Managers and the current approver", "Anyone"], "Operations managers only", "high")],
+    [("process.rejection_reason", "Must an approver give a reason when rejecting a request?", "Changes the decision form and what the requester sees.",
+      ["Yes, a reason is required", "Optional", "No reason is captured"], "Yes, a reason is required", "medium"),
+     ("usability.status_search", "How do people find a request on the status page?", "Changes the list view and the API's query parameters.",
+      ["Filter by status and search by title", "Newest first, no filters", "Filter by requester only"], "Filter by status and search by title", "low")],
+]
+# Round 2 is the frontier those answers unblock: each question's prerequisites in the design tree.
+GRILL_DEPENDS = {"process.rejection_reason": ["process.request_statuses"], "usability.status_search": ["process.request_statuses", "data.request_fields"]}
+STORY_ISSUE = "Should requesters be notified when their request is decided?"
+
+
+def _answers(payload):
+    return {q["topic"]: q.get("answer", "") for q in payload.get("questions_and_answers", []) if q.get("status") == "answered"}
+
+
+def grill(payload):
+    asked = {q["topic"] for q in payload.get("questions_and_answers", [])}
+    round_ = payload.get("round", 1)
+    pending = [q for batch in GRILL_ROUNDS[:round_] for q in batch if q[0] not in asked]
+    questions = [{"topic": t, "question": q, "rationale": r, "options": [_option(o) for o in opts], "recommended": rec, "impact": impact,
+                  "depends_on": GRILL_DEPENDS.get(t, [])} for t, q, r, opts, rec, impact in pending]
+    return {"summary": "Clarifying workflow states, inputs and who may act." if questions else "Nothing left that would change the stories or code.",
+            "questions": questions, "done": not questions}
+
+
+def stories(payload):
+    urs = payload["urs"]
+    ids = [r["id"] for r in urs["user_requirements"] + urs["non_functional_requirements"] if r.get("id")] or []
+    pick = lambda n: ids[n % len(ids):n % len(ids) + 1] if ids else []
+    answers = _answers(payload)
+    fields = answers.get("data.request_fields", "Title, details and priority")
+    who = answers.get("users_roles.reassignment", "Operations managers only")
+    reason = answers.get("process.rejection_reason", "Yes, a reason is required")
+
+    def story(sid, title, description, criteria, n):
+        return {"id": sid, "title": title, "description": description, "requirement_ids": pick(n), "technical_requirement_ids": [],
+                "acceptance_criteria": "\n".join(criteria), "expected_result": "", "execution_status": "Not run"}
+    items = [
+        {**story("EPIC-1", "EPIC: Submit and track requests", "Requesters submit requests and follow their status.", [], 0)},
+        story("US-1.1", "US: As a requester, I want to submit a request so that operations can act on it", f"Required fields: {fields}.",
+              ["Given the request form, when I submit a title, my name and a priority, then the request is listed as submitted",
+               "Given a missing title or name, when I submit, then I see which field is missing and nothing is saved"], 0),
+        story("US-1.2", "US: As a requester, I want to find my request and see its status so that I know what happens next",
+              "The list shows newest first with a status filter and a title search.",
+              ["Given several requests, when I filter by a status, then only requests with that status are shown",
+               "Given a search term, when I search, then only requests whose title matches are shown"], 1),
+        {**story("EPIC-2", "EPIC: Assign approvers", "Operations managers route each request to an approver.", [], 1)},
+        story("US-2.1", "US: As an operations manager, I want to assign or reassign an approver so that every request has an owner",
+              f"Who may assign: {who}. Reassignment is allowed until the request is decided.",
+              ["Given an open request, when a manager picks an approver, then the request becomes assigned to them",
+               "Given an assigned request, when a manager picks another approver, then it is reassigned and the history records it",
+               "Given a decided request, when a manager tries to reassign it, then it is refused"], 1),
+        {**story("EPIC-3", "EPIC: Decide requests", "Approvers approve or reject what is assigned to them.", [], 2)},
+        story("US-3.1", "US: As an approver, I want to approve or reject my assigned requests so that requesters get a decision",
+              f"Rejection reason: {reason}.",
+              ["Given a request assigned to me, when I approve it, then its status becomes approved and it leaves my queue",
+               "Given a request assigned to me, when I reject it without a reason, then I am asked for a reason",
+               "Given a request assigned to someone else, when I try to decide it, then it is refused"], 2),
+    ]
+    asked = {q["question"] for q in payload.get("questions_and_answers", [])}
+    return {"title": "User stories", "summary": "Three features: submitting and tracking requests, assigning approvers, and deciding requests. Each epic is built as one vertical slice.",
+            "sections": [], "items": items, "assumptions": ["Fictional demonstration content."],
+            "open_issues": [] if STORY_ISSUE in asked else [STORY_ISSUE], "diagram": "", "terraform": ""}
+
+
+def build_tasks(payload):
+    if not payload.get("scaffold"):
+        return run_stage({**payload, "stage": "code"})["draft"]
+    urs = payload["urs"]
+    ids = [r["id"] for r in urs["user_requirements"] + urs["non_functional_requirements"] if r.get("id")]
+    specs = [
+        ("TASK-001", "requests", "Submit and track requests",
+         "Build the requests feature in routes/requests.js, public/features/requests.js and tests/requests.test.js. API: POST /api/requests {title, requester, priority low|medium|high, description} returns 201 with status submitted; GET /api/requests with status and q filters; GET /api/requests/:id. UI: a submit form with validation messages, and a filterable, searchable list with status badges and history."),
+        ("TASK-002", "assignments", "Assign approvers",
+         "Build the assignments feature in routes/assignments.js, public/features/assignments.js and tests/assignments.test.js. API: GET/POST /api/approvers and PUT /api/requests/:id/assignee {approver, manager}. UI: a table of open requests with an approver picker that assigns or reassigns in place, and a form to add approvers."),
+        ("TASK-003", "approvals", "Decide requests",
+         "Build the approvals feature in routes/approvals.js, public/features/approvals.js and tests/approvals.test.js. API: GET /api/approvals?approver= and POST /api/requests/:id/decision {approver, decision, reason}; a rejection needs a reason. UI: the approver's queue with approve and reject actions."),
+    ]
+    items = [{"id": tid, "title": title, "description": description, "requirement_ids": ids[n:n + 1], "technical_requirement_ids": [],
+              "acceptance_criteria": "Given the feature is merged, when its tests run with node --test, then they pass and the tab works in the running app.",
+              "expected_result": "", "execution_status": "Not run", "concern": "process", "depends_on": [],
+              "write_scope": [f"routes/{feature}.js", f"public/features/{feature}.js", f"tests/{feature}.test.js"],
+              "checks": [f"node --test tests/{feature}.test.js"]} for n, (tid, feature, title, description) in enumerate(specs)]
+    return {"title": "Build plan", "summary": "Three independent feature slices on the node-web scaffold, built in parallel.",
+            "sections": [{"term": "Layout", "acronym": "", "definition": "One routes/, public/features/ and tests/ file per feature; shared scaffold files are untouched."}],
+            "items": items, "assumptions": [], "open_issues": [], "diagram": "", "terraform": ""}
 
 
 def backlog_layer(payload, draft, layer):
