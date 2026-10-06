@@ -136,25 +136,25 @@ def fixture(kind, payload):
     return {"findings": [], "questions": []}
 
 
-# The grill-down script: two questions per section, asked one at a time in dependency order.
-GRILL_SCRIPT = {
-    "urs": [("scope.release_boundary", "What is out of scope for the first release?", "Everything later depends on where the first release stops.",
-             ["Reporting and analytics", "Mobile apps", "Nothing: build everything in the URS"], "Reporting and analytics"),
-            ("users_roles.roles", "Which roles use the system?", "Stories and permissions are written per role.",
-             ["Requester and approver", "Requester, approver and administrator"], "Requester, approver and administrator")],
-    "stories": [("process.definition_of_done", "When is a user story done?", "Acceptance criteria and the tests are written to this.",
-                 ["Its acceptance criteria pass in an automated test", "A reviewer signs it off by hand"], "Its acceptance criteria pass in an automated test"),
-                ("process.error_paths", "Must every story cover its error path?", "Without it, failures are left to the coding agents to guess.",
-                 ["Yes, one error-path criterion per story", "Only for stories that change data"], "Yes, one error-path criterion per story")],
-    "constraints": [("architecture.tech_stack", "Which tech stack is the system built on?", "The architecture and every coding task depend on it.",
-                     ["TypeScript with Node.js and SQLite", "Python with FastAPI and PostgreSQL"], "TypeScript with Node.js and SQLite"),
-                    ("operations.hosting", "Where is the system hosted?", "Deployment and the allowed services follow from it.",
-                     ["On-premises server", "Azure App Service"], "Azure App Service")],
-    "architecture": [("architecture.components", "How is the system split into components?", "Write scopes for parallel coding tasks follow the component boundaries.",
-                      ["One web app with an API module and a UI module", "Separate API and UI services"], "One web app with an API module and a UI module"),
-                     ("integration.identity_provider", "How do users sign in?", "Every role signs in, so the identity provider shapes the architecture.",
-                      ["Corporate single sign-on (SAML)", "Local accounts in the application"], "Corporate single sign-on (SAML)")],
-}
+# The grill-down design tree: each question lists the topics it depends on, so a round asks only the frontier.
+GRILL_SCRIPT = [
+    ("urs", "scope.release_boundary", [], "What is out of scope for the first release?", "Everything later depends on where the first release stops.",
+     ["Reporting and analytics", "Mobile apps", "Nothing: build everything in the URS"], "Reporting and analytics"),
+    ("urs", "users_roles.roles", [], "Which roles use the system?", "Stories and permissions are written per role.",
+     ["Requester and approver", "Requester, approver and administrator"], "Requester, approver and administrator"),
+    ("constraints", "architecture.tech_stack", [], "Which tech stack is the system built on?", "The architecture and every coding task depend on it.",
+     ["TypeScript with Node.js and SQLite", "Python with FastAPI and PostgreSQL"], "TypeScript with Node.js and SQLite"),
+    ("stories", "process.definition_of_done", ["users_roles.roles"], "When is a user story done?", "Acceptance criteria and the tests are written to this.",
+     ["Acceptance criteria pass in an automated test", "A reviewer signs it off by hand"], "Acceptance criteria pass in an automated test"),
+    ("constraints", "operations.hosting", ["architecture.tech_stack"], "Where is the system hosted?", "Deployment and the allowed services follow from it.",
+     ["On-premises server", "Azure App Service"], "Azure App Service"),
+    ("architecture", "architecture.components", ["architecture.tech_stack"], "How is the system split into components?", "Write scopes for parallel coding tasks follow the component boundaries.",
+     ["One web app, API and UI modules", "Separate API and UI services"], "One web app, API and UI modules"),
+    ("architecture", "integration.identity_provider", ["users_roles.roles"], "How do users sign in?", "Every role signs in, so the identity provider shapes the architecture.",
+     ["Corporate SSO (SAML)", "Local accounts"], "Corporate SSO (SAML)"),
+    ("stories", "process.error_paths", ["process.definition_of_done"], "Must every story cover its error path?", "Without it, failures are left to the coding agents to guess.",
+     ["Yes, one error-path criterion each", "Only stories that change data"], "Yes, one error-path criterion each"),
+]
 
 
 def _constraints(answers, change=None):
@@ -179,22 +179,23 @@ def grill(payload):
     asked = {h["topic"] for h in history}
     answers = {h["topic"]: h["answer"] for h in history}
     status = {s["section"]: s["status"] for s in payload.get("sections", [])}
-    order = ["urs", "stories", "constraints", "architecture"]
-    focus = payload.get("focus_section") or next((s for s in order if status.get(s) == "open"), order[-1])
-    pending = [q for q in GRILL_SCRIPT[focus] if q[0] not in asked]
-    question = None
-    if pending:
-        topic, text, rationale, options, recommended = pending[0]
-        question = {"topic": topic, "question": text, "rationale": rationale, "options": [_option(o) for o in options],
-                    "recommended": recommended, "impact": "high" if focus in ("constraints", "architecture") else "medium"}
-    mine = [f"- {h['question']} **{h['answer']}**" for h in history if h["section"] == focus]
-    settled = not pending
+    focus = payload.get("focus_section")
+    open_sections = {s for s, value in status.items() if value != "agreed"} if not focus else {focus}
+    frontier = [q for q in GRILL_SCRIPT if q[0] in open_sections and q[1] not in asked and all(d in answers for d in q[2])]
+    questions = [{"section": section, "topic": topic, "question": text, "rationale": rationale, "options": [_option(o) for o in options],
+                  "recommended": recommended, "impact": "high" if section in ("constraints", "architecture") else "medium", "depends_on": deps}
+                 for section, topic, deps, text, rationale, options, recommended in frontier]
+    sections = []
+    for section in ("urs", "stories", "constraints", "architecture"):
+        mine = [f"- {h['question']} **{h['answer']}**" for h in history if h["section"] == section]
+        if mine and status.get(section) != "agreed":
+            remaining = [q for q in GRILL_SCRIPT if q[0] == section and q[1] not in asked]
+            sections.append({"section": section, "summary": "\n".join(mine), "settled": not remaining})
     has_stack = any(t in answers for t in ("architecture.tech_stack", "operations.hosting", "architecture.components", "integration.identity_provider"))
     change = payload.get("change_request")
-    return {"section": focus, "question": question, "depends_on": [h["topic"] for h in history if h["section"] == focus][-1:],
-            "section_summary": "\n".join(mine), "section_settled": settled,
-            "constraints_markdown": _constraints(answers, change) if (has_stack and focus in ("constraints", "architecture")) or change else "",
-            "done": settled and all(status.get(s) != "open" for s in order if s != focus)}
+    return {"questions": questions, "sections": sections,
+            "constraints_markdown": _constraints(answers, change) if has_stack or change else "",
+            "done": not questions and not [q for q in GRILL_SCRIPT if q[0] in open_sections and q[1] not in asked]}
 
 
 def triage(payload):

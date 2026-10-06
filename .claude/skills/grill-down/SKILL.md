@@ -1,11 +1,11 @@
 ---
 name: grill-down
-description: Interview the user one question at a time, each with a recommended answer, until a spec, plan or contract is fully agreed; then write the agreed result back to its Markdown files. Use when the user asks to grill, stress-test or agree a spec, URS, user stories, tech stack, architecture or docs/CONTRACT.md before or while code is written.
+description: Grill the user relentlessly about a spec, plan or contract until you reach a shared understanding, then write what was agreed back to its Markdown. Use when the user wants to stress-test their thinking, agree a URS, user stories, tech stack, architecture or docs/CONTRACT.md, or says "grill me" or any other "grill" phrase.
 ---
 
-# Grill-down
+Based on Matt Pocock's `grill-me` / `grilling` skills, adapted to this repository's contract documents (docs/iterative-contract.md). The workspace's Contract page runs the same interview.
 
-Reach a shared understanding with the user before code depends on it. This is the same interview the workspace's Contract page runs (docs/iterative-contract.md), for when you are working in a repository directly.
+Interview the user relentlessly until you reach a shared understanding. Map what you are grilling as a **design tree**: every decision branches into the decisions that hang off it.
 
 ## What to grill
 
@@ -15,37 +15,52 @@ Use what the user names. Otherwise use the first of these that exists:
 2. `docs/ARCHITECTURE.md`
 3. the spec or plan in the conversation
 
-Read the files, and any code they describe, before asking anything. Never ask what the files or the code already answer: state it as settled instead.
+The tree usually runs in this order, each part depending on the ones before it:
 
-## How to ask
+1. scope and requirements;
+2. user stories and acceptance criteria;
+3. tech stack and constraints (allowed and forbidden dependencies);
+4. architecture.
 
-- Ask exactly one question per message. Use the AskUserQuestion tool when it is available.
-- Give your recommended answer, marked "(Recommended)" and listed first, plus one to three real alternatives. Phrase each option as the full answer, not a letter. The user can always answer in their own words.
-- Walk the design tree in dependency order:
-  1. scope and requirements;
-  2. user stories and acceptance criteria;
-  3. tech stack and constraints (allowed and forbidden dependencies);
-  4. architecture.
+## Rounds
 
-  Settle what a later question depends on before asking it, and say which earlier answer a question builds on.
-- Keep going until no branch is open. Push back when an answer conflicts with an earlier one or with the code. Do not stop just because the obvious questions are answered: probe error paths, limits, roles, data lifecycle and what "done" means.
-- Never invent requirements, numbers, products or standards. Put them to the user as a question with your recommendation.
+Work the tree in **rounds**. The **frontier** is every decision whose prerequisites are already settled: the questions you can ask *now* without guessing at answers you have not heard yet.
 
-## When a section is settled
+Ask the whole frontier in one round. Number each question and give your recommended answer. Then wait for the user's answers before the next round.
 
-Summarise what was agreed in a few bullets and ask the user to confirm it before moving on.
+Format a round like this:
 
-When every section is confirmed:
+```
+❓ **Q1** - **<question title>**: <the question, with the realistic choices if it has them>
 
-1. Update the Markdown it came from: `docs/CONTRACT.md` and `docs/ARCHITECTURE.md`, or the spec file.
+➡️ <your recommended answer>
+
+---
+
+❓ **Q2** - **<question title>**: <the question>
+
+➡️ <your recommended answer>
+```
+
+Each round of answers reshapes the tree. Settled decisions push the frontier outward and unblock the questions that depended on them. Recompute the frontier, then ask the next round.
+
+If a question depends on another question that is still open in the same round, it belongs to a *later* round.
+
+## Facts are yours; decisions are the user's
+
+- **Facts:** finding them is your job, never the user's. When a frontier question needs a fact from the repository, the documents or the tools, dispatch a sub-agent to find it. Don't ask the user for anything you could look up yourself.
+- **Don't block on lookups:** a running exploration is an unsettled prerequisite. Only the questions downstream of it wait for the sub-agent to report, so ask the rest of the frontier now.
+- **Decisions:** put each one to the user and wait.
+
+## Done
+
+The session is done when the frontier is empty: every branch of the design tree visited, nothing silently assumed.
+
+Do not act on it until the user confirms you have reached a shared understanding. Then:
+
+1. Write what was agreed back to the Markdown it came from: `docs/CONTRACT.md` and `docs/ARCHITECTURE.md`, or the spec file.
    - Keep the existing headings.
    - Keep the architecture as a Mermaid `flowchart` with every label in double quotes.
    - Show the user the diff.
-2. List anything the agreement changes in code that already exists.
-3. List what must go back to the workspace (the URS, user stories or constraints) so its contract can be signed again.
-
-## Inside an agreed contract
-
-Once the contract is agreed, decide implementation details yourself: names, internal structure, libraries within the allowed dependencies, and equivalent approaches that meet the same acceptance criteria.
-
-Stop and grill again only for a change to the contract: a requirement, an acceptance criterion, a user story, the stack, an allowed dependency, the architecture, or a binding decision.
+2. List what the agreement changes in code that already exists.
+3. List what must go back to the workspace (the URS, the user stories or the constraints) so its contract can be signed again.

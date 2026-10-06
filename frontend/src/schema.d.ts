@@ -72,6 +72,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{pid}/contract/grill/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Grill Round
+         * @description Answer a whole round at once; the next round is prepared from all of them.
+         */
+        post: operations["grill_round_api_projects__pid__contract_grill_answers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{pid}/contract/sections/{section}/agree": {
         parameters: {
             query?: never;
@@ -2291,6 +2311,27 @@ export interface components {
              */
             section: "" | "urs" | "stories" | "constraints" | "architecture";
         };
+        /** GrillRoundAnswer */
+        GrillRoundAnswer: {
+            /**
+             * Status
+             * @default answered
+             * @enum {string}
+             */
+            status: "answered" | "skipped";
+            /**
+             * Answer
+             * @default
+             */
+            answer: string;
+            /** Turn Id */
+            turn_id: string;
+        };
+        /** GrillRoundInput */
+        GrillRoundInput: {
+            /** Answers */
+            answers: components["schemas"]["GrillRoundAnswer"][];
+        };
         /** GrillSectionView */
         GrillSectionView: {
             /** Section */
@@ -2319,6 +2360,11 @@ export interface components {
             id: string;
             /** Seq */
             seq: number;
+            /**
+             * Round
+             * @default 0
+             */
+            round: number;
             /** Section */
             section: string;
             /** Topic */
@@ -3428,6 +3474,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["GrillAnswerInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    grill_round_api_projects__pid__contract_grill_answers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrillRoundInput"];
             };
         };
         responses: {

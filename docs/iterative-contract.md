@@ -19,22 +19,28 @@ Specs serve two readers: people agree them, and agents build code from them. Eve
 
 ## 1. Grill-down: agree before any code is written
 
-The grill-down is an interview run by the AI:
+The grill-down is an interview run by the AI. It follows the `grill-me` / `grilling` Claude Code skills:
 
-- It asks one question at a time, each with a recommended answer and two to four concrete options. The user can always answer in their own words.
-- It walks the design tree in dependency order:
+- It maps the plan as a design tree, where every decision branches into the decisions that hang off it.
+- It works in **rounds**. Each round asks the **frontier**: every question whose prerequisites are already settled, so it can be asked without guessing at an answer the user has not given yet.
+  - A question that depends on another question still open in the same round waits for a later round.
+  - A round has at most eight questions.
+  - Each question has a recommended answer and two to four short options, and the user can always answer in their own words.
+  - The user answers or skips the whole round, and the next round is computed from those answers.
+- The tree runs in dependency order:
   1. **URS**: scope, users, process, and whether the requirements are complete and testable.
   2. **User stories and acceptance**: what done means for each story, and its error paths.
   3. **Tech stack and constraints**: stack, hosting, allowed and forbidden dependencies, regulatory constraints.
   4. **Architecture**: components, boundaries, data flow, integrations and identity.
-- It settles what a later question depends on before asking it. Each question records the earlier topics it builds on.
-- It does not ask what the URS, the evidence, earlier answers or the decision register already settle.
+- Each question records the earlier answers it builds on.
+- Finding facts is the AI's job, never the user's: it does not ask what the URS, the evidence, earlier answers or the decision register already settle. The decisions are the user's.
+- It is done when the frontier is empty: every branch visited and nothing silently assumed.
 
 Prompts are `GRILL_SYSTEM` and `GRILL_TASK` in `ai.py`, and the job kind is `grill`.
 
 Each answer becomes a user decision in the decision register (`ontology.decide_from_answer`). An answer does not create a URS revision, so nothing downstream goes stale while the user is being interviewed.
 
-When the AI finds no open branches left in a section, it marks the section *ready to agree* and moves on to the next open one. The user agrees each section, can reopen it at any time, and can ask the AI to focus on one section.
+When the AI finds no open branches left in a section, it marks the section *ready to agree*, and the next round carries on with the other sections. The user agrees each section, can reopen it at any time, and can ask the AI to focus on one section.
 
 The arrows between sections go both ways:
 
@@ -132,4 +138,4 @@ The user resolves a waiting proposal in one of three ways:
 
 ## Working with the contract in Claude Code
 
-`.claude/skills/grill-down/SKILL.md` brings the same interview into Claude Code: run `/grill-down` on a spec, a plan or `docs/CONTRACT.md`. It interviews you one question at a time with a recommended answer and writes the agreed result back to the Markdown files. Use it when you work on the generated code directly rather than through the factory.
+`.claude/skills/grill-down/SKILL.md` brings the same interview into Claude Code: run `/grill-down` on a spec, a plan or `docs/CONTRACT.md`. It grills you in rounds over the frontier, each question with a recommended answer. Once you confirm a shared understanding, it writes what you agreed back to the Markdown files. Use it when you work on the generated code directly rather than through the factory.

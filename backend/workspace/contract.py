@@ -2,8 +2,9 @@
 
 URS <-> grill-down <-> user stories <-> iterative programming <-> code, with the Constraints & architecture
 document (tech stack, constraints and the architecture diagram) feeding the grill-down, the stories and the
-code. Before any code exists, the grill-down interviews the user one question at a time, each with a
-recommended answer, walking the design tree section by section until the user agrees every section. Signing
+code. Before any code exists, the grill-down interviews the user in rounds, as the grill-me / grilling Claude
+Code skills do: each round asks every question whose prerequisites are settled (the frontier), each with a
+recommended answer, until the user agrees every section. Signing
 freezes what was agreed as the contract. While the signed contract is current, agents use their own judgment
 inside it (ontology.apply_arbitration asks autonomy()), and feedback from the code that would change it comes
 back as a change proposal against the URS, the stories, the constraints or a stage: the back-arrows.
@@ -113,7 +114,7 @@ def grill_payload(conn,pid,focus='',change_request=None):
     from . import ai
     p=db.project(conn,pid);doc=latest_document(conn,pid)
     spec=conn.execute("SELECT draft FROM artifacts WHERE project_id=? AND stage='techspec' AND status='accepted' ORDER BY version DESC LIMIT 1",(pid,)).fetchone()
-    history=[{'section':t['section'],'topic':t['topic'],'question':t['question'],'answer':t['answer'] if t['status']=='answered' else '(skipped by the user)','depends_on':t['depends_on']} for t in turns(conn,pid) if t['status']!='open']
+    history=[{'round':t['round'],'section':t['section'],'topic':t['topic'],'question':t['question'],'answer':t['answer'] if t['status']=='answered' else '(skipped by the user)','depends_on':t['depends_on']} for t in turns(conn,pid) if t['status']!='open']
     context=ai.context(conn,pid,p['urs'],40000)
     payload={'urs':p['urs'],'base_revision':p['revision'],'constraints':doc['content'] if doc else '','stories':_stories(conn,pid),
              'technical_requirements':[{'id':i['id'],'description':i['description']} for i in db.decode(spec['draft']).get('items',[])] if spec else [],
@@ -123,69 +124,88 @@ def grill_payload(conn,pid,focus='',change_request=None):
     return payload
 
 def request_turn(conn,pid,focus='',change_request=None):
-    """Queue the next grill-down question. One question is open at a time, so the user is never handed a list."""
+    """Queue the next grill-down round. A round is asked only once the previous one is answered, because its
+    answers decide what the next round can ask."""
     if focus and focus not in GRILL_SECTIONS:raise LookupError('Unknown section')
-    if open_turn(conn,pid) and not change_request:raise ValueError('Answer or skip the open question first.')
-    if grilling(conn,pid):raise ValueError('The next grill-down question is already being prepared.')
+    if open_turn(conn,pid) and not change_request:raise ValueError('Answer or skip the open questions first.')
+    if grilling(conn,pid):raise ValueError('The next grill-down round is already being prepared.')
     return db.enqueue(conn,pid,'grill',grill_payload(conn,pid,focus,change_request),'grill')
 
 def _keep_going(conn,pid):
-    """Queue the next question while a section is still open, so the interview moves on by itself."""
+    """Queue the next round once this one is answered and a section is still open, so the interview moves on."""
     if open_turn(conn,pid) or grilling(conn,pid) or not any(s['status']=='open' for s in sections(conn,pid)):return ''
     return request_turn(conn,pid)
 
+def _norm(text):return ' '.join((text or '').lower().split())
+
 def store_turn(conn,pid,job_id,result):
-    """Write one grill turn: the section summary so far, the Constraints & architecture draft when the answers
-    changed it, and the next question."""
+    """Write one grill round: each section's summary so far, the Constraints & architecture draft when the
+    answers changed it, and the frontier: every question whose prerequisites are settled."""
     turn=GrillTurn.model_validate(result).model_dump()
-    section=turn['section'];current={s['section']:s for s in sections(conn,pid)}
-    output={'section':section,'turn_id':'','constraints_version':0,'done':turn['done']}
-    if turn['section_summary'].strip() and current[section]['status']!='agreed':_set_section(conn,pid,section,summary=turn['section_summary'].strip())
+    current={s['section']:s for s in sections(conn,pid)}
+    output={'round':0,'turn_ids':[],'constraints_version':0,'done':turn['done']}
     newly_settled=False
-    for s in (GRILL_SECTIONS if turn['done'] else [section] if turn['section_settled'] else []):
-        if current[s]['status']=='open':_set_section(conn,pid,s,status='settled');newly_settled=True
+    for update in turn['sections']:
+        name=update['section']
+        if current[name]['status']=='agreed':continue
+        if update['summary'].strip():_set_section(conn,pid,name,summary=update['summary'].strip())
+        if update['settled'] and current[name]['status']=='open':_set_section(conn,pid,name,status='settled');current[name]['status']='settled';newly_settled=True
+    if turn['done']:
+        for name in GRILL_SECTIONS:
+            if current[name]['status']=='open':_set_section(conn,pid,name,status='settled');current[name]['status']='settled';newly_settled=True
     markdown=sanitize_markdown(turn['constraints_markdown']) if turn['constraints_markdown'].strip() else ''
     doc=latest_document(conn,pid)
     if markdown and not (doc and _same(doc['content'],markdown)):
         output['constraints_version']=save_document(conn,pid,'constraints',markdown,rationale='Updated from grill-down answers',author='agent:grill',origin=job_id)['version']
-    q=turn['question']
-    asked={' '.join(t['question'].lower().split()) for t in turns(conn,pid)}
-    if q and q['question'].strip() and not open_turn(conn,pid) and ' '.join(q['question'].lower().split()) not in asked:
-        head=(q['topic'] or '').split('.',1)[0]
-        topic=ontology.normalize_key(q['topic'] or q['question'][:40],head if head in ontology.CONCERN_INFO else SECTION_CONCERN[section])
-        seq=conn.execute('SELECT COALESCE(MAX(seq),0)+1 FROM grill_turns WHERE project_id=?',(pid,)).fetchone()[0]
-        tid=db.uid()
-        conn.execute('INSERT INTO grill_turns(id,project_id,seq,section,topic,question,rationale,options,recommended,impact,depends_on,status,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
-                     (tid,pid,seq,section,topic,q['question'].strip(),q['rationale'],db.dump(q['options']),q['recommended'],q['impact'],db.dump(turn['depends_on']),'open',db.now()))
-        output['turn_id']=tid
-        if current[section]['status']=='settled':_set_section(conn,pid,section,status='open')
-    elif newly_settled and not turn['done'] and any(s['status']=='open' for s in sections(conn,pid)) and not open_turn(conn,pid):
-        # This section has no open branches left: go straight on to the next open one. The job writing this
-        # turn still holds the 'grill' dedup key, so the follow-up is queued without one; at most one follow-up
-        # per newly settled section, so this cannot loop.
+    if not open_turn(conn,pid):
+        asked={_norm(t['question']) for t in turns(conn,pid)}
+        seq,number=conn.execute('SELECT COALESCE(MAX(seq),0),COALESCE(MAX(round),0)+1 FROM grill_turns WHERE project_id=?',(pid,)).fetchone()
+        for q in turn['questions']:
+            if not q['question'].strip() or _norm(q['question']) in asked:continue
+            asked.add(_norm(q['question']));seq+=1;tid=db.uid()
+            head=(q['topic'] or '').split('.',1)[0]
+            topic=ontology.normalize_key(q['topic'] or q['question'][:40],head if head in ontology.CONCERN_INFO else SECTION_CONCERN[q['section']])
+            conn.execute('INSERT INTO grill_turns(id,project_id,seq,round,section,topic,question,rationale,options,recommended,impact,depends_on,status,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                         (tid,pid,seq,number,q['section'],topic,q['question'].strip(),q['rationale'],db.dump(q['options']),q['recommended'],q['impact'],db.dump(q['depends_on']),'open',db.now()))
+            output['turn_ids'].append(tid)
+            if current[q['section']]['status']=='settled':_set_section(conn,pid,q['section'],status='open');current[q['section']]['status']='open'
+        output['round']=number if output['turn_ids'] else 0
+    if not output['turn_ids'] and newly_settled and not turn['done'] and any(s['status']=='open' for s in sections(conn,pid)) and not open_turn(conn,pid):
+        # Sections were settled but the rest of the tree was not asked about yet. The job writing this round still
+        # holds the 'grill' dedup key, so the follow-up is queued without one; it happens only when a section was
+        # newly settled, so it cannot loop.
         output['next_job']=db.enqueue(conn,pid,'grill',grill_payload(conn,pid),'')
     return output
 
-def answer_turn(conn,pid,tid,status,answer):
-    """Record the user's answer as a decision for the question's topic and queue the next question."""
+def _answer(conn,pid,tid,status,answer):
     t=conn.execute('SELECT * FROM grill_turns WHERE id=? AND project_id=?',(tid,pid)).fetchone()
     if not t:raise LookupError('Question not found')
     if t['status']!='open':raise ValueError('This question was already answered.')
     options=db.decode(t['options']) or []
     answer=ontology.option_text(options,answer).strip()
-    if status=='answered' and not answer:raise ValueError('Choose an option or type an answer.')
+    if status=='answered' and not answer:raise ValueError('Choose an option or type an answer for: '+t['question'])
     ref=''
     if status=='answered':
         decision=ontology.decide_from_answer(conn,pid,{'decision_key':t['topic'],'question':t['question'],'options':options,'impact':t['impact']},answer,'answered')
         ref=decision['ref'] if decision else ''
     conn.execute('UPDATE grill_turns SET status=?,answer=?,decision_ref=?,answered_at=? WHERE id=?',(status,answer,ref,db.now(),tid))
+    return ref
+
+def answer_turn(conn,pid,tid,status,answer):
+    """Record one answer as a decision for the question's topic. The last answer of a round queues the next one."""
+    ref=_answer(conn,pid,tid,status,answer)
     return {'turn_id':tid,'decision':ref,'job_id':_keep_going(conn,pid)}
+
+def answer_round(conn,pid,answers):
+    """Record a round's answers together, then recompute the frontier once."""
+    refs=[_answer(conn,pid,a['turn_id'],a['status'],a['answer']) for a in answers]
+    return {'decisions':[r for r in refs if r],'job_id':_keep_going(conn,pid)}
 
 def agree_section(conn,pid,section,summary=''):
     """The user agrees a section. Agreeing the tech stack or architecture also agrees the pending
     Constraints & architecture draft, which those sections write."""
     if section not in GRILL_SECTIONS:raise LookupError('Unknown section')
-    if open_turn(conn,pid,section):raise ValueError('Answer or skip the open question in this section first.')
+    if open_turn(conn,pid,section):raise ValueError('Answer or skip the open questions in this section first.')
     values={'status':'agreed','agreed_at':db.now()}
     if summary.strip():values['summary']=summary.strip()
     _set_section(conn,pid,section,**values)
@@ -197,7 +217,7 @@ def agree_section(conn,pid,section,summary=''):
 def reopen_section(conn,pid,section,change_request=None):
     if section not in GRILL_SECTIONS:raise LookupError('Unknown section')
     if grilling(conn,pid):
-        if change_request:raise ValueError('The grill-down is preparing a question. Accept this again once it appears.')
+        if change_request:raise ValueError('The grill-down is preparing its next round. Accept this again once it appears.')
         _set_section(conn,pid,section,status='open',agreed_at='')
         return ''
     _set_section(conn,pid,section,status='open',agreed_at='')
@@ -253,7 +273,7 @@ def blockers(conn,pid):
     elif p.get('urs_approved_revision')!=p['revision']:out.append('Approve the URS at its current revision on Draft URS.')
     pending=[s['label'] for s in sections(conn,pid) if s['status']!='agreed']
     if pending:out.append('Agree every grill-down section ('+', '.join(pending)+').')
-    if open_turn(conn,pid):out.append('Answer or skip the open grill-down question.')
+    if open_turn(conn,pid):out.append('Answer or skip the open grill-down questions.')
     doc=latest_document(conn,pid)
     if not agreed_document(conn,pid):out.append('Agree a Constraints & architecture document.')
     elif doc and doc['status']=='draft':out.append(f'Agree or replace the draft Constraints & architecture v{doc["version"]}.')

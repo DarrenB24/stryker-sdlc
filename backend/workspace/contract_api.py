@@ -3,7 +3,7 @@ change proposals the code sends back. See contract.py and docs/iterative-contrac
 from fastapi import APIRouter
 from fastapi.responses import PlainTextResponse
 from . import db, contract
-from .models import (ContractStateView, ContractView, DocumentView, DocumentEdit, GrillNextInput, GrillAnswerInput,
+from .models import (ContractStateView, ContractView, DocumentView, DocumentEdit, GrillNextInput, GrillAnswerInput, GrillRoundInput,
                      SectionAgreeInput, ContractSignInput, ChangeProposalView, ChangeResolveInput)
 
 router=APIRouter(prefix='/api/projects/{pid}')
@@ -27,6 +27,11 @@ def grill_next(pid:str,value:GrillNextInput):
 @router.post('/contract/grill/turns/{tid}/answer')
 def grill_answer(pid:str,tid:str,value:GrillAnswerInput):
     with db.connect() as c:return contract.answer_turn(c,pid,tid,value.status,value.answer)
+
+@router.post('/contract/grill/answers')
+def grill_round(pid:str,value:GrillRoundInput):
+    """Answer a whole round at once; the next round is prepared from all of them."""
+    with db.connect() as c:db.project(c,pid);return contract.answer_round(c,pid,[a.model_dump() for a in value.answers])
 
 @router.post('/contract/sections/{section}/agree')
 def agree_section(pid:str,section:str,value:SectionAgreeInput):

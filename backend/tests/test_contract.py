@@ -29,16 +29,16 @@ def drain(limit=80):
     raise AssertionError('The queue did not drain')
 
 def state(client,p):return client.get(f'/api/projects/{p["id"]}/contract').json()
-def open_turn(s):return next((t for t in s['turns'] if t['status']=='open'),None)
+def open_round(s):return [t for t in s['turns'] if t['status']=='open']
 
 def grill_to_the_end(client,p):
-    """Answer every question with its recommendation and agree each section as it settles."""
+    """Answer every round with its recommendations and agree each section as it settles."""
     base=f'/api/projects/{p["id"]}/contract'
     r=client.post(base+'/grill/next',json={});assert r.status_code==200,r.text
     for _ in range(40):
-        drain();s=state(client,p);turn=open_turn(s)
-        if turn:
-            r=client.post(f'{base}/grill/turns/{turn["id"]}/answer',json={'answer':turn['recommended']});assert r.status_code==200,r.text;continue
+        drain();s=state(client,p);round_=open_round(s)
+        if round_:
+            r=client.post(base+'/grill/answers',json={'answers':[{'turn_id':t['id'],'answer':t['recommended']} for t in round_]});assert r.status_code==200,r.text;continue
         settled=[x for x in s['sections'] if x['status']=='settled']
         if not settled:break
         r=client.post(f'{base}/sections/{settled[0]["section"]}/agree',json={});assert r.status_code==200,r.text
@@ -53,21 +53,29 @@ def signed(client,p):
     r=client.post(f'/api/projects/{p["id"]}/contract/sign',json={'note':'Signed by the product owner in the design review'});assert r.status_code==200,r.text
     return r.json()
 
-def test_the_grill_down_asks_one_question_at_a_time_with_a_recommendation_and_records_the_answer_as_a_decision(client,project):
+def test_the_grill_down_asks_the_frontier_in_rounds_with_recommendations_and_records_answers_as_decisions(client,project):
     base=f'/api/projects/{project["id"]}/contract'
     assert client.post(base+'/grill/next',json={}).status_code==200
     assert client.post(base+'/grill/next',json={}).status_code==409  # already preparing one
-    drain();s=state(client,project);turn=open_turn(s)
-    assert [t['status'] for t in s['turns']]==['open'] and turn['section']=='urs'
-    assert turn['recommended'] in [o['label'] for o in turn['options']]
-    assert client.post(base+'/grill/next',json={}).status_code==409  # one open question at a time
-    r=client.post(f'{base}/grill/turns/{turn["id"]}/answer',json={'answer':turn['options'][1]['label']});assert r.status_code==200,r.text
+    drain();s=state(client,project);first=open_round(s)
+    # Round 1 is every question with no unanswered prerequisite, across the sections.
+    assert {t['topic'] for t in first}=={'scope.release_boundary','users_roles.roles','architecture.tech_stack'} and {t['round'] for t in first}=={1}
+    assert all(t['recommended'] in [o['label'] for o in t['options']] and t['depends_on']==[] for t in first)
+    assert client.post(base+'/grill/next',json={}).status_code==409  # the round is still open
+    roles=next(t for t in first if t['topic']=='users_roles.roles')
+    r=client.post(f'{base}/grill/turns/{roles["id"]}/answer',json={'answer':roles['options'][0]['label']});assert r.status_code==200,r.text
+    assert r.json()['job_id']==''  # the round is not finished, so nothing new is asked yet
     decision=next(d for d in client.get(f'/api/projects/{project["id"]}/decisions').json() if d['ref']==r.json()['decision'])
-    assert decision['key']==turn['topic'] and decision['statement']==turn['options'][1]['label'] and decision['status']=='decided' and decision['authority']=='user'
-    assert r.json()['job_id']  # the next question is already being prepared
-    drain();s=state(client,project)
-    assert [t['status'] for t in s['turns']]==['answered','open'] and open_turn(s)['depends_on']==[turn['topic']]
-    # The answers fed the next question, and nothing in the URS revision moved (no stale downstream work).
+    assert decision['key']=='users_roles.roles' and decision['statement']==roles['options'][0]['label'] and decision['status']=='decided' and decision['authority']=='user'
+    rest=[t for t in first if t['id']!=roles['id']]
+    r=client.post(base+'/grill/answers',json={'answers':[{'turn_id':rest[0]['id'],'answer':rest[0]['recommended']},{'turn_id':rest[1]['id'],'status':'skipped'}]})
+    assert r.status_code==200,r.text
+    assert r.json()['job_id']  # the last answer of the round queues the next round
+    drain();s=state(client,project);second=open_round(s)
+    # The answers pushed the frontier out: round 2 asks what they unblocked, and says what each builds on.
+    assert {t['round'] for t in second}=={2} and second and all(set(t['depends_on'])<={roles['topic'],rest[0]['topic'],rest[1]['topic']} and t['depends_on'] for t in second)
+    assert [t['status'] for t in s['turns'] if t['round']==1].count('skipped')==1
+    # Answers do not create a URS revision, so nothing downstream goes stale while the user is interviewed.
     assert client.get(f'/api/projects/{project["id"]}').json()['revision']==project['revision']
 
 def test_the_grill_down_walks_every_section_and_writes_the_constraints_and_architecture_markdown(client,project):
@@ -218,12 +226,12 @@ def test_the_workspace_ai_can_run_on_the_claude_code_cli(client,tmp_path,monkeyp
     script.write_text('#!/usr/bin/env python3\nimport json,sys\n'
                       f'json.dump({{"argv":sys.argv[1:],"stdin":sys.stdin.read()}},open({str(log)!r},"w"))\n'
                       'print(json.dumps({"is_error":False,"result":"","usage":{"input_tokens":12,"output_tokens":5},'
-                      '"structured_output":{"section":"urs","question":{"topic":"scope.boundary","question":"What is out of scope?","rationale":"","options":[],"recommended":"","impact":"medium"},'
-                      '"depends_on":[],"section_summary":"","section_settled":False,"constraints_markdown":"","done":False}}))\n')
+                      '"structured_output":{"questions":[{"section":"urs","topic":"scope.boundary","question":"What is out of scope?","rationale":"","options":[],"recommended":"","impact":"medium","depends_on":[]}],'
+                      '"sections":[],"constraints_markdown":"","done":False}}))\n')
     script.chmod(script.stat().st_mode|stat.S_IEXEC)
     monkeypatch.setenv('SDLC_AI_BACKEND','claude-cli');monkeypatch.setenv('CLAUDE_CLI_PATH',str(script));monkeypatch.setenv('SDLC_AI_MODEL','sonnet')
     with ai.usage_scope() as calls:result=ai.generate('grill',{'urs':{'system_name':'Demo'}})
-    assert result['question']['question']=='What is out of scope?' and calls[0]['input_tokens']==12
+    assert result['questions'][0]['question']=='What is out of scope?' and calls[0]['input_tokens']==12
     sent=json.loads(log.read_text());argv=sent['argv']
     assert argv[argv.index('--system-prompt')+1]==ai.GRILL_SYSTEM and argv[argv.index('--model')+1]=='sonnet' and argv[argv.index('--tools')+1]==''
     assert json.loads(argv[argv.index('--json-schema')+1])['title']=='GrillTurn' and sent['stdin'].startswith(ai.GRILL_TASK)

@@ -716,26 +716,31 @@ class ExperimentView(Model):
     results: dict = Field(default_factory=dict)
 
 # Iterative contract (docs/iterative-contract.md): the URS, user stories, tech stack and architecture are grilled
-# down with the user one question at a time and signed; agents then use their own judgment inside the contract,
+# down with the user in rounds and signed; agents then use their own judgment inside the contract,
 # and anything that would change it comes back to the user as a change proposal.
 GRILL_SECTIONS = ('urs','stories','constraints','architecture')
 SPEC_TARGETS = ('urs','stories','constraints','techspec','design','code')
 
 class GrillQuestion(Model):
+    section: Literal[GRILL_SECTIONS]
     topic: str
     question: str
     rationale: str = ''
     options: list[DecisionOption] = Field(default_factory=list)
     recommended: str = ''
     impact: Literal['low','medium','high'] = 'medium'
+    # Topics of answered questions this one builds on (its prerequisites in the design tree).
+    depends_on: list[str] = Field(default_factory=list)
+
+class GrillSectionUpdate(Model):
+    section: Literal[GRILL_SECTIONS]
+    summary: str = ''
+    settled: bool = False
 
 class GrillTurn(Model):
-    """One grill-down step: the next question, or word that a section has no open branches left."""
-    section: Literal[GRILL_SECTIONS]
-    question: GrillQuestion | None = None
-    depends_on: list[str] = Field(default_factory=list)
-    section_summary: str = ''
-    section_settled: bool = False
+    """One grill-down round: every question whose prerequisites are settled (the frontier), asked together."""
+    questions: list[GrillQuestion] = Field(default_factory=list)
+    sections: list[GrillSectionUpdate] = Field(default_factory=list)
     constraints_markdown: str = ''
     done: bool = False
 
@@ -770,6 +775,7 @@ class GrillTurnView(Model):
     model_config = ConfigDict(extra='ignore', json_schema_serialization_defaults_required=True)
     id: str
     seq: int
+    round: int = 0
     section: str
     topic: str
     question: str
@@ -797,6 +803,12 @@ class GrillNextInput(Model):
 class GrillAnswerInput(Model):
     status: Literal['answered','skipped'] = 'answered'
     answer: str = Field(default='', max_length=4000)
+
+class GrillRoundAnswer(GrillAnswerInput):
+    turn_id: str
+
+class GrillRoundInput(Model):
+    answers: list[GrillRoundAnswer] = Field(min_length=1, max_length=20)
 
 class SectionAgreeInput(Model):
     summary: str = Field(default='', max_length=20000)

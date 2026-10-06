@@ -4,7 +4,7 @@ from .models import URS
 
 PROGRESS={'chat_urs':'Preparing the first draft','chat_edit':'Preparing targeted edits','chat':'Answering from project context','chat_stage':'Drafting the selected deliverable','validate_ai':'Testing the Azure deployment','transcribe':'Transcribing interview audio','transcribe_prompt':'Transcribing draft instructions',
  'analyst':'Deriving technical requirements','run_stage':'Drafting in parallel','critic':'Reviewing the specification','integrate_techspec':'Merging technical requirements','integrate_review':'Ranking review findings','gate':'Checking the level','code_factory':'Running the code factory',
- 'grill':'Preparing the next grill-down question','triage_change':'Checking feedback from the code against the contract'}
+ 'grill':'Preparing the next grill-down round','triage_change':'Checking feedback from the code against the contract'}
 
 QUESTION_BUDGET=10
 

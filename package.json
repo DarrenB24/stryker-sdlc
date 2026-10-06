@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "dev:claude": "node scripts/dev.mjs --claude",
     "build": "tsc -p frontend/tsconfig.json && vite build --config frontend/vite.config.ts",
     "test": ".venv/bin/python -m pytest backend/tests -q",
     "test:e2e": "node scripts/e2e.mjs",

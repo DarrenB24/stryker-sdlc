@@ -360,3 +360,10 @@ input[type=checkbox]{accent-color:#171717}
 @media (max-width:1050px){.grill-layout,.markdown-editor{grid-template-columns:1fr}.flow-node{padding:9px 10px}.flow-node small{font-size:10px}}
 .markdown-body td:first-child{white-space:nowrap}
 .constraints-doc>.markdown-body>div:first-child>h1:first-child{display:none}
+.grill-round-intro{margin:4px 0 10px;font-size:12px}
+.grill-question{border-top:1px solid var(--line);padding:14px 0 6px}
+.grill-question:first-of-type{border-top:0;padding-top:4px}
+.grill-question header{display:flex;align-items:center;gap:8px}
+.grill-question header .text-button{margin-left:auto;width:auto;padding:4px 0}
+.grill-question h3{font-size:15px;line-height:1.4;margin:6px 0 4px}
+.grill-question.skipped h3{color:var(--muted);text-decoration:line-through}

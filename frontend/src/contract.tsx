@@ -30,44 +30,54 @@ function Flow({ctx,ursApproved,go,setTab}:{ctx:Context;ursApproved:boolean;go:(p
  </div>;
 }
 
+type Reply={choice:string;other:boolean;text:string;skip:boolean};
 function Grill({ctx,prefix,busy,aiReady,act,refresh,toast,go}:AgentProps&{go:(page:string)=>void}){
- const s=ctx.contract!;const turn=s.turns.find(t=>t.status==='open');const answered=s.turns.filter(t=>t.status!=='open');
- const [choice,setChoice]=useState('');const [other,setOther]=useState(false);const [text,setText]=useState('');const [historyOpen,setHistoryOpen]=useState(false);
- useEffect(()=>{setChoice(turn?.recommended||'');setOther(!turn?.options.length);setText('')},[turn?.id]);
+ const s=ctx.contract!;const round=s.turns.filter(t=>t.status==='open');const answered=s.turns.filter(t=>t.status!=='open');
+ const [replies,setReplies]=useState<{[id:string]:Reply}>({});const [historyOpen,setHistoryOpen]=useState(false);
+ const roundKey=round.map(t=>t.id).join();
+ useEffect(()=>{setReplies(Object.fromEntries(round.map(t=>[t.id,{choice:t.recommended||'',other:!t.options.length,text:'',skip:false}])))},[roundKey]);
+ const reply=(id:string)=>replies[id]||{choice:'',other:false,text:'',skip:false};
+ const set=(id:string,change:Partial<Reply>)=>setReplies(current=>({...current,[id]:{...reply(id),...change}}));
+ const ready=round.every(t=>{const r=reply(t.id);return r.skip||(r.other?!!r.text.trim():!!r.choice)});
  const allAgreed=s.sections.every(x=>x.status==='agreed');
  const next=(section='')=>act(async()=>{await api(prefix+'/contract/grill/next','POST',{section});await refresh()});
- const answer=(status:'answered'|'skipped')=>act(async()=>{await api(`${prefix}/contract/grill/turns/${turn!.id}/answer`,'POST',{status,answer:other?text:choice});await refresh()});
+ const send=()=>act(async()=>{await api(prefix+'/contract/grill/answers','POST',{answers:round.map(t=>{const r=reply(t.id);return {turn_id:t.id,status:r.skip?'skipped':'answered',answer:r.skip?'':r.other?r.text:r.choice}})});await refresh()});
  const sectionAction=(section:string,verb:'agree'|'reopen'|'apply')=>act(async()=>{await api(`${prefix}/contract/sections/${section}/${verb}`,'POST',verb==='agree'?{}:undefined);await refresh();if(verb==='apply')toast('Sent to the URS assistant. Review its proposal on Draft URS.')});
  const sectionLabel=(id:string)=>s.sections.find(x=>x.section===id)?.label||id;
+ const questionFor=(topic:string)=>s.turns.find(t=>t.topic===topic)?.question||topic;
  return <div className="grill-layout">
   <section className="panel grill-current">
-   <span className="eyebrow">{turn?'QUESTION '+turn.seq+' · '+sectionLabel(turn.section).toUpperCase():'GRILL-DOWN'}</span>
-   {turn?<>
-    <h2>{turn.question}</h2>{turn.rationale&&<p className="muted">{turn.rationale}</p>}
-    {turn.depends_on.length>0&&<p className="grill-depends">Builds on {turn.depends_on.map(topic=>s.turns.find(t=>t.topic===topic)?.question||topic).join('; ')}</p>}
-    <div role="radiogroup" aria-label="Answer options">{turn.options.map(option=><button key={option.label} role="radio" aria-checked={!other&&choice===option.label} className={'decision-option'+(!other&&choice===option.label?' selected':'')} onClick={()=>{setOther(false);setChoice(option.label)}}><span>{option.label}{option.description&&<small>{option.description}</small>}</span>{option.label===turn.recommended&&<i className="recommended">Recommended</i>}</button>)}
-     {turn.options.length>0&&<button role="radio" aria-checked={other} className={'decision-option'+(other?' selected':'')} onClick={()=>setOther(true)}><span>Other…</span></button>}</div>
-    {other&&<label className="field"><span>Your answer</span><textarea value={text} onChange={e=>setText(e.target.value)} placeholder={turn.recommended?'Recommended: '+turn.recommended:'Type your answer'}/></label>}
-    <div className="actions"><button className="primary" disabled={busy||(other?!text.trim():!choice)} onClick={()=>answer('answered')}><Send size={14}/>Answer</button><button disabled={busy} onClick={()=>answer('skipped')}>Skip</button></div>
-   </>:s.grilling?<p className="grill-waiting"><RefreshCw size={15} className="spin"/>Preparing the next question from your answers…</p>
+   <span className="eyebrow">{round.length?`ROUND ${round[0].round} · ${round.length} QUESTION${round.length>1?'S':''}`:'GRILL-DOWN'}</span>
+   {round.length?<>
+    <p className="muted grill-round-intro">Every question whose prerequisites are settled. Your answers decide what the next round asks.</p>
+    {round.map((turn,index)=>{const r=reply(turn.id);return <article key={turn.id} className={'grill-question'+(r.skip?' skipped':'')}>
+     <header><strong>Q{index+1}</strong><span className="badge">{sectionLabel(turn.section)}</span><button className="small text-button" onClick={()=>set(turn.id,{skip:!r.skip})}>{r.skip?'Answer this':'Skip'}</button></header>
+     <h3>{turn.question}</h3>{turn.rationale&&<p className="muted">{turn.rationale}</p>}
+     {turn.depends_on.length>0&&<p className="grill-depends">Builds on: {turn.depends_on.map(questionFor).join('; ')}</p>}
+     {!r.skip&&<><div role="radiogroup" aria-label={'Answer to Q'+(index+1)}>{turn.options.map(option=><button key={option.label} role="radio" aria-checked={!r.other&&r.choice===option.label} className={'decision-option'+(!r.other&&r.choice===option.label?' selected':'')} onClick={()=>set(turn.id,{other:false,choice:option.label})}><span>{option.label}{option.description&&<small>{option.description}</small>}</span>{option.label===turn.recommended&&<i className="recommended">Recommended</i>}</button>)}
+       {turn.options.length>0&&<button role="radio" aria-checked={r.other} className={'decision-option'+(r.other?' selected':'')} onClick={()=>set(turn.id,{other:true})}><span>Other…</span></button>}</div>
+      {r.other&&<label className="field"><span>Your answer</span><textarea value={r.text} onChange={e=>set(turn.id,{text:e.target.value})} placeholder={turn.recommended?'Recommended: '+turn.recommended:'Type your answer'}/></label>}</>}
+    </article>})}
+    <div className="actions"><button className="primary" disabled={busy||!ready} onClick={send}><Send size={14}/>Send answers</button></div>
+   </>:s.grilling?<p className="grill-waiting"><RefreshCw size={15} className="spin"/>Preparing the next round from your answers…</p>
    :allAgreed?<div className="empty-inline"><Check size={16}/><span>Every section is agreed. Sign the contract on the Contract tab, or reopen a section to keep iterating.</span></div>
-   :<><h2>{s.turns.length?'Keep going':'Grill the plan down before any code is written'}</h2><p className="muted">{s.turns.length?'Ask the next question, agree the sections that are settled, or focus on one section.':'The AI interviews you one question at a time, each with a recommended answer, walking the URS, the user stories, the tech stack and the architecture until you agree each one. Your answers become decisions and the Constraints & architecture document.'}</p>
-     <div className="actions"><button className="primary" disabled={busy||!aiReady} onClick={()=>next()}>{s.turns.length?'Ask the next question':'Start the grill-down'}<ArrowRight size={14}/></button></div></>}
+   :<><h2>{s.turns.length?'Keep going':'Grill the plan down before any code is written'}</h2><p className="muted">{s.turns.length?'Ask the next round, agree the sections that are settled, or focus on one section.':'The AI interviews you in rounds. Each round asks every question it can ask without guessing at answers you have not given, each with a recommended answer. It walks the URS, the user stories, the tech stack and the architecture until you agree each one. Your answers become decisions and the Constraints & architecture document.'}</p>
+     <div className="actions"><button className="primary" disabled={busy||!aiReady} onClick={()=>next()}>{s.turns.length?'Ask the next round':'Start the grill-down'}<ArrowRight size={14}/></button></div></>}
    {answered.length>0&&<div className="grill-history"><button className="text-button" onClick={()=>setHistoryOpen(!historyOpen)}><ChevronDown size={14} className={historyOpen?'':'rotate'}/>{answered.length} answered</button>
-    {historyOpen&&<ol>{answered.map(t=><li key={t.id}><small>{sectionLabel(t.section)}{t.decision_ref&&' · '+t.decision_ref}</small><strong>{t.question}</strong><span>{t.status==='skipped'?'Skipped':t.answer}</span></li>)}</ol>}</div>}
+    {historyOpen&&<ol>{answered.map(t=><li key={t.id}><small>Round {t.round} · {sectionLabel(t.section)}{t.decision_ref&&' · '+t.decision_ref}</small><strong>{t.question}</strong><span>{t.status==='skipped'?'Skipped':t.answer}</span></li>)}</ol>}</div>}
   </section>
   <section className="grill-sections" aria-label="Sections">
-   {s.sections.map(x=><article key={x.section} className={'panel section-card '+x.status}>
-    <header><strong>{x.label}</strong><span className={'badge '+(x.status==='agreed'?'green':x.status==='settled'?'amber':'')}>{x.status==='agreed'?'Agreed':x.status==='settled'?'Ready to agree':'Open'}</span></header>
+   {s.sections.map(x=>{const asking=round.some(t=>t.section===x.section);return <article key={x.section} className={'panel section-card '+x.status}>
+    <header><strong>{x.label}</strong><span className={'badge '+(x.status==='agreed'?'green':x.status==='settled'?'amber':'')}>{x.status==='agreed'?'Agreed':x.status==='settled'?'Ready to agree':asking?'Being asked':'Open'}</span></header>
     {x.summary?<Markdown source={x.summary}/>:<p className="muted">Nothing agreed yet.</p>}
     <div className="actions">
-     {x.status!=='agreed'&&<button className={x.status==='settled'?'small primary':'small'} disabled={busy||turn?.section===x.section||!x.summary} onClick={()=>sectionAction(x.section,'agree')}><Check size={13}/>Agree{(x.section==='constraints'||x.section==='architecture')&&s.constraints?.status==='draft'?' with v'+s.constraints.version:''}</button>}
+     {x.status!=='agreed'&&<button className={x.status==='settled'?'small primary':'small'} disabled={busy||asking||!x.summary} onClick={()=>sectionAction(x.section,'agree')}><Check size={13}/>Agree{(x.section==='constraints'||x.section==='architecture')&&s.constraints?.status==='draft'?' with v'+s.constraints.version:''}</button>}
      {x.status==='agreed'&&<button className="small" disabled={busy} onClick={()=>sectionAction(x.section,'reopen')}><RotateCcw size={13}/>Reopen</button>}
-     {x.status!=='agreed'&&!turn&&!s.grilling&&<button className="small" disabled={busy||!aiReady} onClick={()=>next(x.section)}>Ask about this</button>}
+     {x.status!=='agreed'&&!round.length&&!s.grilling&&<button className="small" disabled={busy||!aiReady} onClick={()=>next(x.section)}>Ask about this</button>}
      {(x.section==='urs'||x.section==='stories')&&x.summary&&<button className="small" disabled={busy||!aiReady} onClick={()=>sectionAction(x.section,'apply')} title="The URS assistant proposes the edits; you review them on Draft URS">Update the URS</button>}
      {(x.section==='urs'||x.section==='stories')&&x.summary&&<button className="small text-button" onClick={()=>go('sources')}>Review on Draft URS</button>}
     </div>
-   </article>)}
+   </article>})}
   </section>
  </div>;
 }

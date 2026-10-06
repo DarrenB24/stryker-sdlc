@@ -148,7 +148,7 @@ try{
   await shot('06-agent-runs');
   await nav('Overview');await shot('07-overview');
 
-  // Contract: grill down one question at a time, agree each section as it settles, sign. Then feedback from
+  // Contract: grill down in rounds (each the questions whose prerequisites are answered), agree each section as it settles, sign. Then feedback from
   // the code comes back: a spec gap that changes the stack waits for the user, and accepting it reopens the
   // tech stack section and leaves the contract out of date until it is signed again.
   const tab=label=>page.evaluate(l=>[...document.querySelectorAll('[role=tab]')].find(t=>t.textContent.startsWith(l)).click(),label);
@@ -157,7 +157,7 @@ try{
   await until('every grill-down section agreed',async()=>{
     const s=await api(`/projects/${pid}/contract`);
     if(s.sections.every(x=>x.status==='agreed'))return true;
-    if(s.turns.some(t=>t.status==='open')){await waitText('QUESTION ');await click('Answer')}
+    if(s.turns.some(t=>t.status==='open'))await click('Send answers');
     else{const settled=s.sections.find(x=>x.status==='settled');
       if(settled)await page.evaluate(label=>{const card=[...document.querySelectorAll('.section-card')].find(c=>c.querySelector('header strong')?.textContent===label);[...card.querySelectorAll('button')].find(b=>b.textContent.startsWith('Agree')&&!b.disabled)?.click()},settled.label)}
     return false},60000);

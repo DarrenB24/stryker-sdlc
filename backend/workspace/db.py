@@ -94,6 +94,7 @@ def init():
         for name,ddl in [('options',"TEXT DEFAULT '[]'"),('recommended',"TEXT DEFAULT ''"),('decision_key',"TEXT DEFAULT ''"),('impact',"TEXT DEFAULT ''"),('targets',"TEXT DEFAULT '[]'"),('origin',"TEXT DEFAULT ''")]:
             if name not in question_columns:db.execute(f'ALTER TABLE questions ADD COLUMN {name} {ddl}')
         db.execute('CREATE INDEX IF NOT EXISTS idx_jobs_run ON jobs(run_id)')
+        if 'round' not in {r['name'] for r in db.execute('PRAGMA table_info(grill_turns)')}:db.execute('ALTER TABLE grill_turns ADD COLUMN round INTEGER DEFAULT 0')
 
 def project(db,pid):
     row=db.execute('SELECT * FROM projects WHERE id=?',(pid,)).fetchone()
