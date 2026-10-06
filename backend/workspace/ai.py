@@ -3,7 +3,6 @@ from contextlib import contextmanager
 from urllib.parse import urlparse
 from openai import OpenAI, AzureOpenAI, RateLimitError
 from .models import DraftResult, Analysis, StageDraft, Extraction, ChatAnswer, TargetedEditResult, TechnicalAnalysis, StageResult, Critique, CONCERNS
-from .db import decode
 
 class RateLimited(RuntimeError):
     """Azure rejected the request with HTTP 429 before processing it, so retrying repeats no paid work."""
