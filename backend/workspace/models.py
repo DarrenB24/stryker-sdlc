@@ -323,9 +323,6 @@ class CritiqueFinding(Model):
 class Critique(Model):
     findings: list[CritiqueFinding] = Field(default_factory=list)
 
-class BacklogLayerInput(Model):
-    layer: Literal['stories','tasks']
-    draft: StageDraft
 
 class HumanAnswerInput(Model):
     answer: str = Field(min_length=1, max_length=4000)

@@ -25,22 +25,11 @@ may touch: (none assigned)" when a task has no units, and correctly reads
 that as "nothing is in scope" rather than "unrestricted" - a real bug
 caught by actually running this live, not a hypothetical.
 
-Two task sources, chosen per run by readiness() (prefers the manifest):
-- The 'code' stage artifact (the orchestrator's Implementation tasks
-  manifest - see docs/agent-orchestration.md and orchestrator.task_manifest)
-  already carries depends_on, write_scope, acceptance_criteria and checks
-  per task, worked out by the parallel technical analysts and the level
-  gates. _load_manifest_tasks() turns those directly into factory tasks,
-  deps edges and one synthetic 'unit' per write-scope path (so two tasks
-  that touch the same path land in the same unit and graph.py's existing
-  conflict check catches them) - no units.propose()/task_units.assign()
-  LLM calls needed, and no safety classification is added here (units stay
-  safety_class=NULL, same as every other unit, per the existing fail-safe
-  default in graph.ready_tasks()).
-- The approved backlog's TASK: items (factory_backlog.load_tasks()), used
-  only when no accepted, non-stale manifest exists yet. This is the
-  original path: units.py/task_units.py (LLM-proposed architecture units)
-  and deps.py (LLM-proposed ordering) still run for it, unchanged.
+Task source: the iterative-programming stage artifact (the orchestrator's
+epic manifest - see docs/agent-orchestration.md and orchestrator.task_manifest),
+which carries depends_on, acceptance_criteria and checks per epic.
+_load_manifest_tasks() turns those directly into factory tasks and deps edges -
+no units.propose()/task_units.assign() LLM calls needed.
 """
 import json, os, sqlite3, subprocess
 from pathlib import Path
@@ -222,27 +211,6 @@ def _scope_to_glob(path: str) -> str:
         return p  # a specific file
     return p.rstrip('/') + '/**'
 
-async def _prepare(cfg, root, head, tasks: list[dict]):
-    """Real architecture-unit proposal + task/unit assignment against the
-    scaffolded repo, then the tasks and edges the scheduler needs. Two
-    extra Azure calls total (one per step, not per task)."""
-    from factory import db as factory_db, backlog as factory_backlog, units, task_units
-
-    with factory_db.connect() as fconn:
-        factory_backlog.save(fconn, tasks)
-
-    run_id = factory_db.uid()
-    proposed_units, _uncovered = await units.propose(run_id, cfg, root, head)
-    with factory_db.connect() as fconn:
-        units.save(fconn, proposed_units)
-
-    unit_dicts = [{'id': u.id, 'name': u.name, 'description': u.description} for u in proposed_units]
-    task_dicts = [{'id': t['id'], 'backlog_text': t['backlog_text'], 'req_ids': t['req_ids']} for t in tasks]
-    assignments = await task_units.assign(run_id, cfg, task_dicts, unit_dicts)
-    with factory_db.connect() as fconn:
-        for t in tasks:
-            factory_backlog.set_units(fconn, t['id'], assignments.get(t['id'], []))
-
 def _prepare_from_manifest(tasks: list[dict], edges: list[tuple], unit_rows: list[dict], task_units_map: dict):
     """No-LLM counterpart to _prepare(): the manifest already supplies
     dependencies and write scopes, so this just writes them in - deps.py's
@@ -271,7 +239,7 @@ def run(pid: str) -> dict:
     throughout (factory/provider.py's AzureBackend reuses workspace/ai.py's
     same configured deployment)."""
     import asyncio
-    from factory import db as factory_db, backlog as factory_backlog, scheduler, config as factory_config
+    from factory import db as factory_db, scheduler, config as factory_config
 
     with workspace_db.connect() as conn:
         p = workspace_db.project(conn, pid)
@@ -324,10 +292,7 @@ def run(pid: str) -> dict:
     cfg_data['project_context'] = shared_context
     cfg = factory_config.Config(cfg_data, factory_config.DEFAULT_PATH)
 
-    if manifest_edges is not None:
-        _prepare_from_manifest(tasks, manifest_edges, manifest_units, manifest_task_units)
-    else:
-        asyncio.run(_prepare(cfg, root, head, tasks))
+    _prepare_from_manifest(tasks, manifest_edges, manifest_units, manifest_task_units)
     results = asyncio.run(scheduler.run_ready_tasks(cfg, root, head, build_command=None, test_command=None, max_parallel=2))
     show_merged_code(root)
     return {task_id: verdict.result for task_id, verdict in results.items()}
