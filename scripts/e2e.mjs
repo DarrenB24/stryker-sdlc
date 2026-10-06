@@ -81,19 +81,19 @@ try{
   await shot('01-urs');
 
   // Technical spec: generate, settle the decisions, fix the lost step, answer the question, refine, approve.
-  await nav('Technical spec');
+  await nav('Implementation spec');
   await click('Generate with AI');
-  await until('technical spec generated',async()=>(await readiness()).gates.find(g=>g.key==='techspec')?.passed);
+  await until('implementation spec generated',async()=>(await readiness()).gates.find(g=>g.key==='spec')?.passed);
   await settleDialogs();
-  await shot('02a-techspec-review');
+  await shot('02a-spec-review');
   if(!(await readiness()).gates.find(g=>g.key==='coverage').passed){await nav('Overview');await click('Cover them with AI');
     await until('lost steps covered',async()=>(await readiness()).gates.find(g=>g.key==='coverage').passed)}
-  await nav('Technical spec');
+  await nav('Implementation spec');
   await settleDialogs();
   const questions=(await readiness()).gates.find(g=>g.action==='questions'&&!g.passed);
   if(questions){await click('Answer');await settleDialogs()}
-  if(!(await readiness()).gates.find(g=>g.key==='techspec')?.passed)await click('Refine with my answers').catch(()=>{});
-  await until('refined after the answer',async()=>(await readiness()).gates.find(g=>g.key==='techspec')?.passed);
+  if(!(await readiness()).gates.find(g=>g.key==='spec')?.passed)await click('Refine with my answers').catch(()=>{});
+  await until('refined after the answer',async()=>(await readiness()).gates.find(g=>g.key==='spec')?.passed);
   await settleDialogs();
   await click('Save & approve');
   await until('technical spec ready (all gates pass)',async()=>(await readiness()).ready);

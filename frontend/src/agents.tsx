@@ -8,8 +8,6 @@ import {api,type Context,type Decision,type Run,type Task,type Plan,type Experim
 export type AgentProps={ctx:Context;prefix:string;busy:boolean;dirty:boolean;aiReady:boolean;act:(fn:()=>Promise<void>)=>void;refresh:()=>Promise<void>;toast:(message:string)=>void;onGate?:(gate:Gate)=>void};
 const openStatuses=['idea','tentative','challenged'];
 export const open=(d:Decision)=>openStatuses.includes(d.status);
-// Refs a waiting gate holds for: a blocking decision nothing waits on blocks readiness, not agents.
-export const waitingOn=(ctx:Context)=>new Set(ctx.jobs.filter(j=>j.status==='waiting').flatMap(j=>((j.result as {blocking_decisions?:string[]}).blocking_decisions)||[]));
 const roleLabels:{[key:string]:string}={functional:'Functional & data analyst',integration:'Integration analyst',security_compliance:'Security & compliance analyst',quality_operations:'Quality & operations analyst',architecture:'Architecture & technology analyst',ambiguity:'Ambiguity critic',completeness:'Completeness critic',testability:'Testability critic'};
 const stageLabels:{[key:string]:string}={implementation_spec:'Implementation spec',iterative_programming:'Iterative programming'};
 export function nodeLabel(node:string){const [kind,name]=node.split(':');if(kind==='analyst'||kind==='critic')return roleLabels[name]||name;if(kind==='stage')return stageLabels[name]||name;if(kind==='integrate')return name==='review'?'Rank findings':'Merge implementation spec';return name==='start'?'Snapshot gate':'Level gate'}
@@ -75,7 +73,7 @@ export function DecisionQueue({ctx,prefix,busy,dirty,aiReady,act,refresh,toast,o
   <button className="draft-question-panel-toggle" onClick={()=>setExpanded(value=>!value)} aria-expanded={expanded}><span><Scale size={15}/><strong>Decisions & clarifications</strong><i>{pending.length+questions.length}</i></span><ChevronRight size={15}/></button>
   {expanded&&<div className="draft-question-list">
    {ctx.readiness&&<ReadinessSummary readiness={ctx.readiness} scope="techspec" busy={busy} aiReady={aiReady} onGate={onGate}/>}
-   {pending.map(d=><DecisionCard key={d.id} decision={d} busy={busy} decide={decide} waiting={waitingOn(ctx).has(d.ref)}/>)}
+   {pending.map(d=><DecisionCard key={d.id} decision={d} busy={busy} decide={decide} waiting={false}/>)}
    {questions.map(q=><QuestionCard key={q.id} question={q} busy={busy} dirty={dirty} answer={answer}/>)}
    {!pending.length&&!questions.length&&<div className="draft-questions-complete"><Check size={17}/><span>Nothing needs your decision right now.</span></div>}
    <div className="queue-actions"><button disabled={busy||!aiReady} onClick={()=>start('review')}><Eye size={14}/>Review with critics</button><button disabled={busy||!aiReady} onClick={()=>start('refine')}><RefreshCw size={14}/>Refine with my answers</button></div>
@@ -102,7 +100,7 @@ export function DecisionsPage({ctx,prefix,busy,aiReady,act,refresh,toast,onGate}
   <section className="panel"><div className="section-intro"><div><span className="eyebrow">DECISION REGISTER</span><h2>Choices every agent must follow</h2><p>Agents propose decisions instead of assuming them. Code arbitrates by authority and concern ownership; you decide only one-way, high-impact or GxP-relevant choices. Decided records are never edited: a new position supersedes them.</p></div></div>
    <div className="segmented">{[['open','Needs you'],['active','Active'],['all','All history']].map(([key,label])=><button key={key} className={filter===key?'active':''} onClick={()=>setFilter(key)}>{label}</button>)}</div>
    {groups.map(([concern,items])=><div className="decision-group" key={concern}><h3>{concerns[concern]?.label||concern}<small>Owner · {concerns[concern]?.owner||'—'}</small></h3>{items.map(d=><article className="decision-row" key={d.id}>
-    <div className="decision-row-head"><span className="req-id">{d.ref}</span><code>{d.key}</code><span className={'badge '+statusClass(d.status)}>{d.status}</span><span className="badge">{d.authority}</span>{d.blocking&&(waitingOn(ctx).has(d.ref)?<span className="badge red">Agents waiting</span>:<span className="badge amber">Blocks readiness</span>)}</div>
+    <div className="decision-row-head"><span className="req-id">{d.ref}</span><code>{d.key}</code><span className={'badge '+statusClass(d.status)}>{d.status}</span><span className="badge">{d.authority}</span>{d.blocking&&<span className="badge amber">Open question</span>}</div>
     <p className="decision-question">{d.question}</p>
     <strong className="decision-statement">{d.statement||'No position yet'}</strong>
     <div className="decision-facts">
