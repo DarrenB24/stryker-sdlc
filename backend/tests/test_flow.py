@@ -1,6 +1,6 @@
 """The guided flow: constraints -> grill-down rounds -> user stories -> one-click build -> live preview,
 driven by the deterministic fixture AI (scripts/fixture_worker.py) and fixture factory agents."""
-import shutil, subprocess, sys, urllib.request
+import json, shutil, sqlite3, subprocess, sys, urllib.request
 from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
@@ -113,9 +113,25 @@ def test_scaffold_is_committed_for_the_node_web_preset(tmp_path):
     assert not subprocess.run(['git', 'status', '--porcelain'], cwd=repo, capture_output=True, text=True).stdout.strip()
 
 
+def test_the_whole_suite_runs_only_for_a_scaffold_whose_runner_is_known(tmp_path, monkeypatch):
+    monkeypatch.setattr(shutil, 'which', lambda name: '/usr/bin/' + name)
+    assert code_factory.suite_test_command(tmp_path, 'node-web') is None  # no scaffold in the repo
+    (tmp_path / 'package.json').write_text('{}')
+    assert code_factory.suite_test_command(tmp_path, 'node-web') == 'node --test'
+    assert code_factory.suite_test_command(tmp_path, 'custom') is None
+    monkeypatch.setattr(shutil, 'which', lambda name: None)
+    assert code_factory.suite_test_command(tmp_path, 'node-web') is None  # no Node.js on this machine
+
+
 @needs_node
-def test_build_plans_tasks_runs_the_factory_and_previews_a_working_app(client, project):
+def test_build_plans_tasks_runs_the_factory_and_previews_a_working_app(client, project, monkeypatch):
     pid = project['id']
+    from factory import scheduler as factory_scheduler
+    seen, original = {}, factory_scheduler.run_ready_tasks
+    async def spy(*args, **kwargs):
+        seen.update(kwargs)
+        return await original(*args, **kwargs)
+    monkeypatch.setattr(factory_scheduler, 'run_ready_tasks', spy)
     client.post(f'/api/projects/{pid}/grill', json={})
     drain()
     client.post(f'/api/projects/{pid}/grill/finish')
@@ -131,6 +147,15 @@ def test_build_plans_tasks_runs_the_factory_and_previews_a_working_app(client, p
     repo = code_factory.repo_dir(pid)
     tests = subprocess.run(['node', '--test'], cwd=repo, capture_output=True, text=True)
     assert tests.returncode == 0, tests.stdout[-2000:]
+    # The whole suite was every task's test gate (and the merge queue's retest), so no task merged on top of a
+    # feature it broke.
+    assert seen['test_command'] == 'node --test'
+    factory = sqlite3.connect(code_factory.factory_data_dir(pid) / 'factory.sqlite3')
+    try:
+        gates = [json.loads(r[0]) for r in factory.execute("SELECT gate_results FROM verdicts WHERE kind='task'")]
+    finally:
+        factory.close()
+    assert gates and all(g.get('tests') == 'pass' for g in gates), gates
 
     preview = client.post(f'/api/projects/{pid}/code-factory/preview').json()
     try:

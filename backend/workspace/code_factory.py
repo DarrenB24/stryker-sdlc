@@ -73,6 +73,19 @@ def _copy_scaffold(template: Path, repo_root: Path, project_name: str):
         (repo_root / folder).mkdir(parents=True, exist_ok=True)
         (repo_root / folder / '.gitkeep').write_text('')
 
+# The whole suite for a scaffold whose test runner is known. It runs as each task's test gate, again after the
+# rebase in the merge queue and at every integration check, so one feature cannot break another unnoticed.
+SUITE_COMMANDS = {'node-web': 'node --test'}
+
+def suite_test_command(repo_root: Path, preset: str) -> str | None:
+    """The project's test suite command, or None (each task's planner then names its own) for a custom stack,
+    a repo without the scaffold, or a machine without the runtime."""
+    import shutil
+    command = SUITE_COMMANDS.get(preset)
+    if not command or not shutil.which(command.split()[0]) or not (repo_root / 'package.json').exists():
+        return None
+    return command
+
 def scaffold_and_commit(repo_root: Path, project_name: str, preset: str = 'custom') -> str:
     """With a scaffold preset (the guided flow's default 'node-web' constraints), commit the runnable
     starter app so tasks add features to something that already works. Otherwise create an EMPTY git repository - no stack, no files, just an initial
@@ -371,6 +384,10 @@ def run(pid: str) -> dict:
         name = module.register()
         for role in cfg_data['roles'].values():
             role.update(provider=name, model=None)
+    suite = suite_test_command(root, preset)
+    if suite:
+        shared_context += (f'\n\nThe whole test suite (`{suite}`) runs after every task, again when it merges and at each '
+                           'integration check: a change that breaks another feature\'s tests does not merge.')
     cfg_data['project_context'] = shared_context
     cfg = factory_config.Config(cfg_data, factory_config.DEFAULT_PATH)
 
@@ -378,7 +395,7 @@ def run(pid: str) -> dict:
         _prepare_from_manifest(tasks, manifest_edges, manifest_units, manifest_task_units)
     else:
         asyncio.run(_prepare(cfg, root, head, tasks))
-    results = asyncio.run(scheduler.run_ready_tasks(cfg, root, head, build_command=None, test_command=None, max_parallel=2))
+    results = asyncio.run(scheduler.run_ready_tasks(cfg, root, head, build_command=None, test_command=suite, max_parallel=2))
     show_merged_code(root)
     return {task_id: verdict.result for task_id, verdict in results.items()}
 
