@@ -284,3 +284,22 @@ input[type=checkbox]{accent-color:#171717}
 /* The 34px width is for icon buttons; the labelled review buttons must size to their text. */
 .word-editor-toolbar .change-review-actions button{width:auto;white-space:nowrap}
 .word-editor-toolbar .addition-summary{white-space:nowrap}
+
+/* Pipeline flow rail (overview) */
+.flow-rail{display:flex;align-items:stretch;gap:4px;flex-wrap:wrap;margin:4px 0 24px}
+.flow-step{flex:1;min-width:150px;display:flex;flex-direction:column;align-items:flex-start;gap:7px;text-align:left;padding:15px 16px;background:#fff;border:1px solid var(--line);border-radius:10px;position:relative}
+.flow-step:hover{border-color:#e4bd00;background:#fffdf4}
+.flow-step .flow-index{font:700 10px Arial,sans-serif;letter-spacing:1px;color:#a9a9a2}
+.flow-step strong{font-size:13px}
+.flow-step svg{color:#171717}
+.flow-arrow{align-self:center;color:#c7c7c0;flex-shrink:0}
+@media(max-width:900px){.flow-arrow{display:none}.flow-step{min-width:calc(50% - 4px)}}
+
+/* Change feed (activity) */
+.change-feed .feed-list{list-style:none;margin:6px 0 0;padding:0}
+.feed-row{display:flex;gap:12px;align-items:flex-start;padding:13px 0;border-bottom:1px solid var(--line)}
+.feed-row:last-child{border-bottom:0}
+.feed-icon{flex-shrink:0;width:28px;height:28px;display:grid;place-items:center;border-radius:7px;background:#fff4be;color:#5a4a00}
+.feed-row strong{display:block;font-size:12px}
+.feed-row .feed-detail{display:block;font-size:12px;color:#595a56;margin:2px 0;overflow-wrap:anywhere}
+.feed-row small{display:block;color:#9a9b94}

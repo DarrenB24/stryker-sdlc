@@ -1,5 +1,5 @@
 import React,{useState,useEffect} from 'react';
-import {Check,X,AlertTriangle,RefreshCw,Clock,Ban,Eye,Play,Scale,Network,ChevronRight,ArrowRight,Sparkles} from 'lucide-react';
+import {Check,X,AlertTriangle,RefreshCw,Clock,Ban,Eye,Play,Square,Scale,Network,ChevronRight,ArrowRight,Sparkles} from 'lucide-react';
 import {api,type Context,type Decision,type Run,type Task,type Plan,type Experiment,type Readiness,type Gate,type Question} from './api';
 
 // Parallel agent runs, the decision register and readiness gates. Mirrors backend/workspace/orchestrator.py
@@ -144,11 +144,10 @@ function TaskChip({node,task,runId,prefix,busy,act,refresh}:{node:string;task?:T
   <button className="run-node-head" onClick={()=>setExpanded(value=>!value)} aria-expanded={expanded}><StatusIcon status={task.status}/><span><strong>{nodeLabel(node)}</strong><small>{statusText(task)}{elapsed?' · '+elapsed+'s':''}{task.variant?' · variant '+task.variant:''}</small></span>{fails||warns?<i className={fails?'fail':'warn'}>{fails||warns}</i>:null}</button>
   {expanded&&<div className="run-node-detail">
    {task.error&&<p className="chat-error">{task.error}</p>}
-   {task.status==='waiting'&&blocking.length>0&&<p>Waiting for {blocking.join(', ')}. Decide them on the Decisions page and this gate continues.</p>}
+   {task.status==='waiting'&&<p>Paused. Resume this run to continue.</p>}
    {verdicts.slice(0,8).map(v=><p key={v.id} className={'verdict '+v.status}><strong>{v.verifier}</strong> {v.message}</p>)}
    {verdicts.length>8&&<small>{verdicts.length-8} more checks</small>}
    {!verdicts.length&&!task.error&&<small>No check results.</small>}
-   {task.status==='waiting'&&<button disabled={busy} onClick={()=>act(async()=>{const note=prompt('Continue without resolving the blocking decisions? Record why; the note is stored with the run.');if(!note?.trim())return;await api(prefix+'/orchestrations/'+runId+'/gates/'+task.id+'/release','POST',{note});await refresh()})}>Continue anyway…</button>}
    {['failed','interrupted'].includes(task.status)&&<button disabled={busy} onClick={()=>act(async()=>{await api(prefix+'/jobs/'+task.id+'/retry','POST');await refresh()})}><RefreshCw size={13}/>Retry this task</button>}
   </div>}
  </div>;
@@ -162,7 +161,7 @@ function RunCard(props:AgentProps&{run:Run}){
  const planned=new Set(levels.flatMap(level=>level.nodes)),extra=tasks.filter(task=>!planned.has(task.node));
  const summary=run.summary as {tasks?:number;completed?:number;speedup?:number|null;tokens?:number;busy_seconds?:number;agent_seconds?:number};
  const badge=run.status==='completed'?'green':run.status==='needs_attention'?'red':run.status==='waiting'?'amber':'';
- return <article className="run-card"><header><div><strong>{kindLabels[run.kind]||run.kind}</strong><small>{new Date(run.created_at).toLocaleString()} · {summary.completed||0}/{summary.tasks||tasks.length} tasks{summary.speedup?` · ${summary.agent_seconds}s of agent time in ${summary.busy_seconds}s (${summary.speedup}× parallel)`:''}{summary.tokens?` · ${summary.tokens.toLocaleString()} tokens`:''}</small></div><span className={'badge '+badge}>{run.status.replaceAll('_',' ')}</span>{['running','waiting'].includes(run.status)&&<button className="text-button danger" disabled={busy} onClick={()=>act(async()=>{await api(prefix+'/orchestrations/'+run.id+'/cancel','POST',{});await refresh()})}>Cancel</button>}</header>
+ return <article className="run-card"><header><div><strong>{kindLabels[run.kind]||run.kind}</strong><small>{new Date(run.created_at).toLocaleString()} · {summary.completed||0}/{summary.tasks||tasks.length} tasks{summary.speedup?` · ${summary.agent_seconds}s of agent time in ${summary.busy_seconds}s (${summary.speedup}× parallel)`:''}{summary.tokens?` · ${summary.tokens.toLocaleString()} tokens`:''}</small></div><span className={'badge '+badge}>{run.status==='waiting'?'paused':run.status.replaceAll('_',' ')}</span>{run.status==='running'&&<button className="text-button" disabled={busy} onClick={()=>act(async()=>{await api(prefix+'/orchestrations/'+run.id+'/stop','POST',{});await refresh()})}><Square size={13}/>Stop</button>}{run.status==='waiting'&&<button className="text-button" disabled={busy} onClick={()=>act(async()=>{await api(prefix+'/orchestrations/'+run.id+'/resume','POST',{});await refresh()})}><Play size={13}/>Resume</button>}{['running','waiting'].includes(run.status)&&<button className="text-button danger" disabled={busy} onClick={()=>act(async()=>{await api(prefix+'/orchestrations/'+run.id+'/cancel','POST',{});await refresh()})}>Cancel</button>}</header>
   <div className="run-levels">{extra.length>0&&<div className="run-level"><small>Start</small>{extra.map(task=><TaskChip key={task.id} node={task.node} task={task} runId={run.id} {...props}/>)}</div>}{levels.map(level=><div className="run-level" key={level.level}><small>Level {level.level+1}</small>{level.nodes.map(node=><TaskChip key={node} node={node} task={byNode[node]} runId={run.id} {...props}/>)}</div>)}</div>
  </article>;
 }
