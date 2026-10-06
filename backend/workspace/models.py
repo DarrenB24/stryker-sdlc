@@ -293,6 +293,10 @@ class TechnicalAnalysis(Model):
     decisions: list[DecisionProposal] = Field(default_factory=list)
     questions: list[ClarificationQuestion] = Field(default_factory=list)
     assumptions: list[str] = Field(default_factory=list)
+    # The architecture analyst fills these with the concrete system/infrastructure architecture, within
+    # the project constraints; other analysts leave them empty.
+    diagram: str = ''
+    terraform: str = ''
 
 class ReopenRequest(Model):
     """A later stage asking to reopen an earlier one. When iterative programming or the spec finds that

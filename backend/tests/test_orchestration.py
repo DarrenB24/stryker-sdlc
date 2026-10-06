@@ -50,7 +50,8 @@ class Agents:
         decisions={'integration':[decision('integration.identity_provider','integration','Which identity provider authenticates users?','Corporate identity provider over SAML',reversibility='one_way' if self.blocking_idp else 'two_way',impact='high' if self.blocking_idp else 'low')],
                    'quality_operations':[decision('performance.status_page_latency','performance','What is the status page response-time target?','95% of page loads within 2 seconds under 50 concurrent users','property',requirement_ids=['NFR-001'])]}.get(role,[])
         questions={'security_compliance':[{'topic':'security.session_timeout','question':'How long may an idle session stay signed in?','rationale':'Idle sessions on shared terminals expose requests.','options':[{'label':'15 minutes','description':''},{'label':'30 minutes','description':''}],'recommended':'15 minutes','impact':'high','targets':['UR-002']}]}.get(role,[])
-        return {'summary':f'{role} analysis','technical_requirements':trs,'decisions':decisions if not previous else [],'questions':questions if not previous else [],'assumptions':[]}
+        arch={'diagram':'flowchart TD\n  A["Next.js UI"] --> B["Postgres"]','terraform':'resource "postgresql_database" "app" {}'} if role=='architecture' else {}
+        return {'summary':f'{role} analysis','technical_requirements':trs,'decisions':decisions if not previous else [],'questions':questions if not previous else [],'assumptions':[],**arch}
     def run_stage(self,payload):
         stage=payload['stage'];trs=[t['id'] for t in payload['technical_requirements']]
         item=lambda i,title,**extra:{'id':i,'title':title,'description':title+'.','requirement_ids':extra.pop('reqs',['UR-001']),'technical_requirement_ids':extra.pop('trs',trs[:1]),'acceptance_criteria':'Given a request, when submitted, then it is routed.','expected_result':'Routed','execution_status':'Not run',**extra}
@@ -171,6 +172,8 @@ def test_spec_run_parallel_analysts_merge_gate_and_refine(client,project):
     assert [i['id'] for i in items]==[f'TR-00{n}' for n in range(1,6)]
     assert [i['concern'] for i in items]==['process','integration','security','audit_compliance','performance']
     derived=[i for i in items if i['derived']];assert len(derived)==2 and all(i['rationale'] for i in derived)
+    # The architecture analyst's system design reaches the merged implementation spec.
+    assert 'Postgres' in spec['draft']['diagram'] and 'postgresql' in spec['draft']['terraform']
     verdicts=client.get(prefix+f'/artifacts/{spec["id"]}/verdicts').json()
     assert any(v['verifier']=='coverage.requirements' and v['target']=='UR-003' for v in verdicts)  # the lost step
     decisions={d['key']:d for d in context['decisions']}

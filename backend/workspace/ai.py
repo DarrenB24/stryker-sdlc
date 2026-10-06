@@ -108,6 +108,8 @@ RUN_STAGE_RULES=''' Binding context: DECISIONS is the project decision register.
 REPAIR='Your previous output (previous_output in the project data) failed these automated checks. Return a complete corrected result that fixes every one:'
 # CONSTRAINTS is the project's tech-stack document (frontend/backend/database/hosting/auth + notes).
 CONSTRAINTS_RULE=' Build strictly within the supplied CONSTRAINTS (the project tech stack and architecture constraints); name the specific technologies it fixes and do not choose a different stack. Where CONSTRAINTS leaves a choice open, record it as a decision or assumption rather than silently picking one.'
+# Only the architecture analyst fills diagram/terraform; it owns the concrete system design within CONSTRAINTS.
+ARCHITECTURE_RULE=''' As the architecture analyst you also produce the concrete system design within the project CONSTRAINTS. Fill the diagram field with a Mermaid diagram of the proposed system/infrastructure architecture - the concrete components, services, data stores and networking boundaries and how they connect, using the CONSTRAINTS stack (frontend, backend, database, hosting, auth). Fill the terraform field with Terraform for that same architecture, using the provider the CONSTRAINTS hosting implies (default to azurerm only when hosting is Azure). Mermaid must parse: wrap every node and edge label that contains punctuation such as parentheses, colons or hyphens in double quotes, e.g. A["App Service: orh-ui (HTTPS)"] and A -->|"TDS (Private Link)"| B. Record an assumed service tier, region or technology choice CONSTRAINTS leaves open as an assumption rather than leaving diagram or terraform empty.'''
 # Orchestration fields the model does not need to see.
 CONTROL_KEYS={'variant','repair_feedback','repair_attempts','role_label','checklist','run_id','baseline_id'}
 
@@ -173,8 +175,12 @@ def generate_agent(kind,payload):
         return structured(task,data,Critique,deployment)
     if kind=='analyst':
         checklist=' '.join(f'{concern}: '+' '.join(questions) for concern,questions in payload['checklist'].items())
-        task,data,deployment=_steer(ANALYST_TASK.format(label=payload['role_label'],concerns=', '.join(payload['concerns']),checklist=checklist),payload)
-        return structured(task,data,TechnicalAnalysis,deployment)
+        instruction=ANALYST_TASK.format(label=payload['role_label'],concerns=', '.join(payload['concerns']),checklist=checklist)
+        if payload.get('role')=='architecture':instruction+=ARCHITECTURE_RULE
+        task,data,deployment=_steer(instruction,payload)
+        result=structured(task,data,TechnicalAnalysis,deployment)
+        result['diagram']=sanitize_mermaid(result.get('diagram',''))
+        return result
     task,data,deployment=_steer(STAGE_INSTRUCTIONS[payload['stage']]+' Use the frozen URS snapshot, the upstream drafts supplied in the context, and all supplied uploaded evidence and answered project questions.'+CONSTRAINTS_RULE+' Reconcile conflicts by recording an open issue or proposing a decision instead of silently choosing one source. Sections use term as heading and definition as body. Assumptions and open issues must be explicit.'+RUN_STAGE_RULES,payload)
     result=structured(task,data,StageResult,deployment)
     result['draft']['diagram']=sanitize_mermaid(result['draft'].get('diagram',''))

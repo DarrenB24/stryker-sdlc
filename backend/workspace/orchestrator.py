@@ -194,11 +194,11 @@ def _plan_techspec(conn,pid,run_id,b,urs,roles,attempts,focus=()):
     evidence=ai.context(conn,pid,urs,EVIDENCE_LIMIT)
     previous=latest_techspec(conn,pid)
     previous_items=db.decode(previous['draft']).get('items',[]) if previous else []
-    decisions=ontology.snapshot(conn,pid);ids=[]
+    decisions=ontology.snapshot(conn,pid);constraints=service.get_constraints(conn,pid)['constraints'];ids=[]
     for role in roles:
         info=ontology.ANALYST_ROLES[role]
         variant=experiments.assign(conn,[f'analyst:{role}','analyst'],run_id) or {}
-        payload={'run_id':run_id,'baseline_id':b['id'],'role':role,'role_label':info['label'],'concerns':info['concerns'],'checklist':{c:ontology.CONCERN_INFO[c]['checklist'] for c in info['concerns']},'urs':urs,'evidence':evidence['evidence'],'questions_and_answers':evidence['questions_and_answers'],'decisions':decisions,'previous':[i for i in previous_items if i.get('concern') in info['concerns']],'repair_attempts':attempts,'variant':variant}
+        payload={'run_id':run_id,'baseline_id':b['id'],'role':role,'role_label':info['label'],'concerns':info['concerns'],'checklist':{c:ontology.CONCERN_INFO[c]['checklist'] for c in info['concerns']},'urs':urs,'evidence':evidence['evidence'],'questions_and_answers':evidence['questions_and_answers'],'decisions':decisions,'constraints':constraints,'previous':[i for i in previous_items if i.get('concern') in info['concerns']],'repair_attempts':attempts,'variant':variant}
         mine=[t for t in focus if role in t['roles']]
         if mine:
             payload['focus']=[{k:t[k] for k in ('id','description','need')} for t in mine]
@@ -371,8 +371,13 @@ def _integrate_techspec(c,job,payload):
     items=sorted(carried+merged,key=lambda i:(order.get(i['concern'],99),number(i)))
     derived=sum(1 for i in items if not i['requirement_ids'])
     who=f'{len(analyses)} parallel analysts' if len(analyses)>1 else f'the {ontology.ANALYST_ROLES[analyses[0]["role"]]["label"]}' if analyses else 'no analysts'
+    # The architecture analyst carries the concrete system design; when it did not re-run (a focused
+    # refine), keep the previous architecture rather than blanking it.
+    arch=next((r['analysis'] for r in analyses if r['role']=='architecture'),None)
+    diagram=arch['diagram'] if arch and arch.get('diagram') else prev.get('diagram','')
+    terraform=arch['terraform'] if arch and arch.get('terraform') else prev.get('terraform','')
     draft={'title':'Implementation Specification','summary':f'Technical requirements and architecture derived from URS revision {b["revision"]} by {who}{" (refinement; other concerns carried over)" if carried else ""}: {len(items)} requirements, {derived} derived requirement{"s" if derived!=1 else ""} that need{"s" if derived==1 else ""} confirmation.','sections':sections,'items':items,
-           'assumptions':list(dict.fromkeys([a for a in prev.get('assumptions',[]) if carried]+[a for r in analyses for a in r['analysis']['assumptions']])),'open_issues':open_issues,'diagram':''}
+           'assumptions':list(dict.fromkeys([a for a in prev.get('assumptions',[]) if carried]+[a for r in analyses for a in r['analysis']['assumptions']])),'open_issues':open_issues,'diagram':diagram,'terraform':terraform}
     aid,stale=service.store_artifact(c,pid,{'stage':'implementation_spec','baseline_id':payload['baseline_id'],'upstream':[],'urs':urs},draft)
     stored=db.decode(c.execute('SELECT draft FROM artifacts WHERE id=?',(aid,)).fetchone()['draft'])
     checks=verifiers.run('implementation_spec',draft=stored,urs=urs)
