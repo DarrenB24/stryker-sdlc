@@ -210,6 +210,18 @@ def test_questioning_adopts_its_recommendations_and_the_spec_sees_them(client,pr
     spec=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='implementation_spec')
     assert spec['draft']['items']  # the spec generated against the adopted clarifications
 
+def test_run_pipeline_chains_questioning_into_the_spec_and_build(client,project):
+    prefix=f'/api/projects/{project["id"]}';agents=Agents(blocking_idp=False,conflict=False)
+    client.post(prefix+'/orchestrations/pipeline');drain(agents)
+    runs=ctx(client,project)['runs']
+    # One click produced two runs: the questioning grill-down, then the chained spec+build delivery.
+    assert len(runs)==2 and all(r['status']=='completed' for r in runs)
+    kinds={r['config'].get('kind') for r in runs}
+    assert 'delivery' in kinds
+    # The whole pipeline ran end to end without asking the user to approve anything.
+    artifacts={a['stage'] for a in ctx(client,project)['artifacts']}
+    assert {'questioning','implementation_spec','iterative_programming'}<=artifacts
+
 def test_delivery_run_spec_then_iterative_programming_shares_a_snapshot(client,project):
     prefix=f'/api/projects/{project["id"]}';agents=Agents(blocking_idp=False,conflict=False)
     plan=client.post(prefix+'/orchestrations',json={'kind':'delivery'}).json()

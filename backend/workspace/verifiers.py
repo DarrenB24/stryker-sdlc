@@ -1,6 +1,6 @@
 """Code-based checks on agent output.
 
-Verifiers are pure functions registered per scope ('analysis', 'techspec', 'stage', 'level'); each
+Verifiers are pure functions registered per scope ('analysis', 'implementation_spec', 'stage', 'level'); each
 returns verdicts. A blocking failure triggers a bounded repair attempt in which the failure messages go
 back to the agent, so checks gate progress instead of an LLM grading itself. Other teams add checks with
 @register(scope), load modules through SDLC_VERIFIERS=pkg.module,other.module, or post verdicts for a

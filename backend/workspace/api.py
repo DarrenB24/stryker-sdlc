@@ -472,7 +472,7 @@ def edit_artifact(pid:str,aid:str,value:StageEdit):
         c.execute('INSERT INTO artifacts(id,project_id,stage,version,baseline_id,upstream,draft,status,stale,created_at,reviewed) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(new_id,pid,r['stage'],latest+1,r['baseline_id'],r['upstream'],db.dump(draft),'draft',r['stale'],db.now(),1))
         return {'id':new_id}
 
-STAGE_LABELS={'implementation_spec':'Implementation spec','iterative_programming':'Iterative programming'}
+STAGE_LABELS={'questioning':'Questioning','implementation_spec':'Implementation spec','iterative_programming':'Iterative programming'}
 
 @app.post('/api/projects/{pid}/artifacts/{aid}/decision')
 def artifact_decision(pid:str,aid:str,value:DecisionInput):
@@ -592,6 +592,13 @@ def preview_orchestration(pid:str,value:OrchestrationInput):
 def start_orchestration(pid:str,value:OrchestrationInput):
     with db.connect() as c:
         db.project(c,pid);return orchestrator.plan(c,pid,value.model_dump())
+
+@app.post('/api/projects/{pid}/orchestrations/pipeline',response_model=PlanView)
+def run_pipeline(pid:str):
+    """Run the whole pipeline from one action: grill-down questioning, then (chained once it finishes, so
+    the spec sees the adopted clarifications) the implementation spec and iterative programming."""
+    with db.connect() as c:
+        db.project(c,pid);return orchestrator.plan(c,pid,{'kind':'delivery','stages':['questioning'],'include_spec':False,'chain':'delivery'})
 
 @app.get('/api/projects/{pid}/orchestrations',response_model=list[RunView])
 def orchestrations(pid:str,limit:int=10):

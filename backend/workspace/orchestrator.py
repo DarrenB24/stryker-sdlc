@@ -476,26 +476,34 @@ def refresh_run(conn,run_id):
     prior=db.decode(conn.execute('SELECT summary FROM runs WHERE id=?',(run_id,)).fetchone()['summary'])
     summary={'tasks':len(tasks),'completed':sum(t['status']=='completed' for t in tasks),'model_calls':calls,'tokens':tokens,'agent_seconds':round(agent,1),'busy_seconds':round(busy,1),'speedup':round(agent/busy,2) if busy else None,'verdicts':counts,'reopen_triggered':prior.get('reopen_triggered',False)}
     conn.execute('UPDATE runs SET status=?,summary=?,updated_at=? WHERE id=?',(status,db.dump(summary),db.now(),run_id))
-    if status=='completed':_maybe_reopen(conn,run_id)
+    if status=='completed':_on_run_complete(conn,run_id)
 
 # A later stage can send work back to an earlier one at most this many hops deep, so a reopen that keeps
 # finding problems settles instead of looping forever.
 REOPEN_CAP=1
 
-def _maybe_reopen(conn,run_id):
-    """Once a run finishes, act on any reopen requests its stages raised: re-run the implementation spec
-    focused on the cited items. Bounded by REOPEN_CAP and fired once per run."""
+def _on_run_complete(conn,run_id):
+    """Fire-and-forget follow-ups when a run finishes: chain the next phase of a full-pipeline run, and
+    act on any reopen requests its stages raised. Each fires at most once per run."""
     run=conn.execute('SELECT * FROM runs WHERE id=?',(run_id,)).fetchone()
     if not run:return
-    config=db.decode(run['config']);summary=db.decode(run['summary'])
-    if summary.get('reopen_triggered'):return
-    summary['reopen_triggered']=True;conn.execute('UPDATE runs SET summary=? WHERE id=?',(db.dump(summary),run_id))
-    if config.get('reopen_depth',0)>=REOPEN_CAP:return
-    reopens=[r for row in conn.execute("SELECT result FROM jobs WHERE run_id=? AND status='completed'",(run_id,)) for r in db.decode(row['result']).get('reopen_requests',[])]
-    focus=sorted({rid for r in reopens if r.get('target_stage')=='implementation_spec' for rid in (r.get('target_ids') or [])})
-    if not focus:return
-    try:plan(conn,run['project_id'],{'kind':'refine','focus':focus,'reopen_depth':config.get('reopen_depth',0)+1})
-    except ValueError:pass  # another writing run is in progress; the reopen can be retried later
+    config=db.decode(run['config']);summary=db.decode(run['summary']);pid=run['project_id'];dirty=False
+    # Full-pipeline chaining: the next phase is planned only now, so its snapshot includes everything the
+    # finished phase adopted (e.g. the spec analysts see the clarifications questioning just settled).
+    if config.get('chain') and not summary.get('chained'):
+        summary['chained']=True;dirty=True
+        try:plan(conn,pid,{'kind':'delivery'})
+        except ValueError:pass
+    # Loopback: a later stage asked to reopen the implementation spec; re-run it focused on the cited items.
+    if not summary.get('reopen_triggered'):
+        summary['reopen_triggered']=True;dirty=True
+        if config.get('reopen_depth',0)<REOPEN_CAP:
+            reopens=[r for row in conn.execute("SELECT result FROM jobs WHERE run_id=? AND status='completed'",(run_id,)) for r in db.decode(row['result']).get('reopen_requests',[])]
+            focus=sorted({rid for r in reopens if r.get('target_stage')=='implementation_spec' for rid in (r.get('target_ids') or [])})
+            if focus:
+                try:plan(conn,pid,{'kind':'refine','focus':focus,'reopen_depth':config.get('reopen_depth',0)+1})
+                except ValueError:pass
+    if dirty:conn.execute('UPDATE runs SET summary=? WHERE id=?',(db.dump(summary),run_id))
 
 SLIM_KEYS=('stage','role','critic','artifact_id','stale','repairs','verdicts','blocking_decisions','open_decisions','questions','findings','agreed','reopen_requests','level','input_hash')
 
