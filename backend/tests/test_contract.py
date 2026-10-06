@@ -260,3 +260,64 @@ def test_the_workspace_ai_can_run_on_the_claude_code_cli(client,tmp_path,monkeyp
     assert json.loads(argv[argv.index('--json-schema')+1])['title']=='GrillResult' and sent['stdin'].startswith('Produce round 1 of the grill-down')
     health=client.get('/api/health').json()
     assert health['ai_provider']=='Claude Code CLI' and health['ai_configured']
+
+def built_repo_with_dependency(pid,monkeypatch,name='express'):
+    """A scaffold build whose task mf-TASK-001 added an npm dependency, as the factory commits it."""
+    monkeypatch.setenv('FACTORY_DATA_DIR',str(code_factory.factory_data_dir(pid)))
+    from factory import db as factory_db
+    factory_db.init()
+    repo=code_factory.repo_dir(pid);code_factory.scaffold_and_commit(repo,'Operations Request Hub','node-web')
+    package=json.loads((repo/'package.json').read_text());package['dependencies']={name:'^4.19.0'}
+    (repo/'package.json').write_text(json.dumps(package,indent=2))
+    subprocess.run(['git','-c','user.name=Code Factory','-c','user.email=cf@example.invalid','commit','-qam','factory: mf-TASK-001'],cwd=repo,check=True)
+    return repo
+
+def test_a_dependency_the_merged_code_added_comes_back_as_drift_and_fixing_it_queues_a_factory_task(client,project,monkeypatch):
+    signed(client,project);pid=project['id']
+    built_repo_with_dependency(pid,monkeypatch)
+    added=code_factory.added_dependencies(pid)
+    assert added==[{'manifest':'package.json','name':'express','task_id':'mf-TASK-001'}]
+    with db.connect() as c:
+        assert len(contract.file_drift(c,pid,added))==1 and contract.file_drift(c,pid,added)==[]  # filed once
+    drain()
+    proposal=next(p for p in client.get(f'/api/projects/{pid}/change-proposals').json() if p['source']=='as-built')
+    assert proposal['status']=='open' and proposal['classification']=='contract_change' and 'express' in proposal['title'] and proposal['source_ref']=='mf-TASK-001'
+    # Fix the code: the factory gets a task scoped to the whole repository except the contract documents, and runs.
+    r=client.post(f'/api/projects/{pid}/change-proposals/{proposal["id"]}/resolve',json={'action':'keep_spec'});assert r.status_code==200,r.text
+    f=sqlite3.connect(code_factory.factory_data_dir(pid)/'factory.sqlite3');f.row_factory=sqlite3.Row
+    try:
+        task=dict(f.execute("SELECT * FROM tasks WHERE id LIKE 'drift-%'").fetchone())
+        unit=dict(f.execute('SELECT * FROM units WHERE id=?',(json.loads(task['units'])[0],)).fetchone())
+    finally:f.close()
+    assert task['status']=='pending' and 'express' in task['backlog_text'] and 'Bring the code back in line with the contract' in task['backlog_text']
+    globs=json.loads(unit['file_globs'])
+    assert {'package.json','routes/**','public/**','tests/**'}<=set(globs) and not any(g.startswith('docs') for g in globs)
+    resolved=next(p for p in client.get(f'/api/projects/{pid}/change-proposals').json() if p['id']==proposal['id'])
+    assert resolved['status']=='rejected' and task['id'] in resolved['resolution']
+    assert any(j['kind']=='code_factory' and j['status']=='queued' for j in client.get(f'/api/projects/{pid}/context').json()['jobs'])
+
+def test_drift_is_only_filed_against_a_contract_or_the_zero_dependency_scaffold(client,project):
+    pid=project['id'];added=[{'manifest':'package.json','name':'express','task_id':''}]
+    custom=client.get(f'/api/projects/{pid}/constraints').json()['presets']['custom']
+    assert client.put(f'/api/projects/{pid}/constraints',json={**custom,'stack':'Node.js with Express'}).status_code==200
+    with db.connect() as c:assert contract.file_drift(c,pid,added)==[]
+    node=client.get(f'/api/projects/{pid}/constraints').json()['presets']['node-web']
+    assert client.put(f'/api/projects/{pid}/constraints',json=node).status_code==200
+    with db.connect() as c:assert len(contract.file_drift(c,pid,added))==1
+
+def test_an_out_of_date_contract_shows_what_signing_again_changes_and_the_new_version_records_it(client,project):
+    pid=project['id'];signed(client,project)
+    assert state(client,project)['changes']==[]
+    view=client.get(f'/api/projects/{pid}/constraints').json()['constraints']
+    assert client.put(f'/api/projects/{pid}/constraints',json={**view,'compliance':'21 CFR Part 11 audit trail'}).status_code==200
+    s=state(client,project)
+    assert [c['section'] for c in s['changes']]==['Constraints and architecture']
+    change=s['changes'][0]
+    assert any('21 CFR Part 11 audit trail' in line for line in change['added']) and change['removed']==[]
+    r=client.post(f'/api/projects/{pid}/contract/sign',json={'note':'Re-signed after the compliance change'});assert r.status_code==200,r.text
+    md=client.get(f'/api/projects/{pid}/contract.md').text
+    assert '## Changes since v1' in md and '- The constraints or the architecture changed.' in md and f'- Constraints and architecture: {len(change["added"])} line' in md
+    assert state(client,project)['current'] and state(client,project)['changes']==[]
+    # A third version compares with v2's content, not with v2's own change log.
+    assert client.put(f'/api/projects/{pid}/constraints',json={**view,'compliance':'None'}).status_code==200
+    assert [c['section'] for c in state(client,project)['changes']]==['Constraints and architecture']

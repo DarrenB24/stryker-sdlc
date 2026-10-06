@@ -790,6 +790,12 @@ class ContractView(Model):
     status: str
     signed_at: str
 
+class ContractChangeView(Model):
+    model_config = ConfigDict(extra='forbid', json_schema_serialization_defaults_required=True)
+    section: str
+    removed: list[str] = Field(default_factory=list)
+    added: list[str] = Field(default_factory=list)
+
 class ContractStateView(Model):
     model_config = ConfigDict(extra='forbid', json_schema_serialization_defaults_required=True)
     contract: ContractView | None = None
@@ -797,6 +803,8 @@ class ContractStateView(Model):
     current: bool = False
     drift: list[str] = Field(default_factory=list)
     blockers: list[str] = Field(default_factory=list)
+    # When out of date: what signing again would change, section by section.
+    changes: list[ContractChangeView] = Field(default_factory=list)
 
 class ChangeProposalView(Model):
     model_config = ConfigDict(extra='ignore', json_schema_serialization_defaults_required=True)

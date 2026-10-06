@@ -164,6 +164,7 @@ try{
   await until('constraints revised from the code',async()=>(await project()).constraints?.other?.includes('Change from the code'));
   await page.evaluate(()=>[...document.querySelectorAll('[role=tab]')].find(t=>t.textContent.startsWith('Contract')).click());
   await waitText('Contract v1 is out of date',30000);
+  await waitText('What signing again changes in the contract');
   await shot('09-code-feedback');
 
   if(errors.length)throw new Error('Browser errors: '+errors.join(' | '));

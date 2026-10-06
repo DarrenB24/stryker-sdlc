@@ -12,7 +12,7 @@ to the user.
 The contract and the constraints are Markdown (docs/CONTRACT.md, docs/ARCHITECTURE.md in the factory
 repository); see docs/iterative-contract.md.
 """
-import hashlib, json, re
+import difflib, hashlib, json, re
 from . import db, ontology
 from .models import ChangeTriage, Constraints
 
@@ -110,14 +110,43 @@ def _nest(markdown,levels=2):
         out.append('#'*levels+line if not fence and re.match(r'#{1,4} ',line) else line)
     return '\n'.join(out).strip()
 
-def render(conn,pid,version=0,stamp='',note=''):
-    """The contract as Markdown: what people sign and what the coding agents read (docs/CONTRACT.md)."""
+def _sections(markdown):
+    """A contract's numbered sections without the signature header, so two versions compare by content."""
+    sections={};current=None
+    for line in markdown.splitlines():
+        heading=re.match(r'## (?:\d+\. )?(.+)',line)
+        if heading:current=heading.group(1).strip();sections[current]=[];continue
+        if current is not None and line.strip():sections[current].append(line.rstrip())
+    return sections
+
+def changes(conn,pid,contract=None):
+    """What signing again would change: for each section of the contract, the lines removed from and added to
+    the signed version. Empty while the signed contract is current."""
+    contract=contract or active_contract(conn,pid)
+    if not contract:return []
+    before=_sections(contract['content']);after=_sections(render(conn,pid))
+    out=[]
+    for name in dict.fromkeys([*before,*after]):
+        if name.startswith('Changes since'):continue
+        a,b=before.get(name,[]),after.get(name,[]);removed,added=[],[]
+        for op,i1,i2,j1,j2 in difflib.SequenceMatcher(a=a,b=b,autojunk=False).get_opcodes():
+            if op in ('replace','delete'):removed+=a[i1:i2]
+            if op in ('replace','insert'):added+=b[j1:j2]
+        if removed or added:out.append({'section':name,'removed':removed,'added':added})
+    return out
+
+def render(conn,pid,version=0,stamp='',note='',since=None):
+    """The contract as Markdown: what people sign and what the coding agents read (docs/CONTRACT.md). since is
+    the previous signed version with what changed from it, recorded at the top of a re-signed contract."""
     p=db.project(conn,pid);urs=p['urs'];c=_flow().constraints_of(p);_,story_version,items=_stories(conn,pid)
     lines=[f'# Contract: {urs.get("system_name") or p["system_name"]}','',
            f'Version {version}, signed {stamp[:10]}. Functional spec revision {p["revision"]}; user stories v{story_version}.' if version else 'Unsigned draft.']
     if note:lines+=['',f'Signed: {note}']
-    lines+=['','> What the guided flow agreed with the user. Inside this contract, agents use their own judgment. Anything that would change it goes back to the user as a change proposal.','',
-            '## 1. Functional spec','',urs.get('purpose_and_scope','').strip() or '-','']
+    lines+=['','> What the guided flow agreed with the user. Inside this contract, agents use their own judgment. Anything that would change it goes back to the user as a change proposal.','']
+    if since:
+        lines+=[f'## Changes since v{since["version"]}','']+[f'- {reason}' for reason in since['drift']]
+        lines+=[f'- {c["section"]}: {len(c["added"])} line{"s" if len(c["added"])!=1 else ""} added, {len(c["removed"])} removed.' for c in since['changes']]+['']
+    lines+=['## 1. Functional spec','',urs.get('purpose_and_scope','').strip() or '-','']
     if urs['user_requirements']:
         lines+=['### User requirements','','| ID | Requirement | Acceptance criteria |','|---|---|---|']+[f'| {r["id"]} | {_cell(r["description"])} | {_cell(r.get("acceptance_criteria"))} |' for r in urs['user_requirements']]+['']
     if urs['non_functional_requirements']:
@@ -153,7 +182,9 @@ def sign(conn,pid,note):
     version=conn.execute('SELECT COALESCE(MAX(version),0)+1 FROM contracts WHERE project_id=?',(pid,)).fetchone()[0]
     for d in _grill_decisions(conn,pid).values():
         if d['status']=='decided':ontology.user_action(conn,pid,d['id'],'approve',note=f'Signed in contract v{version}: {note}')
-    content=render(conn,pid,version,stamp,note);p=db.project(conn,pid)
+    previous=active_contract(conn,pid)
+    since={'version':previous['version'],'drift':drift(conn,pid,previous),'changes':changes(conn,pid,previous)} if previous else None
+    content=render(conn,pid,version,stamp,note,since);p=db.project(conn,pid)
     conn.execute("UPDATE contracts SET status='superseded' WHERE project_id=? AND status='active'",(pid,))
     conn.execute('INSERT INTO contracts(id,project_id,version,urs_revision,constraints_version,snapshot,content,hash,note,status,signed_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
                  (db.uid(),pid,version,p['revision'],0,db.dump(snapshot(conn,pid)),content,hashlib.sha256(content.encode()).hexdigest()[:16],note,'active',stamp))
@@ -161,7 +192,8 @@ def sign(conn,pid,note):
 
 def state(conn,pid):
     contract=active_contract(conn,pid);changed=drift(conn,pid,contract) if contract else []
-    return {'contract':contract,'current':bool(contract) and not changed,'drift':changed,'blockers':blockers(conn,pid)}
+    return {'contract':contract,'current':bool(contract) and not changed,'drift':changed,'blockers':blockers(conn,pid),
+            'changes':changes(conn,pid,contract) if changed else []}
 
 def contract_markdown(conn,pid,draft=False):
     """The signed contract, or with draft (or before any signature) what would be signed now."""
@@ -243,7 +275,7 @@ def triage_payload(conn,pid,cid):
     contract=active_contract(conn,pid)
     return {'proposal_id':cid,'issue':{k:row[k] for k in ('source','source_ref','title','detail','target_ids')},'task':_manifest_item(conn,pid,row['source_ref']) or {},
             'requirements':[r for r in p['urs']['user_requirements']+p['urs']['non_functional_requirements'] if r['id'] in ids],
-            'contract':contract_markdown(conn,pid),'contract_current':bool(contract) and not drift(conn,pid,contract)}
+            'contract':contract_markdown(conn,pid,draft=not (contract and not drift(conn,pid,contract))),'contract_current':bool(contract) and not drift(conn,pid,contract)}
 
 def file_change(conn,pid,source,source_ref,title,detail,target_ids=(),target_doc='',raised=''):
     """Record feedback from the code against the specs it was built from and queue its triage. The same
@@ -266,6 +298,32 @@ def file_factory_items(conn,pid,items):
         cid=file_change(conn,pid,'factory',item['task_id'],title,item['reason'],targets,raised=item.get('ref',''))
         if cid:filed.append(cid)
     return filed
+
+def file_drift(conn,pid,added):
+    """As-built drift: dependencies the merged code added that its starting point did not have. Filed when a
+    contract is signed or the constraints are the zero-dependency scaffold; triage then decides whether the
+    contract allows them. Each task's set of added dependencies is filed once."""
+    c=_flow().constraints_of(db.project(conn,pid))
+    if not added or not (active_contract(conn,pid) or (c and c.preset=='node-web')):return []
+    by_task={}
+    for d in added:by_task.setdefault(d['task_id'],[]).append(d)
+    filed=[]
+    for task,deps in by_task.items():
+        names=', '.join(d['name'] for d in deps)
+        item=_manifest_item(conn,pid,task) or {}
+        title=f'The code added {"a dependency" if len(deps)==1 else "dependencies"}: {names}'
+        detail=('The merged code declares '+'; '.join(f'{d["name"]} in {d["manifest"]}' for d in deps)+', which the starting point did not'
+                +(f' (added by {task}).' if task else '.')+' Either the constraints allow this dependency, or the code has to drop it.')
+        cid=file_change(conn,pid,'as-built',task or 'merged code',title,detail,list(item.get('requirement_ids') or [])+list(item.get('technical_requirement_ids') or []),'constraints',raised=names)
+        if cid:filed.append(cid)
+    return filed
+
+def _fix_drift(conn,pid,row,guidance):
+    """Keep the spec on as-built drift: the factory gets a task that brings the code back in line, and runs."""
+    from . import code_factory
+    task=code_factory.add_fix_task(pid,'Fix drift from the contract: '+row['title'][:120],row['detail']+'\n\nWhat to do: '+guidance)
+    _continue_factory(conn,pid)
+    return task
 
 def _continue_factory(conn,pid):
     from . import code_factory
@@ -333,12 +391,16 @@ def resolve(conn,pid,cid,action,note,start_chat):
         guidance=f'The specification is being updated: {change}'+(f' {row["answer"]}' if row['answer'] else '')
         status='accepted'
     elif action=='keep_spec':
-        guidance='Keep to the contract as written'+(f': {note}' if note else '. '+(row['reasoning'] or ''))
+        guidance=('Bring the code back in line with the contract'+(f': {note}' if note else '; remove what the constraints do not allow and use what they do.')) if row['source']=='as-built' else \
+                 'Keep to the contract as written'+(f': {note}' if note else '. '+(row['reasoning'] or ''))
         status='rejected'
     else:
         guidance=note;status='answered'
     sent=_answer_code(conn,pid,row,guidance)
     resolution=guidance+('' if sent or row['source']!='factory' else ' (The task was no longer waiting; it was answered on the Build page.)')
+    if row['source']=='as-built' and action!='accept':
+        try:resolution+=f' The code factory will fix it ({_fix_drift(conn,pid,row,guidance)}).'
+        except LookupError as exc:resolution+=f' {exc}'
     conn.execute('UPDATE change_proposals SET status=?,resolution=?,resolved_at=? WHERE id=?',(status,resolution,db.now(),cid))
     return {'id':cid,'status':status,'job_id':job}
 

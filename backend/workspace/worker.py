@@ -153,8 +153,8 @@ def _task(job,payload,generator):
         from . import code_factory
         output={'results':code_factory.run(pid)}
         # What the run left for a person comes back as change proposals against the specs (the back-arrows).
-        items=code_factory.list_human_items(pid)
-        return lambda c:{**output,'change_proposals':contract.file_factory_items(c,pid,items)}
+        items=code_factory.list_human_items(pid);added=code_factory.added_dependencies(pid)
+        return lambda c:{**output,'change_proposals':contract.file_factory_items(c,pid,items),'drift':contract.file_drift(c,pid,added)}
     if kind=='validate_ai':
         output=ai.validate_text_connection();return lambda c:output
     if kind in ['transcribe','transcribe_prompt']:
@@ -182,8 +182,10 @@ def _build(job,payload,generator):
         code_factory.archive_run(pid)
     progress('Coding agents are building and checking each task')
     output={'results':code_factory.run(pid),'planned':bool(inputs)}
-    items=code_factory.list_human_items(pid)
-    return lambda c:{**output,'change_proposals':contract.file_factory_items(c,pid,items)}
+    # What the run left for a person, and what it built that the constraints do not allow, come back as change
+    # proposals against the specs (the back-arrows).
+    items=code_factory.list_human_items(pid);added=code_factory.added_dependencies(pid)
+    return lambda c:{**output,'change_proposals':contract.file_factory_items(c,pid,items),'drift':contract.file_drift(c,pid,added)}
 
 def _claimed(c,job):
     c.execute('UPDATE jobs SET progress=? WHERE id=?',(PROGRESS.get(job['kind'],'Working'),job['id']))

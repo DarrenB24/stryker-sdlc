@@ -96,7 +96,14 @@ The grill-down decisions are approved under the signature note.
 - **Decided by the agents:** reversible choices that are outside scope and architecture, are not technology choices and are not GxP-relevant.
 - **Escalated to the user, whatever their impact:** proposals that would change the contract.
 
-**The contract goes out of date** when the functional spec, the constraints or architecture, the accepted stories or a contract decision changes. The Contract page lists what changed, and the agents escalate again until it is signed again.
+**The contract goes out of date** when the functional spec, the constraints or architecture, the accepted stories or a contract decision changes. The agents then escalate again until it is signed again.
+
+When it is out of date, the Contract page shows:
+
+- what changed;
+- what signing again would change in the contract, section by section, with the lines removed and added (`contract.changes`).
+
+Re-signing records this in the new version under **Changes since v*n***, so each version says what it changed.
 
 **The code factory receives the contract** in two ways:
 
@@ -114,6 +121,10 @@ Sources:
 
 - **Code factory:** its open change requests and escalations are filed after every build or factory run. **Check the code factory** files any that are already waiting.
 - **Tester:** a spec gap is filed once a contract has been signed.
+
+- **Merged code (drift):** after every build or factory run, `code_factory.added_dependencies` compares the dependency manifests at the integration head with the starting point (`package.json`, `requirements.txt`, `pyproject.toml`, `Pipfile`, `Cargo.toml`, `go.mod`). Each task's added dependencies are filed as one proposal (`contract.file_drift`), with the task named from its commit.
+  - This only runs once a contract is signed, or when the constraints are the zero-dependency Node scaffold.
+  - Triage then decides whether the contract allows the dependency.
 
 Each piece of feedback is filed once per time it is raised.
 
@@ -136,6 +147,8 @@ The user decides a waiting proposal in one of three ways:
   | Technical spec, design or implementation tasks | A new stage draft |
 
 - **Keep the spec** sends the code back to the contract as written.
+  - For drift in merged code, the button reads **Fix the code**. It adds a factory task scoped to the whole repository except `docs/` (`code_factory.add_fix_task`) and starts the factory.
+  - **Answer only** on drift does the same, with your note as the instruction.
 - **Answer only** gives guidance without changing any spec.
 
 ## Running on Claude, without Azure

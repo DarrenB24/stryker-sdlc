@@ -450,6 +450,101 @@ def sync_repo_documents(root: Path, head: str, documents: dict) -> str:
         Path(env['GIT_INDEX_FILE']).unlink(missing_ok=True)
     return head
 
+def _declared_dependencies(root: Path, commit: str, manifest: str) -> set[str]:
+    """Dependency names a manifest declares at a commit; empty when the file is absent or unreadable."""
+    shown = subprocess.run(['git', 'show', f'{commit}:{manifest}'], cwd=root, capture_output=True, text=True)
+    if shown.returncode != 0:
+        return set()
+    body = shown.stdout
+    try:
+        if manifest == 'package.json':
+            data = json.loads(body)
+            return {name for key in ('dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies') for name in (data.get(key) or {})}
+        if manifest == 'requirements.txt':
+            return {re.split(r'[<>=!~\[;@ ]', line.strip(), maxsplit=1)[0].lower() for line in body.splitlines()
+                    if line.strip() and not line.strip().startswith(('#', '-'))}
+        if manifest == 'go.mod':
+            names, block = set(), False
+            for line in body.splitlines():
+                line = line.split('//')[0].strip()
+                if line.startswith('require ('):
+                    block = True
+                elif block and line == ')':
+                    block = False
+                elif block and line or line.startswith('require '):
+                    names.add(line.removeprefix('require ').split()[0])
+            return names
+        import tomllib
+        data = tomllib.loads(body)
+        if manifest == 'pyproject.toml':
+            project = data.get('project') or {}
+            specs = list(project.get('dependencies') or []) + [d for group in (project.get('optional-dependencies') or {}).values() for d in group]
+            return {re.split(r'[<>=!~\[;@ ]', spec.strip(), maxsplit=1)[0].lower() for spec in specs if spec.strip()}
+        if manifest == 'Pipfile':
+            return {name.lower() for key in ('packages', 'dev-packages') for name in (data.get(key) or {})}
+        if manifest == 'Cargo.toml':
+            return {name for key in ('dependencies', 'dev-dependencies', 'build-dependencies') for name in (data.get(key) or {})}
+    except (ValueError, TypeError):
+        return set()
+    return set()
+
+def added_dependencies(pid: str) -> list[dict]:
+    """As built: the dependencies the merged code declares that its starting point (the scaffold, or the empty
+    first commit) did not, each with the factory task whose commit added it. Read-only on the repository."""
+    from factory.gates import DEPENDENCY_MANIFESTS
+    root = repo_dir(pid)
+    if not (root / '.git').exists():
+        return []
+    has_integration = subprocess.run(['git', 'rev-parse', '--verify', '--quiet', 'factory-integration'], cwd=root, capture_output=True).returncode == 0
+    head = 'factory-integration' if has_integration else 'HEAD'
+    base = subprocess.run(['git', 'rev-list', '--max-parents=0', head], cwd=root, capture_output=True, text=True).stdout.split()
+    if not base:
+        return []
+    added = []
+    for manifest in DEPENDENCY_MANIFESTS:
+        new = sorted(_declared_dependencies(root, head, manifest) - _declared_dependencies(root, base[0], manifest))
+        if not new:
+            continue
+        commits = subprocess.run(['git', 'log', '--reverse', '--format=%H %s', f'{base[0]}..{head}', '--', manifest],
+                                 cwd=root, capture_output=True, text=True).stdout.splitlines()
+        for name in new:
+            task = ''
+            for line in commits:
+                commit, _, subject = line.partition(' ')
+                if name in _declared_dependencies(root, commit, manifest):
+                    task = subject.removeprefix('factory: ').strip() if subject.startswith('factory: ') else ''
+                    break
+            added.append({'manifest': manifest, 'name': name, 'task_id': task})
+    return added
+
+def add_fix_task(pid: str, title: str, instruction: str) -> str:
+    """Queue a factory task that brings the merged code back in line with the spec (an as-built drift the user
+    kept the spec for). It may change any file except the contract documents under docs/. Writes the factory
+    database directly, as answer_task does; the next factory run picks the task up."""
+    root = repo_dir(pid)
+    path = factory_data_dir(pid) / 'factory.sqlite3'
+    if not path.exists() or not (root / '.git').exists():
+        raise LookupError('The code factory has not built this project yet.')
+    entries = subprocess.run(['git', 'ls-tree', '--name-only', 'factory-integration' if subprocess.run(
+        ['git', 'rev-parse', '--verify', '--quiet', 'factory-integration'], cwd=root, capture_output=True).returncode == 0 else 'HEAD'],
+        cwd=root, capture_output=True, text=True).stdout.split()
+    globs = [name + '/**' if (root / name).is_dir() else name for name in entries if name not in ('docs', '.gitignore')] + ['.gitignore']
+    task_id = 'drift-' + workspace_db.uid()[:8]
+    unit_id = 'drift:' + task_id
+    stamp = workspace_db.now()
+    conn = sqlite3.connect(path)
+    try:
+        with conn:
+            conn.execute("INSERT INTO units(id, name, description, file_globs, safety_class, status, source, created_at) "
+                         "VALUES(?,?,?,?,NULL,'pending_human_approval','as_built_drift',?)",
+                         (unit_id, 'Whole repository except docs/', 'Scope of a fix for drift from the contract', json.dumps(globs), stamp))
+            conn.execute("INSERT INTO tasks(id, backlog_text, req_ids, units, safety_class, status, retries, branch_base_commit, worktree, created_at, updated_at) "
+                         "VALUES(?,?,'[]',?,NULL,'pending',0,'','',?,?)",
+                         (task_id, title + '\n' + instruction, json.dumps([unit_id]), stamp, stamp))
+    finally:
+        conn.close()
+    return task_id
+
 def answer_task(pid: str, task_id: str, answer: str) -> bool:
     """resolve_human_item for the workspace's own callers (an answer from a change proposal): writes the
     factory database directly instead of setting FACTORY_DATA_DIR, which a running factory job relies on.

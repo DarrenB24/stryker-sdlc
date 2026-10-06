@@ -24,6 +24,10 @@ function Contract({ctx,prefix,busy,act,refresh,toast,go}:AgentProps&{go:(page:st
     <p className="muted">{s.current?'Agents use their own judgment inside it. Anything that would change it comes back to you as a change proposal.':s.contract?'Agents escalate again until you sign the revised contract.':'Optional. Signing freezes the spec, constraints, grill-down answers and stories; after that the coding agents act on their own inside them and only changes to the contract come back to you.'}</p></div>
     <a className="button" href={'/api'+prefix+'/contract.md'} download="CONTRACT.md"><Download size={14}/>CONTRACT.md</a></div>
    {s.drift.length>0&&<ul className="contract-drift" aria-label="What changed since signing">{s.drift.map(d=><li key={d}><AlertTriangle size={13}/>{d}</li>)}</ul>}
+   {s.changes.length>0&&<details className="contract-changes" open><summary>What signing again changes in the contract ({s.changes.length} section{s.changes.length>1?'s':''})</summary>
+    {s.changes.map(c=><div key={c.section} className="contract-change"><strong>{c.section}</strong>
+     {c.removed.map((line,i)=><pre key={'r'+i} className="removed" aria-label="Removed">{'− '+line}</pre>)}
+     {c.added.map((line,i)=><pre key={'a'+i} className="added" aria-label="Added">{'+ '+line}</pre>)}</div>)}</details>}
    {s.blockers.length>0&&<ul className="contract-blockers" aria-label="Before signing">{s.blockers.map(b=><li key={b}>{b}</li>)}</ul>}
    {!s.current&&<div className="sign-row"><label className="field"><span>Signed by (who agreed, and where)</span><input value={note} onChange={e=>setNote(e.target.value)} placeholder="e.g. Product owner, design review 5 Oct"/></label>
     <button className="primary" disabled={busy||!!s.blockers.length||!note.trim()} onClick={sign}><ScrollText size={14}/>{s.contract?'Re-sign as v'+(s.contract.version+1):'Sign contract'}</button>
@@ -45,13 +49,13 @@ function Feedback({ctx,prefix,busy,act,refresh,toast}:AgentProps){
   {proposals.length===0&&<p className="muted">No feedback from the code yet.</p>}
   {groups.filter(([,items])=>items.length).map(([title,items])=><div key={title} className="change-group"><h3>{title} <span className="badge">{items.length}</span></h3>
    {items.map(p=>{const [label,tone]=proposalStatus[p.status]||[p.status,''];return <article key={p.id} className={'change-card '+p.status}>
-    <header><span className={'badge '+tone}>{label}</span><span className="badge">{p.source==='factory'?'Code factory':'Tester'} · {p.source_ref.replace(/^mf-/,'')}</span>{p.classification&&<span className="badge">{p.classification==='contract_change'?'Changes the contract':'Inside the contract'}</span>}</header>
+    <header><span className={'badge '+tone}>{label}</span><span className="badge">{p.source==='factory'?'Code factory':p.source==='as-built'?'Merged code':'Tester'} · {p.source_ref.replace(/^mf-/,'')}</span>{p.classification&&<span className="badge">{p.classification==='contract_change'?'Changes the contract':'Inside the contract'}</span>}</header>
     <strong>{p.title}</strong><p className="prewrap">{p.detail}</p>
     {p.reasoning&&<p className="muted">{p.reasoning}</p>}
     {p.status==='open'&&p.proposed_change&&<div className="proposed-change"><small>Proposed change to {targetNames[p.target_doc]||p.target_doc}{p.target_ids.length?' ('+p.target_ids.join(', ')+')':''}</small><p>{p.proposed_change}</p></div>}
-    {p.status==='open'?<><label className="field"><span>Note: for Accept, your wording of the change; for Keep the spec, why; for Answer only, what the code should do</span><textarea value={notes[p.id]||''} onChange={e=>setNotes({...notes,[p.id]:e.target.value})}/></label>
+    {p.status==='open'?<><label className="field"><span>{p.source==='as-built'?'Note: for Accept, your wording of the change; for Fix the code or Answer only, what the code should do':'Note: for Accept, your wording of the change; for Keep the spec, why; for Answer only, what the code should do'}</span><textarea value={notes[p.id]||''} onChange={e=>setNotes({...notes,[p.id]:e.target.value})}/></label>
      {p.answer&&<p className="muted">Once the change is made, the code is told: {p.answer}</p>}
-     <div className="actions"><button className="primary" disabled={busy} onClick={()=>resolve(p,'accept')}><Check size={14}/>Accept: update {targetNames[p.target_doc]||'the spec'}</button><button disabled={busy} onClick={()=>resolve(p,'keep_spec')}>Keep the spec</button><button disabled={busy||!(notes[p.id]||'').trim()} onClick={()=>resolve(p,'answer')}>Answer only</button></div></>
+     <div className="actions"><button className="primary" disabled={busy} onClick={()=>resolve(p,'accept')}><Check size={14}/>Accept: update {targetNames[p.target_doc]||'the spec'}</button><button disabled={busy} onClick={()=>resolve(p,'keep_spec')} title={p.source==='as-built'?'The code factory gets a task to bring the code back in line with the contract':'The code follows the contract as written'}>{p.source==='as-built'?'Fix the code':'Keep the spec'}</button><button disabled={busy||!(notes[p.id]||'').trim()} onClick={()=>resolve(p,'answer')}>Answer only</button></div></>
     :p.status==='triaging'?<p className="muted"><RefreshCw size={13} className="spin"/> Checking against the contract…</p>:<p className="change-resolution">{p.resolution}</p>}
    </article>})}</div>)}
  </section>;

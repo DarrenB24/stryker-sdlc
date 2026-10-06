@@ -1765,6 +1765,15 @@ export interface components {
             /** Change Proposals */
             change_proposals?: components["schemas"]["ChangeProposalView"][];
         };
+        /** ContractChangeView */
+        ContractChangeView: {
+            /** Section */
+            section: string;
+            /** Removed */
+            removed: string[];
+            /** Added */
+            added: string[];
+        };
         /** ContractSignInput */
         ContractSignInput: {
             /** Note */
@@ -1782,6 +1791,8 @@ export interface components {
             drift: string[];
             /** Blockers */
             blockers: string[];
+            /** Changes */
+            changes: components["schemas"]["ContractChangeView"][];
         };
         /** ContractView */
         ContractView: {
