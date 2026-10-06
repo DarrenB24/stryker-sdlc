@@ -133,7 +133,7 @@ SDLC_FACTORY_BACKEND=claude-cli node scripts/demo.mjs  # Same demo, but real Cla
 SDLC_LIVE_TEST=1 pnpm test          # Optional paid Azure OpenAI smoke test
 ```
 
-Export verification creates only fictional outputs under `data/export-verification`. It needs the same local rendering permissions as running the application. The live test requires a configured Azure endpoint, key, and text deployment; it is deliberately skipped otherwise. Tests use temporary isolated databases and never overwrite user projects.
+The browser journeys use ports 8021/5190 and 8031/5195, or the next free ones when another service holds them (`SDLC_E2E_API_PORT` / `SDLC_E2E_WEB_PORT` pick others). They use the headless Chrome from `pnpm setup`, else an installed Chrome or Chromium, or `PUPPETEER_EXECUTABLE_PATH`. Export verification creates only fictional outputs under `data/export-verification`. It needs the same local rendering permissions as running the application. The live test requires a configured Azure endpoint, key, and text deployment; it is deliberately skipped otherwise. Tests use temporary isolated databases and never overwrite user projects.
 
 OpenAPI is available at http://127.0.0.1:8000/docs while running. REST resources cover projects, sources, answers, project chat, URS revisions, proposals, baselines, artifacts, jobs and exports. Mutations use base revisions/versions to reject stale edits. The initial SQLite schema is created automatically; additive schema changes are checked at startup.
 
