@@ -294,10 +294,20 @@ class TechnicalAnalysis(Model):
     questions: list[ClarificationQuestion] = Field(default_factory=list)
     assumptions: list[str] = Field(default_factory=list)
 
+class ReopenRequest(Model):
+    """A later stage asking to reopen an earlier one. When iterative programming or the spec finds that
+    an upstream artifact (or the URS itself) is underspecified or wrong, it raises one of these; the
+    orchestrator applies a scoped, bounded re-run of the target rather than guessing on."""
+    target_stage: str = ''              # 'urs', 'questioning' or 'implementation_spec'
+    target_ids: list[str] = Field(default_factory=list)  # URS requirement IDs or stage item IDs
+    reason: str = ''
+    proposed_resolution: str = ''
+
 class StageResult(Model):
     draft: StageDraft
     proposed_decisions: list[DecisionProposal] = Field(default_factory=list)
     applied_decisions: list[str] = Field(default_factory=list)
+    reopen_requests: list[ReopenRequest] = Field(default_factory=list)
 
 class CritiqueFinding(Model):
     target: str

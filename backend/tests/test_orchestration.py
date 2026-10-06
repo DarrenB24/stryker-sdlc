@@ -227,6 +227,27 @@ def test_delivery_run_spec_then_iterative_programming_shares_a_snapshot(client,p
     assert manifest['technical_spec'] and manifest['spec_hash']
     assert all(t['checks'] for t in manifest['tasks'])
 
+class ReopeningAgents(Agents):
+    """Iterative programming reports the spec is underspecified and asks to reopen a technical requirement."""
+    def run_stage(self,payload):
+        result=super().run_stage(payload)
+        if payload['stage']=='iterative_programming':
+            tr=[t['id'] for t in payload['technical_requirements']][:1]
+            result['reopen_requests']=[{'target_stage':'implementation_spec','target_ids':tr,'reason':'TR is ambiguous about retries.','proposed_resolution':'State the retry count.'}]
+        return result
+
+def test_a_later_stage_reopens_the_spec_and_it_re_runs_focused(client,project):
+    prefix=f'/api/projects/{project["id"]}';agents=ReopeningAgents(blocking_idp=False,conflict=False)
+    runs_before=len(ctx(client,project)['runs'])
+    client.post(prefix+'/orchestrations',json={'kind':'delivery'});drain(agents)
+    runs=ctx(client,project)['runs']
+    # The delivery run finished, then its reopen auto-started a focused refine of the implementation spec.
+    assert len(runs)==runs_before+2
+    refine=next(r for r in runs if r['config'].get('kind')=='refine')
+    assert refine['config'].get('reopen_depth')==1 and refine['config'].get('focus')==['TR-001']
+    # The refine itself raises no further reopen, so it stops at the cap - no runaway loop.
+    assert sum(1 for r in runs if r['config'].get('kind')=='refine')==1
+
 def test_verifier_failures_feed_a_bounded_repair(client,project):
     prefix=f'/api/projects/{project["id"]}';seen=[]
     def agent(kind,payload):

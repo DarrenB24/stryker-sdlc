@@ -283,8 +283,12 @@ def _run_stage(job,payload,generator):
     def write(c):
         pid=job['project_id']
         aid,stale=service.store_artifact(c,pid,{'stage':payload['stage'],'baseline_id':payload['baseline_id'],'upstream':inputs['upstream'],'urs':inputs['urs']},result['draft'],allow_drafts=True)
+        reopens=result.get('reopen_requests',[])
+        # A reopen is surfaced as an advisory verdict (visible in the activity feed) and acted on when the
+        # run finishes (refresh_run), so a later stage can send work back to an earlier one on its own.
+        verifiers.store(c,pid,[verifiers.verdict('reopen.'+(r.get('target_stage') or 'upstream'),'warn',f'{payload["stage"]} asked to reopen {r.get("target_stage") or "an earlier stage"} ({", ".join(r.get("target_ids") or []) or "general"}): {r.get("reason","")}',','.join(r.get('target_ids') or []),severity='major',blocking=False) for r in reopens],job_id=job['id'],run_id=payload['run_id'],artifact_id=aid)
         verifiers.store(c,pid,checks,job_id=job['id'],run_id=payload['run_id'],artifact_id=aid)
-        return {'stage':payload['stage'],'artifact_id':aid,'stale':stale,'proposed_decisions':result['proposed_decisions'],'applied_decisions':result['applied_decisions'],'repairs':repairs,'verdicts':verifiers.counts(checks),'input_hash':_hash({k:v for k,v in request.items() if k not in ('variant','repair_attempts')})}
+        return {'stage':payload['stage'],'artifact_id':aid,'stale':stale,'proposed_decisions':result['proposed_decisions'],'applied_decisions':result['applied_decisions'],'reopen_requests':reopens,'repairs':repairs,'verdicts':verifiers.counts(checks),'input_hash':_hash({k:v for k,v in request.items() if k not in ('variant','repair_attempts')})}
     return write
 
 def _dependency_results(c,job):
@@ -490,8 +494,29 @@ def refresh_run(conn,run_id):
         if cursor is None or start>cursor:busy+=(end-start).total_seconds();cursor=end
         elif end>cursor:busy+=(end-cursor).total_seconds();cursor=end
     counts={f'{r["status"]}{"_blocking" if r["blocking"] else ""}':r['n'] for r in conn.execute('SELECT status,blocking,COUNT(*) AS n FROM verdicts WHERE run_id=? GROUP BY status,blocking',(run_id,))}
-    summary={'tasks':len(tasks),'completed':sum(t['status']=='completed' for t in tasks),'model_calls':calls,'tokens':tokens,'agent_seconds':round(agent,1),'busy_seconds':round(busy,1),'speedup':round(agent/busy,2) if busy else None,'verdicts':counts}
+    prior=db.decode(conn.execute('SELECT summary FROM runs WHERE id=?',(run_id,)).fetchone()['summary'])
+    summary={'tasks':len(tasks),'completed':sum(t['status']=='completed' for t in tasks),'model_calls':calls,'tokens':tokens,'agent_seconds':round(agent,1),'busy_seconds':round(busy,1),'speedup':round(agent/busy,2) if busy else None,'verdicts':counts,'reopen_triggered':prior.get('reopen_triggered',False)}
     conn.execute('UPDATE runs SET status=?,summary=?,updated_at=? WHERE id=?',(status,db.dump(summary),db.now(),run_id))
+    if status=='completed':_maybe_reopen(conn,run_id)
+
+# A later stage can send work back to an earlier one at most this many hops deep, so a reopen that keeps
+# finding problems settles instead of looping forever.
+REOPEN_CAP=1
+
+def _maybe_reopen(conn,run_id):
+    """Once a run finishes, act on any reopen requests its stages raised: re-run the implementation spec
+    focused on the cited items. Bounded by REOPEN_CAP and fired once per run."""
+    run=conn.execute('SELECT * FROM runs WHERE id=?',(run_id,)).fetchone()
+    if not run:return
+    config=db.decode(run['config']);summary=db.decode(run['summary'])
+    if summary.get('reopen_triggered'):return
+    summary['reopen_triggered']=True;conn.execute('UPDATE runs SET summary=? WHERE id=?',(db.dump(summary),run_id))
+    if config.get('reopen_depth',0)>=REOPEN_CAP:return
+    reopens=[r for row in conn.execute("SELECT result FROM jobs WHERE run_id=? AND status='completed'",(run_id,)) for r in db.decode(row['result']).get('reopen_requests',[])]
+    focus=sorted({rid for r in reopens if r.get('target_stage')=='implementation_spec' for rid in (r.get('target_ids') or [])})
+    if not focus:return
+    try:plan(conn,run['project_id'],{'kind':'refine','focus':focus,'reopen_depth':config.get('reopen_depth',0)+1})
+    except ValueError:pass  # another writing run is in progress; the reopen can be retried later
 
 SLIM_KEYS=('stage','role','critic','artifact_id','stale','repairs','verdicts','blocking_decisions','open_decisions','questions','findings','agreed','released_by_user','level','input_hash')
 
