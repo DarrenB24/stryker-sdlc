@@ -18,9 +18,12 @@ from datetime import datetime
 from . import db, ai, service, ontology, verifiers, experiments, scheduler
 from .models import STAGES, CONCERNS, TechnicalAnalysis, StageResult, Critique
 
-# Declared inputs of each stage agent. Every build stage also reads the implementation spec (the hub).
-STAGE_DEPENDENCIES={'implementation_spec':[],'iterative_programming':['implementation_spec']}
-BUILD_STAGES=[s for s in STAGES if s!='implementation_spec']
+# Declared inputs of each stage: the pipeline is a simple chain now.
+STAGE_DEPENDENCIES={'questioning':[],'implementation_spec':['questioning'],'iterative_programming':['implementation_spec']}
+# Stages a plain delivery run builds directly. The implementation spec runs through its own analyst
+# fan-out (added by include_spec), and questioning is a separate upstream step the user runs first, so
+# neither is a plain run_stage build target here.
+BUILD_STAGES=[s for s in STAGES if s not in ('implementation_spec','questioning')]
 QUESTION_BUDGET=5
 EVIDENCE_LIMIT=60000
 MODEL_TASKS=('analyst','run_stage','critic')
@@ -36,8 +39,7 @@ CONCERN_TRIGGERS=[
 ]
 
 def dependencies(stage,selected):
-    deps=set(STAGE_DEPENDENCIES[stage])|({'implementation_spec'} if stage!='implementation_spec' else set())
-    return {d for d in deps if d in selected}
+    return {d for d in STAGE_DEPENDENCIES[stage] if d in selected}
 
 def levels(stages):
     """Topological levels over the selected stages; unselected inputs are read from accepted drafts."""
@@ -256,7 +258,7 @@ def _critic(job,payload,generator):
 def _stage_context(c,pid,payload):
     b=c.execute('SELECT * FROM baselines WHERE id=?',(payload['baseline_id'],)).fetchone()
     urs=db.decode(b['urs']);upstream=[]
-    for dep in ['implementation_spec']+STAGE_DEPENDENCIES[payload['stage']]:
+    for dep in STAGE_DEPENDENCIES[payload['stage']]:
         if dep==payload['stage'] or any(u['stage']==dep for u in upstream):continue
         row=None;jid=payload.get('run_jobs',{}).get(dep)
         if jid:

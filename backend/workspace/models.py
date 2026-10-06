@@ -182,11 +182,11 @@ class ChatInput(Model):
 class SourceInclusion(Model):
     included: bool
 
-# The implementation spec is the one generated specification stage: a parallel concern-analyst
-# fan-out derives technical requirements (TR-###) from the frozen URS and records the architecture, so
-# the iterative-programming stage builds from explicit technical steps instead of guessing them.
-# 'questioning' (the grill-me stage ahead of the spec) is added once its generator exists.
-STAGES = ['implementation_spec','iterative_programming']
+# The generated pipeline: a grill-me questioning stage clarifies the mostly-good URS, a parallel
+# concern-analyst fan-out turns it into the implementation specification (technical requirements +
+# architecture, within the project constraints), and the iterative-programming stage builds a codebase
+# draft from it. Questioning's adopted clarifications reach the spec through the decision register.
+STAGES = ['questioning','implementation_spec','iterative_programming']
 # Decision ontology vocabulary (see ontology.py). Tuples keep one source for the enums used in schemas.
 CONCERNS = ('scope','users_roles','process','data','integration','security','audit_compliance','performance','reliability','operations','usability','architecture','verification','delivery')
 VERIFICATION_METHODS = ('test','inspection','analysis','demonstration')

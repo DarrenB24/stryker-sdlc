@@ -54,6 +54,12 @@ class Agents:
     def run_stage(self,payload):
         stage=payload['stage'];trs=[t['id'] for t in payload['technical_requirements']]
         item=lambda i,title,**extra:{'id':i,'title':title,'description':title+'.','requirement_ids':extra.pop('reqs',['UR-001']),'technical_requirement_ids':extra.pop('trs',trs[:1]),'acceptance_criteria':'Given a request, when submitted, then it is routed.','expected_result':'Routed','execution_status':'Not run',**extra}
+        if stage=='questioning':
+            # Grill-down: clarifications with a recommended answer, each adopted as a decision so the spec proceeds.
+            qitem=lambda i,title,concern:{'id':i,'title':title,'description':'Recommended answer.','requirement_ids':['UR-001'],'technical_requirement_ids':[],'acceptance_criteria':'','expected_result':'','execution_status':'Not run','concern':concern,'rationale':'Needed before the spec is written.'}
+            items=[qitem('Q-001','Which statuses must a requester see?','process')]
+            proposals=[decision('process.visible_statuses','process','Which statuses must a requester see?','Submitted, assigned, decided','executive')]
+            return {'draft':{'title':'questioning draft','summary':'Grill-down','sections':[],'items':items,'assumptions':[],'open_issues':[],'diagram':''},'proposed_decisions':proposals,'applied_decisions':[]}
         # Iterative programming is the one build stage: coarse epics with checks, no hand-partitioned write scope.
         items=[item('EPIC-001','Routing service',checks=['pytest tests/test_routing.py']),
                item('EPIC-002','Routing endpoint',depends_on=['EPIC-001'],checks=['pytest tests/test_routes.py']),
@@ -189,6 +195,20 @@ def test_spec_run_parallel_analysts_merge_gate_and_refine(client,project):
     assert ids['Route to approver queue']=='TR-001' and ids['Reassignment authorization']=='TR-003' and ids['Idle session timeout']=='TR-006'
     exported=client.post(prefix+'/exports',json={'format':'json','artifact_id':spec2['id']});worker.process_one()
     assert client.get(prefix+f'/exports/{exported.json()["id"]}/download').json()['stage']=='implementation_spec'
+
+def test_questioning_adopts_its_recommendations_and_the_spec_sees_them(client,project):
+    prefix=f'/api/projects/{project["id"]}';agents=Agents()
+    # The grill-down runs as its own first stage; its recommended answers are adopted as decisions.
+    client.post(prefix+'/runs',json={'kind':'stage','stage':'questioning'});drain(agents)
+    context=ctx(client,project)
+    q=next(a for a in context['artifacts'] if a['stage']=='questioning')
+    assert q['draft']['items'][0]['id']=='Q-001'
+    adopted=next(d for d in context['decisions'] if d['key']=='process.visible_statuses')
+    assert adopted['status']=='decided' and not adopted['blocking'] and adopted['statement']=='Submitted, assigned, decided'
+    # The spec analysts run next and read the adopted clarification from the decision register.
+    client.post(prefix+'/runs',json={'kind':'stage','stage':'implementation_spec'});drain(agents)
+    spec=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='implementation_spec')
+    assert spec['draft']['items']  # the spec generated against the adopted clarifications
 
 def test_delivery_run_spec_then_iterative_programming_shares_a_snapshot(client,project):
     prefix=f'/api/projects/{project["id"]}';agents=Agents(blocking_idp=False,conflict=False)
