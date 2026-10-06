@@ -1,6 +1,6 @@
 import React,{useState,useEffect,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
-import {Layers3,FileText,BookOpen,FolderInput,Workflow,ListChecks,Code2,FlaskConical,NotebookText,LifeBuoy,Plus,ArrowRight,ChevronRight,Check,AlertCircle,AlertTriangle,Mic,Square,Upload,Download,RefreshCw,Save,History,LockKeyhole,Link2,X,FileCheck2,Settings2,MessageSquare,Send,Sparkles,Trash2,Cpu,Scale,Network,ExternalLink,Pencil,Ban} from 'lucide-react';
+import {Layers3,FileText,BookOpen,FolderInput,Workflow,ListChecks,Code2,Plus,ArrowRight,ChevronRight,Check,AlertCircle,AlertTriangle,Mic,Square,Upload,Download,RefreshCw,Save,History,Link2,X,FileCheck2,Settings2,MessageSquare,MessagesSquare,Send,Sparkles,Trash2,Cpu,Scale,Network,ExternalLink,Ban,GitBranch} from 'lucide-react';
 import {api,type URS,type Project,type Context,type Health,type Requirement,type StageDraft,type StageItem,type WordWorkingCopy,type Finding,type Gate,type GateFix,type Decision,type Constraints,type ConstraintsView} from './api';
 import './style.css';
 import {registerWorkspaceTools} from './webmcp';

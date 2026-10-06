@@ -219,12 +219,11 @@ def answer(pid:str,value:AnswerInput):
         value.answer=ontology.option_text(db.decode(q['options']) or [],value.answer)
         c.execute('UPDATE questions SET status=?,answer=? WHERE id=?',(value.status,value.answer,q['id']))
         if value.answer.strip():db.add_source(c,pid,'Interview: '+q['topic'],'answer',q['question']+'\n'+value.answer)
-        # A clarification answer is a user decision, so waiting agent runs can continue on it.
+        # A clarification answer is a user decision (it supersedes the position the system adopted).
         decision=ontology.decide_from_answer(c,pid,dict(q),value.answer,value.status)
         drafting=busy=False
-        # A plain URS discovery question (origin='') has no run/gate to continue - fold the answer
-        # back into another draft automatically. Orchestrator-sourced questions (techspec/review/
-        # tester) are unaffected: those continue via decide_from_answer + release_gates.
+        # A plain URS discovery question (origin='') has no run to continue - fold the answer back into
+        # another draft automatically. Spec/review/tester questions just update the decision register.
         #
         # Answers given one after another in the question popup are batched: the client sends
         # redraft=false while more questions in the batch remain, then redraft=true (or calls
@@ -239,7 +238,6 @@ def answer(pid:str,value:AnswerInput):
             # about to run or already running: its chat message and proposal are the record of the
             # answer, and a bump here would make an in-flight redraft's proposal stale.
             service.touch(c,pid,'Interview answer recorded')
-        orchestrator.release_gates(c,pid)
     return {'status':value.status,'decision':decision['ref'] if decision else '','drafting':drafting,'redraft_busy':busy}
 
 @app.post('/api/projects/{pid}/answers/redraft')
@@ -622,17 +620,6 @@ def resume_orchestration(pid:str,rid:str):
         resumed=scheduler.resume_run(c,pid,rid);orchestrator.refresh_run(c,rid)
         return {'resumed':resumed}
 
-@app.post('/api/projects/{pid}/gates/release')
-def release_all_gates(pid:str,value:GateRelease):
-    """Continue anyway: release every waiting gate in the project, recording the note with each run."""
-    with db.connect() as c:
-        db.project(c,pid);return {'released':orchestrator.release_all(c,pid,value.note)}
-
-@app.post('/api/projects/{pid}/orchestrations/{rid}/gates/{jid}/release')
-def release_gate(pid:str,rid:str,jid:str,value:GateRelease):
-    with db.connect() as c:
-        if not c.execute('SELECT 1 FROM jobs WHERE id=? AND run_id=? AND project_id=?',(jid,rid,pid)).fetchone():raise LookupError('Gate not found')
-        return {'released':orchestrator.release_gates(c,pid,jid,value.note)}
 
 @app.get('/api/projects/{pid}/decisions',response_model=list[DecisionView])
 def decisions(pid:str):
@@ -642,14 +629,12 @@ def decisions(pid:str):
 @app.post('/api/projects/{pid}/decisions',response_model=DecisionView)
 def create_decision(pid:str,value:DecisionCreate):
     with db.connect() as c:
-        db.project(c,pid);decision=ontology.create_manual(c,pid,value.model_dump())
-        orchestrator.release_gates(c,pid);return decision
+        db.project(c,pid);return ontology.create_manual(c,pid,value.model_dump())
 
 @app.post('/api/projects/{pid}/decisions/{did}/actions',response_model=DecisionView)
 def decision_action(pid:str,did:str,value:DecisionAction):
     with db.connect() as c:
-        decision=ontology.user_action(c,pid,did,value.action,value.statement,value.note)
-        orchestrator.release_gates(c,pid);return decision
+        return ontology.user_action(c,pid,did,value.action,value.statement,value.note)
 
 @app.get('/api/projects/{pid}/decisions/{did}/events',response_model=list[DecisionEventView])
 def decision_events(pid:str,did:str):

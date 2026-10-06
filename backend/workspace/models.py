@@ -343,8 +343,6 @@ class ScheduleInput(Model):
     not_before: str = ''
     priority: int | None = None
 
-class GateRelease(Model):
-    note: str = Field(min_length=1, max_length=2000)
 
 class DecisionCreate(Model):
     key: str = Field(min_length=1, max_length=120)

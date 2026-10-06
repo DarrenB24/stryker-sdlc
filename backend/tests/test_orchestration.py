@@ -436,9 +436,9 @@ def test_api_rejects_invalid_scheduling_and_decision_requests(client,project):
     assert idea['status']=='idea' and client.post(prefix+f'/decisions/{idea["id"]}/actions',json={'action':'accept'}).status_code==409
     assert client.post(prefix+'/orchestrations',json={'kind':'delivery','stages':['nonsense']}).status_code==409
     plan=client.post(prefix+'/orchestrations',json={'kind':'delivery','stages':['iterative_programming'],'include_spec':False}).json()
-    gate=next(t for t in ctx(client,project)['runs'][0]['tasks'] if t['node']=='gate:start')
-    assert client.post(prefix+f'/orchestrations/{plan["run_id"]}/gates/{gate["id"]}/release',json={'note':'why'}).status_code==409
-    assert client.post(prefix+f'/orchestrations/{plan["run_id"]}/cancel').json()['cancelled']==3
+    assert client.post(prefix+'/orchestrations/does-not-exist/stop').status_code==404
+    assert client.post(prefix+f'/orchestrations/{plan["run_id"]}/stop').json()['paused']>=1
+    assert client.post(prefix+f'/orchestrations/{plan["run_id"]}/cancel').json()['cancelled']>=1
     assert ctx(client,project)['runs'][0]['status']=='cancelled'
 
 def test_baseline_decisions_follow_the_urs_and_answers_cannot_override_it(client,project):

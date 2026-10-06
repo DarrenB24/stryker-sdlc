@@ -166,7 +166,7 @@ def plan(conn,pid,value,create=True):
     for r in conn.execute("SELECT id,kind,config FROM runs WHERE project_id=? AND status='waiting'",(pid,)).fetchall():
         reads={'implementation_spec' if n.startswith(('analyst:','integrate:spec')) else n.split(':',1)[1] for level in db.decode(r['config']).get('levels',[]) for n in level['nodes'] if n.startswith(('stage:','analyst:','integrate:spec'))}
         clash=sorted(writes&reads,key=STAGES.index)
-        if clash:raise ValueError(f'A {r["kind"]} run is waiting at a decision checkpoint and will build on {", ".join(clash)}. Decide on Decisions, continue anyway, or cancel that run on Agent runs first.')
+        if clash:raise ValueError(f'A {r["kind"]} run is paused and will build on {", ".join(clash)}. Resume or cancel that run on Agent runs first.')
     b=service.baseline(conn,pid);urs=db.decode(b['urs']);run_id=db.uid();stamp=db.now()
     conn.execute('INSERT INTO runs(id,project_id,kind,status,config,summary,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)',(run_id,pid,kind,'running',db.dump({**value,'baseline_id':b['id'],'revision':b['revision'],'levels':view_levels}),'{}',stamp,stamp))
     if kind=='review':
@@ -381,7 +381,6 @@ def _integrate_techspec(c,job,payload):
     checks+=[verifiers.verdict('decisions.dissent','warn',f'{r["actor"]} proposed "{r["statement"]}" for {r["key"]}: {r["reason"]}.',r['key'],severity='minor') for r in arbitration['rejected']]
     verifiers.store(c,pid,checks,job_id=job['id'],run_id=payload['run_id'],artifact_id=aid)
     blocking,others=hold(c,job,payload['run_id'])
-    release_gates(c,pid)
     return {'_status':'waiting' if blocking else 'completed','stage':'implementation_spec','artifact_id':aid,'stale':stale,'decisions':ontology.snapshot(c,pid),'arbitration':arbitration,'questions':questions,'verdicts':verifiers.counts(checks),'blocking_decisions':blocking,'open_decisions':others}
 
 def _integrate_review(c,job,payload):
@@ -404,9 +403,9 @@ def _integrate_review(c,job,payload):
     return {'findings':len(merged),'agreed':sum(1 for m in merged if len(m['critics'])>1),'questions':questions,'verdicts':verifiers.counts(checks)}
 
 def run_decisions(conn,pid,run_id):
-    """Blocking decisions this run raised or took a position on: the only ones its later levels wait for.
-
-    Older open decisions stay visible in readiness and on the Decisions page but do not stall unrelated work."""
+    """Split still-blocking decisions into those this run raised and the rest. Under pared-down approval
+    almost nothing blocks (a stated position is adopted), so both lists are usually empty; they stay for
+    the rare open idea with no position, surfaced in readiness and the activity feed, never a stall."""
     decisions=ontology.list_decisions(conn,pid)
     mine={d['ref'] for d in decisions if run_id and (d['run_id']==run_id or any(s.get('run_id')==run_id for s in d.get('sources') or []))}
     # A decision that supersedes one this run raised is still the run's question, whoever proposed it.
@@ -415,11 +414,9 @@ def run_decisions(conn,pid,run_id):
         changed=False
         for d in decisions:
             if d['ref'] not in mine and any(r.get('type')=='supersedes' and r.get('target') in mine for r in d.get('relations') or []):mine.add(d['ref']);changed=True
-    # Once the user continued past a decision in this run, its later levels do not ask again.
-    overridden={ref for r in conn.execute("SELECT result FROM jobs WHERE run_id=? AND status='completed'",(run_id or '-',)) for ref in (lambda res:res.get('blocking_decisions',[]) if res.get('released_by_user') else [])(db.decode(r['result']))}
     raised,others=[],[]
     for d in decisions:
-        if d['blocking']:(raised if d['ref'] in mine and d['ref'] not in overridden else others).append(d['ref'])
+        if d['blocking']:(raised if d['ref'] in mine else others).append(d['ref'])
     return raised,others
 
 def hold(c,job,run_id):
@@ -449,25 +446,7 @@ def _gate(c,job,payload):
     for r in arbitration['rejected']:
         verifiers.store(c,pid,[verifiers.verdict('decisions.conformance','fail',f'{r["actor"]} proposed "{r["statement"]}" for {r["key"]}: {r["reason"]}.',r['key'],blocking=False)],job_id=r.get('job_id',''),run_id=payload['run_id'])
     blocking,others=hold(c,job,payload['run_id'])
-    release_gates(c,pid)  # arbitration here may have resolved or replaced what another run waits for
     return {'_status':'waiting' if blocking else 'completed','level':payload.get('level'),'decisions':ontology.snapshot(c,pid),'arbitration':arbitration,'verdicts':verifiers.counts(checks),'blocking_decisions':blocking,'open_decisions':others}
-
-def release_gates(conn,pid,job_id='',note=''):
-    """Complete each waiting gate once the decisions its run raised are resolved, or one gate on the user's say-so."""
-    released=[]
-    for r in conn.execute("SELECT * FROM jobs WHERE project_id=? AND status='waiting'",(pid,)).fetchall():
-        raised,others=run_decisions(conn,pid,r['run_id'])
-        if (job_id and r['id']!=job_id) or (raised and not job_id):continue
-        result=db.decode(r['result']);result.update(decisions=ontology.snapshot(conn,pid),released_at=db.now(),open_blocking_decisions=raised+others)
-        if job_id:result['released_by_user']=note
-        scheduler.finish(conn,r['id'],'completed',result,progress='Released' if job_id else 'Completed')
-        refresh_run(conn,r['run_id']);released.append(r['id'])
-    if job_id and not released:raise ValueError('This gate is not waiting.')
-    return released
-
-def release_all(conn,pid,note):
-    """Continue anyway on every waiting gate in the project; the note is stored with each."""
-    return [jid for (jid,) in conn.execute("SELECT id FROM jobs WHERE project_id=? AND status='waiting'",(pid,)).fetchall() if release_gates(conn,pid,jid,note)]
 
 def _parse(stamp):
     try:return datetime.fromisoformat(stamp)
@@ -518,7 +497,7 @@ def _maybe_reopen(conn,run_id):
     try:plan(conn,run['project_id'],{'kind':'refine','focus':focus,'reopen_depth':config.get('reopen_depth',0)+1})
     except ValueError:pass  # another writing run is in progress; the reopen can be retried later
 
-SLIM_KEYS=('stage','role','critic','artifact_id','stale','repairs','verdicts','blocking_decisions','open_decisions','questions','findings','agreed','released_by_user','level','input_hash')
+SLIM_KEYS=('stage','role','critic','artifact_id','stale','repairs','verdicts','blocking_decisions','open_decisions','questions','findings','agreed','reopen_requests','level','input_hash')
 
 def list_runs(conn,pid,limit=5):
     runs=[dict(r) for r in conn.execute('SELECT * FROM runs WHERE project_id=? ORDER BY created_at DESC LIMIT ?',(pid,limit))]
