@@ -60,20 +60,21 @@ def scaffold_and_commit(repo_root: Path, project_name: str) -> str:
     return subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=repo_root, capture_output=True, text=True).stdout.strip()
 
 def readiness(conn, pid: str) -> dict:
-    def latest_accepted(stage):
+    # Pared-down approval: the factory builds from the latest draft of each stage - it does not require
+    # you to accept them first, and a 'stale' flag (an upstream changed) is not a hard block. You just
+    # need a spec and a programming plan to exist.
+    def latest(stage):
         return conn.execute(
-            "SELECT stale FROM artifacts WHERE project_id=? AND stage=? AND status='accepted' "
+            "SELECT id FROM artifacts WHERE project_id=? AND stage=? AND status!='rejected' "
             "ORDER BY version DESC LIMIT 1", (pid, stage)).fetchone()
-    spec = latest_accepted('implementation_spec')
-    tasks_row = latest_accepted('iterative_programming')
-    spec_ready = bool(spec) and not spec['stale']
-    tasks_ready = bool(tasks_row) and not tasks_row['stale']
+    spec_ready = bool(latest('implementation_spec'))
+    tasks_ready = bool(latest('iterative_programming'))
     return {'ready': spec_ready and tasks_ready,
             'spec_ready': spec_ready, 'tasks_ready': tasks_ready}
 
 def _latest_accepted_code_artifact_id(conn, pid: str):
     row = conn.execute(
-        "SELECT id FROM artifacts WHERE project_id=? AND stage='iterative_programming' AND status='accepted' AND stale=0 "
+        "SELECT id FROM artifacts WHERE project_id=? AND stage='iterative_programming' AND status!='rejected' "
         "ORDER BY version DESC LIMIT 1", (pid,)).fetchone()
     return row['id'] if row else None
 
@@ -145,7 +146,7 @@ def _environment() -> str:
 
 def _design_summary(conn, pid: str, limit: int = 6000) -> str:
     row = conn.execute(
-        "SELECT draft FROM artifacts WHERE project_id=? AND stage='implementation_spec' AND status='accepted' "
+        "SELECT draft FROM artifacts WHERE project_id=? AND stage='implementation_spec' AND status!='rejected' "
         'ORDER BY version DESC LIMIT 1', (pid,)).fetchone()
     if not row:
         return ''

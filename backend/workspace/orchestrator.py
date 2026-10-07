@@ -488,7 +488,7 @@ def refresh_run(conn,run_id):
         elif end>cursor:busy+=(end-cursor).total_seconds();cursor=end
     counts={f'{r["status"]}{"_blocking" if r["blocking"] else ""}':r['n'] for r in conn.execute('SELECT status,blocking,COUNT(*) AS n FROM verdicts WHERE run_id=? GROUP BY status,blocking',(run_id,))}
     prior=db.decode(conn.execute('SELECT summary FROM runs WHERE id=?',(run_id,)).fetchone()['summary'])
-    summary={'tasks':len(tasks),'completed':sum(t['status']=='completed' for t in tasks),'model_calls':calls,'tokens':tokens,'agent_seconds':round(agent,1),'busy_seconds':round(busy,1),'speedup':round(agent/busy,2) if busy else None,'verdicts':counts,'reopen_triggered':prior.get('reopen_triggered',False)}
+    summary={'tasks':len(tasks),'completed':sum(t['status']=='completed' for t in tasks),'model_calls':calls,'tokens':tokens,'agent_seconds':round(agent,1),'busy_seconds':round(busy,1),'speedup':round(agent/busy,2) if busy else None,'verdicts':counts,'reopen_triggered':prior.get('reopen_triggered',False),'factory_triggered':prior.get('factory_triggered',False)}
     conn.execute('UPDATE runs SET status=?,summary=?,updated_at=? WHERE id=?',(status,db.dump(summary),db.now(),run_id))
     if status=='completed':_on_run_complete(conn,run_id)
 
@@ -502,14 +502,25 @@ def _on_run_complete(conn,run_id):
     if not run:return
     config=db.decode(run['config']);summary=db.decode(run['summary']);pid=run['project_id'];dirty=False
     # Loopback: a later stage asked to reopen the implementation spec; re-run it focused on the cited items.
+    reopened=False
     if not summary.get('reopen_triggered'):
         summary['reopen_triggered']=True;dirty=True
         if config.get('reopen_depth',0)<REOPEN_CAP:
             reopens=[r for row in conn.execute("SELECT result FROM jobs WHERE run_id=? AND status='completed'",(run_id,)) for r in db.decode(row['result']).get('reopen_requests',[])]
             focus=sorted({rid for r in reopens if r.get('target_stage')=='implementation_spec' for rid in (r.get('target_ids') or [])})
             if focus:
-                try:plan(conn,pid,{'kind':'refine','focus':focus,'reopen_depth':config.get('reopen_depth',0)+1})
+                try:plan(conn,pid,{'kind':'refine','focus':focus,'reopen_depth':config.get('reopen_depth',0)+1});reopened=True
                 except ValueError:pass
+    # Hand a finished build off to the Code Factory so "Build the codebase" actually produces code. Gated
+    # on SDLC_AUTO_FACTORY (set in the app, never in tests) and skipped while a reopen re-runs the spec;
+    # the factory reads the latest draft.
+    import os
+    if os.getenv('SDLC_AUTO_FACTORY') and config.get('kind')=='delivery' and not summary.get('factory_triggered') and not reopened:
+        summary['factory_triggered']=True;dirty=True
+        from . import code_factory
+        if code_factory.readiness(conn,pid)['ready']:
+            try:db.enqueue(conn,pid,'code_factory',{'pid':pid},dedup_key=f'code-factory:{pid}')
+            except ValueError:pass
     if dirty:conn.execute('UPDATE runs SET summary=? WHERE id=?',(db.dump(summary),run_id))
 
 SLIM_KEYS=('stage','role','critic','artifact_id','stale','repairs','verdicts','blocking_decisions','open_decisions','questions','findings','agreed','reopen_requests','level','input_hash')
