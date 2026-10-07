@@ -1,4 +1,4 @@
-import asyncio, json, os, shutil
+import asyncio, json, os, re, shutil
 from pathlib import Path
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -121,6 +121,40 @@ def claude_cli_path() -> str:
         return str(bundled[-1])
     raise RuntimeError('Claude Code CLI not found: install it, or set CLAUDE_CLI_PATH to its executable.')
 
+_LIMIT_WORDS = ('rate limit', 'usage limit', 'session limit', 'weekly limit', 'limit reached', 'hit your limit', 'overloaded')
+_NETWORK_WORDS = ("can't reach the api", 'enotfound', 'econnrefused', 'econnreset', 'etimedout', 'connection error',
+                  'network error', 'fetch failed')
+
+def cli_failure(stdout: str, stderr: str) -> tuple[str, str]:
+    """Why a 'claude -p --output-format json' run failed, and how: 'limit' (a rate or usage limit), 'network' (the
+    API could not be reached) or 'error'. A failed run still prints its JSON result, and its 'result' field holds the
+    message the CLI would show; the raw output is the fallback."""
+    try:
+        payload = json.loads(stdout or '{}')
+    except ValueError:
+        payload = {}
+    payload = payload if isinstance(payload, dict) else {}
+    message = str(payload.get('result') or '').strip() or (stderr or stdout or '').strip()[-1500:] or 'no output'
+    text = message.lower()
+    # Plan limits read like "You've hit your session limit · resets 8:10pm (America/Detroit)".
+    if (payload.get('api_error_status') in (429, 529) or any(word in text for word in _LIMIT_WORDS)
+            or ('limit' in text and re.search(r'\bresets\b', text))):
+        return message, 'limit'
+    if any(word in text for word in _NETWORK_WORDS):
+        return message, 'network'
+    return message, 'error'
+
+class UsageLimitReached(RuntimeError):
+    """The Claude plan's usage limit stopped a call before it did any work; retry_after is the seconds until it
+    resets, when the CLI said (the scheduler waits for it instead of counting a failed attempt)."""
+    def __init__(self, message: str, retry_after: float | None = None):
+        super().__init__(message)
+        self.retry_after = retry_after
+
+def _raise_if_limited(message: str, kind: str):
+    if kind == 'limit':
+        raise UsageLimitReached(f'claude CLI: {message}', workspace_ai._reset_after(message))
+
 class ClaudeCLIBackend(DelegatingBackend):
     """Delegates a role to the Claude Code CLI in headless mode ('claude -p'), verified
     against CLI 2.1.287. The CLI runs its own tool loop with the role's worktree as cwd and
@@ -137,14 +171,31 @@ class ClaudeCLIBackend(DelegatingBackend):
     tools = ''
     permission_mode = 'dontAsk'
     timeout_seconds = 900
+    # Roles that only read may be asked once more when their reply lacks the ```json block their instructions
+    # require (a role that edits files is never re-run). Claude in a no-tools role sometimes writes out a pretend
+    # tool call instead of its verdict, and one unusable reply should not fail a task or stop a build.
+    json_retry = False
+    NO_TOOLS = ('\n\nYou have no tools in this role: you cannot read files or run commands. Judge only from what this '
+                'prompt contains, and do not write out commands or tool calls.')
 
     def __init__(self, model: str | None, system: str):
         super().__init__(model, system)
         self.usage = {}
 
     async def run(self, cwd, task: str) -> str:
+        reply, usage = await self._call(cwd, task)
+        if self.json_retry and '```json' in self.system and not re.search(r'```json\s*\{.*?\}\s*```', reply, re.DOTALL):
+            retry, more = await self._call(cwd, task + '\n\nYOUR PREVIOUS REPLY could not be used because it had no fenced '
+                                           '```json block:\n<<<\n' + reply[-2000:] + '\n>>>\nAnswer again: reply with ONLY '
+                                           'the fenced ```json code block your instructions ask for.')
+            reply, usage = retry, {k: usage.get(k, 0) + more.get(k, 0) for k in usage}
+        self.usage = usage
+        return reply
+
+    async def _call(self, cwd, task: str) -> tuple[str, dict]:
+        system = self.system + (self.NO_TOOLS if not self.tools else '')
         cmd = [claude_cli_path(), '-p', task, '--output-format', 'json',
-               '--append-system-prompt', self.system,
+               '--append-system-prompt', system,
                '--tools', self.tools, '--permission-mode', self.permission_mode,
                '--setting-sources', '', '--strict-mcp-config', '--no-session-persistence']
         if self.model:
@@ -158,20 +209,25 @@ class ClaudeCLIBackend(DelegatingBackend):
             proc.kill()
             raise RuntimeError(f'claude CLI did not finish within {self.timeout_seconds}s')
         if proc.returncode != 0:
-            raise RuntimeError(f"claude CLI exited {proc.returncode}: {(stderr or stdout).decode()[-2000:]}")
+            message, kind = cli_failure(stdout.decode(), stderr.decode())
+            _raise_if_limited(message, kind)
+            raise RuntimeError(f'claude CLI exited {proc.returncode}: {message}')
         payload = json.loads(stdout.decode())
         usage = payload.get('usage') or {}
-        self.usage = {'input_tokens': usage.get('input_tokens', 0)
-                      + usage.get('cache_creation_input_tokens', 0) + usage.get('cache_read_input_tokens', 0),
-                      'output_tokens': usage.get('output_tokens', 0),
-                      'cost_usd': payload.get('total_cost_usd', 0), 'turns': payload.get('num_turns', 0)}
+        usage = {'input_tokens': usage.get('input_tokens', 0)
+                 + usage.get('cache_creation_input_tokens', 0) + usage.get('cache_read_input_tokens', 0),
+                 'output_tokens': usage.get('output_tokens', 0),
+                 'cost_usd': payload.get('total_cost_usd', 0), 'turns': payload.get('num_turns', 0)}
         if payload.get('is_error'):
+            self.usage = usage
+            _raise_if_limited(*cli_failure(stdout.decode(), ''))
             raise RuntimeError(f"claude CLI reported an error: {str(payload.get('result'))[-2000:]}")
-        return payload.get('result') or ''
+        return payload.get('result') or '', usage
 
 class ClaudeCLIReadOnly(ClaudeCLIBackend):
     """The change planner: reads the worktree, writes nothing."""
     tools = 'Read,Glob,Grep'
+    json_retry = True
 
 class ClaudeCLIWriter(ClaudeCLIBackend):
     """The implementer: reads and edits files inside its worktree, no shell."""
@@ -186,6 +242,7 @@ class ClaudeCLITestAuthor(ClaudeCLIBackend):
 class ClaudeCLIText(ClaudeCLIBackend):
     """Checkers and mappers: judge only what is in the prompt, with no tools at all."""
     tools = ''
+    json_retry = True
 
 CLAUDE_CLI_BACKENDS = {'claude-cli-readonly': ClaudeCLIReadOnly, 'claude-cli-writer': ClaudeCLIWriter,
                        'claude-cli-test-author': ClaudeCLITestAuthor, 'claude-cli-text': ClaudeCLIText}

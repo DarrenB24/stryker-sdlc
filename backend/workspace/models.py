@@ -516,6 +516,10 @@ class GrillQuestion(Question):
     # Topics of answered questions this one builds on: its prerequisites in the design tree (the grill-me skill's frontier).
     depends_on: list[str] = Field(default_factory=list)
 
+class StoriesDraft(StageDraft):
+    # What the story writer could not settle goes back to grill-down as questions with options and a recommended answer.
+    questions: list[Question] = Field(default_factory=list)
+
 class GrillResult(Model):
     summary: str = ''
     questions: list[GrillQuestion] = Field(default_factory=list)

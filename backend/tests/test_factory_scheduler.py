@@ -270,3 +270,64 @@ def test_one_tasks_unhandled_exception_does_not_crash_the_whole_run(factory_env,
     assert flaky['retries'] == 3
     assert remaining_locks == []  # its unit lock was released every time, never left stuck
     assert 'Request timed out' in finding['detail']  # the real error is recorded, not swallowed
+
+
+def test_an_integration_check_that_errors_does_not_crash_the_run(factory_env, target_repo, monkeypatch, capsys):
+    """Found live on the Claude CLI: an integration checker's unusable reply raised out of the merge step and
+    ended the whole build. The merge stands uncertified, the run finishes, and a later check certifies it."""
+    from factory import integration
+    repo, head = target_repo
+    with db.connect() as conn:
+        _insert_task(conn, 'first', ['unit-first'])
+        _insert_task(conn, 'second', ['unit-second'])
+
+    async def fake_run_task(run_id, cfg, task_id, repo_root, base_commit, build_command=None, test_command=None):
+        wt = worktree.create(repo_root, task_id, base_commit)
+        (wt.path / f'{task_id}.txt').write_text(f'{task_id}\n')
+        with db.connect() as conn:
+            conn.execute("UPDATE tasks SET worktree=? WHERE id=?", (str(wt.path), task_id))
+        return verdict_module.Verdict(task_id=task_id, attempt=1, result='pass')
+
+    async def broken_check(*args, **kwargs):
+        raise ValueError('Model did not return a ```json block. Full reply:\nBash command')
+
+    monkeypatch.setattr(task_worker, 'run_task', fake_run_task)
+    monkeypatch.setattr(integration, 'maybe_run_check', broken_check)
+    cfg = config.load()
+    results = asyncio.run(scheduler.run_ready_tasks(cfg, repo, head, test_command='true', max_parallel=1))
+    assert {k: v.result for k, v in results.items()} == {'first': 'pass', 'second': 'pass'}
+    with db.connect() as conn:
+        assert {r['id']: r['status'] for r in conn.execute('SELECT id, status FROM tasks')} == {'first': 'merged', 'second': 'merged'}
+        assert not conn.execute('SELECT * FROM integration_checks').fetchall()
+    assert 'Integration check after merging first failed and will be retried' in capsys.readouterr().err
+
+
+def test_a_task_stopped_by_a_claude_usage_limit_waits_for_the_reset_without_counting_an_attempt(factory_env, target_repo, monkeypatch):
+    from factory import provider
+    repo, head = target_repo
+    with db.connect() as conn:
+        _insert_task(conn, 'limited', ['unit-limited'])
+    calls, slept = [], []
+
+    async def fake_run_task(run_id, cfg, task_id, repo_root, base_commit, build_command=None, test_command=None):
+        calls.append(task_id)
+        if len(calls) == 1:
+            raise provider.UsageLimitReached("claude CLI: You've hit your session limit · resets 8:10pm", 120)
+        wt = worktree.create(repo_root, task_id, base_commit)
+        (wt.path / f'{task_id}.txt').write_text('done\n')
+        with db.connect() as conn:
+            conn.execute("UPDATE tasks SET worktree=? WHERE id=?", (str(wt.path), task_id))
+        return verdict_module.Verdict(task_id=task_id, attempt=1, result='pass')
+
+    real_sleep = asyncio.sleep
+    async def fake_sleep(seconds):
+        slept.append(seconds)
+        await real_sleep(0)
+
+    monkeypatch.setattr(task_worker, 'run_task', fake_run_task)
+    monkeypatch.setattr(scheduler.asyncio, 'sleep', fake_sleep)
+    results = asyncio.run(scheduler.run_ready_tasks(config.load(), repo, head, test_command='true', max_parallel=1))
+    assert calls == ['limited', 'limited'] and 120 in slept and results['limited'].result == 'pass'
+    with db.connect() as conn:
+        row = conn.execute("SELECT status, retries FROM tasks WHERE id='limited'").fetchone()
+    assert row['status'] == 'merged' and row['retries'] == 0

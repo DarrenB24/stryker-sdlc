@@ -246,7 +246,8 @@ def test_agents_and_the_factory_read_the_constraints_architecture_and_contract(c
 def test_the_workspace_ai_can_run_on_the_claude_code_cli(client,tmp_path,monkeypatch):
     log=tmp_path/'args.json'
     script=tmp_path/'claude'
-    script.write_text('#!/usr/bin/env python3\nimport json,sys\n'
+    script.write_text('#!/usr/bin/env python3\nimport json,os,sys\n'
+                      'if sys.argv[1:3]==["auth","status"]:print(json.dumps({"loggedIn":os.environ.get("FAKE_SIGNED_IN")=="1","authMethod":"claude.ai"}));sys.exit(0)\n'
                       f'json.dump({{"argv":sys.argv[1:],"stdin":sys.stdin.read()}},open({str(log)!r},"w"))\n'
                       'print(json.dumps({"is_error":False,"result":"","usage":{"input_tokens":12,"output_tokens":5},'
                       '"structured_output":{"summary":"","questions":[{"id":"","topic":"scope.boundary","question":"What is out of scope?","rationale":"","options":[],"recommended":"","impact":"medium","depends_on":[]}],"done":False}}))\n')
@@ -258,8 +259,81 @@ def test_the_workspace_ai_can_run_on_the_claude_code_cli(client,tmp_path,monkeyp
     # The grill-down runs with its own system prompt (the grill-me rounds), not the URS analyst's.
     assert argv[argv.index('--system-prompt')+1]==ai.GRILL_SYSTEM and argv[argv.index('--model')+1]=='sonnet' and argv[argv.index('--tools')+1]==''
     assert json.loads(argv[argv.index('--json-schema')+1])['title']=='GrillResult' and sent['stdin'].startswith('Produce round 1 of the grill-down')
+    # The health check asks the CLI whether it is signed in, so a signed-out CLI says how to sign in before any call fails.
     health=client.get('/api/health').json()
-    assert health['ai_provider']=='Claude Code CLI' and health['ai_configured']
+    assert health['ai_provider']=='Claude Code CLI' and not health['ai_configured'] and 'claude auth login' in health['configuration_error']
+    assert health['ai_state']=='signed_out'
+    ai._login_cache.clear();monkeypatch.setenv('FAKE_SIGNED_IN','1')
+    health=client.get('/api/health').json()
+    assert health['ai_configured'] and health['ai_account']=='your Claude account' and not health['configuration_error']
+    assert health['ai_state']=='signed_in' and health['ai_billing']=='plan'
+
+def fake_cli(tmp_path,monkeypatch,result,code=1,status=None):
+    """A Claude CLI that prints a failed run's JSON result, as 'claude -p --output-format json' does."""
+    script=tmp_path/'claude'
+    script.write_text('#!/usr/bin/env python3\nimport json,sys\n'
+                      f'print(json.dumps({{"type":"result","is_error":True,"result":{result!r},"api_error_status":{status!r},"usage":{{}}}}))\n'
+                      f'sys.exit({code})\n')
+    script.chmod(script.stat().st_mode|stat.S_IEXEC)
+    monkeypatch.setenv('SDLC_AI_BACKEND','claude-cli');monkeypatch.setenv('CLAUDE_CLI_PATH',str(script))
+
+def test_a_lost_connection_or_a_usage_limit_on_claude_defers_the_task_and_other_failures_show_the_cli_message(tmp_path,monkeypatch):
+    from factory.provider import cli_failure
+    fake_cli(tmp_path,monkeypatch,"API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)")
+    with pytest.raises(ai.RateLimited) as caught:ai.generate('grill',{'urs':{},'round':1,'max_rounds':6})
+    assert 'ENOTFOUND' in str(caught.value) and caught.value.retry_after==30
+    fake_cli(tmp_path,monkeypatch,'Claude AI usage limit reached|4102444800')
+    with pytest.raises(ai.RateLimited) as caught:ai.generate('grill',{'urs':{},'round':1,'max_rounds':6})
+    assert str(caught.value)=='Claude AI usage limit reached' and caught.value.retry_after>3600 and caught.value.until_reset
+    fake_cli(tmp_path,monkeypatch,'API Error: 429 rate_limit_error',status=429)
+    with pytest.raises(ai.RateLimited):ai.generate('grill',{'urs':{},'round':1,'max_rounds':6})
+    # Anything else fails with the CLI's own message, not the JSON around it.
+    fake_cli(tmp_path,monkeypatch,'Invalid model name')
+    with pytest.raises(RuntimeError) as caught:ai.generate('grill',{'urs':{},'round':1,'max_rounds':6})
+    assert str(caught.value)=='The Claude CLI failed: Invalid model name' and not isinstance(caught.value,ai.RateLimited)
+    assert cli_failure('not json','boom on stderr')==('boom on stderr','error')
+    # A run that completed is never turned into a retry, even when its reply talks about rate limits.
+    script=tmp_path/'claude'
+    script.write_text('#!/usr/bin/env python3\nimport json\nprint(json.dumps({"type":"result","is_error":False,'
+                      '"result":"The gateway shall enforce a rate limit per client.","usage":{}}))\n')
+    with pytest.raises(RuntimeError) as caught:ai.generate('grill',{'urs':{},'round':1,'max_rounds':6})
+    assert not isinstance(caught.value,ai.RateLimited) and 'did not return a structured result: The gateway' in str(caught.value)
+
+def test_a_claude_usage_limit_waits_for_its_reset_without_using_up_the_retries(client,project,tmp_path,monkeypatch):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from workspace import worker,scheduler
+    now=datetime(2026,10,6,19,0,tzinfo=ZoneInfo('America/Detroit'))
+    assert ai._reset_after("You've hit your session limit · resets 8:10pm (America/Detroit)",now)==70*60+60
+    assert ai._reset_after('resets 3pm (America/Detroit)',now)==20*3600+60
+    assert ai._reset_after('resets Oct 8, 9am (America/Detroit)',now)==38*3600+60
+    assert ai._reset_after('Claude AI usage limit reached') is None
+    fake_cli(tmp_path,monkeypatch,"You've hit your session limit · resets 8:10pm (America/Detroit)")
+    paused=[];monkeypatch.setattr(scheduler,'pause',paused.append)
+    pid=project['id']
+    client.post(f'/api/projects/{pid}/validate-azure',json={})
+    with db.connect() as c:c.execute("UPDATE jobs SET deferrals=? WHERE project_id=? AND kind='validate_ai'",(scheduler.MAX_DEFERRALS,pid))
+    worker.process_one(worker_id='test')
+    with db.connect() as c:row=c.execute("SELECT status,progress,deferrals FROM jobs WHERE project_id=? AND kind='validate_ai'",(pid,)).fetchone()
+    # Even a task out of automatic retries waits for the reset, and every model task pauses until then.
+    assert row['status']=='queued' and row['deferrals']==scheduler.MAX_DEFERRALS and paused and paused[0]>60
+    assert row['progress'].startswith("Claude: You've hit your session limit") and 'Waiting for it to reset; runs again at' in row['progress']
+
+def test_a_deferred_claude_task_says_why_and_runs_again(client,project,tmp_path,monkeypatch):
+    from workspace import worker,scheduler
+    fake_cli(tmp_path,monkeypatch,"API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)")
+    monkeypatch.setattr(scheduler,'pause',lambda seconds:None)
+    pid=project['id']
+    assert client.post(f'/api/projects/{pid}/validate-azure',json={}).status_code<300
+    worker.process_one(worker_id='test')
+    with db.connect() as c:row=c.execute("SELECT status,progress,error,deferrals FROM jobs WHERE project_id=? AND kind='validate_ai'",(pid,)).fetchone()
+    assert row['status']=='queued' and row['deferrals']==1 and not row['error']
+    assert row['progress'].startswith('Claude could not be reached: API Error') and row['progress'].endswith('Retrying in 30s.')
+
+def test_a_cli_that_cannot_run_is_not_reported_as_signed_out(tmp_path,monkeypatch):
+    monkeypatch.setenv('CLAUDE_CLI_PATH',str(tmp_path/'missing-claude'))
+    login=ai.claude_login()
+    assert not login['ok'] and login['state']=='missing' and 'could not be run' in login['error'] and 'auth login' not in login['error']
 
 def built_repo_with_dependency(pid,monkeypatch,name='express'):
     """A scaffold build whose task mf-TASK-001 added an npm dependency, as the factory commits it."""

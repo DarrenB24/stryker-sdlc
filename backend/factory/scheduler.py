@@ -1,5 +1,5 @@
-import asyncio, subprocess
-from . import db, graph, task_worker, merge_queue, integration, recovery, verdict as verdict_module
+import asyncio, subprocess, sys
+from . import db, graph, task_worker, merge_queue, integration, recovery, provider, verdict as verdict_module
 
 def _load_state(conn):
     """One snapshot of everything readiness needs."""
@@ -62,17 +62,25 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
         if outcome['status'] == 'merged':
             subprocess.run(['git', 'worktree', 'remove', '--force', wt_path],
                            cwd=repo_root, capture_output=True, text=True)
-            if task_id == pending_fix_task_id:
-                # Checked immediately, not batched into the normal
-                # cohort-size accounting — see integration.check_task_now.
-                await integration.check_task_now(integration_lock, db.uid(), config, repo_root, task_id,
-                                                 build_command, test_command)
-            else:
-                # "Trigger: when a cohort's last task merges, pin that merge
-                # commit as the snapshot." Cheap to call after every merge —
-                # it's a no-op unless a full cohort has actually just closed.
-                await integration.maybe_run_check(integration_lock, db.uid(), config, repo_root,
-                                                   build_command, test_command)
+            try:
+                if task_id == pending_fix_task_id:
+                    # Checked immediately, not batched into the normal
+                    # cohort-size accounting — see integration.check_task_now.
+                    await integration.check_task_now(integration_lock, db.uid(), config, repo_root, task_id,
+                                                     build_command, test_command)
+                else:
+                    # "Trigger: when a cohort's last task merges, pin that merge
+                    # commit as the snapshot." Cheap to call after every merge —
+                    # it's a no-op unless a full cohort has actually just closed.
+                    await integration.maybe_run_check(integration_lock, db.uid(), config, repo_root,
+                                                       build_command, test_command)
+            except Exception as exc:
+                # Like a task's own pipeline error (launch() below), a checker that fails here (an
+                # unusable reply, a timeout) must not crash the whole run and strand every in-flight
+                # task. The merge stands but stays uncertified: the next merge's check or the next
+                # run's startup sweep checks it again, and its dependents wait until one passes.
+                print(f'Integration check after merging {task_id} failed and will be retried: '
+                      f'{type(exc).__name__}: {exc}'[:2000], file=sys.stderr)
         # a rebase conflict or failed re-test leaves the worktree in place and
         # the task at status='merge_conflict' -- there's no automatic retry
         # for that path (unlike a per-task failure): a merge-time conflict
@@ -106,6 +114,16 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
                 start_commit = merge_queue._current_integration_head(base_commit)
                 verdict = await task_worker.run_task(run_id, config, task_id, repo_root, start_commit,
                                                       build_command, test_command)
+            except provider.UsageLimitReached as exc:
+                # The Claude plan's limit stopped the agents before they did the work: wait for it to reset
+                # (up to 6h; 15 min when the CLI gave no time), then put the task back without counting an
+                # attempt. Other tasks that hit the same limit wait the same way, so the run resumes on its own.
+                wait = min(exc.retry_after or 900, 6 * 3600)
+                print(f'{task_id}: {exc}; waiting {round(wait)}s for it to reset', file=sys.stderr)
+                await asyncio.sleep(wait)
+                with db.connect() as conn:
+                    conn.execute("UPDATE tasks SET status='pending', updated_at=? WHERE id=?", (db.now(), task_id))
+                return None
             except Exception as exc:
                 # An exception here (e.g. an Azure call exceeding its client timeout) must
                 # be handled as a per-task failure like any other, not left to propagate:
@@ -155,9 +173,15 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
     # invocation that never got their cohort integration check — nothing re-merges them, so without
     # this their dependents would never see them as certified and the run would stall immediately.
     # Certify everything already merged-but-unchecked before the main loop. (A no-op on a fresh run.)
-    while await integration.maybe_run_check(integration_lock, db.uid(), config, repo_root,
-                                            build_command, test_command):
-        pass
+    try:
+        while await integration.maybe_run_check(integration_lock, db.uid(), config, repo_root,
+                                                build_command, test_command):
+            pass
+    except Exception as exc:
+        # Same as after a merge: an unusable checker reply leaves those merges uncertified (their
+        # dependents wait) instead of failing the run before any task starts.
+        print(f'Integration check of earlier merges failed and will be retried: {type(exc).__name__}: {exc}'[:2000],
+              file=sys.stderr)
 
     while True:
         await drain_queued()
@@ -184,6 +208,8 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
         done, _ = await asyncio.wait(running.values(), return_when=asyncio.FIRST_COMPLETED)
         for task_id in list(running):
             if running[task_id] in done:
-                results[task_id] = running.pop(task_id).result()
+                verdict = running.pop(task_id).result()
+                if verdict is not None:  # None: it waited out a usage limit and is pending again
+                    results[task_id] = verdict
 
     return results

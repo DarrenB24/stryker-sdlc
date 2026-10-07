@@ -209,14 +209,17 @@ def accept(conn, pid: str, aid: str):
 
 
 def store_stories(conn, pid: str, payload: dict, draft: dict) -> dict:
-    """Store and accept the stories; open issues the drafting could not settle go back to grill-down."""
+    """Store and accept the stories; the questions the drafting could not settle go back to grill-down."""
+    asked = draft.pop('questions', None) or []
     tr_ids = service.upstream_tr_ids(conn, [u['id'] for u in payload['upstream']], 'backlog')
     draft = scrub_links(draft, payload['urs'], tr_ids)
     aid, stale = service.store_artifact(conn, pid, payload, draft)
     if not stale:
         accept(conn, pid, aid)
-    questions = [{'topic': 'scope.' + _slug(issue), 'question': issue, 'rationale': 'Raised while writing the user stories.', 'impact': 'medium'}
-                 for issue in draft.get('open_issues', []) if issue.strip()]
+    # Structured questions carry options and a recommended answer; a bare open issue still becomes a free-text question.
+    questions = [{**q, 'rationale': q.get('rationale') or 'Raised while writing the user stories.'} for q in asked] or \
+        [{'topic': 'scope.' + _slug(issue), 'question': issue, 'rationale': 'Raised while writing the user stories.', 'impact': 'medium'}
+         for issue in draft.get('open_issues', []) if issue.strip()]
     added = add_questions(conn, pid, questions, GRILL_QUESTIONS_PER_ROUND, targets=['stories'])
     if added:
         set_flow(conn, pid, grill_done=False)

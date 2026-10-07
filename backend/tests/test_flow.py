@@ -103,6 +103,31 @@ def test_stories_are_accepted_and_open_issues_return_to_grill_down(client, proje
     assert gate['ready'] and gate['constraints_ready'] and not gate['design_ready']
 
 
+def test_a_question_the_story_writer_asks_keeps_its_options_and_recommendation(client, project):
+    def writer(kind, payload):
+        result = fixture_worker.fixture(kind, payload)
+        if kind == 'stories':
+            result = {**result, 'open_issues': [], 'questions': [{
+                'topic': 'scope.retired_items', 'question': 'Should members see retired equipment?', 'rationale': '',
+                'options': [{'label': 'Hide it', 'description': 'Only the manager sees it'}, {'label': 'Show it greyed out', 'description': ''}],
+                'recommended': 'Hide it', 'impact': 'medium'}]}
+        return result
+    pid = project['id']
+    client.post(f'/api/projects/{pid}/grill', json={})
+    drain()
+    client.post(f'/api/projects/{pid}/grill/finish')
+    client.post(f'/api/projects/{pid}/stories', json={})
+    for _ in range(10):
+        if not worker.process_one(writer):
+            break
+    [question] = grill_questions(client, pid)
+    assert question['topic'] == 'scope.retired_items' and question['recommended'] == 'Hide it' and question['targets'] == ['stories']
+    assert [o['label'] for o in question['options']] == ['Hide it', 'Show it greyed out']
+    assert question['rationale'] == 'Raised while writing the user stories.'
+    backlog = [a for a in client.get(f'/api/projects/{pid}/context').json()['artifacts'] if a['stage'] == 'backlog']
+    assert 'questions' not in backlog[0]['draft']
+
+
 def test_scaffold_is_committed_for_the_node_web_preset(tmp_path):
     head = code_factory.scaffold_and_commit(tmp_path / 'repo', 'Ops <Hub>', 'node-web')
     assert head

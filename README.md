@@ -8,13 +8,15 @@ Prerequisites: Node.js 22.12+ (Node 24 is tested), pnpm, Python 3.12+, and Libre
 
 ```sh
 pnpm setup
-# Edit .env and add your Azure OpenAI endpoint, API key and deployment names.
+claude auth login   # once, if `claude auth status` does not say "loggedIn": true
 pnpm dev
 ```
 
-Open http://127.0.0.1:5173. The command starts Vite, FastAPI on port 8000, and one background worker. Stop them together with Ctrl-C. Both servers bind only to 127.0.0.1. No account or sign-in is required.
+Open http://127.0.0.1:5173. The command starts Vite, FastAPI on port 8000, and one background worker. Stop them together with Ctrl-C. Both servers bind only to 127.0.0.1. The app itself has no account or sign-in.
 
-Without complete Azure OpenAI configuration, all manual editing, document upload, question capture, baseline review and export functions remain available. The fictional demonstration is deterministic sample data, not a substitute for a live AI response. Nothing silently switches to fake AI responses.
+With no Azure settings in `.env`, the AI and the Code Factory run on your own Claude login through the Claude Code CLI, so no API keys are needed (see [Running on your Claude login](#running-on-your-claude-login)). To use Azure OpenAI instead, add its endpoint, API key and deployment names to `.env`.
+
+Without a working AI provider (a signed-in Claude CLI or complete Azure OpenAI configuration), all manual editing, document upload, question capture, baseline review and export functions remain available. The fictional demonstration is deterministic sample data, not a substitute for a live AI response. Nothing silently switches to fake AI responses.
 
 On first launch select **Explore a fictional project**, or **Create your first project**. All demonstration identities and content are fictional; formal approver names remain empty.
 
@@ -83,18 +85,21 @@ Process diagrams are rendered locally with Mermaid CLI and its pinned headless b
 
 Editing in Microsoft Word and synchronizing back covers the URS only; stage deliverables are edited in the application and exported read-only. Formal electronic signatures, authentication, multiple users, cloud deployment, OCR, and live SDLC integrations are outside this prototype. External signing details must be completed by the actual approvers. A regulations checklist is not a regulatory determination.
 
-### Running without Azure
+### Running on your Claude login
 
-Run the whole app on your own Claude Code login instead of Azure OpenAI:
+`pnpm dev` runs the whole app on your own Claude account, with no API keys, unless `.env` sets up Azure OpenAI:
 
 ```sh
-pnpm dev:claude    # same as: node scripts/dev.mjs --claude
+pnpm dev            # Claude when .env has no AZURE_OPENAI_API_KEY (or SDLC_AI_BACKEND=claude-cli)
+pnpm dev:claude     # always Claude
+pnpm dev:azure      # always Azure OpenAI
+pnpm check:claude   # sign-in check, then one real call per AI output format (about a dozen short calls)
 ```
 
-This requires the `claude` CLI installed and logged in (`claude` on `PATH`, or `CLAUDE_CLI_PATH` set).
+This needs the `claude` CLI installed and signed in with `claude auth login` (`claude` on `PATH`, or `CLAUDE_CLI_PATH` set). `pnpm dev` warns at startup when it is not, and **Setup & activity** shows the sign-in and a **Test Claude connection** action.
 
-- **What runs on Claude:** the workspace AI (URS drafting, the grill-down, the technical analysts, every stage) and the Code Factory, through `claude -p` with no tools, settings or MCP servers loaded. Both default to Sonnet; set `SDLC_AI_MODEL` or `SDLC_FACTORY_MODEL` to change the model.
-- **What still needs Azure:** only voice transcription.
+- **What runs on Claude:** the workspace AI (URS drafting, the grill-down, the technical analysts, every stage) through `claude -p` with no tools, and the Code Factory roles through `claude -p` with only the file tools each role needs, inside its worktree. Neither loads your settings or MCP servers. Both default to Sonnet; set `SDLC_AI_MODEL` or `SDLC_FACTORY_MODEL` to change the model.
+- **What still needs Azure:** only voice transcription (dictation and audio interviews). Type or paste transcripts instead.
 - **Speed:** expect roughly 30–60 seconds per grill-down round and a few minutes for a full URS draft.
 - **Usage:** every call counts against your Claude plan.
 
@@ -115,7 +120,7 @@ Copy `.env.example` to `.env` (setup does this when missing). Never commit crede
 - `SDLC_VERIFIERS`: optional comma-separated modules that register extra code checks with `workspace.verifiers.register`.
 - `SDLC_TASK_LEASE_SECONDS` and `SDLC_MAX_DEFERRALS`: the task lease length (default `900`) and the number of automatic 429 deferrals (default `6`).
 
-The deployment name may differ from the underlying model name. Restart `pnpm dev` after changing configuration. **Setup & activity** shows connection readiness, worker status, detailed progress, failed jobs, and a **Test Azure connection** action that sends one short request. API calls send relevant project evidence to your Azure OpenAI resource only when explicitly started. The API uses `store=False` for Responses requests; this is not a claim about all provider retention policies.
+The deployment name may differ from the underlying model name. Restart `pnpm dev` after changing configuration. **Setup & activity** shows connection readiness, worker status, detailed progress, failed jobs, and a **Test Azure connection** action that sends one short request (**Test Claude connection** when running on Claude). API calls send relevant project evidence to your Azure OpenAI resource only when explicitly started. The API uses `store=False` for Responses requests; this is not a claim about all provider retention policies.
 
 For backup, stop the application and copy the entire `data` folder. Copying only the SQLite database omits uploaded evidence and exports. Never expose this local unauthenticated service to a public network.
 

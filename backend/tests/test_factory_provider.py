@@ -75,3 +75,49 @@ def test_role_modules_never_choose_the_backend_kind_themselves():
                           for alias in node.names}
         assert 'ToolCallingBackend' not in imported_names
         assert 'DelegatingBackend' not in imported_names
+
+
+def _scripted_cli(tmp_path, monkeypatch, replies):
+    """A Claude CLI that answers each 'claude -p' call with the next reply, logging the prompt and system prompt."""
+    import json as json_module, stat
+    script, log = tmp_path / 'claude', tmp_path / 'calls.jsonl'
+    script.write_text('#!/usr/bin/env python3\nimport json,sys\n'
+                      f'log={str(log)!r};replies={replies!r}\n'
+                      'n=sum(1 for _ in open(log)) if __import__("os").path.exists(log) else 0\n'
+                      'argv=sys.argv[1:];open(log,"a").write(json.dumps({"task":argv[argv.index("-p")+1],'
+                      '"system":argv[argv.index("--append-system-prompt")+1]})+"\\n")\n'
+                      'print(json.dumps({"type":"result","is_error":False,"result":replies[min(n,len(replies)-1)],'
+                      '"usage":{"input_tokens":10,"output_tokens":2},"num_turns":1}))\n')
+    script.chmod(script.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv('CLAUDE_CLI_PATH', str(script))
+    return lambda: [json_module.loads(line) for line in log.read_text().splitlines()]
+
+
+def test_a_read_only_claude_role_is_asked_again_when_its_json_block_is_missing(tmp_path, monkeypatch):
+    """Found live: an integration checker with no tools wrote out a pretend Bash call instead of its verdict."""
+    from factory.provider import ClaudeCLIText, ClaudeCLIWriter
+    calls = _scripted_cli(tmp_path, monkeypatch, ['Bash command Find the files\n$ find .', '```json\n{"findings": []}\n```'])
+    backend = ClaudeCLIText(None, 'Reply with ONLY a fenced ```json code block.')
+    assert asyncio.run(backend.run(tmp_path, 'Review this checkpoint.')) == '```json\n{"findings": []}\n```'
+    first, second = calls()
+    assert 'You have no tools in this role' in first['system']
+    assert second['task'].startswith('Review this checkpoint.') and 'Bash command Find the files' in second['task']
+    assert backend.usage['input_tokens'] == 20 and backend.usage['output_tokens'] == 4
+    # A role that edits files is never run twice, and a reply that has its block is not asked again.
+    (tmp_path / 'calls.jsonl').unlink()
+    writer = ClaudeCLIWriter(None, 'Reply with ONLY a fenced ```json code block.')
+    asyncio.run(writer.run(tmp_path, 'Implement it.'))
+    assert len(calls()) == 1 and 'You have no tools' not in calls()[0]['system']
+
+
+def test_a_claude_plan_limit_in_a_factory_role_says_when_it_resets(tmp_path, monkeypatch):
+    import stat
+    from factory.provider import ClaudeCLIText, UsageLimitReached
+    script = tmp_path / 'claude'
+    script.write_text('#!/usr/bin/env python3\nimport json,sys\nprint(json.dumps({"type":"result","is_error":True,'
+                      '"result":"You\'ve hit your session limit \\u00b7 resets 8:10pm (America/Detroit)","usage":{}}))\nsys.exit(1)\n')
+    script.chmod(script.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv('CLAUDE_CLI_PATH', str(script))
+    with pytest.raises(UsageLimitReached) as caught:
+        asyncio.run(ClaudeCLIText(None, 'Reply with ```json.').run(tmp_path, 'Check it.'))
+    assert 'session limit' in str(caught.value) and 60 < caught.value.retry_after <= 24 * 3600 + 60

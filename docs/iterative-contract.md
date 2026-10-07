@@ -65,7 +65,7 @@ The grill-down follows Matt Pocock's `grill-me` / `grilling` Claude Code skills 
 Iteration in both directions:
 
 - **Grill-down to spec:** **Update the functional spec** (`POST /grill/update-urs`) sends the answers to the URS assistant, which proposes the edits for review on the Functional spec page.
-- **Stories to grill-down:** what the story writer could not settle comes back as grill-down questions.
+- **Stories to grill-down:** what the story writer could not settle comes back as grill-down questions, with options and the default it chose as the recommended answer.
 
 ## 4. User stories
 
@@ -153,7 +153,7 @@ The user decides a waiting proposal in one of three ways:
 
 ## Running on Claude, without Azure
 
-`node scripts/dev.mjs --claude` (`pnpm dev:claude`) runs the workspace AI and the Code Factory through the Claude Code CLI on your own login. Only transcription needs Azure. See the README's *Running without Azure*.
+`pnpm dev` runs the workspace AI and the Code Factory through the Claude Code CLI on your own login whenever `.env` has no Azure key (`pnpm dev:claude` forces it). Only transcription needs Azure. See the README's *Running on your Claude login*.
 
 ## The grill-down in Claude Code
 

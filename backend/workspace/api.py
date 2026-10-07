@@ -48,10 +48,8 @@ def health():
     transcription=os.getenv('AZURE_OPENAI_TRANSCRIPTION_DEPLOYMENT','').strip()
     if ai.backend()=='claude-cli':
         # Every workspace model call goes through the Claude Code CLI (ai.claude_structured); transcription stays on Azure.
-        from factory.provider import claude_cli_path
-        try:claude_cli_path();configuration_error=''
-        except RuntimeError as exc:configuration_error=str(exc)
-        return {'status':'ok','ai_provider':'Claude Code CLI','ai_configured':not configuration_error,'configuration_error':configuration_error,'text_model':os.getenv('SDLC_AI_MODEL','').strip() or 'Claude CLI default','transcription_configured':bool(endpoint and key and transcription),'pdf_ready':bool(soffice()),'worker_running':heartbeat.exists() and time.time()-heartbeat.stat().st_mtime<15}
+        login=ai.claude_login()
+        return {'status':'ok','ai_provider':'Claude Code CLI','ai_configured':login['ok'],'configuration_error':login['error'],'ai_account':login['method'],'ai_state':login['state'],'ai_billing':login['billing'],'factory_backend':os.getenv('SDLC_FACTORY_BACKEND','').strip() or 'azure','text_model':os.getenv('SDLC_AI_MODEL','').strip() or 'Claude CLI default','transcription_configured':bool(endpoint and key and transcription),'pdf_ready':bool(soffice()),'worker_running':heartbeat.exists() and time.time()-heartbeat.stat().st_mtime<15}
     return {'status':'ok','ai_provider':'Azure OpenAI','ai_configured':bool(endpoint and key and deployment),'configuration_error':configuration_error,'text_model':deployment or 'Azure deployment needed','transcription_configured':bool(endpoint and key and transcription),'pdf_ready':bool(soffice()),'worker_running':heartbeat.exists() and time.time()-heartbeat.stat().st_mtime<15}
 
 @app.get('/api/projects',response_model=list[ProjectView])

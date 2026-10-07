@@ -2,7 +2,7 @@ import time, os, socket, threading, fcntl
 from . import db, ai, service, changes, scheduler, orchestrator, verifiers, flow, contract
 from .models import URS
 
-PROGRESS={'chat_urs':'Preparing the first draft','chat_edit':'Preparing targeted edits','chat':'Answering from project context','chat_stage':'Drafting the selected deliverable','validate_ai':'Testing the Azure deployment','transcribe':'Transcribing interview audio','transcribe_prompt':'Transcribing draft instructions',
+PROGRESS={'chat_urs':'Preparing the first draft','chat_edit':'Preparing targeted edits','chat':'Answering from project context','chat_stage':'Drafting the selected deliverable','validate_ai':'Testing the AI connection','transcribe':'Transcribing interview audio','transcribe_prompt':'Transcribing draft instructions',
  'analyst':'Deriving technical requirements','run_stage':'Drafting in parallel','critic':'Reviewing the specification','integrate_techspec':'Merging technical requirements','integrate_review':'Ranking review findings','gate':'Checking the level','code_factory':'Running the code factory',
  'grill':'Preparing the next grill-down round','stories':'Writing user stories','build':'Planning the build from the user stories',
  'triage_change':'Checking feedback from the code against the contract','constraints_edit':'Revising the constraints from feedback from the code'}
@@ -221,16 +221,21 @@ def process_one(generator=None,worker_id='worker'):
             scheduler.finish(c,job['id'],status,output,usage=_usage(calls))
             orchestrator.refresh_run(c,job.get('run_id'))
     except ai.RateLimited as exc:
-        wait=scheduler.backoff(job,exc.retry_after)
+        # A usage limit with a known reset waits for it (up to a day) without using up the automatic retries;
+        # other model tasks pause until then too, since they would hit the same limit.
+        wait=min(float(exc.retry_after),86400.0) if exc.until_reset else scheduler.backoff(job,exc.retry_after)
         scheduler.pause(wait)
         with db.connect() as c:
             c.execute('BEGIN IMMEDIATE')
             if not scheduler.owns(c,job):return True
-            if calls or job.get('deferrals',0)>=scheduler.MAX_DEFERRALS:
+            if calls or (not exc.until_reset and job.get('deferrals',0)>=scheduler.MAX_DEFERRALS):
                 # A model call that already completed is never repeated automatically.
-                _mark_failed(c,job,payload,'Azure OpenAI rate limits interrupted this task after a model call completed. Retry explicitly.' if calls else 'Azure OpenAI rate limits persisted after several automatic retries. Retry later.',calls)
+                _mark_failed(c,job,payload,f'{exc} This interrupted the task after a model call completed, so it is not repeated automatically. Retry explicitly.' if calls else f'{exc} This persisted after several automatic retries. Retry later.',calls)
             else:
-                scheduler.defer(c,job,wait,f'Rate limited by Azure OpenAI; retrying in {round(wait)}s')
+                if exc.until_reset:
+                    at=time.strftime('%H:%M',time.localtime(time.time()+wait))
+                    scheduler.defer(c,job,wait,f'{exc} Waiting for it to reset; runs again at {at}.',count=False)
+                else:scheduler.defer(c,job,wait,f'{exc} Retrying in {round(wait)}s.')
                 if job['kind'].startswith('chat'):c.execute("UPDATE chat_messages SET status='queued' WHERE id=?",(payload['message_id'],))
             orchestrator.refresh_run(c,job.get('run_id'))
     except Exception as exc:

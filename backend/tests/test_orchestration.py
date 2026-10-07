@@ -130,7 +130,8 @@ def test_rate_limit_defers_without_repeating_paid_work(client,project):
     def limited(kind,payload):raise ai.RateLimited('429',retry_after=30)
     assert worker.process_one(limited)
     job=client.get(prefix+'/jobs/'+queued['id']).json()
-    assert job['status']=='queued' and 'Rate limited' in job['progress']
+    # The progress line names the provider's reason (here the bare '429') and when the task runs again.
+    assert job['status']=='queued' and job['progress']=='429 Retrying in 30s.'
     assert scheduler.PAUSED_UNTIL>db.now() and scheduler.claim('w') is None  # model tasks wait out the pause
     scheduler.PAUSED_UNTIL=''
     with db.connect() as c:c.execute("UPDATE jobs SET not_before='' WHERE id=?",(queued['id'],))
@@ -475,7 +476,7 @@ def test_agent_output_schemas_fit_azure_strict_mode_limits():
         parts=[size(s,defs,depth) for s in schema.get('anyOf',[])+([schema['items']] if 'items' in schema else [])]
         parts+=[(1+p,d) for p,d in (size(s,defs,depth+1) for s in schema.get('properties',{}).values())]
         return sum(p for p,_ in parts),max([depth]+[d for _,d in parts])
-    for name in ['DraftResult','Analysis','StageDraft','Extraction','ChatAnswer','TargetedEditResult','TechnicalAnalysis','StageResult','Critique','GrillResult','ChangeTriage','Constraints']:
+    for name in ['DraftResult','Analysis','StageDraft','Extraction','ChatAnswer','TargetedEditResult','TechnicalAnalysis','StageResult','Critique','GrillResult','ChangeTriage','Constraints','StoriesDraft']:
         # to_strict_json_schema is the conversion responses.parse applies before sending the schema.
         schema=to_strict_json_schema(getattr(models,name))
         properties,depth=size(schema,schema.get('$defs',{}))
