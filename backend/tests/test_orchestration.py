@@ -199,31 +199,21 @@ def test_spec_run_parallel_analysts_merge_gate_and_refine(client,project):
     exported=client.post(prefix+'/exports',json={'format':'json','artifact_id':spec2['id']});worker.process_one()
     assert client.get(prefix+f'/exports/{exported.json()["id"]}/download').json()['stage']=='implementation_spec'
 
-def test_questioning_adopts_its_recommendations_and_the_spec_sees_them(client,project):
-    prefix=f'/api/projects/{project["id"]}';agents=Agents()
-    # The grill-down runs as its own first stage; its recommended answers are adopted as decisions.
-    client.post(prefix+'/runs',json={'kind':'stage','stage':'questioning'});drain(agents)
-    context=ctx(client,project)
-    q=next(a for a in context['artifacts'] if a['stage']=='questioning')
-    assert q['draft']['items'][0]['id']=='Q-001'
-    adopted=next(d for d in context['decisions'] if d['key']=='process.visible_statuses')
-    assert adopted['status']=='decided' and not adopted['blocking'] and adopted['statement']=='Submitted, assigned, decided'
-    # The spec analysts run next and read the adopted clarification from the decision register.
-    client.post(prefix+'/runs',json={'kind':'stage','stage':'implementation_spec'});drain(agents)
-    spec=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='implementation_spec')
-    assert spec['draft']['items']  # the spec generated against the adopted clarifications
-
-def test_run_pipeline_chains_questioning_into_the_spec_and_build(client,project):
+def test_questioning_surfaces_questions_then_build_runs_the_spec_and_code(client,project):
     prefix=f'/api/projects/{project["id"]}';agents=Agents(blocking_idp=False,conflict=False)
-    client.post(prefix+'/orchestrations/pipeline');drain(agents)
-    runs=ctx(client,project)['runs']
-    # One click produced two runs: the questioning grill-down, then the chained spec+build delivery.
-    assert len(runs)==2 and all(r['status']=='completed' for r in runs)
-    kinds={r['config'].get('kind') for r in runs}
-    assert 'delivery' in kinds
-    # The whole pipeline ran end to end without asking the user to approve anything.
+    # Questioning grills the URS: its clarifications become questions for the user, not an auto-adopted doc.
+    client.post(prefix+'/orchestrations/questioning');drain(agents)
+    context=ctx(client,project)
+    asked=[q for q in context['questions'] if q['origin']=='questioning']
+    assert asked and asked[0]['recommended'] and asked[0]['question']
+    assert not any(d['key']=='process.visible_statuses' for d in context['decisions'])  # nothing adopted yet
+    # The user answers (here, accepting the recommended answer), which records the decision.
+    client.post(prefix+'/answers',json={'question_id':asked[0]['id'],'status':'answered','answer':asked[0]['recommended']})
+    assert any(d['key']=='process.visible_statuses' and d['status']=='decided' for d in ctx(client,project)['decisions'])
+    # Then the build runs the spec and the code off the questioned URS.
+    client.post(prefix+'/orchestrations/build');drain(agents)
     artifacts={a['stage'] for a in ctx(client,project)['artifacts']}
-    assert {'questioning','implementation_spec','iterative_programming'}<=artifacts
+    assert {'implementation_spec','iterative_programming'}<=artifacts
 
 def test_delivery_run_spec_then_iterative_programming_shares_a_snapshot(client,project):
     prefix=f'/api/projects/{project["id"]}';agents=Agents(blocking_idp=False,conflict=False)

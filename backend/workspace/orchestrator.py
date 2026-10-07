@@ -284,11 +284,20 @@ def _run_stage(job,payload,generator):
         pid=job['project_id']
         aid,stale=service.store_artifact(c,pid,{'stage':payload['stage'],'baseline_id':payload['baseline_id'],'upstream':inputs['upstream'],'urs':inputs['urs']},result['draft'],allow_drafts=True)
         reopens=result.get('reopen_requests',[])
+        proposed=result['proposed_decisions']
+        questions=[]
+        if payload['stage']=='questioning':
+            # Questioning interviews the user: its clarifications are surfaced as questions to answer
+            # (grill-me, each with a recommended answer), not silently adopted. The later stages read the
+            # answers from the decision register.
+            asks=[{'topic':d.get('key',''),'question':d.get('question','') or d.get('statement',''),'rationale':d.get('rationale',''),'options':d.get('options',[]),'recommended':d.get('statement',''),'impact':d.get('impact','medium'),'targets':d.get('requirement_ids',[])} for d in proposed]
+            questions=add_questions(c,pid,asks,'questioning',12)
+            proposed=[]  # do not auto-adopt; the user answers these
         # A reopen is surfaced as an advisory verdict (visible in the activity feed) and acted on when the
         # run finishes (refresh_run), so a later stage can send work back to an earlier one on its own.
         verifiers.store(c,pid,[verifiers.verdict('reopen.'+(r.get('target_stage') or 'upstream'),'warn',f'{payload["stage"]} asked to reopen {r.get("target_stage") or "an earlier stage"} ({", ".join(r.get("target_ids") or []) or "general"}): {r.get("reason","")}',','.join(r.get('target_ids') or []),severity='major',blocking=False) for r in reopens],job_id=job['id'],run_id=payload['run_id'],artifact_id=aid)
         verifiers.store(c,pid,checks,job_id=job['id'],run_id=payload['run_id'],artifact_id=aid)
-        return {'stage':payload['stage'],'artifact_id':aid,'stale':stale,'proposed_decisions':result['proposed_decisions'],'applied_decisions':result['applied_decisions'],'reopen_requests':reopens,'repairs':repairs,'verdicts':verifiers.counts(checks),'input_hash':_hash({k:v for k,v in request.items() if k not in ('variant','repair_attempts')})}
+        return {'stage':payload['stage'],'artifact_id':aid,'stale':stale,'proposed_decisions':proposed,'applied_decisions':result['applied_decisions'],'reopen_requests':reopens,'questions':questions,'repairs':repairs,'verdicts':verifiers.counts(checks),'input_hash':_hash({k:v for k,v in request.items() if k not in ('variant','repair_attempts')})}
     return write
 
 def _dependency_results(c,job):
@@ -488,17 +497,10 @@ def refresh_run(conn,run_id):
 REOPEN_CAP=1
 
 def _on_run_complete(conn,run_id):
-    """Fire-and-forget follow-ups when a run finishes: chain the next phase of a full-pipeline run, and
-    act on any reopen requests its stages raised. Each fires at most once per run."""
+    """Act on any reopen requests a finished run's stages raised (loopback), at most once per run."""
     run=conn.execute('SELECT * FROM runs WHERE id=?',(run_id,)).fetchone()
     if not run:return
     config=db.decode(run['config']);summary=db.decode(run['summary']);pid=run['project_id'];dirty=False
-    # Full-pipeline chaining: the next phase is planned only now, so its snapshot includes everything the
-    # finished phase adopted (e.g. the spec analysts see the clarifications questioning just settled).
-    if config.get('chain') and not summary.get('chained'):
-        summary['chained']=True;dirty=True
-        try:plan(conn,pid,{'kind':'delivery'})
-        except ValueError:pass
     # Loopback: a later stage asked to reopen the implementation spec; re-run it focused on the cited items.
     if not summary.get('reopen_triggered'):
         summary['reopen_triggered']=True;dirty=True

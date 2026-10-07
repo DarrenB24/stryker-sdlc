@@ -885,7 +885,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{pid}/orchestrations/pipeline": {
+    "/api/projects/{pid}/orchestrations/questioning": {
         parameters: {
             query?: never;
             header?: never;
@@ -895,11 +895,30 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Run Pipeline
-         * @description Run the whole pipeline from one action: grill-down questioning, then (chained once it finishes, so
-         *     the spec sees the adopted clarifications) the implementation spec and iterative programming.
+         * Run Questioning
+         * @description Grill the URS: generate clarification questions for the user to answer before the build.
          */
-        post: operations["run_pipeline_api_projects__pid__orchestrations_pipeline_post"];
+        post: operations["run_questioning_api_projects__pid__orchestrations_questioning_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/orchestrations/build": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Build
+         * @description Build from the (questioned) URS: the implementation spec and architecture, then iterative programming.
+         */
+        post: operations["run_build_api_projects__pid__orchestrations_build_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4485,7 +4504,38 @@ export interface operations {
             };
         };
     };
-    run_pipeline_api_projects__pid__orchestrations_pipeline_post: {
+    run_questioning_api_projects__pid__orchestrations_questioning_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_build_api_projects__pid__orchestrations_build_post: {
         parameters: {
             query?: never;
             header?: never;

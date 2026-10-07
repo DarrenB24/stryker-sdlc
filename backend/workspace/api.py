@@ -605,12 +605,17 @@ def start_orchestration(pid:str,value:OrchestrationInput):
     with db.connect() as c:
         db.project(c,pid);return orchestrator.plan(c,pid,value.model_dump())
 
-@app.post('/api/projects/{pid}/orchestrations/pipeline',response_model=PlanView)
-def run_pipeline(pid:str):
-    """Run the whole pipeline from one action: grill-down questioning, then (chained once it finishes, so
-    the spec sees the adopted clarifications) the implementation spec and iterative programming."""
+@app.post('/api/projects/{pid}/orchestrations/questioning',response_model=PlanView)
+def run_questioning(pid:str):
+    """Grill the URS: generate clarification questions for the user to answer before the build."""
     with db.connect() as c:
-        db.project(c,pid);return orchestrator.plan(c,pid,{'kind':'delivery','stages':['questioning'],'include_spec':False,'chain':'delivery'})
+        db.project(c,pid);return orchestrator.plan(c,pid,{'kind':'delivery','stages':['questioning'],'include_spec':False})
+
+@app.post('/api/projects/{pid}/orchestrations/build',response_model=PlanView)
+def run_build(pid:str):
+    """Build from the (questioned) URS: the implementation spec and architecture, then iterative programming."""
+    with db.connect() as c:
+        db.project(c,pid);return orchestrator.plan(c,pid,{'kind':'delivery'})
 
 @app.get('/api/projects/{pid}/orchestrations',response_model=list[RunView])
 def orchestrations(pid:str,limit:int=10):

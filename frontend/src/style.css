@@ -303,3 +303,17 @@ input[type=checkbox]{accent-color:#171717}
 .start-card{display:flex;flex-direction:column}
 .start-card .upload-zone{margin-top:10px;padding:34px 20px}
 .start-card h2{margin-top:4px}
+
+/* Grill panel: the interactive questioning, on the home page (not a document) */
+.grill-panel .section-intro{align-items:flex-start}
+.grill-panel .section-intro>button{flex-shrink:0;white-space:nowrap}
+.grill-q{padding:14px 0;border-top:1px solid var(--line)}
+.grill-q>strong{display:block;font-size:13px}
+.grill-q>small{display:block;color:#6a6b66;margin:3px 0 8px}
+.grill-options{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.grill-options button.small{padding:5px 9px}
+.grill-answer{display:flex;gap:8px}
+.grill-answer input{flex:1}
+.grill-answer button{flex-shrink:0}
+.flow-step-static{cursor:default}
+.flow-step-static:hover{border-color:var(--line);background:#fff}
