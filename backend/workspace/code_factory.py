@@ -1,4 +1,4 @@
-"""Bridges the webapp's approved Design + Backlog into a real run of the
+"""Bridges the webapp's implementation spec into a real run of the
 `factory` package's multi-agent scheduler, against an EMPTY git repository -
 the tasks themselves build the whole project (repo layout, config files,
 README, .gitignore, source). The factory no longer imposes a fixed stack:
@@ -25,11 +25,11 @@ may touch: (none assigned)" when a task has no units, and correctly reads
 that as "nothing is in scope" rather than "unrestricted" - a real bug
 caught by actually running this live, not a hypothetical.
 
-Task source: the iterative-programming stage artifact (the orchestrator's
-epic manifest - see docs/agent-orchestration.md and orchestrator.task_manifest),
-which carries depends_on, acceptance_criteria and checks per epic.
-_load_manifest_tasks() turns those directly into factory tasks and deps edges -
-no units.propose()/task_units.assign() LLM calls needed.
+Task source: the implementation spec's technical requirements (TRs). _tasks_from_spec()
+makes ONE factory task per TR (not per agile epic), so the build is traceable TR -> task ->
+code. The Claude CLI implements each TR in its own worktree; there is no pre-planned epic
+manifest and no units.propose()/task_units.assign() LLM calls - every task shares one
+whole-repo write unit and they build incrementally on each other (see _tasks_from_spec).
 """
 import json, os, sqlite3, subprocess
 from pathlib import Path
@@ -70,17 +70,41 @@ def readiness(conn, pid: str) -> dict:
     return {'ready': bool(spec), 'spec_ready': bool(spec), 'tasks_ready': bool(spec)}
 
 def _tasks_from_spec(conn, pid: str):
-    """One build task straight from the implementation spec: build the whole application. The Claude CLI
-    decomposes and builds it (that is its job) - there is no pre-planned epic manifest. The task may write
-    anywhere in the repo. Returns (tasks, edges, unit_rows, task_units)."""
+    """One factory task per technical requirement (TR) in the implementation spec - not per agile epic.
+    Each TR becomes a scoped build step the Claude CLI implements (plan, write, test the code that
+    satisfies that TR), building on the repo the earlier TRs produced. Every task shares a single
+    whole-repo write unit, so the scheduler runs them one at a time against the growing codebase (each
+    in its own worktree off the latest merged HEAD) instead of racing to create the same files; the CLI
+    still owns the file-level decomposition inside each TR. Tasks are created in the spec's own order
+    (sorted by concern, then TR number in _integrate_techspec), so the build follows that order. A spec
+    with no itemised TRs collapses to a single whole-app build so a degenerate spec still runs.
+    Returns (tasks, edges, unit_rows, task_units)."""
     row = conn.execute(
         "SELECT id,draft FROM artifacts WHERE project_id=? AND stage='implementation_spec' AND status!='rejected' "
         "ORDER BY version DESC LIMIT 1", (pid,)).fetchone()
     draft = json.loads(row['draft'] or '{}') if row else {}
-    req_ids = [i['id'] for i in draft.get('items') or [] if i.get('id')]
-    tasks = [{'id': 'build-app', 'source_item_id': row['id'] if row else '', 'backlog_text': _spec_build_text(draft), 'req_ids': req_ids}]
+    aid = row['id'] if row else ''
+    items = [i for i in draft.get('items') or [] if i.get('id')]
     unit_rows = [{'id': 'unit:app', 'name': 'the application', 'file_globs': ['**']}]
-    return tasks, [], unit_rows, {'build-app': ['unit:app']}
+    if not items:
+        tasks = [{'id': 'build-app', 'source_item_id': aid, 'backlog_text': _spec_build_text(draft), 'req_ids': []}]
+        return tasks, [], unit_rows, {'build-app': ['unit:app']}
+    tasks = [{'id': i['id'], 'source_item_id': aid, 'backlog_text': _tr_task_text(i),
+              'req_ids': i.get('requirement_ids') or [i['id']]} for i in items]
+    task_units = {i['id']: ['unit:app'] for i in items}
+    return tasks, [], unit_rows, task_units
+
+def _tr_task_text(item: dict) -> str:
+    """One technical requirement, written as a build step for the factory. Keeps the TR title on the
+    first line (the Code Factory panel shows it), then the TR's own detail via _task_text, then a note
+    framing it as an incremental build into the shared repo described by the project context."""
+    base = _task_text(item)
+    trace = ', '.join(item.get('requirement_ids') or [])
+    note = ('Build this into the shared repository described in the project context: create what is '
+            'missing, extend what already exists, and follow the stated tech stack and architecture. '
+            'Add or update tests so the acceptance criteria pass'
+            + (f'. Traces to {trace}.' if trace else '.'))
+    return base + '\n\n' + note
 
 def _spec_build_text(draft: dict) -> str:
     """The implementation spec, written as the one build instruction the Claude CLI reads."""
