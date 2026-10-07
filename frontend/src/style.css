@@ -412,3 +412,4 @@ input[type=checkbox]{accent-color:#171717}
 .contract-change pre{margin:0;padding:3px 8px;font-size:11.5px;white-space:pre-wrap;overflow-wrap:anywhere;font-family:ui-monospace,Menlo,monospace}
 .contract-change pre.removed{background:#fbe9e4;color:#8f3b2b;text-decoration:line-through}
 .contract-change pre.added{background:#e7f2e5;color:#2f5a27}
+/* Full SDLC and Markdown documents */ .nav-group-toggle .stale-warning+svg:last-child{margin-left:0}.export-format-grid{grid-template-columns:repeat(auto-fit,minmax(78px,1fr))}.export-format-grid>button,.export-format-grid>a.button{padding:8px 4px;gap:6px}
