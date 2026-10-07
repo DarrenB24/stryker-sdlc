@@ -1,8 +1,8 @@
-"""The spec-sourced factory path: workspace/code_factory.py makes ONE factory task per technical
-requirement (TR) in the latest implementation-spec draft - not per agile epic - and lets the Claude CLI
-implement each TR. There is no pre-planned epic manifest and no LLM planning calls; every task shares one
-whole-repo write unit so the tasks build incrementally on each other. Reuses test_orchestration's fixtures
-to get a real implementation_spec artifact (TR-001..TR-005) to build from."""
+"""The spec-sourced factory path: workspace/code_factory.py groups the implementation spec's technical
+requirements by CONCERN into a handful of factory tasks (not per agile epic, and not one per TR) and lets
+the Claude CLI implement each group. There is no pre-planned epic manifest and no LLM planning calls;
+every task shares one whole-repo write unit so the tasks build incrementally on each other. Reuses
+test_orchestration's fixtures to get a real implementation_spec artifact to build from."""
 from test_orchestration import client, project, Agents, drain, ctx
 from workspace import db, code_factory
 
@@ -34,31 +34,48 @@ def test_readiness_is_ready_once_the_spec_draft_exists(client, project, monkeypa
     assert gate['spec_ready'] and gate['tasks_ready'] and gate['ready']
 
 
-def test_one_task_per_tr_sharing_a_whole_repo_unit(client, project, monkeypatch, tmp_path):
+def _expected_groups(items):
+    groups, order = {}, []
+    for it in items:
+        concern = (it.get('concern') or 'general').strip() or 'general'
+        if concern not in groups:
+            groups[concern] = []; order.append(concern)
+        groups[concern].append(it)
+    return order, groups
+
+
+def test_one_task_per_concern_sharing_a_whole_repo_unit(client, project, monkeypatch, tmp_path):
+    import re
     _build_spec(client, project)
     monkeypatch.setenv('FACTORY_DATA_DIR', str(tmp_path / 'factory'))
     with db.connect() as c:
         items = _spec_items(c, project['id'])
         tasks, edges, unit_rows, task_units = code_factory._tasks_from_spec(c, project['id'])
-    # One task per technical requirement, in the spec's own order - not one monolithic build, not epics.
-    assert [t['id'] for t in tasks] == [i['id'] for i in items] == [f'TR-00{n}' for n in range(1, 6)]
+    order, groups = _expected_groups(items)
+    # One task per concern (process, integration, security, ...), in spec order - never more tasks than
+    # TRs, and fewer whenever two TRs share a concern (a real 70-TR spec collapses to a handful).
+    assert len(order) > 1 and len(tasks) == len(order) <= len(items)
+    assert [t['id'] for t in tasks] == ['build-' + re.sub(r'[^a-z0-9]+', '-', c.lower()).strip('-') for c in order]
     assert edges == []  # no pre-planned ordering edges; the shared unit serialises the incremental build
     assert unit_rows == [{'id': 'unit:app', 'name': 'the application', 'file_globs': ['**']}]
-    assert task_units == {i['id']: ['unit:app'] for i in items}  # every TR task may write anywhere
+    assert task_units == {t['id']: ['unit:app'] for t in tasks}  # every task may write anywhere
     by_id = {t['id']: t for t in tasks}
-    for item in items:
-        t = by_id[item['id']]
-        assert item['title'] in t['backlog_text']  # the TR's own detail
+    for concern, t_id in zip(order, [t['id'] for t in tasks]):
+        t = by_id[t_id]
+        gi = groups[concern]
+        for it in gi:
+            assert it['title'] in t['backlog_text']  # every TR in the concern is included
+            assert it['id'] in t['backlog_text']     # ...with its id, so the build stays traceable
         assert 'shared repository' in t['backlog_text']  # framed as an incremental build
-        # Traceability is preserved TR -> UR (falling back to the TR id when a TR is derived).
-        assert t['req_ids'] == (item.get('requirement_ids') or [item['id']])
+        # req_ids is the union of the group's parent URs (falling back to TR ids when all derived).
+        expected = sorted({r for it in gi for r in (it.get('requirement_ids') or [])}) or [it['id'] for it in gi]
+        assert t['req_ids'] == expected
 
 
-def test_prepare_writes_every_tr_task_and_the_whole_repo_unit(client, project, monkeypatch, tmp_path):
+def test_prepare_writes_every_concern_task_and_the_whole_repo_unit(client, project, monkeypatch, tmp_path):
     _build_spec(client, project)
     monkeypatch.setenv('FACTORY_DATA_DIR', str(tmp_path / 'factory'))
     with db.connect() as c:
-        items = _spec_items(c, project['id'])
         tasks, edges, unit_rows, task_units = code_factory._tasks_from_spec(c, project['id'])
     from factory import db as factory_db
     factory_db.init()
@@ -66,8 +83,8 @@ def test_prepare_writes_every_tr_task_and_the_whole_repo_unit(client, project, m
     with factory_db.connect() as fc:
         saved = {r['id']: r for r in fc.execute('SELECT * FROM tasks')}
         units_saved = {r['id']: r for r in fc.execute('SELECT * FROM units')}
-    assert set(saved) == {i['id'] for i in items}
-    assert all(saved[i['id']]['safety_class'] is None for i in items)  # no safety classification added here
+    assert set(saved) == {t['id'] for t in tasks}
+    assert all(saved[t['id']]['safety_class'] is None for t in tasks)  # no safety classification added here
     assert set(units_saved) == {'unit:app'}
 
 

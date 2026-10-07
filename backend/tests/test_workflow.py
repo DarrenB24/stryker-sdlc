@@ -465,6 +465,33 @@ def test_stage_validation_and_review_revision(client,project):
     assert client.put(prefix+f'/artifacts/{a["id"]}',json={'base_version':a['version'],'draft':draft}).status_code==200
     assert len(ctx(client,project)['artifacts'])==2
 
+def test_renaming_a_project_sticks_and_a_urs_save_does_not_revert_it(client,project):
+    prefix=f'/api/projects/{project["id"]}'
+    renamed=client.put(prefix+'/name',json={'name':'My Ice Cream App'})
+    assert renamed.status_code==200,renamed.text
+    assert renamed.json()['system_name']=='My Ice Cream App'
+    # A later URS edit must NOT clobber the chosen name back to the document's system_name.
+    p=current(client,project);u=copy.deepcopy(p['urs']);u['purpose_and_scope']+=' More scope.'
+    assert save(client,p,u).status_code==200
+    assert current(client,project)['system_name']=='My Ice Cream App'
+    # The URS document's own system_name field is untouched by the rename (they are decoupled).
+    assert current(client,project)['urs']['system_name']==project['urs']['system_name']
+
+def test_rename_rejects_an_empty_name(client,project):
+    # The app maps a ValueError to 409; an empty name is rejected rather than blanking the project.
+    assert client.put(f'/api/projects/{project["id"]}/name',json={'name':'   '}).status_code==409
+
+def test_deleting_a_project_removes_it_and_its_artifacts(client,project):
+    pid=project['id'];prefix=f'/api/projects/{pid}';freeze(client,project)
+    client.post(prefix+'/runs',json={'kind':'stage','stage':'implementation_spec'});drain_stage()
+    assert ctx(client,project)['artifacts']  # something exists to be cleaned up
+    assert client.delete(prefix).status_code==200
+    assert client.get(prefix).status_code==404  # gone
+    assert pid not in [p['id'] for p in client.get('/api/projects').json()]
+    with db.connect() as c:
+        assert not c.execute('SELECT 1 FROM artifacts WHERE project_id=?',(pid,)).fetchone()
+        assert not c.execute('SELECT 1 FROM revisions WHERE project_id=?',(pid,)).fetchone()
+
 def test_stage_change_review_can_accept_or_restore_the_previous_version(client,project):
     prefix=f'/api/projects/{project["id"]}';freeze(client,project)
     client.post(prefix+'/runs',json={'kind':'stage','stage':'implementation_spec'});drain_stage()

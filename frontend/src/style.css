@@ -317,3 +317,8 @@ input[type=checkbox]{accent-color:#171717}
 .grill-answer button{flex-shrink:0}
 .flow-step-static{cursor:default}
 .flow-step-static:hover{border-color:var(--line);background:#fff}
+
+.project-actions{display:flex;gap:10px;margin-top:8px}
+.project-actions .text-button{display:inline-flex;align-items:center;gap:4px;font-size:12px}
+.text-button.danger{color:var(--danger,#d64545)}
+.text-button.danger:hover{color:#b23636}

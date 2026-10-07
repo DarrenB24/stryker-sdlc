@@ -25,13 +25,14 @@ may touch: (none assigned)" when a task has no units, and correctly reads
 that as "nothing is in scope" rather than "unrestricted" - a real bug
 caught by actually running this live, not a hypothetical.
 
-Task source: the implementation spec's technical requirements (TRs). _tasks_from_spec()
-makes ONE factory task per TR (not per agile epic), so the build is traceable TR -> task ->
-code. The Claude CLI implements each TR in its own worktree; there is no pre-planned epic
-manifest and no units.propose()/task_units.assign() LLM calls - every task shares one
-whole-repo write unit and they build incrementally on each other (see _tasks_from_spec).
+Task source: the implementation spec's technical requirements (TRs), grouped by concern.
+_tasks_from_spec() makes ONE factory task per concern (not per agile epic, and not one per
+TR - a real spec has dozens), so a handful of coherent tasks build the app and each stays
+traceable to its TRs/URs. The Claude CLI implements each group in its own worktree; there is
+no pre-planned epic manifest and no units.propose()/task_units.assign() LLM calls - every
+task shares one whole-repo write unit and they build incrementally on each other.
 """
-import json, os, sqlite3, subprocess
+import json, os, re, sqlite3, subprocess
 from pathlib import Path
 from . import db as workspace_db
 
@@ -70,15 +71,20 @@ def readiness(conn, pid: str) -> dict:
     return {'ready': bool(spec), 'spec_ready': bool(spec), 'tasks_ready': bool(spec)}
 
 def _tasks_from_spec(conn, pid: str):
-    """One factory task per technical requirement (TR) in the implementation spec - not per agile epic.
-    Each TR becomes a scoped build step the Claude CLI implements (plan, write, test the code that
-    satisfies that TR), building on the repo the earlier TRs produced. Every task shares a single
-    whole-repo write unit, so the scheduler runs them one at a time against the growing codebase (each
-    in its own worktree off the latest merged HEAD) instead of racing to create the same files; the CLI
-    still owns the file-level decomposition inside each TR. Tasks are created in the spec's own order
-    (sorted by concern, then TR number in _integrate_techspec), so the build follows that order. A spec
-    with no itemised TRs collapses to a single whole-app build so a degenerate spec still runs.
-    Returns (tasks, edges, unit_rows, task_units)."""
+    """One factory task per CONCERN in the implementation spec - not per agile epic, and not one per
+    technical requirement (a real spec has dozens of TRs; one task each is far too fine and leaves the
+    build grinding through 70+ steps). The spec's analysts tag every TR with a concern (process,
+    integration, security, data, architecture, ...); we group the TRs by concern into a handful of
+    coherent build tasks. The Claude CLI implements each group - plan, write and test the code for that
+    concern - and still owns the file-level decomposition inside it. Every task shares a single whole-repo
+    write unit, so the scheduler runs them one at a time against the growing codebase (each in its own
+    worktree off the latest merged HEAD) rather than racing to create the same files. Tasks are created
+    in the spec's own order (sorted by concern in _integrate_techspec). A spec with no itemised TRs
+    collapses to a single whole-app build. Returns (tasks, edges, unit_rows, task_units).
+
+    (Running concerns in parallel would need non-overlapping file scopes per task + a dependency DAG;
+    the factory's unit/deps planner can supply those - a deliberate, cost-bearing opt-in, not the
+    default here.)"""
     row = conn.execute(
         "SELECT id,draft FROM artifacts WHERE project_id=? AND stage='implementation_spec' AND status!='rejected' "
         "ORDER BY version DESC LIMIT 1", (pid,)).fetchone()
@@ -89,22 +95,32 @@ def _tasks_from_spec(conn, pid: str):
     if not items:
         tasks = [{'id': 'build-app', 'source_item_id': aid, 'backlog_text': _spec_build_text(draft), 'req_ids': []}]
         return tasks, [], unit_rows, {'build-app': ['unit:app']}
-    tasks = [{'id': i['id'], 'source_item_id': aid, 'backlog_text': _tr_task_text(i),
-              'req_ids': i.get('requirement_ids') or [i['id']]} for i in items]
-    task_units = {i['id']: ['unit:app'] for i in items}
+    groups, order = {}, []
+    for it in items:
+        concern = (it.get('concern') or 'general').strip() or 'general'
+        if concern not in groups:
+            groups[concern] = []; order.append(concern)
+        groups[concern].append(it)
+    tasks, task_units = [], {}
+    for concern in order:
+        gi = groups[concern]
+        tid = 'build-' + (re.sub(r'[^a-z0-9]+', '-', concern.lower()).strip('-') or 'general')
+        req_ids = sorted({r for it in gi for r in (it.get('requirement_ids') or [])}) or [it['id'] for it in gi]
+        tasks.append({'id': tid, 'source_item_id': aid, 'backlog_text': _group_task_text(concern, gi), 'req_ids': req_ids})
+        task_units[tid] = ['unit:app']
     return tasks, [], unit_rows, task_units
 
-def _tr_task_text(item: dict) -> str:
-    """One technical requirement, written as a build step for the factory. Keeps the TR title on the
-    first line (the Code Factory panel shows it), then the TR's own detail via _task_text, then a note
-    framing it as an incremental build into the shared repo described by the project context."""
-    base = _task_text(item)
-    trace = ', '.join(item.get('requirement_ids') or [])
-    note = ('Build this into the shared repository described in the project context: create what is '
-            'missing, extend what already exists, and follow the stated tech stack and architecture. '
-            'Add or update tests so the acceptance criteria pass'
-            + (f'. Traces to {trace}.' if trace else '.'))
-    return base + '\n\n' + note
+def _group_task_text(concern: str, items: list) -> str:
+    """All the technical requirements for one concern, written as a single coherent build task. The first
+    line (shown in the Code Factory panel) names the concern; each TR follows with its id so the build
+    stays traceable; a closing note frames it as an incremental build into the shared repo."""
+    title = concern.replace('_', ' ').strip().title() or 'General'
+    parts = [f'Implement the {title} requirements below as one coherent part of the application.']
+    parts += [f"[{it.get('id','')}] " + _task_text(it) for it in items]
+    parts.append('Build these into the shared repository described in the project context: create what '
+                 'is missing, extend what already exists, follow the stated tech stack and architecture, '
+                 'and add or update tests so the acceptance criteria pass.')
+    return '\n\n'.join(parts)
 
 def _spec_build_text(draft: dict) -> str:
     """The implementation spec, written as the one build instruction the Claude CLI reads."""
@@ -190,7 +206,9 @@ def _constraints_summary(conn, pid: str) -> str:
     from . import service
     c = service.get_constraints(conn, pid)['constraints']
     labels = [('Frontend', 'frontend'), ('Backend', 'backend'), ('Database', 'database'),
-              ('Hosting', 'hosting'), ('Auth', 'auth')]
+              ('Hosting', 'hosting'), ('Auth', 'auth'), ('Language', 'language'),
+              ('API style', 'api_style'), ('Testing', 'testing'), ('Key libraries', 'key_libraries'),
+              ('Infrastructure', 'infrastructure'), ('Conventions', 'conventions')]
     lines = [f'- {label}: {c[key]}' for label, key in labels if c.get(key)]
     if c.get('notes'):
         lines.append('- Notes: ' + c['notes'])

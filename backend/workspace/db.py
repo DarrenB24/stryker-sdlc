@@ -118,7 +118,10 @@ def save_revision(db,pid,base,urs,rationale,approve=False):
             seen.add(req['id'])
     validate_links(db,pid,urs)
     revision=base+1
-    updated=db.execute('UPDATE projects SET revision=?,urs=?,system_name=?,updated_at=?,ur_counter=?,nfr_counter=?,urs_approved_revision=? WHERE id=? AND revision=?', (revision,dump(urs),urs['system_name'],now(),*counters,revision if approve else 0,pid,base))
+    # The project's display name is NOT re-derived from the URS here: once set (at create or import) it
+    # is the user's to change via rename_project. Otherwise every questioning/AI URS revision would reset
+    # the name back to the uploaded document's system_name (e.g. always "Scoops Ice Cream Shop").
+    updated=db.execute('UPDATE projects SET revision=?,urs=?,updated_at=?,ur_counter=?,nfr_counter=?,urs_approved_revision=? WHERE id=? AND revision=?', (revision,dump(urs),now(),*counters,revision if approve else 0,pid,base))
     if updated.rowcount!=1: raise ValueError('Draft changed during save; reload first.')
     db.execute('INSERT INTO revisions VALUES(?,?,?,?,?,?)',(uid(),pid,revision,dump(urs),rationale,now()))
     db.execute('UPDATE artifacts SET stale=1 WHERE project_id=?',(pid,))

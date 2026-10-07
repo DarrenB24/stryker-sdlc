@@ -64,6 +64,15 @@ def demo():
 def get_project(pid:str):
     with db.connect() as c:return db.project(c,pid)
 
+@app.put('/api/projects/{pid}/name',response_model=ProjectView)
+def rename_project(pid:str,value:dict):
+    with db.connect() as c:return service.rename_project(c,pid,value.get('name',''))
+
+@app.delete('/api/projects/{pid}')
+def delete_project(pid:str):
+    with db.connect() as c:service.delete_project(c,pid)
+    return {'ok':True}
+
 @app.put('/api/projects/{pid}/urs',response_model=ProjectView)
 def edit_urs(pid:str,value:EditURS):
     with db.connect() as c:return db.save_revision(c,pid,value.base_revision,value.urs.model_dump(),value.rationale,value.approve)

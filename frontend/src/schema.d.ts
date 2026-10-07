@@ -67,6 +67,24 @@ export interface paths {
         get: operations["get_project_api_projects__pid__get"];
         put?: never;
         post?: never;
+        /** Delete Project */
+        delete: operations["delete_project_api_projects__pid__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Rename Project */
+        put: operations["rename_project_api_projects__pid__name_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1399,6 +1417,36 @@ export interface components {
              * @default
              */
             auth: string;
+            /**
+             * Language
+             * @default
+             */
+            language: string;
+            /**
+             * Api Style
+             * @default
+             */
+            api_style: string;
+            /**
+             * Testing
+             * @default
+             */
+            testing: string;
+            /**
+             * Key Libraries
+             * @default
+             */
+            key_libraries: string;
+            /**
+             * Infrastructure
+             * @default
+             */
+            infrastructure: string;
+            /**
+             * Conventions
+             * @default
+             */
+            conventions: string;
             /**
              * Notes
              * @default
@@ -2768,6 +2816,74 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_project_api_projects__pid__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_project_api_projects__pid__name_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

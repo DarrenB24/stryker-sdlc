@@ -237,6 +237,12 @@ class Constraints(Model):
     database: str = ''
     hosting: str = ''
     auth: str = ''
+    language: str = ''
+    api_style: str = ''
+    testing: str = ''
+    key_libraries: str = ''
+    infrastructure: str = ''
+    conventions: str = ''
     notes: str = ''
 
 class ConstraintsEdit(Model):

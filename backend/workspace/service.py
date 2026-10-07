@@ -6,12 +6,18 @@ from .quality import check
 # Default stack for toy/demo projects. A real deployment edits this to the Azure stack; the pipeline
 # reads whatever is stored and never hard-codes a stack of its own.
 DEFAULT_CONSTRAINTS={
- 'frontend':'React with Next.js (App Router), TypeScript',
- 'backend':'Next.js route handlers / Node.js, TypeScript',
- 'database':'PostgreSQL',
- 'hosting':'Local Docker for demos; single-region cloud for production',
- 'auth':'Email + password sessions for the toy app',
- 'notes':'Toy demo stack. Prefer the standard library and built-in runners where possible; keep infrastructure minimal and swappable.',
+ 'frontend':'React with Next.js (App Router), TypeScript, Server Components by default, client components only where interactivity needs them.',
+ 'backend':'Next.js route handlers (app/api/*) in TypeScript; shared business logic in lib/.',
+ 'database':'PostgreSQL, accessed through a thin typed data layer (no heavyweight ORM); schema in SQL migrations under db/.',
+ 'hosting':'Local Docker Compose for demos (app + postgres); single-region cloud container for production.',
+ 'auth':'Email + password with server-side sessions (httpOnly cookie); roles: Customer and Staff.',
+ 'language':'TypeScript everywhere; ES modules; Node.js 20+.',
+ 'api_style':'REST under /api with JSON request/response; validate input at the boundary; return typed errors.',
+ 'testing':'Unit tests with node:test; put tests next to the code or under tests/. Keep tests runnable without external services (use fixtures/in-memory where practical).',
+ 'key_libraries':'Keep dependencies minimal: Next.js + React; the postgres client (pg); zod for input validation. Avoid adding others without a reason.',
+ 'infrastructure':'Dockerfile + docker-compose.yml at the repo root; environment via .env (DATABASE_URL, SESSION_SECRET). No cloud-specific services in the toy stack.',
+ 'conventions':'Clear folder layout (app/, lib/, db/, tests/); small modules; descriptive names; handle errors explicitly; no secrets in code.',
+ 'notes':'Toy demo stack - swap these fields for your real stack (e.g. Azure Static Web Apps + Functions + Azure SQL + Entra ID) and the whole pipeline follows.',
 }
 
 def get_constraints(conn,pid):
@@ -46,6 +52,36 @@ def create_project(conn,value:ProjectInput):
     conn.execute('INSERT INTO revisions VALUES(?,?,?,?,?,?)',(db.uid(),pid,1,db.dump(urs.model_dump()),'Project created',stamp))
     if value.description.strip(): db.add_source(conn,pid,'Project brief','note',value.description)
     return db.project(conn,pid)
+
+def rename_project(conn,pid,name):
+    """Rename the project's display name. This is independent of the URS document's system_name field -
+    the name the user picks here is not overwritten by later URS edits (see db.save_urs)."""
+    name=(name or '').strip()
+    if not name: raise ValueError('A project name is required.')
+    if len(name)>200: raise ValueError('The project name is too long.')
+    if conn.execute('UPDATE projects SET system_name=?,updated_at=? WHERE id=?',(name,db.now(),pid)).rowcount!=1:
+        raise ValueError('Project not found.')
+    return db.project(conn,pid)
+
+# Every per-project table keyed by project_id, in FK-safe order: the only intra-project foreign keys are
+# evidence.source_id -> sources and decision_events.decision_id -> decisions, so those dependents are
+# deleted before their parents. projects itself is removed last. (experiments has no project_id.)
+_PROJECT_TABLES=('evidence','sources','decision_events','decisions','revisions','baselines','questions',
+                 'findings','dismissed_findings','finding_waivers','proposals','artifacts','jobs',
+                 'chat_messages','runs','verdicts','constraints')
+
+def delete_project(conn,pid):
+    """Permanently delete a project and everything attached to it, including its Code Factory repo and
+    any exported files on disk. Irreversible - the API layer confirms before calling this."""
+    if not conn.execute('SELECT 1 FROM projects WHERE id=?',(pid,)).fetchone():
+        raise ValueError('Project not found.')
+    for table in _PROJECT_TABLES:
+        try: conn.execute(f'DELETE FROM {table} WHERE project_id=?',(pid,))
+        except Exception: pass  # a table a given schema version doesn't have is nothing to clean up
+    conn.execute('DELETE FROM projects WHERE id=?',(pid,))
+    import shutil
+    for path in (db.data_dir()/'code-factory'/pid, db.data_dir()/'exports'/pid):
+        shutil.rmtree(path,ignore_errors=True)
 
 def touch(conn,pid,reason):
     """Record a revision for an input outside the URS text, such as an answer. The text is unchanged, so an

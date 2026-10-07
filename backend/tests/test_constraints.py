@@ -36,7 +36,7 @@ def test_default_toy_stack_seeded_on_first_read(client, project):
 def test_constraints_appear_in_context(client, project):
     ctx = client.get(f'/api/projects/{project["id"]}/context').json()
     assert ctx['constraints'] is not None
-    assert ctx['constraints']['constraints']['database'] == 'PostgreSQL'
+    assert 'PostgreSQL' in ctx['constraints']['constraints']['database']
 
 
 def test_edit_bumps_version_and_marks_artifacts_stale(client, project):
