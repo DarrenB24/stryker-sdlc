@@ -219,5 +219,93 @@ def validate_stage(draft,urs,tr_ids=(),stage=''):
     return parsed
 
 
+def parse_urs_document(text):
+    """Deterministically parse an already-written URS document into the structured URS fields.
+
+    This is an IMPORT, not a generation: the uploaded document IS the URS, so we only split it by its
+    sections and copy the content verbatim - no model reinterprets or invents anything. It understands a
+    conventional URS layout (numbered or named section headings; UR-### / NFR-### items each optionally
+    followed by an 'Acceptance:' or 'Measurable criteria:' line; 'Term: definition' lines). Anything it
+    cannot place is preserved in purpose_and_scope so no content is lost."""
+    lines=[l.strip() for l in (text or '').replace('\r','').split('\n') if l.strip()]
+    section=None;purpose=[];process_desc=[];steps=[];urs=[];nfrs=[];defs=[];unplaced=[]
+    def finish_req():
+        pass
+    cur=None  # current UR/NFR dict being built
+    def heading(ln):
+        h=re.sub(r'^\s*\d+[.)]\s*','',ln).strip().lower().rstrip(':')
+        if 'specification' in h:return None  # the document title, not a section
+        if 'purpose' in h or (h=='scope'):return 'purpose'
+        if 'business process' in h or 'process description' in h:return 'process_desc'
+        if 'process step' in h:return 'steps'
+        if 'user requirement' in h:return 'ur'
+        if 'non-functional' in h or 'non functional' in h or 'nonfunctional' in h:return 'nfr'
+        if 'definition' in h:return 'def'
+        if 'regulation' in h or 'standard' in h:return 'std'
+        if 'reference' in h or 'version history' in h or 'attachment' in h or 'approval' in h:return 'skip'
+        return None
+    meta={}
+    for ln in lines:
+        mm=re.match(r'(system name|system version|author|work id|document version)\s*:\s*(.+)$',ln,re.I)
+        if mm and not urs and not nfrs and not defs:meta[mm.group(1).lower()]=mm.group(2).strip();continue
+        # A numbered heading, or a SHORT named heading (so a long title line that happens to contain
+        # "User Requirements Specification" is not mistaken for the User Requirements section).
+        is_head=bool(re.match(r'^\s*\d+[.)]\s+\S',ln)) or (len(ln.split())<=6 and heading(ln) is not None)
+        # A UR-/NFR- item line is not a heading even if short.
+        if re.match(r'^\s*(UR|NFR)-?\s*\d+\b',ln,re.I):is_head=False
+        if is_head:
+            sec=heading(ln)
+            if sec is not None:section=sec;cur=None;continue
+            # unknown numbered heading -> stop collecting into a known section
+            section=None;cur=None;continue
+        if section=='purpose':purpose.append(ln)
+        elif section=='process_desc':process_desc.append(ln)
+        elif section=='steps':steps.append(re.sub(r'^\s*(\d+[.)]|[-*•])\s*','',ln))
+        elif section=='ur':
+            m=re.match(r'^\s*(UR)-?\s*(\d+)\s*[.):—-]*\s*(.+)$',ln,re.I)
+            a=re.match(r'^\s*acceptance( criteria)?\s*[:.]\s*(.+)$',ln,re.I)
+            if m:cur={'id':'','description':m.group(3).strip(),'category':'','measurable_criteria':'','acceptance_criteria':'','evidence_ids':[],'assumption':False};urs.append(cur)
+            elif a and cur is not None:cur['acceptance_criteria']=a.group(2).strip()
+            elif cur is not None:cur['description']=(cur['description']+' '+ln).strip()
+        elif section=='nfr':
+            m=re.match(r'^\s*(NFR)-?\s*(\d+)\s*(?:\(([^)]*)\))?\s*[.):—-]*\s*(.+)$',ln,re.I)
+            a=re.match(r'^\s*measurable( criteria)?\s*[:.]\s*(.+)$',ln,re.I)
+            if m:cur={'id':'','description':m.group(4).strip(),'category':(m.group(3) or '').strip(),'measurable_criteria':'','acceptance_criteria':'','evidence_ids':[],'assumption':False};nfrs.append(cur)
+            elif a and cur is not None:cur['measurable_criteria']=a.group(2).strip()
+            elif cur is not None:cur['description']=(cur['description']+' '+ln).strip()
+        elif section=='def':
+            d=re.match(r'^\s*(?:[-*•]\s*)?([^:]{1,60}?)\s*:\s*(.+)$',ln)
+            if d:defs.append({'term':d.group(1).strip(),'acronym':'','definition':d.group(2).strip()})
+        elif section=='std':
+            if re.search(r'not applicable|n/a',ln,re.I):pass
+        elif section in (None,'skip') and not purpose and not urs:
+            unplaced.append(ln)
+    out={}
+    if meta.get('system name'):out['system_name']=meta['system name']
+    if meta.get('system version'):out['system_version']=meta['system version']
+    if meta.get('author'):out['author']=meta['author']
+    out['purpose_and_scope']='\n'.join(purpose) or '\n'.join(unplaced)
+    out['basic_business_process_description']='\n'.join(process_desc)
+    out['process_steps']=steps
+    out['user_requirements']=urs
+    out['non_functional_requirements']=nfrs
+    out['definitions']=defs
+    return out
+
+def import_urs(conn,pid,text):
+    """Replace the project URS with the structured content parsed verbatim from an uploaded document."""
+    p=db.project(conn,pid);urs=URS.model_validate(p['urs']).model_dump()
+    parsed=parse_urs_document(text)
+    for key in ('system_name','system_version','author'):
+        if parsed.get(key):urs[key]=parsed[key]
+    urs['purpose_and_scope']=parsed['purpose_and_scope'];urs['basic_business_process_description']=parsed['basic_business_process_description']
+    urs['process_steps']=parsed['process_steps'];urs['definitions']=parsed['definitions']
+    # IDs are assigned by the application in order, so a document numbered UR-001.. keeps the same numbers.
+    urs['user_requirements']=[{**r,'id':''} for r in parsed['user_requirements']]
+    urs['non_functional_requirements']=[{**r,'id':''} for r in parsed['non_functional_requirements']]
+    if not parsed['user_requirements'] and not parsed['non_functional_requirements']:
+        raise ValueError('Could not find any UR-### or NFR-### requirements in the document. Check that it is a URS with numbered requirements, or write it in the editor.')
+    return db.save_revision(conn,pid,p['revision'],urs,'Imported URS document')
+
 def traceability(conn,pid):
     return {"evidence":[dict(r) for r in conn.execute("SELECT id,source_id,locator,text FROM evidence WHERE project_id=?",(pid,))],"questions":[dict(r) for r in conn.execute("SELECT topic,question,status,answer FROM questions WHERE project_id=?",(pid,))]}

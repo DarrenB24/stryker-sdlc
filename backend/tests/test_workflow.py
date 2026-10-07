@@ -50,6 +50,54 @@ def drain_stage(generator=None,limit=10):
         if not worker.process_one(generator or draft_fixture):return
     raise AssertionError('The queue did not drain')
 
+URS_DOC="""User Requirements Specification - Scoops
+
+System name: Scoops Ice Cream Shop
+Author: Simran
+
+1. Purpose and Scope
+Provide a website for an ice cream shop.
+
+3. Process Steps
+Browse menu
+Place order
+
+5. User Requirements
+UR-001. The system shall display the flavor menu.
+Acceptance: The menu lists every available flavor.
+UR-002. The system shall let a customer place a pickup order.
+Acceptance: An order is recorded as Received.
+
+6. Non-Functional Requirements
+NFR-001 (Performance). The menu shall load quickly.
+Measurable criteria: 95% of loads within 2 seconds.
+
+7. Definitions
+Flavor: An ice cream product on the menu.
+"""
+
+def test_import_urs_document_is_parsed_verbatim_not_generated(client):
+    p=client.post('/api/projects',json={'system_name':'Scoops'}).json();pid=p['id']
+    # Upload the URS as a document and import it (import endpoint takes the file directly).
+    r=client.post(f'/api/projects/{pid}/urs/import',files={'file':('scoops.md',URS_DOC.encode(),'text/markdown')})
+    assert r.status_code==200,r.text
+    urs=r.json()['urs']
+    assert urs['system_name']=='Scoops Ice Cream Shop' and urs['author']=='Simran'
+    # Document-numbered requirements keep their numbers (IDs are assigned in order).
+    assert [x['id'] for x in urs['user_requirements']]==['UR-001','UR-002']
+    assert urs['user_requirements'][0]['description']=='The system shall display the flavor menu.'
+    assert urs['user_requirements'][0]['acceptance_criteria']=='The menu lists every available flavor.'
+    assert [x['id'] for x in urs['non_functional_requirements']]==['NFR-001']
+    assert urs['non_functional_requirements'][0]['category']=='Performance'
+    assert urs['non_functional_requirements'][0]['measurable_criteria']=='95% of loads within 2 seconds.'
+    assert urs['process_steps']==['Browse menu','Place order']
+    assert any(d['term']=='Flavor' for d in urs['definitions'])
+
+def test_import_urs_rejects_a_document_with_no_requirements(client):
+    p=client.post('/api/projects',json={'system_name':'Empty'}).json();pid=p['id']
+    r=client.post(f'/api/projects/{pid}/urs/import',files={'file':('x.txt',b'Just a paragraph with no numbered requirements.','text/plain')})
+    assert r.status_code==409 and 'UR-' in r.json()['detail']
+
 def test_legacy_reference_document_id_is_normalized():
     urs=URS.model_validate({'references':[{'document_id':'TBD','title':'Legacy reference','source_id':''}]})
     assert urs.references[0].document_number=='TBD'

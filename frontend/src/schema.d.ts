@@ -176,6 +176,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{pid}/urs/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Urs Document
+         * @description The uploaded document IS the URS: parse it verbatim into the structured URS, no AI generation.
+         */
+        post: operations["import_urs_document_api_projects__pid__urs_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{pid}/sources/{sid}/file": {
         parameters: {
             query?: never;
@@ -1263,6 +1283,11 @@ export interface components {
         };
         /** Body_chat_recording_api_projects__pid__chat_recordings_post */
         Body_chat_recording_api_projects__pid__chat_recordings_post: {
+            /** File */
+            file: string;
+        };
+        /** Body_import_urs_document_api_projects__pid__urs_import_post */
+        Body_import_urs_document_api_projects__pid__urs_import_post: {
             /** File */
             file: string;
         };
@@ -2983,6 +3008,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_urs_document_api_projects__pid__urs_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_import_urs_document_api_projects__pid__urs_import_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectView"];
                 };
             };
             /** @description Validation Error */

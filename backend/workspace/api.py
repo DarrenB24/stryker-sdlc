@@ -122,27 +122,31 @@ async def read_upload(file):
     if len(content)>MAX_UPLOAD:raise HTTPException(413,'Files must be 25 MB or smaller.')
     return content
 
+def _extract_document(name,data):
+    """Pull selectable text (and per-locator parts) out of an uploaded PDF/DOCX/TXT/MD, or verify an image."""
+    suffix=Path(name).suffix.lower();parts=[]
+    if suffix=='.pdf':
+        r=PdfReader(io.BytesIO(data))
+        if r.is_encrypted:raise ValueError('Upload an unencrypted PDF.')
+        parts=[(f'page {i+1}',p.extract_text() or '') for i,p in enumerate(r.pages)]
+    elif suffix=='.docx':
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            if sum(i.file_size for i in z.infolist())>100*1024*1024:raise ValueError('The expanded Word file is too large.')
+        doc=Document(io.BytesIO(data))
+        parts=[(f'paragraph {i+1}',p.text) for i,p in enumerate(doc.paragraphs)]
+        parts += [(f'table {i+1}, row {j+1}',' | '.join(x.text for x in row.cells)) for i,t in enumerate(doc.tables) for j,row in enumerate(t.rows)]
+    elif suffix in ['.txt','.md']:parts=[('text',data.decode('utf-8-sig'))]
+    elif suffix in ['.png','.jpg','.jpeg']:
+        Image.open(io.BytesIO(data)).verify()
+    else:raise ValueError('Supported files: PDF, DOCX, TXT, MD, PNG and JPG attachments.')
+    text='\n\n'.join(t for _,t in parts)
+    if suffix not in ['.png','.jpg','.jpeg'] and not text.strip():raise ValueError('No selectable text was found. OCR is outside this version; paste a transcript or upload a text-based document.')
+    return suffix,parts,text
+
 @app.post('/api/projects/{pid}/sources/upload')
 async def upload(pid:str,file:UploadFile=File(...)):
-    data=await read_upload(file);name=Path(file.filename or 'source').name;suffix=Path(name).suffix.lower()
-    parts=[];text=''
-    try:
-        if suffix=='.pdf':
-            r=PdfReader(io.BytesIO(data))
-            if r.is_encrypted:raise ValueError('Upload an unencrypted PDF.')
-            parts=[(f'page {i+1}',p.extract_text() or '') for i,p in enumerate(r.pages)]
-        elif suffix=='.docx':
-            with zipfile.ZipFile(io.BytesIO(data)) as z:
-                if sum(i.file_size for i in z.infolist())>100*1024*1024:raise ValueError('The expanded Word file is too large.')
-            doc=Document(io.BytesIO(data))
-            parts=[(f'paragraph {i+1}',p.text) for i,p in enumerate(doc.paragraphs)]
-            parts += [(f'table {i+1}, row {j+1}',' | '.join(x.text for x in row.cells)) for i,t in enumerate(doc.tables) for j,row in enumerate(t.rows)]
-        elif suffix in ['.txt','.md']:parts=[('text',data.decode('utf-8-sig'))]
-        elif suffix in ['.png','.jpg','.jpeg']:
-            Image.open(io.BytesIO(data)).verify()
-        else:raise ValueError('Supported files: PDF, DOCX, TXT, MD, PNG and JPG attachments.')
-        text='\n\n'.join(t for _,t in parts)
-        if suffix not in ['.png','.jpg','.jpeg'] and not text.strip():raise ValueError('No selectable text was found. OCR is outside this version; paste a transcript or upload a text-based document.')
+    data=await read_upload(file);name=Path(file.filename or 'source').name
+    try:suffix,parts,text=_extract_document(name,data)
     except Exception as e:raise HTTPException(400,str(e))
     with db.connect() as c:
         db.project(c,pid)
@@ -150,6 +154,14 @@ async def upload(pid:str,file:UploadFile=File(...)):
         sid=db.add_source(c,pid,name,'image' if not parts else 'document',text,parts,str(path))
         service.touch(c,pid,'Source uploaded')
         return {'id':sid}
+
+@app.post('/api/projects/{pid}/urs/import',response_model=ProjectView)
+async def import_urs_document(pid:str,file:UploadFile=File(...)):
+    """The uploaded document IS the URS: parse it verbatim into the structured URS, no AI generation."""
+    data=await read_upload(file);name=Path(file.filename or 'urs').name
+    try:_,_,text=_extract_document(name,data)
+    except Exception as e:raise HTTPException(400,str(e))
+    with db.connect() as c:return service.import_urs(c,pid,text)
 
 @app.get('/api/projects/{pid}/sources/{sid}/file')
 def source_file(pid:str,sid:str):
