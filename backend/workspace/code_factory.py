@@ -63,51 +63,45 @@ def readiness(conn, pid: str) -> dict:
     # Pared-down approval: the factory builds from the latest draft of each stage - it does not require
     # you to accept them first, and a 'stale' flag (an upstream changed) is not a hard block. You just
     # need a spec and a programming plan to exist.
-    def latest(stage):
-        return conn.execute(
-            "SELECT id FROM artifacts WHERE project_id=? AND stage=? AND status!='rejected' "
-            "ORDER BY version DESC LIMIT 1", (pid, stage)).fetchone()
-    spec_ready = bool(latest('implementation_spec'))
-    tasks_ready = bool(latest('iterative_programming'))
-    return {'ready': spec_ready and tasks_ready,
-            'spec_ready': spec_ready, 'tasks_ready': tasks_ready}
-
-def _latest_accepted_code_artifact_id(conn, pid: str):
-    row = conn.execute(
-        "SELECT id FROM artifacts WHERE project_id=? AND stage='iterative_programming' AND status!='rejected' "
+    spec = conn.execute(
+        "SELECT id FROM artifacts WHERE project_id=? AND stage='implementation_spec' AND status!='rejected' "
         "ORDER BY version DESC LIMIT 1", (pid,)).fetchone()
-    return row['id'] if row else None
+    # The factory builds straight from the implementation spec - that is the only thing it needs.
+    return {'ready': bool(spec), 'spec_ready': bool(spec), 'tasks_ready': bool(spec)}
 
-def _load_manifest_tasks(conn, pid: str):
-    """Shapes the orchestrator's task manifest into factory tasks, dependency
-    edges and synthetic write-scope units. Returns (tasks, edges, unit_rows,
-    task_units) where edges is [(task_id, depends_on_task_id), ...] and
-    task_units is {task_id: [unit_id, ...]}."""
-    from . import orchestrator
-    aid = _latest_accepted_code_artifact_id(conn, pid)
-    manifest = orchestrator.task_manifest(conn, pid, aid)
-    tasks, edges, task_units = [], [], {}
-    unit_rows_by_id = {}
-    known_ids = {'mf-' + item['id'] for item in manifest['tasks']}
-    for item in manifest['tasks']:
-        task_id = 'mf-' + item['id']
-        tasks.append({
-            'id': task_id,
-            'source_item_id': item['id'],
-            'backlog_text': _task_text(item),
-            'req_ids': list(item.get('requirement_ids') or []) + list(item.get('technical_requirement_ids') or []),
-        })
-        for dep in item.get('depends_on') or []:
-            dep_id = 'mf-' + dep
-            if dep_id in known_ids:
-                edges.append((task_id, dep_id))
-        unit_ids = []
-        for path in item.get('write_scope') or []:
-            unit_id = 'path:' + path
-            unit_ids.append(unit_id)
-            unit_rows_by_id.setdefault(unit_id, {'id': unit_id, 'name': path, 'file_globs': [_scope_to_glob(path)]})
-        task_units[task_id] = unit_ids
-    return tasks, edges, list(unit_rows_by_id.values()), task_units
+def _tasks_from_spec(conn, pid: str):
+    """One build task straight from the implementation spec: build the whole application. The Claude CLI
+    decomposes and builds it (that is its job) - there is no pre-planned epic manifest. The task may write
+    anywhere in the repo. Returns (tasks, edges, unit_rows, task_units)."""
+    row = conn.execute(
+        "SELECT id,draft FROM artifacts WHERE project_id=? AND stage='implementation_spec' AND status!='rejected' "
+        "ORDER BY version DESC LIMIT 1", (pid,)).fetchone()
+    draft = json.loads(row['draft'] or '{}') if row else {}
+    req_ids = [i['id'] for i in draft.get('items') or [] if i.get('id')]
+    tasks = [{'id': 'build-app', 'source_item_id': row['id'] if row else '', 'backlog_text': _spec_build_text(draft), 'req_ids': req_ids}]
+    unit_rows = [{'id': 'unit:app', 'name': 'the application', 'file_globs': ['**']}]
+    return tasks, [], unit_rows, {'build-app': ['unit:app']}
+
+def _spec_build_text(draft: dict) -> str:
+    """The implementation spec, written as the one build instruction the Claude CLI reads."""
+    parts = ['Build the complete application described by this implementation specification, within the '
+             'tech stack and constraints given in the project context. Create the repository layout and '
+             'all source, configuration and tests from scratch, and make the stated acceptance criteria pass.']
+    if draft.get('summary'):
+        parts.append(draft['summary'])
+    for s in draft.get('sections') or []:
+        body = s.get('definition') or ''
+        if body:
+            parts.append((s.get('term') or '').strip() + ': ' + body if s.get('term') else body)
+    reqs = [f"- {i.get('id','')}: {i.get('description','')}" + (f" (acceptance: {i['acceptance_criteria']})" if i.get('acceptance_criteria') else '')
+            for i in draft.get('items') or []]
+    if reqs:
+        parts.append('Technical requirements to satisfy:\n' + '\n'.join(reqs))
+    if (draft.get('diagram') or '').strip():
+        parts.append('Architecture (Mermaid):\n' + draft['diagram'])
+    if (draft.get('terraform') or '').strip():
+        parts.append('Infrastructure (Terraform):\n' + draft['terraform'])
+    return '\n\n'.join(parts)
 
 def _task_text(item: dict) -> str:
     """The task as every role reads it. The first line stays the title (the
@@ -246,12 +240,12 @@ def run(pid: str) -> dict:
         p = workspace_db.project(conn, pid)
         gate = readiness(conn, pid)
         if not gate['ready']:
-            raise ValueError('The implementation specification and the iterative programming plan must both be approved (and not stale) before starting the code factory.')
+            raise ValueError('Generate the implementation specification before starting the Code Factory.')
         shared_context = project_context(conn, pid)
-        manifest_tasks, manifest_edges, manifest_units, manifest_task_units = _load_manifest_tasks(conn, pid)
+        manifest_tasks, manifest_edges, manifest_units, manifest_task_units = _tasks_from_spec(conn, pid)
         tasks = manifest_tasks
     if not tasks:
-        raise ValueError('No schedulable tasks were found: the iterative programming plan is empty.')
+        raise ValueError('No implementation specification to build from.')
 
     root = repo_dir(pid)
     if (root / '.git').exists():

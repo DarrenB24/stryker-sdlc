@@ -9,7 +9,7 @@ from workspace.models import URS
 @pytest.fixture
 def client(tmp_path,monkeypatch):
     monkeypatch.setenv('SDLC_DATA_DIR',str(tmp_path))
-    for name in ['OPENAI_API_KEY','AZURE_OPENAI_ENDPOINT','AZURE_OPENAI_API_KEY','AZURE_OPENAI_GPT_MODEL','AZURE_OPENAI_TEXT_DEPLOYMENT','AZURE_OPENAI_TRANSCRIPTION_DEPLOYMENT']:
+    for name in ['OPENAI_API_KEY','AZURE_OPENAI_ENDPOINT','AZURE_OPENAI_API_KEY','AZURE_OPENAI_GPT_MODEL','AZURE_OPENAI_TEXT_DEPLOYMENT','AZURE_OPENAI_TRANSCRIPTION_DEPLOYMENT','SDLC_FACTORY_BACKEND','SDLC_FACTORY_MODEL','SDLC_AUTO_FACTORY']:
         monkeypatch.delenv(name,raising=False)
     monkeypatch.setattr(scheduler,'POLICY',None);monkeypatch.setattr(scheduler,'PAUSED_UNTIL','')
     with TestClient(app) as c:yield c
@@ -210,43 +210,44 @@ def test_questioning_surfaces_questions_then_build_runs_the_spec_and_code(client
     # The user answers (here, accepting the recommended answer), which records the decision.
     client.post(prefix+'/answers',json={'question_id':asked[0]['id'],'status':'answered','answer':asked[0]['recommended']})
     assert any(d['key']=='process.visible_statuses' and d['status']=='decided' for d in ctx(client,project)['decisions'])
-    # Then the build runs the spec and the code off the questioned URS.
+    # Then the build runs the spec off the questioned URS; the codebase itself is built by the Code
+    # Factory from that spec (out of band), not as an orchestrator stage.
     client.post(prefix+'/orchestrations/build');drain(agents)
     artifacts={a['stage'] for a in ctx(client,project)['artifacts']}
-    assert {'implementation_spec','iterative_programming'}<=artifacts
+    assert 'implementation_spec' in artifacts
 
-def test_delivery_run_spec_then_iterative_programming_shares_a_snapshot(client,project):
+def test_delivery_run_builds_the_spec_and_leaves_the_factory_ready(client,project):
+    from workspace import code_factory
     prefix=f'/api/projects/{project["id"]}';agents=Agents(blocking_idp=False,conflict=False)
     plan=client.post(prefix+'/orchestrations',json={'kind':'delivery'}).json()
-    assert [l['nodes'] for l in plan['levels']][1:]==[['stage:iterative_programming','gate:1']]
-    assert plan['model_calls']==6 and plan['max_model_calls']==12
-    for _ in range(6):worker.process_one(agents)  # five analysts and the merge
+    # A plain delivery run has no separate build stage: the codebase is built by the Code Factory from
+    # the spec, so the run itself just produces the implementation specification.
+    assert len(plan['levels'])==1 and plan['levels'][0]['nodes'][-1]=='integrate:spec'
+    assert plan['model_calls']==5
     drain(agents)
     context=ctx(client,project);run=context['runs'][0]
-    assert run['status']=='completed'
-    code_payload=next(p for k,p in agents.calls if k=='run_stage' and p['stage']=='iterative_programming')
-    assert {u['stage'] for u in code_payload['upstream']}=={'implementation_spec'}
-    code=next(a for a in context['artifacts'] if a['stage']=='iterative_programming')
-    manifest=client.get(prefix+f'/artifacts/{code["id"]}/manifest').json()
-    assert manifest['waves']==[['EPIC-001','EPIC-003'],['EPIC-002']]
-    assert manifest['technical_spec'] and manifest['spec_hash']
-    assert all(t['checks'] for t in manifest['tasks'])
+    assert run['status']=='completed' and any(k=='analyst' for k,p in agents.calls)
+    spec=next(a for a in context['artifacts'] if a['stage']=='implementation_spec')
+    assert [i['id'] for i in spec['draft']['items']]==[f'TR-00{n}' for n in range(1,6)]
+    # The Code Factory can now build straight from the spec draft, with no further accept step.
+    with db.connect() as c:assert code_factory.readiness(c,project['id'])['ready']
 
 class ReopeningAgents(Agents):
-    """Iterative programming reports the spec is underspecified and asks to reopen a technical requirement."""
+    """Questioning reports the spec is underspecified and asks to reopen a technical requirement."""
     def run_stage(self,payload):
         result=super().run_stage(payload)
-        if payload['stage']=='iterative_programming':
-            tr=[t['id'] for t in payload['technical_requirements']][:1]
-            result['reopen_requests']=[{'target_stage':'implementation_spec','target_ids':tr,'reason':'TR is ambiguous about retries.','proposed_resolution':'State the retry count.'}]
+        if payload['stage']=='questioning':
+            result['reopen_requests']=[{'target_stage':'implementation_spec','target_ids':['TR-001'],'reason':'TR is ambiguous about retries.','proposed_resolution':'State the retry count.'}]
         return result
 
 def test_a_later_stage_reopens_the_spec_and_it_re_runs_focused(client,project):
     prefix=f'/api/projects/{project["id"]}';agents=ReopeningAgents(blocking_idp=False,conflict=False)
+    # A spec exists first, so the reopened TR-001 is a real target for the focused refine.
+    client.post(prefix+'/orchestrations',json={'kind':'spec'});drain(agents)
     runs_before=len(ctx(client,project)['runs'])
-    client.post(prefix+'/orchestrations',json={'kind':'delivery'});drain(agents)
+    client.post(prefix+'/orchestrations/questioning');drain(agents)
     runs=ctx(client,project)['runs']
-    # The delivery run finished, then its reopen auto-started a focused refine of the implementation spec.
+    # The questioning run finished, then its reopen auto-started a focused refine of the implementation spec.
     assert len(runs)==runs_before+2
     refine=next(r for r in runs if r['config'].get('kind')=='refine')
     assert refine['config'].get('reopen_depth')==1 and refine['config'].get('focus')==['TR-001']
@@ -259,7 +260,9 @@ def test_verifier_failures_feed_a_bounded_repair(client,project):
         seen.append(payload.get('repair_feedback'))
         rid='UR-001' if payload.get('repair_feedback') else 'UR-999'
         return {'draft':{'title':'Plan','summary':'s','sections':[],'items':[{'id':'EPIC-1','title':'Router','description':'Routes.','requirement_ids':[rid],'acceptance_criteria':'Given a request, when routed, then queued.','checks':['pytest']}],'assumptions':[],'open_issues':[],'diagram':''},'proposed_decisions':[],'applied_decisions':[]}
-    client.post(prefix+'/orchestrations',json={'kind':'delivery','stages':['iterative_programming'],'include_spec':False})
+    # Questioning is the one run_stage stage; a bad requirement_id (UR-999) fails a blocking trace check and
+    # the failure message feeds a bounded repair that cites a real requirement instead.
+    client.post(prefix+'/orchestrations/questioning')
     drain(agent)
     assert seen[0] is None and any('UR-999' in message for message in seen[1])
     task=next(t for t in ctx(client,project)['runs'][0]['tasks'] if t['kind']=='run_stage')
@@ -289,15 +292,17 @@ def test_tester_verdicts_route_task_defects_and_spec_gaps(client,project):
     prefix=f'/api/projects/{project["id"]}'
     client.post(prefix+'/orchestrations',json={'kind':'delivery'})
     drain(Agents(blocking_idp=False,conflict=False))
-    code=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='iterative_programming')
-    defect=client.post(prefix+f'/artifacts/{code["id"]}/verdicts',json={'verifier':'jarren-tester','status':'fail','message':'test_routing failed: queue empty','target':'EPIC-001','category':'task_defect'}).json()
+    # The Code Factory builds from the implementation spec, so an external tester reports its per-task
+    # verdicts against that spec's technical requirements (TR IDs).
+    spec=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='implementation_spec')
+    defect=client.post(prefix+f'/artifacts/{spec["id"]}/verdicts',json={'verifier':'jarren-tester','status':'fail','message':'test_routing failed: queue empty','target':'TR-001','category':'task_defect'}).json()
     assert defect['route']=='retry_task' and defect['max_fix_rounds']==2
-    gap=client.post(prefix+f'/artifacts/{code["id"]}/verdicts',json={'verifier':'jarren-tester','status':'fail','message':'The acceptance criteria do not say which queue is the assigned one','target':'EPIC-002','category':'spec_gap'}).json()
+    gap=client.post(prefix+f'/artifacts/{spec["id"]}/verdicts',json={'verifier':'jarren-tester','status':'fail','message':'The acceptance criteria do not say which queue is the assigned one','target':'TR-001','category':'spec_gap'}).json()
     assert gap['route']=='clarify_spec' and len(gap['question_ids'])==1
     question=next(q for q in ctx(client,project)['questions'] if q['id']==gap['question_ids'][0])
     assert question['origin']=='tester' and question['impact']=='high' and 'UR-001' in question['targets']
-    assert client.post(prefix+f'/artifacts/{code["id"]}/verdicts',json={'verifier':'t','status':'fail','message':'m','target':'EPIC-999'}).status_code==404
-    stored=client.get(prefix+f'/artifacts/{code["id"]}/verdicts').json()
+    assert client.post(prefix+f'/artifacts/{spec["id"]}/verdicts',json={'verifier':'t','status':'fail','message':'m','target':'TR-999'}).status_code==404
+    stored=client.get(prefix+f'/artifacts/{spec["id"]}/verdicts').json()
     assert {v['category'] for v in stored if v['source']=='external'}=={'task_defect','spec_gap'}
 
 def test_review_panel_ranks_findings_and_caps_questions(client,project):
@@ -378,13 +383,13 @@ def test_a_full_techspec_run_replaces_carried_requirements_and_keeps_their_ids(c
 
 def test_derived_items_must_explain_why_they_are_needed(project):
     from workspace import service
-    item={'id':'EPIC-1','title':'Smoke test','description':'Open the home page.','rationale':'Catches broken deployments.'}
+    item={'id':'ITEM-1','title':'Smoke test','description':'Open the home page.','rationale':'Catches broken deployments.'}
     draft={'title':'t','summary':'s','items':[item]}
-    # A derived item (no requirement links) is allowed on a build stage with a rationale...
-    assert service.validate_stage(draft,project['urs'],(),'iterative_programming')['items'][0]['derived'] is True
-    # ...but a derived technical requirement in the implementation spec must still say why it is needed.
+    # A derived item (no requirement links) is allowed on a non-spec stage whether or not it has a rationale...
+    assert service.validate_stage(draft,project['urs'],(),'questioning')['items'][0]['derived'] is True
     unexplained={**draft,'items':[{**item,'rationale':''}]}
-    assert service.validate_stage(unexplained,project['urs'],(),'iterative_programming')['items'][0]['derived'] is True
+    assert service.validate_stage(unexplained,project['urs'],(),'questioning')['items'][0]['derived'] is True
+    # ...but a derived technical requirement in the implementation spec must still say why it is needed.
     with pytest.raises(ValueError,match='rationale'):service.validate_stage(unexplained,project['urs'],(),'implementation_spec')
 
 def test_run_tasks_retry_in_place_and_refuse_a_changed_urs(client,project):
@@ -440,7 +445,7 @@ def test_api_rejects_invalid_scheduling_and_decision_requests(client,project):
     idea=client.post(prefix+'/decisions',json={'key':'retention','concern':'data','question':'How long are requests kept?'}).json()
     assert idea['status']=='idea' and client.post(prefix+f'/decisions/{idea["id"]}/actions',json={'action':'accept'}).status_code==409
     assert client.post(prefix+'/orchestrations',json={'kind':'delivery','stages':['nonsense']}).status_code==409
-    plan=client.post(prefix+'/orchestrations',json={'kind':'delivery','stages':['iterative_programming'],'include_spec':False}).json()
+    plan=client.post(prefix+'/orchestrations',json={'kind':'delivery','stages':['questioning'],'include_spec':False}).json()
     assert client.post(prefix+'/orchestrations/does-not-exist/stop').status_code==404
     assert client.post(prefix+f'/orchestrations/{plan["run_id"]}/stop').json()['paused']>=1
     assert client.post(prefix+f'/orchestrations/{plan["run_id"]}/cancel').json()['cancelled']>=1
@@ -479,9 +484,9 @@ def test_a_rate_limit_pause_holds_only_text_model_tasks(client,project,monkeypat
 
 def test_stage_levels_reject_dependency_cycles(monkeypatch):
     from workspace import orchestrator
-    assert orchestrator.levels(['implementation_spec','iterative_programming'])==[['implementation_spec'],['iterative_programming']]
-    monkeypatch.setitem(orchestrator.STAGE_DEPENDENCIES,'implementation_spec',['iterative_programming'])
-    with pytest.raises(ValueError,match='cycle'):orchestrator.levels(['implementation_spec','iterative_programming'])
+    assert orchestrator.levels(['questioning','implementation_spec'])==[['questioning'],['implementation_spec']]
+    monkeypatch.setitem(orchestrator.STAGE_DEPENDENCIES,'questioning',['implementation_spec'])
+    with pytest.raises(ValueError,match='cycle'):orchestrator.levels(['questioning','implementation_spec'])
 
 def test_agent_prompts_strip_run_fields_record_usage_and_translate_429(monkeypatch):
     import httpx
@@ -519,22 +524,19 @@ def test_agent_output_schemas_fit_azure_strict_mode_limits():
         properties,depth=size(schema,schema.get('$defs',{}))
         assert properties<=100 and depth<=5,(name,properties,depth)
 
-def test_spec_and_epic_plan_documents_show_derived_rationale_tr_trace_and_checks(tmp_path):
+def test_spec_document_shows_derived_rationale_and_tr_trace(tmp_path):
     from docx import Document
     from workspace import exporter
     from workspace.models import StageDraft
     spec=StageDraft.model_validate({'title':'Implementation specification','summary':'Technical requirements.','items':[{'id':'TR-001','title':'Route','description':'When a request is submitted, the system shall place it in the approver queue.','requirement_ids':['UR-001'],'concern':'process'},{'id':'TR-002','title':'Audit trail','description':'When a request is reassigned, the system shall record the user and time.','derived':True,'rationale':'Reassignment changes a controlled record.','concern':'audit_compliance'}]})
-    tasks=StageDraft.model_validate({'title':'Iterative programming plan','summary':'Epics for the coding agent.','items':[{'id':'EPIC-001','title':'Queue','description':'Add the queue.','requirement_ids':['UR-001'],'technical_requirement_ids':['TR-001'],'checks':['pytest tests/test_queue.py']},{'id':'EPIC-002','title':'Audit table','description':'Add the audit table.','technical_requirement_ids':['TR-002'],'depends_on':['EPIC-001'],'checks':['pytest tests/test_audit.py']}]})
-    rows={}
-    for stage,draft in [('implementation_spec',spec),('iterative_programming',tasks)]:
-        out=tmp_path/f'{stage}.docx';exporter.create_stage_docx(draft,out,stage,{'system_name':'Fictional System','version':1})
-        d=Document(out)
-        assert [x.text for x in d.paragraphs if x.style.name=='Heading 1']==exporter.stage_headings(stage)
-        rows[stage]=[[c.text for c in r.cells] for t in d.tables for r in t.rows]
-    assert next(r for r in rows['implementation_spec'] if r[0]=='TR-002')[2]=='Derived: Reassignment changes a controlled record.'
-    assert rows['iterative_programming'][0][-1]=='Checks' and next(r for r in rows['iterative_programming'] if r[0]=='EPIC-002')[-1]=='pytest tests/test_audit.py'
-    assert exporter.stage_traceability_rows(tasks)==[['UR-001','EPIC-001'],['TR-001','EPIC-001'],['TR-002','EPIC-002']]
-    assert ['TR-002','EPIC-002'] in rows['iterative_programming']
+    out=tmp_path/'implementation_spec.docx';exporter.create_stage_docx(spec,out,'implementation_spec',{'system_name':'Fictional System','version':1})
+    d=Document(out)
+    assert [x.text for x in d.paragraphs if x.style.name=='Heading 1']==exporter.stage_headings('implementation_spec')
+    rows=[[c.text for c in r.cells] for t in d.tables for r in t.rows]
+    # A derived technical requirement carries its rationale in the parent-requirement column.
+    assert next(r for r in rows if r[0]=='TR-002')[2]=='Derived: Reassignment changes a controlled record.'
+    assert exporter.stage_traceability_rows(spec)==[['UR-001','TR-001']]
+    assert ['UR-001','TR-001'] in rows
 
 def test_an_answer_leaves_the_spec_outdated_not_missing_and_a_requirement_edit_refines_every_analyst(client,project):
     prefix=f'/api/projects/{project["id"]}';agents=Agents(blocking_idp=False)
@@ -568,37 +570,34 @@ def test_writing_runs_do_not_overlap_and_an_answer_keeps_an_approved_urs_approve
     p=client.get(prefix).json();assert p['urs_approved_revision']==p['revision']  # the answer left the URS text unchanged
     assert client.post(prefix+'/orchestrations',json={'kind':'refine'}).status_code==200
 
-def test_word_round_trips_keep_derived_rationale_and_task_lists(client,project):
+def test_word_round_trips_keep_derived_rationale_and_trace(client,project):
     import os
     from docx import Document
     from workspace import stage_word_roundtrip
     prefix=f'/api/projects/{project["id"]}'
-    client.post(prefix+'/orchestrations',json={'kind':'delivery','stages':['iterative_programming']});drain(Agents(blocking_idp=False,conflict=False))
-    traced=lambda a:[{k:i[k] for k in ('id','title','requirement_ids','technical_requirement_ids','rationale','depends_on','checks')} for i in a['draft']['items']]
-    for stage in ['implementation_spec','iterative_programming']:
-        artifact=next(a for a in ctx(client,project)['artifacts'] if a['stage']==stage)
-        assert client.post(prefix+f'/artifacts/{artifact["id"]}/word-working-copy').status_code==200
-        path,_=stage_word_roundtrip.paths(project['id'],stage);document=Document(path)
-        summary=next(i for i,p in enumerate(document.paragraphs) if p.text=='1. Purpose and Summary')
-        document.paragraphs[summary+1].text='Edited in Word.'
-        document.save(path);os.utime(path,(path.stat().st_atime,path.stat().st_mtime+2))
-        synced=client.post(prefix+f'/artifacts/{artifact["id"]}/word-working-copy/sync');assert synced.status_code==200,synced.text
-        latest=next(a for a in ctx(client,project)['artifacts'] if a['stage']==stage)
-        assert latest['version']==artifact['version']+1 and latest['draft']['summary']=='Edited in Word.'
-        assert traced(latest)==traced(artifact)  # derived rationale and list columns survive the round trip
-    spec=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='implementation_spec')
-    assert any(i['derived'] and i['rationale'] for i in spec['draft']['items'])  # the derived path was exercised
+    client.post(prefix+'/orchestrations',json={'kind':'spec'});drain(Agents(blocking_idp=False,conflict=False))
+    traced=lambda a:[{k:i[k] for k in ('id','title','requirement_ids','technical_requirement_ids','rationale')} for i in a['draft']['items']]
+    artifact=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='implementation_spec')
+    assert client.post(prefix+f'/artifacts/{artifact["id"]}/word-working-copy').status_code==200
+    path,_=stage_word_roundtrip.paths(project['id'],'implementation_spec');document=Document(path)
+    summary=next(i for i,p in enumerate(document.paragraphs) if p.text=='1. Purpose and Summary')
+    document.paragraphs[summary+1].text='Edited in Word.'
+    document.save(path);os.utime(path,(path.stat().st_atime,path.stat().st_mtime+2))
+    synced=client.post(prefix+f'/artifacts/{artifact["id"]}/word-working-copy/sync');assert synced.status_code==200,synced.text
+    latest=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='implementation_spec')
+    assert latest['version']==artifact['version']+1 and latest['draft']['summary']=='Edited in Word.'
+    assert traced(latest)==traced(artifact)  # derived rationale and trace columns survive the round trip
+    assert any(i['derived'] and i['rationale'] for i in latest['draft']['items'])  # the derived path was exercised
 
-def test_iterative_programming_reads_evidence_the_spec_and_sanitizes_diagrams(client,project,monkeypatch):
+def test_questioning_reads_evidence_and_constraints_and_sanitizes_diagrams(client,project,monkeypatch):
     prefix=f'/api/projects/{project["id"]}';agents=Agents(blocking_idp=False,conflict=False)
-    client.post(prefix+'/orchestrations',json={'kind':'delivery'});drain(agents)
-    calls={p['stage']:p for kind,p in agents.calls if kind=='run_stage'}
-    assert calls['iterative_programming']['evidence'] and 'questions_and_answers' in calls['iterative_programming']
-    assert {u['stage'] for u in calls['iterative_programming']['upstream']}=={'implementation_spec'}
-    assert calls['iterative_programming']['constraints']['database']=='PostgreSQL'  # the stack constraints reach the build stage
+    client.post(prefix+'/orchestrations/questioning');drain(agents)
+    call=next(p for kind,p in agents.calls if kind=='run_stage' and p['stage']=='questioning')
+    assert call['evidence'] and 'questions_and_answers' in call
+    assert call['constraints']['database']=='PostgreSQL'  # the stack constraints reach the stage
     diagram='flowchart TD\n  A[App Service: web (HTTPS)] --> B'
     monkeypatch.setattr(ai,'structured',lambda task,data,model,deployment='':{'draft':{'title':'Spec','summary':'s','diagram':diagram},'proposed_decisions':[],'applied_decisions':[]})
-    assert 'A["App Service: web (HTTPS)"]' in ai.generate('run_stage',{'stage':'iterative_programming','urs':{}})['draft']['diagram']
+    assert 'A["App Service: web (HTTPS)"]' in ai.generate('run_stage',{'stage':'questioning','urs':{}})['draft']['diagram']
 
 class LostStepAgents(Agents):
     """Covers a lost step only when a focused refine names it, as the real analysts are told to."""
@@ -645,7 +644,6 @@ def test_a_delivery_run_proceeds_without_holding_on_decisions(client,project):
     gate=next(t for t in run['tasks'] if t['node']=='integrate:spec')
     assert run['status']=='completed' and idp['status']=='decided' and not idp['blocking']
     assert gate['result']['blocking_decisions']==[]
-    assert any(k=='run_stage' and p['stage']=='iterative_programming' for k,p in agents.calls)
 
 def test_urs_gates_say_who_can_fix_each_issue_and_the_ai_fix_goes_through_the_urs_chat(client,project):
     prefix=f'/api/projects/{project["id"]}'
@@ -790,7 +788,7 @@ def test_stop_pauses_a_run_and_resume_continues_it(client,project):
     assert client.post(prefix+f'/orchestrations/{rid}/resume').json()['resumed']>=1
     drain(agents)
     run=next(r for r in ctx(client,project)['runs'] if r['id']==rid)
-    assert run['status']=='completed' and any(k=='run_stage' and p['stage']=='iterative_programming' for k,p in agents.calls)
+    assert run['status']=='completed' and any(k=='analyst' for k,p in agents.calls)
 
 def test_choosing_a_lettered_option_records_the_position_it_stands_for(client,project):
     # The decision card sends the option label; "A" alone told downstream agents nothing, and an

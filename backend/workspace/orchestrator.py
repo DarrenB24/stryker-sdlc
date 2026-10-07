@@ -11,18 +11,18 @@ Run kinds:
   spec      implementation-spec analysts in parallel -> merge into the Implementation Specification
   review    spec review panel (independent critics) -> ranked findings and at most five questions
   refine    re-run only the analysts whose concerns the user's new decisions touched
-  delivery  optional spec level, then iterative_programming
+  delivery  the implementation spec (the codebase is then built by the Code Factory from that spec)
 """
 import hashlib, json, re
 from datetime import datetime
 from . import db, ai, service, ontology, verifiers, experiments
 from .models import STAGES, CONCERNS, TechnicalAnalysis, StageResult, Critique
 
-# Declared inputs of each stage: the pipeline is a simple chain now.
-STAGE_DEPENDENCIES={'questioning':[],'implementation_spec':['questioning'],'iterative_programming':['implementation_spec']}
+# Declared inputs of each stage.
+STAGE_DEPENDENCIES={'questioning':[],'implementation_spec':['questioning']}
 # Stages a plain delivery run builds directly. The implementation spec runs through its own analyst
-# fan-out (added by include_spec), and questioning is a separate upstream step the user runs first, so
-# neither is a plain run_stage build target here.
+# fan-out (added by include_spec) and questioning is a separate upstream step, so a plain delivery has
+# no run_stage build targets - the codebase is built by the Code Factory from the spec, not a stage.
 BUILD_STAGES=[s for s in STAGES if s not in ('implementation_spec','questioning')]
 QUESTION_BUDGET=5
 EVIDENCE_LIMIT=60000
@@ -595,34 +595,6 @@ def gate_fix_message(conn,pid,gate):
     fixable=[f for f in service.all_findings(conn,pid) if f['severity']=='error' and f['fixable_by']=='ai']
     return ('Fix these blocking document issues:\n'+'\n'.join(f'- {f["target"]}: {f["message"]}' for f in fixable)+
             '\nLeave the issues only I can resolve (confirmations, document identifiers, metadata, assumptions) for me, and tell me what remains.')
-
-def waves(tasks):
-    """Parallel waves for the coordinator: each wave's tasks have all dependencies in earlier waves."""
-    remaining={t['id']:set(t.get('depends_on',[]))&{x['id'] for x in tasks} for t in tasks};done=set();result=[]
-    while remaining:
-        wave=sorted(i for i,deps in remaining.items() if deps<=done)
-        if not wave:result.append(sorted(remaining));break
-        result.append(wave);done.update(wave)
-        for task_id in wave:del remaining[task_id]
-    return result
-
-def task_manifest(conn,pid,aid):
-    """The contract handed to an external coordinator and tester for one implementation-task draft."""
-    row=conn.execute('SELECT * FROM artifacts WHERE id=? AND project_id=?',(aid,pid)).fetchone()
-    if not row:raise LookupError('Artifact not found')
-    if row['stage']!='iterative_programming':raise ValueError('Task manifests come from the iterative programming stage.')
-    draft=db.decode(row['draft']);baseline_row=conn.execute('SELECT revision FROM baselines WHERE id=?',(row['baseline_id'],)).fetchone()
-    spec_id=next((u for u in db.decode(row['upstream']) or [] if conn.execute("SELECT 1 FROM artifacts WHERE id=? AND stage='implementation_spec'",(u,)).fetchone()),'')
-    spec=conn.execute('SELECT id,version,draft FROM artifacts WHERE id=?',(spec_id,)).fetchone() if spec_id else None
-    fields=['id','title','description','concern','requirement_ids','technical_requirement_ids','depends_on','write_scope','acceptance_criteria','checks','verification_method']
-    tasks=[{k:item.get(k) for k in fields} for item in draft['items']]
-    binding=[d for d in ontology.snapshot(conn,pid) if d['status'] in ontology.BINDING]
-    conflicts=[{'tasks':v['target'],'message':v['message']} for v in verifiers.check_tasks(draft['items']) if v['verifier']=='tasks.parallel_conflict']
-    manifest={'schema':'sdlc-task-manifest/1','project_id':pid,'artifact_id':aid,'version':row['version'],'status':row['status'],'stale':bool(row['stale']),'urs_revision':baseline_row['revision'] if baseline_row else None,
-              'technical_spec':{'artifact_id':spec['id'],'version':spec['version'],'hash':_hash(db.decode(spec['draft']).get('items',[]))} if spec else None,'decisions':binding,'tasks':tasks,'waves':waves(tasks),'parallel_conflicts':conflicts,
-              'verdicts_endpoint':f'/api/projects/{pid}/artifacts/{aid}/verdicts','failure_routing':{'task_defect':'retry the task with the verdict message (at most 2 fix rounds)','spec_gap':'stop; a clarification question is raised for the user','test_defect':'route to the tester owner','env_error':'re-run the tester without charging an attempt','integration_conflict':'serialize the conflicting tasks and re-verify'}}
-    manifest['spec_hash']=_hash({'spec':manifest['technical_spec'],'decisions':binding,'tasks':tasks})
-    return manifest
 
 def record_task_verdict(conn,pid,aid,value):
     """Store an external tester's verdict for one task and route the failure (task defect versus spec gap)."""

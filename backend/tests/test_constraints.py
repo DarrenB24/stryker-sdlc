@@ -9,7 +9,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv('SDLC_DATA_DIR', str(tmp_path))
     for name in ['OPENAI_API_KEY', 'AZURE_OPENAI_ENDPOINT', 'AZURE_OPENAI_API_KEY',
                  'AZURE_OPENAI_GPT_MODEL', 'AZURE_OPENAI_TEXT_DEPLOYMENT',
-                 'AZURE_OPENAI_TRANSCRIPTION_DEPLOYMENT']:
+                 'AZURE_OPENAI_TRANSCRIPTION_DEPLOYMENT','SDLC_FACTORY_BACKEND','SDLC_FACTORY_MODEL','SDLC_AUTO_FACTORY']:
         monkeypatch.delenv(name, raising=False)
     with TestClient(app) as c:
         yield c

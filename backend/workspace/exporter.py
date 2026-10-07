@@ -212,9 +212,7 @@ def export_urs(pid,jid,payload):
 # The frontend mirrors this table in frontend/src/main.tsx (stageTemplates) for the live editor.
 STAGE_TEMPLATES={
  'implementation_spec':{'doc_number':'ISSOP_SDM_001.T03','doc_name':'Implementation Specification','slug':'Implementation-Specification','sections':'Technical and Architecture Overview','items':'Technical Requirements',
-       'columns':[('TR ID','id',.6),('Technical Requirement','description',2.05),('Parent Requirement(s)','requirement_ids',.95),('Concern','concern',.85),('Verification','verification_method',.8),('Acceptance Criteria','acceptance_criteria',1.45)]},
- 'iterative_programming':{'doc_number':'ISSOP_SDM_001.T04','doc_name':'Iterative Programming Plan','slug':'Iterative-Programming','sections':'Epics and Build Plan','items':'Epics',
-       'columns':[('Epic ID','id',.6),('Epic','title',1.1),('Instructions','description',1.7),('Requirement ID(s)','requirement_ids',.75),('TR ID(s)','technical_requirement_ids',.7),('Depends On','depends_on',.65),('Checks','checks',.9)]}}
+       'columns':[('TR ID','id',.6),('Technical Requirement','description',2.05),('Parent Requirement(s)','requirement_ids',.95),('Concern','concern',.85),('Verification','verification_method',.8),('Acceptance Criteria','acceptance_criteria',1.45)]}}
 
 # List-valued item fields, joined with commas in a cell. A derived item's parent cell carries its rationale.
 LIST_KEYS=('requirement_ids','technical_requirement_ids','depends_on','write_scope','checks')

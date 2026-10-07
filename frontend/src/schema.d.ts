@@ -1121,23 +1121,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{pid}/artifacts/{aid}/manifest": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Task Manifest */
-        get: operations["task_manifest_api_projects__pid__artifacts__aid__manifest_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/projects/{pid}/artifacts/{aid}/verdicts": {
         parameters: {
             query?: never;
@@ -1347,7 +1330,7 @@ export interface components {
              * @default ask
              * @enum {string}
              */
-            target: "ask" | "urs" | "implementation_spec" | "iterative_programming";
+            target: "ask" | "urs" | "implementation_spec";
             context?: components["schemas"]["ChatContext"];
         };
         /** ChatMessageView */
@@ -4982,38 +4965,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VerdictView"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    task_manifest_api_projects__pid__artifacts__aid__manifest_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                pid: string;
-                aid: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

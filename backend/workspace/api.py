@@ -484,7 +484,7 @@ def edit_artifact(pid:str,aid:str,value:StageEdit):
         c.execute('INSERT INTO artifacts(id,project_id,stage,version,baseline_id,upstream,draft,status,stale,created_at,reviewed) VALUES(?,?,?,?,?,?,?,?,?,?,?)',(new_id,pid,r['stage'],latest+1,r['baseline_id'],r['upstream'],db.dump(draft),'draft',r['stale'],db.now(),1))
         return {'id':new_id}
 
-STAGE_LABELS={'questioning':'Questioning','implementation_spec':'Implementation spec','iterative_programming':'Iterative programming'}
+STAGE_LABELS={'questioning':'Questioning','implementation_spec':'Implementation spec'}
 
 @app.post('/api/projects/{pid}/artifacts/{aid}/decision')
 def artifact_decision(pid:str,aid:str,value:DecisionInput):
@@ -709,9 +709,6 @@ def post_job_verdict(pid:str,jid:str,value:ExternalVerdict):
         verifiers.store(c,pid,[value.model_dump()],job_id=jid,run_id=row['run_id'],source='external')
         orchestrator.refresh_run(c,row['run_id']);return verifiers.stored(c,pid,job_id=jid)
 
-@app.get('/api/projects/{pid}/artifacts/{aid}/manifest')
-def task_manifest(pid:str,aid:str):
-    with db.connect() as c:return orchestrator.task_manifest(c,pid,aid)
 
 @app.get('/api/projects/{pid}/artifacts/{aid}/verdicts',response_model=list[VerdictView])
 def artifact_verdicts(pid:str,aid:str):

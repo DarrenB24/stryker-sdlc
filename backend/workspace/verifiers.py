@@ -136,7 +136,6 @@ def check_techspec(draft,urs,**_):
 def check_stage(stage,draft,urs,tr_ids=(),tr_items=(),**_):
     items=draft.get('items',[])
     results=_trace_checks(items,urs,set(tr_ids))
-    if stage=='iterative_programming':results.extend(check_tasks(items,tr_items))
     return results
 
 def check_tasks(items,tr_items=()):

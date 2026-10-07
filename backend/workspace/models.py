@@ -176,17 +176,17 @@ class TargetedEditResult(Model):
 
 class ChatInput(Model):
     message: str = Field(min_length=1, max_length=8000)
-    target: Literal['ask','urs','implementation_spec','iterative_programming'] = 'ask'
+    target: Literal['ask','urs','implementation_spec'] = 'ask'
     context: ChatContext = Field(default_factory=ChatContext)
 
 class SourceInclusion(Model):
     included: bool
 
-# The generated pipeline: a grill-me questioning stage clarifies the mostly-good URS, a parallel
-# concern-analyst fan-out turns it into the implementation specification (technical requirements +
-# architecture, within the project constraints), and the iterative-programming stage builds a codebase
-# draft from it. Questioning's adopted clarifications reach the spec through the decision register.
-STAGES = ['questioning','implementation_spec','iterative_programming']
+# The generated pipeline: a grill-me questioning stage clarifies the mostly-good URS, then a parallel
+# concern-analyst fan-out turns it into the implementation specification (technical requirements,
+# user stories and architecture, within the project constraints). The Code Factory (backend/factory)
+# then builds the codebase straight from that spec via the Claude CLI - there is no separate epic plan.
+STAGES = ['questioning','implementation_spec']
 # Decision ontology vocabulary (see ontology.py). Tuples keep one source for the enums used in schemas.
 CONCERNS = ('scope','users_roles','process','data','integration','security','audit_compliance','performance','reliability','operations','usability','architecture','verification','delivery')
 VERIFICATION_METHODS = ('test','inspection','analysis','demonstration')

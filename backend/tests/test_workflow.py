@@ -10,7 +10,7 @@ from workspace.models import URS, StageDraft
 @pytest.fixture
 def client(tmp_path,monkeypatch):
     monkeypatch.setenv('SDLC_DATA_DIR',str(tmp_path))
-    for name in ['OPENAI_API_KEY','AZURE_OPENAI_ENDPOINT','AZURE_OPENAI_API_KEY','AZURE_OPENAI_GPT_MODEL','AZURE_OPENAI_TEXT_DEPLOYMENT','AZURE_OPENAI_TRANSCRIPTION_DEPLOYMENT']:
+    for name in ['OPENAI_API_KEY','AZURE_OPENAI_ENDPOINT','AZURE_OPENAI_API_KEY','AZURE_OPENAI_GPT_MODEL','AZURE_OPENAI_TEXT_DEPLOYMENT','AZURE_OPENAI_TRANSCRIPTION_DEPLOYMENT','SDLC_FACTORY_BACKEND','SDLC_FACTORY_MODEL','SDLC_AUTO_FACTORY']:
         monkeypatch.delenv(name,raising=False)
     with TestClient(app) as c:yield c
 
@@ -24,7 +24,7 @@ def current(client,p):return client.get(f'/api/projects/{p["id"]}').json()
 def save(client,p,u):return client.put(f'/api/projects/{p["id"]}/urs',json={'base_revision':p['revision'],'urs':u})
 def freeze(client,p):
     with db.connect() as connection:
-        inputs=service.stage_inputs(connection,p['id'],'iterative_programming')
+        inputs=service.stage_inputs(connection,p['id'],'implementation_spec')
     return {'id':inputs['baseline_id'],'revision':p['revision']}
 
 def draft_fixture(kind,payload):
@@ -391,73 +391,45 @@ def test_draft_discards_hallucinated_traceability_instead_of_failing(client,proj
 def test_full_downstream_and_stale_propagation(client,project):
     prefix=f'/api/projects/{project["id"]}'
     b=freeze(client,project)
-    for stage in ['implementation_spec','iterative_programming']:
-        r=client.post(prefix+'/runs',json={'kind':'stage','stage':stage});assert r.status_code==200,r.text
-        drain_stage()
-        c=ctx(client,project);a=next(a for a in c['artifacts'] if a['stage']==stage)
-        assert client.post(prefix+f'/artifacts/{a["id"]}/decision',json={'action':'accept'}).status_code==200
-        assert a['draft']['items'][0]['execution_status']=='Not run'
+    r=client.post(prefix+'/runs',json={'kind':'stage','stage':'implementation_spec'});assert r.status_code==200,r.text
+    drain_stage()
+    a=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='implementation_spec')
+    assert client.post(prefix+f'/artifacts/{a["id"]}/decision',json={'action':'accept'}).status_code==200
+    assert a['draft']['items'][0]['execution_status']=='Not run'
     p=current(client,project);u=copy.deepcopy(p['urs']);u['purpose_and_scope']+=' Updated scope.'
     assert save(client,p,u).status_code==200
     assert all(a['stale'] for a in ctx(client,project)['artifacts'])
     with db.connect() as connection:old=db.decode(connection.execute('SELECT urs FROM baselines WHERE id=?',(b['id'],)).fetchone()['urs'])
     assert old['purpose_and_scope']==project['urs']['purpose_and_scope']
 
-def test_downstream_stage_allows_missing_optional_inputs_and_tracks_used_dependencies(client,project):
-    prefix=f'/api/projects/{project["id"]}';freeze(client,project)
-    # Iterative programming can run before a spec exists; its upstream is then empty.
-    queued=client.post(prefix+'/runs',json={'kind':'stage','stage':'iterative_programming'});assert queued.status_code==200,queued.text
-    drain_stage()
-    code=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='iterative_programming')
-    assert code['upstream']==[]
-    assert client.post(prefix+f'/artifacts/{code["id"]}/decision',json={'action':'accept'}).status_code==200
-
-    client.post(prefix+'/runs',json={'kind':'stage','stage':'implementation_spec'});drain_stage()
-    spec=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='implementation_spec')
-    assert client.post(prefix+f'/artifacts/{spec["id"]}/decision',json={'action':'accept'}).status_code==200
-
-    # Regenerating iterative programming now records the accepted spec as a used dependency.
-    client.post(prefix+'/runs',json={'kind':'stage','stage':'iterative_programming'});drain_stage()
-    code=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='iterative_programming' and not a['stale'])
-    assert set(code['upstream'])=={spec['id']}
-    assert client.post(prefix+f'/artifacts/{code["id"]}/decision',json={'action':'accept'}).status_code==200
-
-    # Editing the spec marks the iterative-programming draft that used it stale.
-    revised=copy.deepcopy(spec['draft']);revised['summary']='Revised spec'
-    edited=client.put(prefix+f'/artifacts/{spec["id"]}',json={'base_version':spec['version'],'draft':revised});assert edited.status_code==200,edited.text
-    new_spec=next(a for a in ctx(client,project)['artifacts'] if a['id']==edited.json()['id'])
-    assert client.post(prefix+f'/artifacts/{new_spec["id"]}/decision',json={'action':'accept'}).status_code==200
-    assert next(a for a in ctx(client,project)['artifacts'] if a['id']==code['id'])['stale'] is True
-
 def test_a_second_stage_generation_is_rejected_while_any_run_is_in_progress(client,project):
     """Every stage's 'Generate' is now a (one-stage) orchestrator run, and the orchestrator allows only
-    one techspec/refine/delivery run at a time project-wide - its gates arbitrate against one shared
-    decision register, so two of them can't overlap. That also means, unlike the old standalone-job
-    path, a different stage is no longer an independent resource: it's refused too while any run is
-    in progress, not just a second request for the same stage."""
+    one spec/refine/delivery run at a time project-wide - its gates arbitrate against one shared
+    decision register, so two of them can't overlap. Questioning (a delivery run) is refused too while a
+    spec run is in progress, not just a second request for the same stage."""
     prefix=f'/api/projects/{project["id"]}'
-    first=client.post(prefix+'/runs',json={'kind':'stage','stage':'iterative_programming'})
+    first=client.post(prefix+'/runs',json={'kind':'stage','stage':'implementation_spec'})
     assert first.status_code==200,first.text
-    second=client.post(prefix+'/runs',json={'kind':'stage','stage':'iterative_programming'})
+    second=client.post(prefix+'/runs',json={'kind':'stage','stage':'implementation_spec'})
     assert second.status_code==409
     assert 'already in progress' in second.json()['detail']
-    other_stage=client.post(prefix+'/runs',json={'kind':'stage','stage':'implementation_spec'})
+    other_stage=client.post(prefix+'/orchestrations/questioning')
     assert other_stage.status_code==409
     assert 'already in progress' in other_stage.json()['detail']
     drain_stage()
-    # Once the first run has finished, a new run (for any stage) is allowed again.
+    # Once the first run has finished, a new run is allowed again.
     third=client.post(prefix+'/runs',json={'kind':'stage','stage':'implementation_spec'})
     assert third.status_code==200,third.text
 
 def test_chat_driven_stage_revision_is_blocked_while_that_stages_run_is_queued(client,project):
     prefix=f'/api/projects/{project["id"]}'
-    queued=client.post(prefix+'/runs',json={'kind':'stage','stage':'iterative_programming'})
+    queued=client.post(prefix+'/runs',json={'kind':'stage','stage':'implementation_spec'})
     assert queued.status_code==200,queued.text
-    chat=client.post(prefix+'/chat',json={'target':'iterative_programming','message':'Add an offline mode.'})
+    chat=client.post(prefix+'/chat',json={'target':'implementation_spec','message':'Add an offline mode.'})
     assert chat.status_code==409
     assert 'already waiting in an agent run' in chat.json()['detail']
     # The message that would have been queued alongside it must not be left dangling either.
-    assert not any(m['target']=='iterative_programming' for m in ctx(client,project)['chat_messages'])
+    assert not any(m['target']=='implementation_spec' for m in ctx(client,project)['chat_messages'])
 
 def test_urs_chat_kinds_share_a_dedup_key_across_endpoints(client,project):
     prefix=f'/api/projects/{project["id"]}'
@@ -467,27 +439,26 @@ def test_urs_chat_kinds_share_a_dedup_key_across_endpoints(client,project):
     assert second.status_code==409
     assert 'already running' in second.json()['detail']
 
-def test_downstream_generation_receives_uploads_and_every_accepted_earlier_document(client,project):
+def test_spec_generation_receives_uploads_and_answered_questions(client,project):
     prefix=f'/api/projects/{project["id"]}';freeze(client,project)
     added=client.post(prefix+'/sources/notes',json={'title':'Implementation context','text':'The support team uses a documented escalation queue.'})
     assert added.status_code==200,added.text
     with db.connect() as c:worker.result_questions(c,project['id'],{'questions':[{'topic':'escalation_path','question':'Who handles an escalation?','rationale':''}]})
     captured={}
     def generate(kind,payload):
-        captured.clear();captured.update(copy.deepcopy(payload))
+        if kind=='analyst':captured.clear();captured.update(copy.deepcopy(payload))
         return draft_fixture(kind,payload)
-    for stage in ['implementation_spec','iterative_programming']:
-        queued=client.post(prefix+'/runs',json={'kind':'stage','stage':stage});assert queued.status_code==200,queued.text
-        drain_stage(generate)
-        artifact=next(a for a in ctx(client,project)['artifacts'] if a['stage']==stage)
-        assert client.post(prefix+f'/artifacts/{artifact["id"]}/decision',json={'action':'accept'}).status_code==200
-    assert {item['stage'] for item in captured['upstream']}=={'implementation_spec'}
+    queued=client.post(prefix+'/runs',json={'kind':'stage','stage':'implementation_spec'});assert queued.status_code==200,queued.text
+    drain_stage(generate)
+    artifact=next(a for a in ctx(client,project)['artifacts'] if a['stage']=='implementation_spec')
+    assert client.post(prefix+f'/artifacts/{artifact["id"]}/decision',json={'action':'accept'}).status_code==200
+    # The spec analysts read the confirmed uploads and answered project questions.
     assert any('documented escalation queue' in item['text'] for item in captured['evidence'])
     assert captured['questions_and_answers']
 
 def test_stage_validation_and_review_revision(client,project):
     prefix=f'/api/projects/{project["id"]}';freeze(client,project)
-    client.post(prefix+'/runs',json={'kind':'stage','stage':'iterative_programming'});drain_stage()
+    client.post(prefix+'/runs',json={'kind':'stage','stage':'implementation_spec'});drain_stage()
     a=ctx(client,project)['artifacts'][0];draft=copy.deepcopy(a['draft']);draft['items'][0]['requirement_ids']=['UR-999']
     assert client.put(prefix+f'/artifacts/{a["id"]}',json={'base_version':a['version'],'draft':draft}).status_code==409
     draft=copy.deepcopy(a['draft']);draft['summary']='Edited by user'
@@ -496,13 +467,13 @@ def test_stage_validation_and_review_revision(client,project):
 
 def test_stage_change_review_can_accept_or_restore_the_previous_version(client,project):
     prefix=f'/api/projects/{project["id"]}';freeze(client,project)
-    client.post(prefix+'/runs',json={'kind':'stage','stage':'iterative_programming'});drain_stage()
+    client.post(prefix+'/runs',json={'kind':'stage','stage':'implementation_spec'});drain_stage()
     first=ctx(client,project)['artifacts'][0]
     assert first['reviewed'] is False
     accepted=client.post(prefix+f'/artifacts/{first["id"]}/changes/decision',json={'action':'accept'})
     assert accepted.status_code==200,accepted.text
     assert ctx(client,project)['artifacts'][0]['reviewed'] is True
-    client.post(prefix+'/runs',json={'kind':'stage','stage':'iterative_programming'});drain_stage()
+    client.post(prefix+'/runs',json={'kind':'stage','stage':'implementation_spec'});drain_stage()
     latest=ctx(client,project)['artifacts'][0]
     assert latest['id']!=first['id'] and latest['reviewed'] is False
     rejected=client.post(prefix+f'/artifacts/{latest["id"]}/changes/decision',json={'action':'reject'})
@@ -513,40 +484,40 @@ def test_stage_change_review_can_accept_or_restore_the_previous_version(client,p
 
 def test_stage_export_uses_the_stage_template(client,project):
     prefix=f'/api/projects/{project["id"]}';freeze(client,project)
-    client.post(prefix+'/runs',json={'kind':'stage','stage':'iterative_programming'});drain_stage()
+    client.post(prefix+'/runs',json={'kind':'stage','stage':'implementation_spec'});drain_stage()
     a=ctx(client,project)['artifacts'][0]
     r=client.post(prefix+'/exports',json={'format':'json','artifact_id':a['id']});assert r.status_code==200,r.text
     worker.process_one()
     result=client.get(prefix+f'/exports/{r.json()["id"]}/download');assert result.status_code==200
     value=result.json()
-    assert value['stage']=='iterative_programming' and value['formal_approval_status']=='unsigned'
+    assert value['stage']=='implementation_spec' and value['formal_approval_status']=='unsigned'
     assert value['draft']['items'][0]['execution_status']=='Not run'
-    assert value['traceability']==[['UR-001','ITEM-001']]
+    assert value['traceability']==[['UR-001','TR-001']]
     assert value['meta']['system_name']==project['urs']['system_name']
     assert any((Path(db.data_dir())/'exports'/project['id']).iterdir())
 
 def test_stage_docx_renders_every_heading(client,project,tmp_path):
     prefix=f'/api/projects/{project["id"]}';freeze(client,project)
-    client.post(prefix+'/runs',json={'kind':'stage','stage':'iterative_programming'});drain_stage()
+    client.post(prefix+'/runs',json={'kind':'stage','stage':'implementation_spec'});drain_stage()
     a=ctx(client,project)['artifacts'][0]
     out=tmp_path/'plan.docx'
-    exporter.create_stage_docx(StageDraft.model_validate(a['draft']),out,'iterative_programming',{'system_name':'Fictional System','version':a['version'],'revision':project['revision']})
+    exporter.create_stage_docx(StageDraft.model_validate(a['draft']),out,'implementation_spec',{'system_name':'Fictional System','version':a['version'],'revision':project['revision']})
     d=Document(out)
-    assert [x.text for x in d.paragraphs if x.style.name=='Heading 1']==exporter.stage_headings('iterative_programming')
+    assert [x.text for x in d.paragraphs if x.style.name=='Heading 1']==exporter.stage_headings('implementation_spec')
 
 def test_stage_word_working_copy_round_trip_creates_a_new_artifact_version(client,project):
     from workspace import stage_word_roundtrip
     prefix=f'/api/projects/{project["id"]}';freeze(client,project)
-    client.post(prefix+'/runs',json={'kind':'stage','stage':'iterative_programming'});drain_stage()
+    client.post(prefix+'/runs',json={'kind':'stage','stage':'implementation_spec'});drain_stage()
     artifact=ctx(client,project)['artifacts'][0]
     created=client.post(prefix+f'/artifacts/{artifact["id"]}/word-working-copy')
     assert created.status_code==200,created.text
     assert created.json()['exists'] and created.json()['base_version']==artifact['version']
-    path,_=stage_word_roundtrip.paths(project['id'],'iterative_programming');document=Document(path)
+    path,_=stage_word_roundtrip.paths(project['id'],'implementation_spec');document=Document(path)
     summary_index=next(i for i,p in enumerate(document.paragraphs) if p.text=='1. Purpose and Summary')
     document.paragraphs[summary_index+1].text='Edited and saved in Microsoft Word.'
-    cases=next(table for table in document.tables if table.cell(0,0).text=='Epic ID')
-    cases.cell(1,1).text='Word-edited test objective'
+    cases=next(table for table in document.tables if table.cell(0,0).text=='TR ID')
+    cases.cell(1,1).text='The system shall record the edited behavior.'
     document.save(path);os.utime(path,(path.stat().st_atime,path.stat().st_mtime+2))
     status=client.get(prefix+f'/artifacts/{artifact["id"]}/word-working-copy').json()
     assert status['modified'] is True
@@ -555,7 +526,7 @@ def test_stage_word_working_copy_round_trip_creates_a_new_artifact_version(clien
     latest=ctx(client,project)['artifacts'][0]
     assert latest['version']==artifact['version']+1
     assert latest['draft']['summary']=='Edited and saved in Microsoft Word.'
-    assert latest['draft']['items'][0]['title']=='Word-edited test objective'
+    assert latest['draft']['items'][0]['description']=='The system shall record the edited behavior.'
     assert latest['draft']['items'][0]['requirement_ids']==artifact['draft']['items'][0]['requirement_ids']
     assert client.get(prefix+f'/artifacts/{latest["id"]}/word-working-copy').json()['modified'] is False
 
