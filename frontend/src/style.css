@@ -298,3 +298,8 @@ input[type=checkbox]{accent-color:#171717}
 .draft-prompt-fallback>label{display:block;margin:12px 0 6px;font-size:11px;font-weight:600;color:#677}
 .draft-prompt-fallback textarea{min-height:90px}
 .draft-prompt-fallback>button{margin-top:10px}
+
+/* Home control-center: the start card leads with the URS dropzone */
+.start-card{display:flex;flex-direction:column}
+.start-card .upload-zone{margin-top:10px;padding:34px 20px}
+.start-card h2{margin-top:4px}

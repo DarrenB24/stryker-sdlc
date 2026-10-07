@@ -24,7 +24,9 @@ def check(urs: URS):
         key=finding_key(data,target,message,content)
         while any(f['key']==key for f in findings):key+='x'
         findings.append({**Finding(id='rule-'+key,target=target,message=message,severity=severity).model_dump(),'fixable_by':owner(target,message),'key':key})
-    for key,label in [('system_name','System name'),('work_id','Work ID'),('author','Document author'),('purpose_and_scope','Purpose and Scope'),('basic_business_process_description','Business process description')]:
+    # Cover metadata (work ID, author, document version) is optional and application-owned - it is never
+    # a blocking finding, so the user is never nagged for it and the AI is never asked to fill it.
+    for key,label in [('system_name','System name'),('purpose_and_scope','Purpose and Scope'),('basic_business_process_description','Business process description')]:
         if not getattr(urs,key).strip(): add(key,f'{label} is missing.')
     if not urs.user_requirements: add('user_requirements','Add at least one user requirement.')
     if not urs.non_functional_requirements: add('non_functional_requirements','Capture non-functional requirements with measurable criteria.')

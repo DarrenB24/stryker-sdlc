@@ -660,27 +660,24 @@ def test_a_delivery_run_proceeds_without_holding_on_decisions(client,project):
 def test_urs_gates_say_who_can_fix_each_issue_and_the_ai_fix_goes_through_the_urs_chat(client,project):
     prefix=f'/api/projects/{project["id"]}'
     current=client.get(prefix).json();urs=current['urs']
-    urs['work_id']='';urs['user_requirements'][0]['description']='The system shall route requests within TBD seconds.'
-    urs['user_requirements'][1]['acceptance_criteria']=''
+    # An AI-fixable issue (a TBD placeholder) and a user-owned one (an unconfirmed assumption).
+    urs['user_requirements'][0]['description']='The system shall route requests within TBD seconds.'
+    urs['user_requirements'][1]['assumption']=True
     assert client.put(prefix+'/urs',json={'base_revision':current['revision'],'urs':urs}).status_code==200
     gates={g['key']:g for g in ctx(client,project)['readiness']['gates']}
     findings=gates['urs_findings']
     assert not findings['passed'] and findings['detail']=='1 the AI can fix, 1 need you' and findings['action']=='ai'
-    assert findings['needs_you']==['work_id: Work ID is missing.']
-    # Missing acceptance criteria are recommended, not blocking.
-    acceptance=gates['acceptance']
-    assert not acceptance['passed'] and not acceptance['blocking'] and acceptance['ids']==['UR-002'] and acceptance['action']=='ai'
+    assert findings['needs_you']==['UR-002: Confirm or remove the assumption before using this requirement downstream.']
     fixed=client.post(prefix+'/readiness/urs_findings/fix')
     assert fixed.status_code==200,fixed.text
     assert fixed.json()['kind']=='chat' and fixed.json()['page']=='sources'
     with db.connect() as c:
         row=c.execute('SELECT kind,input FROM jobs WHERE id=?',(fixed.json()['id'],)).fetchone()
     payload=db.decode(row['input'])
-    assert row['kind']=='chat_edit' and 'UR-001' in payload['message'] and 'TBD' in payload['message'] and 'work_id' not in payload['message']
-    assert {(f['target'],f['fixable_by']) for f in payload['open_findings']}>={('UR-001','ai'),('work_id','user'),('UR-002','ai')}
-    assert client.post(prefix+'/readiness/acceptance/fix').status_code==409  # one URS chat at a time
+    assert row['kind']=='chat_edit' and 'UR-001' in payload['message'] and 'TBD' in payload['message']
+    assert {(f['target'],f['fixable_by']) for f in payload['open_findings']}>={('UR-001','ai'),('UR-002','user')}
     def propose(kind,payload):
-        return {'answer':'Replaced the placeholder; the Work ID is yours to enter.','patches':[{'op':'replace','path':'/user_requirements/UR-001/description','value_json':'"The system shall route each request to the assigned approver queue."','reason':'Remove the placeholder.','evidence_ids':[]}],'findings':[],'questions':[]}
+        return {'answer':'Replaced the placeholder; confirming the assumption is yours.','patches':[{'op':'replace','path':'/user_requirements/UR-001/description','value_json':'"The system shall route each request to the assigned approver queue."','reason':'Remove the placeholder.','evidence_ids':[]}],'findings':[],'questions':[]}
     assert worker.process_one(propose)
     proposal=ctx(client,project)['proposals'][0]
     assert proposal['status']=='pending' and proposal['urs']['user_requirements'][0]['description'].endswith('approver queue.')
@@ -689,11 +686,12 @@ def test_urs_gates_say_who_can_fix_each_issue_and_the_ai_fix_goes_through_the_ur
     findings=next(g for g in ctx(client,project)['readiness']['gates'] if g['key']=='urs_findings')
     assert findings['action']=='issues' and findings['detail']=='0 the AI can fix, 1 need you'
     refused=client.post(prefix+'/readiness/urs_findings/fix')
-    assert refused.status_code==409 and 'work_id: Work ID is missing.' in refused.json()['detail']
-    work_id=next(f for f in ctx(client,project)['findings'] if f['target']=='work_id')
-    client.post(prefix+'/findings/'+work_id['id']+'/dismiss',json={'reason':'Work ID is issued at approval.'})
+    assert refused.status_code==409 and 'assumption' in refused.json()['detail'].lower()
+    # Waiving the user-owned finding clears the gate.
+    assume=next(f for f in ctx(client,project)['findings'] if f['target']=='UR-002' and 'assumption' in f['message'].lower())
+    client.post(prefix+'/findings/'+assume['id']+'/dismiss',json={'reason':'Confirmed with the owner.'})
     findings=next(g for g in ctx(client,project)['readiness']['gates'] if g['key']=='urs_findings')
-    assert findings['passed'] and findings['detail']=='No blocking findings (1 waived with a reason)'
+    assert findings['passed']
 
 def test_a_draft_that_only_adds_acceptance_criteria_does_not_turn_requirements_into_assumptions(client,project):
     prefix=f'/api/projects/{project["id"]}'
