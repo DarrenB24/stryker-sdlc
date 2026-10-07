@@ -45,20 +45,64 @@ def factory_data_dir(pid: str) -> Path:
 def _git(repo_root: Path, *args):
     return subprocess.run(['git', *args], cwd=repo_root, check=True, capture_output=True, text=True)
 
-def scaffold_and_commit(repo_root: Path, project_name: str) -> str:
-    """Create an EMPTY git repository - no stack, no files, just an initial
-    empty commit so there is a HEAD for the factory's per-task worktrees to
-    branch from. The tasks build everything (repo layout, config, README,
-    .gitignore, source) from scratch, matching whatever the design/backlog
-    describes rather than a fixed stack the factory imposes."""
+# Runnable starter apps the factory can scaffold. 'node-web' is a zero-dependency Node stack (built-in
+# http + an in-memory/file store + vanilla-JS frontend) that runs under `node --test` with no npm install,
+# no network and no database - so the factory can actually build AND verify it in its sandbox. The
+# Constraints doc's build_preset picks one; swap it (and the stack fields) for a different stack later.
+SCAFFOLDS = {'node-web': workspace_db.ROOT / 'templates' / 'node-web'}
+# The whole suite for a scaffold whose test runner is known, wired as each task's test gate (and re-run
+# after the merge-queue rebase), so one feature slice cannot silently break another.
+SUITE_COMMANDS = {'node-web': 'node --test'}
+
+def _copy_scaffold(template: Path, repo_root: Path, project_name: str):
+    """Copy a runnable starter app into the repo, naming it after the project. The scaffold auto-loads
+    every routes/*.js and public/features/*.js file, so feature slices land in files nothing else edits."""
+    slug = re.sub(r'[^a-z0-9]+', '-', project_name.lower()).strip('-') or 'app'
+    for source in template.rglob('*'):
+        if source.is_dir():
+            continue
+        relative = source.relative_to(template)
+        target = repo_root / ('.gitignore' if relative.as_posix() == 'gitignore' else relative)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        text = source.read_text().replace('__APP_SLUG__', slug).replace('__APP_TITLE__', project_name.replace('<', '').replace('>', ''))
+        target.write_text(text)
+    for folder in ('routes', 'public/features'):
+        (repo_root / folder).mkdir(parents=True, exist_ok=True)
+        (repo_root / folder / '.gitkeep').write_text('')
+
+def suite_test_command(repo_root: Path, preset: str) -> str | None:
+    """The scaffold's test-suite command, or None (the task planner then names its own) for a custom stack,
+    a repo without the scaffold, or a machine missing the runtime."""
+    import shutil
+    command = SUITE_COMMANDS.get(preset)
+    if not command or not shutil.which(command.split()[0]) or not (repo_root / 'package.json').exists():
+        return None
+    return command
+
+def scaffold_and_commit(repo_root: Path, project_name: str, preset: str = 'custom') -> str:
+    """With a scaffold preset (the default 'node-web'), commit the runnable starter app so tasks add
+    features to something that already works and already passes its tests. Otherwise create an EMPTY git
+    repository - just an initial empty commit so the per-task worktrees have a HEAD to branch from, and the
+    tasks build everything from scratch (whatever the spec/constraints describe)."""
     repo_root.mkdir(parents=True, exist_ok=True)
     _git(repo_root, 'init')
     _git(repo_root, 'config', 'user.email', 'code-factory@stryker.local')
     _git(repo_root, 'config', 'user.name', 'Code Factory')
-    # --allow-empty: a commit with an empty tree - worktrees need a HEAD, but the
-    # working tree starts with nothing, so the first tasks genuinely create the project.
-    _git(repo_root, 'commit', '--allow-empty', '-m', 'Empty repository; tasks build the project from scratch')
+    if preset in SCAFFOLDS:
+        _copy_scaffold(SCAFFOLDS[preset], repo_root, project_name)
+        _git(repo_root, 'add', '-A')
+        _git(repo_root, 'commit', '-m', f'Scaffold: {preset} starter app; tasks add one feature slice each')
+    else:
+        # --allow-empty: a commit with an empty tree - worktrees need a HEAD, but the working tree starts
+        # empty, so the first tasks genuinely create the project.
+        _git(repo_root, 'commit', '--allow-empty', '-m', 'Empty repository; tasks build the project from scratch')
     return subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=repo_root, capture_output=True, text=True).stdout.strip()
+
+def _build_preset(conn, pid: str) -> str:
+    """Which scaffold the factory builds into, from the Constraints doc (default the runnable node-web
+    toy stack). Keeping it on the Constraints keeps the stack swappable without touching the factory."""
+    from . import service
+    return (service.get_constraints(conn, pid)['constraints'].get('build_preset') or 'node-web').strip() or 'node-web'
 
 def readiness(conn, pid: str) -> dict:
     # Pared-down approval: the factory builds from the latest draft of each stage - it does not require
@@ -284,6 +328,7 @@ def run(pid: str) -> dict:
         if not gate['ready']:
             raise ValueError('Generate the implementation specification before starting the Code Factory.')
         shared_context = project_context(conn, pid)
+        preset = _build_preset(conn, pid)
         manifest_tasks, manifest_edges, manifest_units, manifest_task_units = _tasks_from_spec(conn, pid)
         tasks = manifest_tasks
     if not tasks:
@@ -293,7 +338,8 @@ def run(pid: str) -> dict:
     if (root / '.git').exists():
         head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=root, capture_output=True, text=True).stdout.strip()
     else:
-        head = scaffold_and_commit(root, p['system_name'])
+        head = scaffold_and_commit(root, p['system_name'], preset)
+    suite = suite_test_command(root, preset)
 
     os.environ['FACTORY_DATA_DIR'] = str(factory_data_dir(pid))
     factory_db.init()
@@ -330,7 +376,7 @@ def run(pid: str) -> dict:
     cfg = factory_config.Config(cfg_data, factory_config.DEFAULT_PATH)
 
     _prepare_from_manifest(tasks, manifest_edges, manifest_units, manifest_task_units)
-    results = asyncio.run(scheduler.run_ready_tasks(cfg, root, head, build_command=None, test_command=None, max_parallel=2))
+    results = asyncio.run(scheduler.run_ready_tasks(cfg, root, head, build_command=None, test_command=suite, max_parallel=2))
     show_merged_code(root)
     return {task_id: verdict.result for task_id, verdict in results.items()}
 

@@ -1393,6 +1393,11 @@ export interface components {
          */
         Constraints: {
             /**
+             * Build Preset
+             * @default node-web
+             */
+            build_preset: string;
+            /**
              * Frontend
              * @default
              */

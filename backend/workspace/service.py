@@ -6,18 +6,19 @@ from .quality import check
 # Default stack for toy/demo projects. A real deployment edits this to the Azure stack; the pipeline
 # reads whatever is stored and never hard-codes a stack of its own.
 DEFAULT_CONSTRAINTS={
- 'frontend':'React with Next.js (App Router), TypeScript, Server Components by default, client components only where interactivity needs them.',
- 'backend':'Next.js route handlers (app/api/*) in TypeScript; shared business logic in lib/.',
- 'database':'PostgreSQL, accessed through a thin typed data layer (no heavyweight ORM); schema in SQL migrations under db/.',
- 'hosting':'Local Docker Compose for demos (app + postgres); single-region cloud container for production.',
- 'auth':'Email + password with server-side sessions (httpOnly cookie); roles: Customer and Staff.',
- 'language':'TypeScript everywhere; ES modules; Node.js 20+.',
- 'api_style':'REST under /api with JSON request/response; validate input at the boundary; return typed errors.',
- 'testing':'Unit tests with node:test; put tests next to the code or under tests/. Keep tests runnable without external services (use fixtures/in-memory where practical).',
- 'key_libraries':'Keep dependencies minimal: Next.js + React; the postgres client (pg); zod for input validation. Avoid adding others without a reason.',
- 'infrastructure':'Dockerfile + docker-compose.yml at the repo root; environment via .env (DATABASE_URL, SESSION_SECRET). No cloud-specific services in the toy stack.',
- 'conventions':'Clear folder layout (app/, lib/, db/, tests/); small modules; descriptive names; handle errors explicitly; no secrets in code.',
- 'notes':'Toy demo stack - swap these fields for your real stack (e.g. Azure Static Web Apps + Functions + Azure SQL + Entra ID) and the whole pipeline follows.',
+ 'build_preset':'node-web',
+ 'frontend':'Plain HTML/CSS and vanilla JavaScript (ES modules) under public/. One module per feature in public/features/*.js - they are auto-loaded, so features never edit the same file. No framework, no build step.',
+ 'backend':'Node.js built-in http server (server.js). One feature per routes/*.js file (auto-loaded), each default-exporting register(router, store). No web framework.',
+ 'database':'No external database: an in-memory / JSON-file store (lib/store.js) via store.collection(name) with insert/all/get/update/remove. Everything runs with no DB server.',
+ 'hosting':'`node server.js` locally; no container or cloud service needed for the toy stack.',
+ 'auth':'Simple server-side sessions in the store (no external identity provider); roles as the spec requires.',
+ 'language':'JavaScript, ES modules (import/export), Node.js 22+. NOT TypeScript - no compile/build step and no type-stripping.',
+ 'api_style':'REST under /api with JSON request/response; validate input in the route; return clear JSON errors.',
+ 'testing':'node:test only (`node --test`), using the scaffold\'s app.inject(method, path, body) to exercise routes in-memory without a network port. Tests run with NO npm install, no network and no database.',
+ 'key_libraries':'NONE - Node.js standard library only. Do not add npm dependencies (there is no npm install in the build sandbox).',
+ 'infrastructure':'No Dockerfile or cloud config needed. The runnable node-web scaffold (server.js, lib/, public/, routes/, tests/) is already in the repo; add features to it.',
+ 'conventions':'Add each feature as its own routes/<feature>.js + public/features/<feature>.js (+ a tests/<feature>.test.js); do not edit server.js or lib/*. Small modules, descriptive names, explicit error handling, no secrets in code.',
+ 'notes':'Runnable toy stack chosen so the Code Factory can actually build AND test the app in its sandbox (zero dependencies, node --test). Swap these fields - and set build_preset to "custom" - for a real stack (e.g. React/Next/Postgres, or Azure) when you move beyond the sandbox.',
 }
 
 def get_constraints(conn,pid):

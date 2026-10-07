@@ -28,15 +28,17 @@ def test_default_toy_stack_seeded_on_first_read(client, project):
     body = r.json()
     assert body['version'] == 1
     c = body['constraints']
-    # Default toy stack is React/Next/Postgres so demos run without configuration.
-    assert 'Next' in c['frontend'] and 'React' in c['frontend']
-    assert 'PostgreSQL' in c['database']
+    # Default toy stack is the runnable zero-dependency node-web stack so the factory can build AND test
+    # it in its sandbox (no npm install, no database).
+    assert c['build_preset'] == 'node-web'
+    assert 'vanilla JavaScript' in c['frontend']
+    assert 'in-memory' in c['database'] and 'no external database' in c['database'].lower()
 
 
 def test_constraints_appear_in_context(client, project):
     ctx = client.get(f'/api/projects/{project["id"]}/context').json()
     assert ctx['constraints'] is not None
-    assert 'PostgreSQL' in ctx['constraints']['constraints']['database']
+    assert ctx['constraints']['constraints']['build_preset'] == 'node-web'
 
 
 def test_edit_bumps_version_and_marks_artifacts_stale(client, project):
@@ -73,4 +75,4 @@ def test_factory_project_context_includes_stack(client, project):
     with db.connect() as conn:
         text = code_factory.project_context(conn, project['id'])
     assert 'Tech stack constraints' in text
-    assert 'PostgreSQL' in text
+    assert 'in-memory' in text

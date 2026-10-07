@@ -232,6 +232,7 @@ class Constraints(Model):
     Structured fields cover what every stack needs; notes carries stack-specific detail no field
     captures. One document per project, versioned on edit. Toy demos use React/Next/Postgres; a real
     deployment swaps in the Azure stack without touching the pipeline."""
+    build_preset: str = 'node-web'  # which runnable scaffold the Code Factory builds into ('node-web' | 'custom')
     frontend: str = ''
     backend: str = ''
     database: str = ''

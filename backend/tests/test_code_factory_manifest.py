@@ -88,6 +88,36 @@ def test_prepare_writes_every_concern_task_and_the_whole_repo_unit(client, proje
     assert set(units_saved) == {'unit:app'}
 
 
+def test_node_web_preset_scaffolds_a_runnable_repo_with_a_real_test_gate(tmp_path):
+    # Path A: the default node-web preset drops a runnable zero-dependency Node app into the repo so tasks
+    # add feature slices to something that already works, and the test gate is a real `node --test` run.
+    import shutil
+    root = tmp_path / 'repo'
+    head = code_factory.scaffold_and_commit(root, 'Scoops Ice Cream Shop', 'node-web')
+    assert head and (root / 'server.js').exists() and (root / 'package.json').exists()
+    assert (root / 'routes').is_dir() and (root / 'public' / 'features').is_dir()  # per-feature folders
+    assert '"node --test"' in (root / 'package.json').read_text()
+    # The gate command is only offered when the runtime is actually present.
+    expected = 'node --test' if shutil.which('node') else None
+    assert code_factory.suite_test_command(root, 'node-web') == expected
+    # A custom preset keeps the empty-repo behaviour and no fixed suite command.
+    custom = tmp_path / 'custom'
+    code_factory.scaffold_and_commit(custom, 'X', 'custom')
+    assert not (custom / 'server.js').exists()
+    assert code_factory.suite_test_command(custom, 'custom') is None
+
+
+def test_build_preset_comes_from_the_constraints(client, project):
+    with db.connect() as c:
+        assert code_factory._build_preset(c, project['id']) == 'node-web'
+    prefix = f'/api/projects/{project["id"]}'
+    base = client.get(prefix + '/constraints').json()
+    client.put(prefix + '/constraints', json={'base_version': base['version'],
+                                               'constraints': {**base['constraints'], 'build_preset': 'custom'}})
+    with db.connect() as c:
+        assert code_factory._build_preset(c, project['id']) == 'custom'
+
+
 def test_project_context_shares_stack_spec_and_binding_decisions(client, project):
     # Every factory role shares the same stack constraints, the spec summary and the binding decisions,
     # so independent agents start from the same stack rather than each picking its own.
@@ -99,5 +129,5 @@ def test_project_context_shares_stack_spec_and_binding_decisions(client, project
         shared = code_factory.project_context(c, project['id'])
     assert shared.startswith('PROJECT CONTEXT')
     assert 'node --test' in shared and 'no network access' in shared
-    assert 'Tech stack constraints' in shared and 'PostgreSQL' in shared
+    assert 'Tech stack constraints' in shared and 'in-memory' in shared
     assert 'data.retention_period: 10 years' in shared

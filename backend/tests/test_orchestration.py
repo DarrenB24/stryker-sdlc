@@ -594,7 +594,7 @@ def test_questioning_reads_evidence_and_constraints_and_sanitizes_diagrams(clien
     client.post(prefix+'/orchestrations/questioning');drain(agents)
     call=next(p for kind,p in agents.calls if kind=='run_stage' and p['stage']=='questioning')
     assert call['evidence'] and 'questions_and_answers' in call
-    assert 'PostgreSQL' in call['constraints']['database']  # the stack constraints reach the stage
+    assert call['constraints']['build_preset']=='node-web'  # the stack constraints reach the stage
     diagram='flowchart TD\n  A[App Service: web (HTTPS)] --> B'
     monkeypatch.setattr(ai,'structured',lambda task,data,model,deployment='':{'draft':{'title':'Spec','summary':'s','diagram':diagram},'proposed_decisions':[],'applied_decisions':[]})
     assert 'A["App Service: web (HTTPS)"]' in ai.generate('run_stage',{'stage':'questioning','urs':{}})['draft']['diagram']
