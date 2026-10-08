@@ -386,7 +386,12 @@ def stories(payload):
     asked = {q["question"] for q in payload.get("questions_and_answers", [])}
     return {"title": "User stories", "summary": "Three features: submitting and tracking requests, assigning approvers, and deciding requests. Each epic is built as one vertical slice.",
             "sections": [], "items": items, "assumptions": ["Fictional demonstration content."],
-            "open_issues": [] if STORY_ISSUE in asked else [STORY_ISSUE], "diagram": "", "terraform": ""}
+            "open_issues": [], "diagram": "", "terraform": "",
+            # What the story writer can't settle comes back to grill-down as a question with options (flow.store_stories).
+            "questions": [] if STORY_ISSUE in asked else [{"topic": "process.decision_notification", "question": STORY_ISSUE, "rationale": "",
+                "options": [{"label": "Yes, by email", "description": "Requesters get an email when their request is approved or rejected."},
+                            {"label": "No notification", "description": "Requesters check the status themselves."}],
+                "recommended": "Yes, by email", "impact": "medium"}]}
 
 
 def build_tasks(payload):

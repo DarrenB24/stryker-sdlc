@@ -224,3 +224,55 @@ def test_build_plans_tasks_runs_the_factory_and_previews_a_working_app(client, p
     drain()
     jobs = client.get(f'/api/projects/{pid}/context').json()['jobs']
     assert [j for j in jobs if j['kind'] == 'build'][0]['result']['planned'] is False
+
+
+def test_grill_down_can_be_run_again_after_a_change_and_an_answer_revised(client, project):
+    pid = project['id']
+    client.post(f'/api/projects/{pid}/grill', json={})
+    drain()
+    flow_state = lambda: client.get(f'/api/projects/{pid}/context').json()['flow']
+    assert flow_state()['grill_round'] >= 1 and not flow_state()['grill_stale']
+    # Changing the constraints after a round offers to grill again; restarting starts a new pass at round 1.
+    view = client.get(f'/api/projects/{pid}/constraints').json()
+    assert client.put(f'/api/projects/{pid}/constraints', json={**view['effective'], 'other': 'Runs on the hospital intranet only.'}).status_code == 200
+    assert flow_state()['grill_stale']
+    client.post(f'/api/projects/{pid}/grill', json={'restart': True})
+    assert flow_state()['grill_round'] == 1 and not flow_state()['grill_stale']
+    drain()
+    # Changing an answered question's answer updates its decision and never starts another round on its own.
+    q = next(x for x in grill_questions(client, pid, 'open'))
+    assert client.post(f'/api/projects/{pid}/answers', json={'question_id': q['id'], 'answer': 'First answer'}).status_code == 200
+    jobs = lambda: [j for j in client.get(f'/api/projects/{pid}/context').json()['jobs'] if j['kind'] == 'grill']
+    before = len(jobs())
+    for other in grill_questions(client, pid, 'open'):
+        client.post(f'/api/projects/{pid}/answers', json={'question_id': other['id'], 'answer': other['recommended'] or 'Yes'})
+    drain()
+    started = len(jobs())
+    r = client.post(f'/api/projects/{pid}/answers', json={'question_id': q['id'], 'answer': 'Second answer'})
+    assert r.status_code == 200 and r.json()['next_round'] is False and len(jobs()) == started >= before
+    decisions = [d for d in client.get(f'/api/projects/{pid}/context').json()['decisions'] if d['question'] == q['question'] and d['status'] in ('decided', 'approved')]
+    assert [d['statement'] for d in decisions] == ['Second answer']
+    assert flow_state()['grill_answered_at']
+
+
+def test_asking_for_more_questions_after_the_last_round_starts_a_new_pass(client, project):
+    pid = project['id']
+    with db.connect() as c:
+        flow.set_flow(c, pid, grill_round=flow.MAX_GRILL_ROUNDS, grill_done=True)
+        flow.start_grill(c, pid)
+        assert flow.flow_state(db.project(c, pid)).grill_round == 1
+
+
+def test_saving_constraints_never_overwrites_a_newer_save(client, project):
+    pid = project['id']
+    view = client.get(f'/api/projects/{pid}/constraints').json()
+    assert view['hash'] == '' and client.put(f'/api/projects/{pid}/constraints?base_hash=', json=view['effective']).status_code == 200
+    loaded = client.get(f'/api/projects/{pid}/constraints').json()
+    # Meanwhile an accepted change from the code saves new constraints...
+    with db.connect() as c:
+        flow.save_constraints(c, pid, flow.Constraints.model_validate({**loaded['constraints'], 'data_storage': 'PostgreSQL'}))
+    # ...so the page that loaded the older ones is refused instead of reverting it.
+    r = client.put(f'/api/projects/{pid}/constraints?base_hash={loaded["hash"]}', json={**loaded['constraints'], 'other': 'x'})
+    assert r.status_code == 409 and 'changed since you opened them' in r.json()['detail']
+    assert client.get(f'/api/projects/{pid}/constraints').json()['constraints']['data_storage'] == 'PostgreSQL'
+    assert client.get(f'/api/projects/{pid}/context').json()['flow']['constraints_saved_at']

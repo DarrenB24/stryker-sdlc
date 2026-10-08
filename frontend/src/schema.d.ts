@@ -618,7 +618,11 @@ export interface paths {
         };
         /** Get Constraints */
         get: operations["get_constraints_api_projects__pid__constraints_get"];
-        /** Put Constraints */
+        /**
+         * Put Constraints
+         * @description base_hash is the hash the page loaded: a save never silently reverts constraints changed meanwhile, for
+         *     example by an accepted change from the code.
+         */
         put: operations["put_constraints_api_projects__pid__constraints_put"];
         post?: never;
         delete?: never;
@@ -1523,6 +1527,11 @@ export interface components {
              * @default true
              */
             reviewed: boolean;
+            /**
+             * Created At
+             * @default
+             */
+            created_at: string;
         };
         /** Attachment */
         Attachment: {
@@ -1765,6 +1774,11 @@ export interface components {
             presets: {
                 [key: string]: components["schemas"]["Constraints"];
             };
+            /**
+             * Hash
+             * @default
+             */
+            hash: string;
         };
         /** ContextView */
         ContextView: {
@@ -2318,6 +2332,31 @@ export interface components {
              * @default false
              */
             grill_done: boolean;
+            /**
+             * Grill Urs Revision
+             * @default 0
+             */
+            grill_urs_revision: number;
+            /**
+             * Grill Constraints Hash
+             * @default
+             */
+            grill_constraints_hash: string;
+            /**
+             * Grill Answered At
+             * @default
+             */
+            grill_answered_at: string;
+            /**
+             * Constraints Saved At
+             * @default
+             */
+            constraints_saved_at: string;
+            /**
+             * Grill Stale
+             * @default false
+             */
+            grill_stale: boolean;
         };
         /** GateFixView */
         GateFixView: {
@@ -4497,7 +4536,9 @@ export interface operations {
     };
     put_constraints_api_projects__pid__constraints_put: {
         parameters: {
-            query?: never;
+            query?: {
+                base_hash?: string | null;
+            };
             header?: never;
             path: {
                 pid: string;

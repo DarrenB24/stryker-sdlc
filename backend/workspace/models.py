@@ -511,6 +511,12 @@ class FlowState(Model):
     model_config = ConfigDict(extra='ignore')
     grill_round: int = 0
     grill_done: bool = False
+    # What the latest grill-down pass was asked from, so the page can offer to grill again after either changes.
+    grill_urs_revision: int = 0
+    grill_constraints_hash: str = ''
+    grill_answered_at: str = ''  # the last grill-down answer, so stories written before it can be updated
+    constraints_saved_at: str = ''  # so the Stories and Build pages can say the constraints changed after them
+    grill_stale: bool = False  # set by flow.flow_view for the page, not stored
 
 class GrillQuestion(Question):
     # Topics of answered questions this one builds on: its prerequisites in the design tree (the grill-me skill's frontier).
@@ -538,6 +544,7 @@ class ConstraintsView(Model):
     constraints: Constraints | None
     effective: Constraints
     presets: dict[str, Constraints]
+    hash: str = ''  # of the saved constraints: PUT /constraints?base_hash= refuses to overwrite a newer save
 
 class ProjectView(Model):
     model_config = ConfigDict(extra="ignore")
@@ -622,6 +629,7 @@ class ArtifactView(RecordView):
     status: str
     stale: bool
     reviewed: bool = True
+    created_at: str = ''  # the guided flow compares it with when the constraints or grill-down answers last changed
 
 class RevisionSummary(Model):
     revision: int

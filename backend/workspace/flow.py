@@ -12,7 +12,7 @@ constraints / architecture spec feeding all three.
 - Stories and build tasks are accepted automatically: on this path the user steers by answering
   questions and editing in place, not by approving each artifact.
 """
-import hashlib
+import hashlib, json
 from . import db, service, ontology
 from .models import Constraints, FlowState
 
@@ -75,7 +75,12 @@ def effective_constraints(project: dict) -> Constraints:
 def save_constraints(conn, pid: str, value: Constraints) -> dict:
     db.project(conn, pid)
     conn.execute('UPDATE projects SET constraints=?,updated_at=? WHERE id=?', (db.dump(value.model_dump()), db.now(), pid))
+    set_flow(conn, pid, constraints_saved_at=db.now())
     return db.project(conn, pid)
+
+
+def constraints_hash(c: Constraints | None) -> str:
+    return hashlib.sha256(json.dumps(c.model_dump(), sort_keys=True).encode()).hexdigest()[:16] if c else ''
 
 
 def constraints_text(c: Constraints) -> str:
@@ -89,6 +94,15 @@ def scaffold_contract(c: Constraints) -> str:
 
 def flow_state(project: dict) -> FlowState:
     return FlowState.model_validate(project.get('flow') or {})
+
+
+def flow_view(project: dict) -> FlowState:
+    """The flow state for the pages: grill_stale when the functional spec or the constraints changed after the
+    latest grill-down pass was asked."""
+    state = flow_state(project)
+    stale = bool(state.grill_urs_revision) and (state.grill_urs_revision != project['revision']
+                                                or state.grill_constraints_hash != constraints_hash(effective_constraints(project)))
+    return state.model_copy(update={'grill_stale': stale})
 
 
 def set_flow(conn, pid: str, **changes) -> FlowState:
@@ -123,9 +137,12 @@ def _context_payload(conn, pid: str) -> dict:
 def start_grill(conn, pid: str, restart: bool = False) -> str:
     """Queue the next grill-down round. restart=True starts over at round 1 (for example after the
     URS or the constraints changed); answered questions stay answered and are never asked again."""
-    state = flow_state(db.project(conn, pid))
-    round_ = 1 if restart else state.grill_round + 1
-    set_flow(conn, pid, grill_round=round_, grill_done=False)
+    project = db.project(conn, pid)
+    state = flow_state(project)
+    # Past the last round, asking for more questions starts a new pass rather than 'round 7 of at most 6'.
+    round_ = 1 if restart or state.grill_round >= MAX_GRILL_ROUNDS else state.grill_round + 1
+    set_flow(conn, pid, grill_round=round_, grill_done=False, grill_urs_revision=project['revision'],
+             grill_constraints_hash=constraints_hash(effective_constraints(project)))
     payload = {**_context_payload(conn, pid), 'round': round_, 'max_rounds': MAX_GRILL_ROUNDS}
     return db.enqueue(conn, pid, 'grill', payload, dedup_key='grill')
 

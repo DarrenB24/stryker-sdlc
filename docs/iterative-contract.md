@@ -61,6 +61,12 @@ The grill-down follows Matt Pocock's `grill-me` / `grilling` Claude Code skills 
 - **Facts versus decisions:** finding facts is the AI's job, so it never asks what the spec, the constraints or an earlier answer already settles. The decisions are the user's.
 - **Each answer** becomes a binding user decision in the decision register. An answer is not a URS edit, so nothing downstream goes stale.
 - **Rounds continue on their own:** answering the last question of a round starts the next one, until the frontier is empty. **That's enough** skips the rest.
+- **Going round again:**
+  - When the functional spec or the constraints change after a round, the page offers **Grill again**, which starts a new pass at round 1. Answered questions are never asked again.
+  - **Ask more questions** after the last round also starts a new pass.
+  - **Change answer** on any earlier turn updates its decision.
+  - A round that fails shows its error, with **Try this round again** or **Stop here**.
+  - Stories written before the latest answer offer **Update user stories**.
 
 Iteration in both directions:
 
@@ -69,7 +75,7 @@ Iteration in both directions:
 
 ## 4. User stories
 
-Epics and stories with Given/When/Then acceptance criteria are written from the spec, the constraints and the answers. They are accepted as they are produced, and the user edits them in place.
+Epics and stories with Given/When/Then acceptance criteria are written from the spec, the constraints and the answers. They are accepted as they are produced, and the user edits them in place. What the story writer can't settle comes back to the grill-down as questions with options and the default it chose as the recommended answer. When the constraints change after the stories or the build plan were written, the Stories and Build pages say so; what to regenerate stays the user's call. The stories download as `STORIES.md`, and the functional spec as `URS.md` from its export menu.
 
 ## 5. Contract (optional)
 

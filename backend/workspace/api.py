@@ -93,7 +93,7 @@ def get_context(pid:str):
             message['citations']=db.decode(message['citations']);message['context']=db.decode(message.get('context')) if message.get('context') else {}
         return {'sources':sources,'evidence':rows('evidence'),'questions':question_rows(c,pid),'findings':service.all_findings(c,pid),'waived_findings':service.all_findings(c,pid,waived=True),'proposals':proposals,'artifacts':artifacts,'jobs':[db.job_view(r) for r in c.execute('SELECT * FROM jobs WHERE project_id=? ORDER BY created_at DESC LIMIT 30',(pid,))],'revisions':[dict(r) for r in c.execute('SELECT revision,rationale,created_at FROM revisions WHERE project_id=? ORDER BY revision DESC',(pid,))],'chat_messages':messages,
                 'decisions':ontology.list_decisions(c,pid),'runs':orchestrator.list_runs(c,pid),'readiness':orchestrator.readiness(c,pid),
-                'flow':p.get('flow') or {},'constraints':p.get('constraints'),
+                'flow':flow.flow_view(p),'constraints':p.get('constraints'),
                 'contract':contract.state(c,pid),'change_proposals':contract.change_proposals(c,pid)}
 
 def question_rows(c,pid):
@@ -226,7 +226,9 @@ def answer(pid:str,value:AnswerInput):
             # Grill-down answers steer stories and code through the decision register; they are not a URS
             # edit, so no revision bump (that would mark the user stories stale mid-flow). The last
             # answer of a round starts the next round.
-            next_round=flow.after_answer(c,pid,dict(q))
+            # Changing an earlier answer updates its decision; only answering an open question can finish a round.
+            next_round=flow.after_answer(c,pid,dict(q)) if q['status']=='open' else ''
+            flow.set_flow(c,pid,grill_answered_at=db.now())
             orchestrator.release_gates(c,pid)
             return {'status':value.status,'decision':decision['ref'] if decision else '','drafting':False,'redraft_busy':False,'next_round':bool(next_round)}
         # A plain URS discovery question (origin='') has no run/gate to continue - fold the answer
@@ -401,11 +403,16 @@ def code_factory_resolve_human_item(pid: str, task_id: str, value: HumanAnswerIn
 def get_constraints(pid:str):
     with db.connect() as c:
         p=db.project(c,pid)
-    return {'constraints':flow.constraints_of(p),'effective':flow.effective_constraints(p),'presets':flow.PRESETS}
+    return {'constraints':flow.constraints_of(p),'effective':flow.effective_constraints(p),'presets':flow.PRESETS,'hash':flow.constraints_hash(flow.constraints_of(p))}
 
 @app.put('/api/projects/{pid}/constraints',response_model=ProjectView)
-def put_constraints(pid:str,value:Constraints):
-    with db.connect() as c:return flow.save_constraints(c,pid,value)
+def put_constraints(pid:str,value:Constraints,base_hash:str|None=None):
+    """base_hash is the hash the page loaded: a save never silently reverts constraints changed meanwhile, for
+    example by an accepted change from the code."""
+    with db.connect() as c:
+        if base_hash is not None and base_hash!=flow.constraints_hash(flow.constraints_of(db.project(c,pid))):
+            raise ValueError('The constraints changed since you opened them, for example by an accepted change from the code. Reload to see them before saving.')
+        return flow.save_constraints(c,pid,value)
 
 @app.post('/api/projects/{pid}/grill')
 def grill(pid:str,value:GrillInput):
