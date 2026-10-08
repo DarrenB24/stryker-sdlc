@@ -1,9 +1,9 @@
 ---
 name: grill-down
-description: Grill the user relentlessly about a spec, plan or contract until you reach a shared understanding, then write what was agreed back to its Markdown. Use when the user wants to stress-test their thinking, agree a URS, user stories, tech stack, architecture or docs/CONTRACT.md, or says "grill me" or any other "grill" phrase.
+description: Grill the user relentlessly about a spec, plan or contract until you reach a shared understanding, then write what was agreed where it will be used - into the spec or plan file, or, for the app's contract, as a summary to paste into the app. Use when the user wants to stress-test their thinking, agree a URS, user stories, tech stack, architecture or docs/CONTRACT.md, or says "grill me" or any other "grill" phrase.
 ---
 
-Based on Matt Pocock's `grill-me` / `grilling` skills, adapted to this repository's contract documents (docs/iterative-contract.md). The workspace's Contract page runs the same interview.
+Based on Matt Pocock's `grill-me` / `grilling` skills, adapted to this repository's contract documents (docs/iterative-contract.md). The app's Grill-down page runs the same interview.
 
 Interview the user relentlessly until you reach a shared understanding. Map what you are grilling as a **design tree**: every decision branches into the decisions that hang off it.
 
@@ -11,9 +11,11 @@ Interview the user relentlessly until you reach a shared understanding. Map what
 
 Use what the user names. Otherwise use the first of these that exists:
 
-1. `docs/CONTRACT.md`
-2. `docs/ARCHITECTURE.md`
+1. `docs/CONTRACT.md` and `docs/ARCHITECTURE.md`
+2. the spec or plan file in the repository
 3. the spec or plan in the conversation
+
+`docs/CONTRACT.md` and `docs/ARCHITECTURE.md` are **the app's contract**: the app commits them to the Code Factory's repository from what is saved on its pages, and you can also download them from its Contract and Constraints pages. You can recognize them by their first heading, `# Contract: <system>` or `# Constraints & architecture`. Grill them, but never edit them (see Done).
 
 The tree usually runs in this order, each part depending on the ones before it:
 
@@ -56,11 +58,23 @@ If a question depends on another question that is still open in the same round, 
 
 The session is done when the frontier is empty: every branch of the design tree visited, nothing silently assumed.
 
-Do not act on it until the user confirms you have reached a shared understanding. Then:
+Do not act on it until the user confirms you have reached a shared understanding. Then write what was agreed where it will be used.
 
-1. Write what was agreed back to the Markdown it came from: `docs/CONTRACT.md` and `docs/ARCHITECTURE.md`, or the spec file.
+**A spec or plan file** (in the repository, or saved where the user says):
+
+1. Edit the file in place.
    - Keep the existing headings.
    - Keep the architecture as a Mermaid `flowchart` with every label in double quotes.
    - Show the user the diff.
 2. List what the agreement changes in code that already exists.
-3. List what must go back to the workspace (the URS, the user stories or the constraints) so its contract can be signed again.
+
+**The app's contract.** Don't edit `docs/CONTRACT.md` or `docs/ARCHITECTURE.md`: the app writes them again on the next build and never reads them back, so an edit there is lost. The app's own pages are the source. Instead:
+
+1. Write a short **Agreed changes** summary in your reply, one fenced block per place it goes, so each can be pasted as it is:
+   - **Functional spec page, in its chat:** changes to scope, requirements and acceptance criteria. Start with "Update the functional spec with what we agreed. Change only what these answers settle." then list the answers as bullets.
+   - **Constraints page:** the new text for each field that changes (Technology stack, Frontend, Data storage, Authentication, Deployment, Compliance / regulatory, Coding standards, Other constraints), and the whole revised architecture diagram as a Mermaid `flowchart` with every label in double quotes.
+   - **User stories page, in its "Ask the AI to change the stories" box:** story and acceptance criteria changes, one instruction each.
+
+   Leave out any place with no changes.
+2. Tell the user plainly: nothing is saved in the app yet. They paste each block into the page it names and save or accept the result there. A signed contract then goes out of date until they sign it again on the Contract page. The next build commits the new `docs/ARCHITECTURE.md`, and the new `docs/CONTRACT.md` once the contract is signed again.
+3. List what the agreement changes in code that already exists.

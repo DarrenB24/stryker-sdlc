@@ -33,7 +33,7 @@ There were three separate causes, found by reproducing a run with a fictional pr
 
 - **New [backend/factory/review_policy.py](../backend/factory/review_policy.py).** Every finding
   now has a `severity`: `blocking` or `advisory`.
-- **Mode is set in config.** `configs/default.json` → `review_policy.mode`:
+- **Mode is set in config.** `backend/factory/configs/default.json` → `review_policy.mode`:
   - `"functional"` (the new default): a task fails only on blocking findings.
   - `"strict"`: every finding fails the task, exactly as before. This is also what you get if
     `review_policy` is missing from the config.
@@ -89,6 +89,9 @@ merged (`scheduler.py`, `launch()`).
 - **Switching the factory to Claude.** Start the app with `SDLC_FACTORY_BACKEND=claude-cli`
   (and optionally `SDLC_FACTORY_MODEL=sonnet`) and the app's Code Factory uses the Claude CLI
   instead of Azure.
+
+  *Since then (7 Oct):* this is the default. `pnpm dev` runs the Code Factory on the Claude CLI,
+  with Sonnet, whenever `.env` has no Azure key, and `pnpm dev:claude` forces it.
 - **Task details.** Each task shows "Blocked by: …" when it fails and "N advisory notes" (hover
   to read). `GET …/code-factory/status` now returns `blocking` and `advisory` lists per task.
 - **"Open in VS Code" works.** It falls back to the VS Code app's own `code` CLI. It also
@@ -119,7 +122,7 @@ merged (`scheduler.py`, `launch()`).
 ## What this changes for your branch
 
 - **Merging this switches the factory to functional review.** Set `review_policy.mode` to
-  `"strict"` in `configs/default.json` if your work needs the old behaviour.
+  `"strict"` in `backend/factory/configs/default.json` if your work needs the old behaviour.
 - **Tests that build their own config without `review_policy` get strict mode.** Tests that
   load `default.json` get functional mode. One existing test was pinned to strict for this
   reason.
@@ -176,6 +179,13 @@ what broke.
 
   The checker flagged some of this as advisory, so it merged. **Next step:** add a real test
   command (`npm install` then `node --test`) so failing tests block a task.
+
+  *Since then (7 Oct):* fixed. The planner names a test command for each task, the test
+  author's files run even when it names none, and a test that already passes before the change
+  is flagged. On the Node web app preset the whole suite (`node --test`) gates every task. See
+  "Fixed: the generated tests were never run" in
+  [backend/factory/TODO.md](../backend/factory/TODO.md), which tracks the factory's open items,
+  including the two gaps below.
 - **Functional mode loosens the build plan's rules.** A new dependency no longer blocks, and
   the checker's judgement calls are advisory. Switch back to `strict` before relying on factory
   output for anything regulated.
