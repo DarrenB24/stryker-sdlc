@@ -43,7 +43,7 @@ def _expected_groups(items):
         groups[concern].append(it)
     rank = {c: i for i, c in enumerate(['architecture', 'data', 'process', 'integration', 'users_roles',
                                         'security', 'audit_compliance', 'performance', 'reliability',
-                                        'operations', 'usability', 'verification', 'delivery'])}
+                                        'operations', 'usability', 'interface', 'verification', 'delivery'])}
     spec_pos = {c: i for i, c in enumerate(order)}
     order = sorted(order, key=lambda c: (rank.get(c, len(rank)), spec_pos[c]))
     return order, groups

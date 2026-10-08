@@ -31,7 +31,7 @@ MODEL_TASKS=('analyst','run_stage','critic')
 # a simple app needs and drops the two that flood a toy spec with non-functional TRs (audit trails,
 # session timeouts, perf/reliability/ops/usability/verification) - fewer TRs, fewer concern groups, fewer
 # Code Factory tasks. 'full' runs everything for a real, regulated system.
-RIGOR_ANALYSTS={'lite':['functional','integration','architecture']}
+RIGOR_ANALYSTS={'lite':['functional','integration','architecture','interface']}
 
 def enabled_analysts(conn,pid):
     """The analyst roles allowed for this project, per its Constraints `rigor` (default full)."""

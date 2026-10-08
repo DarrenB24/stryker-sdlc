@@ -25,6 +25,7 @@ CONCERN_INFO={
  'reliability':{'label':'Availability and recovery','owner':'analyst:quality_operations','checklist':['What availability is required, and during which hours?','What are the backup, restore, recovery point and recovery time expectations?','How are errors surfaced and recovered?']},
  'operations':{'label':'Operations and deployment','owner':'analyst:quality_operations','checklist':['Which environments exist, and how are releases promoted?','What is logged and monitored, and who is alerted?','Who supports the system, and how are incidents handled?']},
  'usability':{'label':'Usability and accessibility','owner':'analyst:quality_operations','checklist':['Which devices, browsers and languages must be supported?','Which accessibility standard applies?']},
+ 'interface':{'label':'User interface and experience','owner':'analyst:interface','checklist':['Which screens or pages does each role see, and how do they navigate between them?','For each screen, what is shown and what can the user do (lists, detail views, forms, their fields and buttons)?','What are the empty, loading and error states, and what feedback follows each action?']},
  'architecture':{'label':'Architecture and technology','owner':'analyst:architecture','checklist':['Which components exist, and how do they communicate?','How do the chosen stack technologies (from the constraints) fit together?']},
  'verification':{'label':'Verification','owner':'analyst:quality_operations','checklist':['Which test levels and environments are required?','Which requirements need formal verification evidence?']},
  'delivery':{'label':'Delivery and planning','owner':'analyst:functional','checklist':['How is work sliced and prioritized into releases?','Which dependencies constrain the order of work?']},
@@ -40,6 +41,7 @@ ANALYST_ROLES={
  'integration':{'label':'integration analyst','section':'Integrations and interfaces','concerns':['integration']},
  'security_compliance':{'label':'security and compliance analyst','section':'Security, audit trail and compliance','concerns':['security','audit_compliance']},
  'quality_operations':{'label':'quality and operations analyst','section':'Quality attributes and operations','concerns':['performance','reliability','operations','usability','verification']},
+ 'interface':{'label':'interface and experience analyst','section':'User interface and experience','concerns':['interface']},
  'architecture':{'label':'architecture and technology analyst','section':'Architecture and technology','concerns':['architecture']},
 }
 # Spec review panel: independent critics with distinct rubrics, run in parallel over the same snapshot.

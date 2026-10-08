@@ -188,7 +188,7 @@ class SourceInclusion(Model):
 # then builds the codebase straight from that spec via the Claude CLI - there is no separate epic plan.
 STAGES = ['questioning','implementation_spec']
 # Decision ontology vocabulary (see ontology.py). Tuples keep one source for the enums used in schemas.
-CONCERNS = ('scope','users_roles','process','data','integration','security','audit_compliance','performance','reliability','operations','usability','architecture','verification','delivery')
+CONCERNS = ('scope','users_roles','process','data','integration','security','audit_compliance','performance','reliability','operations','usability','interface','architecture','verification','delivery')
 VERIFICATION_METHODS = ('test','inspection','analysis','demonstration')
 DECISION_KINDS = ('existence','ban','property','executive')
 DECISION_STATUSES = ('idea','tentative','decided','approved','challenged','rejected','superseded','obsolesced')

@@ -73,17 +73,17 @@ def test_stale_base_version_is_rejected(client, project):
 
 def test_rigor_controls_how_many_analysts_run(client, project):
     pid = project['id']; prefix = f'/api/projects/{pid}'
-    # Default is lite: only functional + integration + architecture write the spec.
+    # Default is lite: functional + integration + architecture + interface (so a simple app still gets a UI).
     preview = client.post(prefix + '/orchestrations/preview', json={'kind': 'spec'}).json()
     analysts = [n for n in preview['levels'][0]['nodes'] if n.startswith('analyst:')]
-    assert set(analysts) == {'analyst:functional', 'analyst:integration', 'analyst:architecture'}
-    assert preview['model_calls'] == 3
+    assert set(analysts) == {'analyst:functional', 'analyst:integration', 'analyst:architecture', 'analyst:interface'}
+    assert preview['model_calls'] == 4
     # Switching to full adds the security/compliance and quality/operations analysts.
     base = client.get(prefix + '/constraints').json()
     client.put(prefix + '/constraints', json={'base_version': base['version'],
                                                'constraints': {**base['constraints'], 'rigor': 'full'}})
     preview = client.post(prefix + '/orchestrations/preview', json={'kind': 'spec'}).json()
-    assert preview['model_calls'] == 5
+    assert preview['model_calls'] == 6
 
 
 def test_factory_project_context_includes_stack(client, project):

@@ -50,7 +50,7 @@ class Agents:
              'integration':[tr('Identity provider outage','If the identity provider is unavailable, then the system shall reject sign-in attempts and show a service message.',[],'integration','Every role signs in to use UR-001 to UR-003, so sign-in failures must be handled.')],
              'security_compliance':[tr('Reassignment authorization','The system shall permit reassignment only for users with the operations manager role.',['UR-002'],'security'),tr('Reassignment audit trail','When a request is reassigned, the system shall record the user, time, previous approver and new approver in the audit trail.',[],'audit_compliance','Reassignment changes a controlled record, so data integrity requires an audit trail.')],
              'quality_operations':[tr('Status page response time','While 50 users are active, the system shall load the status page within 2 seconds for 95% of requests.',['NFR-001'],'performance')],
-             'architecture':[]}[role]
+             'architecture':[]}.get(role,[])  # any other analyst (e.g. interface) contributes no TR in this fixture
         if role=='security_compliance' and previous:trs.append(tr('Idle session timeout','When a session is idle for 15 minutes, the system shall end it.',['UR-002'],'security'))
         for item in trs:item['id']=previous.get(item['title'],'')
         decisions={'integration':[decision('integration.identity_provider','integration','Which identity provider authenticates users?','Corporate identity provider over SAML',reversibility='one_way' if self.blocking_idp else 'two_way',impact='high' if self.blocking_idp else 'low')],
@@ -163,10 +163,10 @@ def test_rate_limit_defers_without_repeating_paid_work(client,project):
 def test_spec_run_parallel_analysts_merge_gate_and_refine(client,project):
     prefix=f'/api/projects/{project["id"]}';agents=Agents()
     preview=client.post(prefix+'/orchestrations/preview',json={'kind':'spec'}).json()
-    assert preview['model_calls']==5 and preview['levels'][0]['nodes'][-1]=='integrate:spec'
+    assert preview['model_calls']==6 and preview['levels'][0]['nodes'][-1]=='integrate:spec'
     started=client.post(prefix+'/runs',json={'kind':'stage','stage':'implementation_spec'}).json()
     ready=client.get('/api/scheduler/tasks',params={'project_id':project['id']}).json()
-    assert len([t for t in ready if t['kind']=='analyst'])==5  # all five analysts are claimable at once
+    assert len([t for t in ready if t['kind']=='analyst'])==6  # all six analysts are claimable at once
     drain(agents)
     context=ctx(client,project);run=context['runs'][0]
     # Nothing in a spec run comes after the merge, so an open decision is reported, not waited on.
@@ -229,7 +229,7 @@ def test_delivery_run_builds_the_spec_and_leaves_the_factory_ready(client,projec
     # A plain delivery run has no separate build stage: the codebase is built by the Code Factory from
     # the spec, so the run itself just produces the implementation specification.
     assert len(plan['levels'])==1 and plan['levels'][0]['nodes'][-1]=='integrate:spec'
-    assert plan['model_calls']==5
+    assert plan['model_calls']==6
     drain(agents)
     context=ctx(client,project);run=context['runs'][0]
     assert run['status']=='completed' and any(k=='analyst' for k,p in agents.calls)
@@ -561,7 +561,7 @@ def test_an_answer_leaves_the_spec_outdated_not_missing_and_a_requirement_edit_r
     p=client.get(prefix).json();urs=p['urs'];urs['user_requirements'][0]['description']+=' The requester is notified by email.'
     assert client.put(prefix+'/urs',json={'base_revision':p['revision'],'urs':urs,'rationale':'Notification added'}).status_code==200
     refine=client.post(prefix+'/orchestrations/preview',json={'kind':'refine'}).json()
-    assert len(refine['levels'][0]['nodes'])==6 and 'requirements changed' in refine['notes'][0]
+    assert len(refine['levels'][0]['nodes'])==7 and 'requirements changed' in refine['notes'][0]
 
 def test_writing_runs_do_not_overlap_and_an_answer_keeps_an_approved_urs_approved(client,project):
     prefix=f'/api/projects/{project["id"]}';p=client.get(prefix).json()

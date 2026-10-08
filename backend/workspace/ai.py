@@ -111,6 +111,10 @@ CONSTRAINTS_RULE=' Build strictly within the supplied CONSTRAINTS (the project t
 # Only the architecture analyst fills diagram/terraform; it owns the concrete system design within CONSTRAINTS.
 ARCHITECTURE_RULE=''' As the architecture analyst you also produce the concrete system design within the project CONSTRAINTS. Fill the diagram field with a Mermaid diagram of the proposed system/infrastructure architecture - the concrete components, services, data stores and networking boundaries and how they connect, using the CONSTRAINTS stack (frontend, backend, database, hosting, auth). Fill the terraform field with Terraform for that same architecture, using the provider the CONSTRAINTS hosting implies (default to azurerm only when hosting is Azure). Mermaid must parse: wrap every node and edge label that contains punctuation such as parentheses, colons or hyphens in double quotes, e.g. A["App Service: orh-ui (HTTPS)"] and A -->|"TDS (Private Link)"| B. Record an assumed service tier, region or technology choice CONSTRAINTS leaves open as an assumption rather than leaving diagram or terraform empty.'''
 # Orchestration fields the model does not need to see.
+# Only the interface analyst owns the user-facing experience: it turns the URS into concrete screen/
+# page requirements so the build actually produces a usable front end, not just an API.
+INTERFACE_RULE=''' As the interface and experience analyst you own the USER-FACING front end. Derive, from the URS, the concrete screens the application needs and write a technical requirement for each: which pages exist, what each role sees on them, the lists, detail views and forms (with their fields, controls and validation feedback), how the user navigates between them, and the empty/loading/error states. Build strictly within the CONSTRAINTS front-end stack and conventions (e.g. the files and module layout the CONSTRAINTS name for the UI), and have each screen use the application's own API rather than inventing a different data source. These requirements must be specific enough that an implementer builds a working interface a user can click through, with its presentation logic unit-testable.'''
+
 CONTROL_KEYS={'variant','repair_feedback','repair_attempts','role_label','checklist','run_id','baseline_id'}
 
 def context(db,pid,urs,limit=100000):
@@ -177,6 +181,7 @@ def generate_agent(kind,payload):
         checklist=' '.join(f'{concern}: '+' '.join(questions) for concern,questions in payload['checklist'].items())
         instruction=ANALYST_TASK.format(label=payload['role_label'],concerns=', '.join(payload['concerns']),checklist=checklist)
         if payload.get('role')=='architecture':instruction+=ARCHITECTURE_RULE
+        if payload.get('role')=='interface':instruction+=INTERFACE_RULE
         task,data,deployment=_steer(instruction,payload)
         result=structured(task,data,TechnicalAnalysis,deployment)
         result['diagram']=sanitize_mermaid(result.get('diagram',''))
