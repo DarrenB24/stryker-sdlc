@@ -9,7 +9,7 @@ import type {AgentProps} from './agents';
 // constraints.
 type Tab='contract'|'feedback';
 const targetNames:{[key:string]:string}={urs:'the functional spec',stories:'the user stories',constraints:'the constraints',techspec:'the technical spec',design:'the design',code:'the implementation tasks'};
-const proposalStatus:{[key:string]:[string,string]}={open:['Needs you','amber'],triaging:['Checking against the contract',''],auto_resolved:['Settled by agents','green'],accepted:['Spec updated','green'],rejected:['Spec kept',''],answered:['Answered','']};
+const proposalStatus:{[key:string]:[string,string]}={open:['Needs you','amber'],triaging:['Checking against the contract',''],auto_resolved:['Settled by agents','green'],applying:['Updating the spec','amber'],accepted:['Spec updated','green'],rejected:['Spec kept',''],answered:['Answered',''],superseded:['No longer applies','']};
 export const openChanges=(ctx:Context)=>(ctx.change_proposals||[]).filter(p=>p.status==='open').length;
 
 function Contract({ctx,prefix,busy,act,refresh,toast,go}:AgentProps&{go:(page:string)=>void}){
@@ -40,7 +40,7 @@ function Contract({ctx,prefix,busy,act,refresh,toast,go}:AgentProps&{go:(page:st
 function Feedback({ctx,prefix,busy,act,refresh,toast}:AgentProps){
  const proposals=ctx.change_proposals||[];const [notes,setNotes]=useState<{[id:string]:string}>({});
  const resolve=(p:ChangeProposal,action:'accept'|'keep_spec'|'answer')=>act(async()=>{await api(`${prefix}/change-proposals/${p.id}/resolve`,'POST',{action,note:notes[p.id]||''});await refresh();
-  toast(action==='accept'?(p.target_doc==='constraints'?'Accepted. The AI is revising the constraints; review them on Constraints.':p.target_doc==='stories'?'Accepted. The user stories are being rewritten with the change.':`Accepted. The assistant is drafting the change to ${targetNames[p.target_doc]||'the spec'} for your review.`):'Sent back to the code.')});
+  toast(action==='accept'?(p.target_doc==='constraints'?'Accepted. The AI is revising the constraints; the code continues once they are saved.':p.target_doc==='stories'?'Accepted. The user stories are being rewritten; the code continues once they are saved.':(p.target_doc||'urs')==='urs'?'Accepted. The assistant is drafting the spec edit; review it on Functional spec. The code waits until you accept it.':`Accepted. The assistant is drafting a new version of ${targetNames[p.target_doc]||'the document'} to review on its page.`):'Sent back to the code.')});
  const sync=()=>act(async()=>{const r=await api<{filed:string[]}>(prefix+'/change-proposals/sync','POST');await refresh();toast(r.filed.length?`Filed ${r.filed.length} item${r.filed.length>1?'s':''} from the code factory.`:'Nothing new is waiting in the code factory.')});
  const groups:[string,ChangeProposal[]][]=[['Needs you',proposals.filter(p=>p.status==='open')],['Being checked',proposals.filter(p=>p.status==='triaging')],['Settled by agents inside the contract',proposals.filter(p=>p.status==='auto_resolved')],['Resolved by you',proposals.filter(p=>['accepted','rejected','answered'].includes(p.status))]];
  return <section className="panel change-inbox">

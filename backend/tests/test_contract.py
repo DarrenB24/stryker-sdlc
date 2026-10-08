@@ -145,14 +145,24 @@ def test_code_feedback_is_settled_inside_the_contract_or_sent_back_to_revise_the
     inside,change=proposals['mf-TASK-002'],proposals['mf-TASK-001']
     assert inside['classification']=='inside_contract' and inside['status']=='auto_resolved'
     assert factory_task(pid,'mf-TASK-002')=={'status':'pending','human_note':inside['answer']}
+    # The agents' choice is recorded in the decision register, as the contract's change control says, and as theirs:
+    # it doesn't put the contract out of date.
+    ref=inside['resolution'].rsplit('recorded as ',1)[1].rstrip(')')
+    with db.connect() as c:settled=next(d for d in ontology.list_decisions(c,pid) if d['ref']==ref)
+    assert settled['authority']=='agent' and settled['statement']==inside['answer'] and settled['status'] in ontology.BINDING
+    assert state(client,project)['current']
     assert change['classification']=='contract_change' and change['status']=='open' and change['target_doc']=='constraints' and change['proposed_change']
     assert factory_task(pid,'mf-TASK-001')['status']=='change_request'  # waits for the user
     # Accepting it sends the change up the back-arrow: the AI revises the constraints and architecture, and the
     # task is told how to proceed.
     r=client.post(f'/api/projects/{pid}/change-proposals/{change["id"]}/resolve',json={'action':'accept'});assert r.status_code==200,r.text
-    assert client.post(f'/api/projects/{pid}/change-proposals/{change["id"]}/resolve',json={'action':'accept'}).status_code==409
-    task=factory_task(pid,'mf-TASK-001');assert task['status']=='pending' and 'The specification is being updated' in task['human_note']
+    assert r.json()['status']=='applying' and client.post(f'/api/projects/{pid}/change-proposals/{change["id"]}/resolve',json={'action':'accept'}).status_code==409
+    # The task waits until the constraints have actually changed.
+    assert factory_task(pid,'mf-TASK-001')['status']=='change_request'
     drain()
+    applied=next(p for p in client.get(f'/api/projects/{pid}/change-proposals').json() if p['id']==change['id'])
+    assert applied['status']=='accepted' and applied['resolution'].startswith('Constraints updated')
+    task=factory_task(pid,'mf-TASK-001');assert task['status']=='pending' and 'The specification was updated' in task['human_note']
     saved=client.get(f'/api/projects/{pid}/constraints').json()['constraints']
     assert 'Change from the code' in saved['other'] and 'Database the code needs' in saved['architecture']
     s=state(client,project);assert not s['current'] and 'The constraints or the architecture changed.' in s['drift']
@@ -395,3 +405,77 @@ def test_an_out_of_date_contract_shows_what_signing_again_changes_and_the_new_ve
     # A third version compares with v2's content, not with v2's own change log.
     assert client.put(f'/api/projects/{pid}/constraints',json={**view,'compliance':'None'}).status_code==200
     assert [c['section'] for c in state(client,project)['changes']]==['Constraints and architecture']
+
+def test_a_decision_made_or_changed_after_signing_puts_the_contract_out_of_date(client,project):
+    signed(client,project);pid=project['id']
+    assert state(client,project)['current']
+    with db.connect() as c:
+        ontology.create(c,pid,{'key':'data.retention_period','concern':'data','question':'How long are requests kept?','statement':'Seven years','authority':'user'},'user','decided')
+    s=state(client,project);assert not s['current'] and any('made after signing' in d for d in s['drift'])
+    # Re-signed, changing one of its decisions puts it out of date again.
+    assert client.post(f'/api/projects/{pid}/contract/sign',json={'note':'v2'}).status_code==200
+    with db.connect() as c:
+        d=next(d for d in ontology.list_decisions(c,pid) if d['key']=='data.retention_period')
+        ontology.user_action(c,pid,d['id'],'choose','Ten years','Changed by the user')
+    # Changing a binding decision supersedes it with a new one.
+    s=state(client,project)
+    assert not s['current'] and any(f'{d["ref"]} is no longer binding' in x for x in s['drift']) and any('made after signing' in x for x in s['drift'])
+
+def test_the_contract_shows_every_part_of_the_spec_it_covers_so_a_change_shows_in_the_diff(client,project):
+    signed(client,project);pid=project['id']
+    current=client.get(f'/api/projects/{pid}').json();urs=current['urs']
+    assert '### Process steps' in contract_text(client,pid) or not urs.get('process_steps')
+    urs={**urs,'process_steps':(urs.get('process_steps') or [])+['A coordinator reviews requests that wait longer than two days.'],
+         'standards_not_applicable_reason':urs.get('standards_not_applicable_reason') or ''}
+    r=client.put(f'/api/projects/{pid}/urs',json={'urs':urs,'base_revision':current['revision'],'rationale':'Add a step','approve':True});assert r.status_code==200,r.text
+    s=state(client,project)
+    assert not s['current'] and any('functional spec changed' in d for d in s['drift'])
+    added=[line for change in s['changes'] for line in change['added']]
+    assert any('A coordinator reviews requests that wait longer than two days.' in line for line in added), s['changes']
+
+def contract_text(client,pid):return client.get(f'/api/projects/{pid}/contract.md').text
+
+def test_an_accepted_spec_change_waits_for_the_users_review_of_the_edit(client,project,monkeypatch):
+    signed(client,project);pid=project['id']
+    monkeypatch.setattr(fixture_worker,'triage',lambda payload:{'classification':'contract_change','reasoning':'The spec has to change.','answer':'Build to the new rule.','target_doc':'urs','target_ids':['UR-001'],'proposed_change':'Requesters can withdraw a submitted request.'})
+    def file(n):
+        with db.connect() as c:return contract.file_change(c,pid,'tester',f'TASK-00{n}',f'Spec gap {n}','Withdrawing a request is not in the spec.',['UR-001'])
+    first=file(1);drain()
+    assert client.post(f'/api/projects/{pid}/change-proposals/{first}/resolve',json={'action':'accept'}).json()['status']=='applying'
+    drain()
+    row=next(p for p in client.get(f'/api/projects/{pid}/change-proposals').json() if p['id']==first)
+    with db.connect() as c:ref=c.execute('SELECT applying_ref FROM change_proposals WHERE id=?',(first,)).fetchone()[0]
+    if ref:
+        # The spec assistant proposed an edit: the proposal waits for the user, then closes when they accept it.
+        assert row['status']=='applying' and 'Functional spec page' in row['resolution']
+        assert client.post(f'/api/projects/{pid}/proposals/{ref}/decision',json={'action':'accept'}).status_code==200
+        row=next(p for p in client.get(f'/api/projects/{pid}/change-proposals').json() if p['id']==first)
+        assert row['status']=='accepted' and row['resolution'].startswith('Functional spec updated')
+    else:
+        assert row['status']=='open' and 'proposed no edit' in row['resolution']
+    # Rejecting the proposed edit, or a job that fails, sends it back to the user.
+    second=file(2);drain()
+    client.post(f'/api/projects/{pid}/change-proposals/{second}/resolve',json={'action':'accept'})
+    with db.connect() as c:
+        job=c.execute('SELECT applying_job FROM change_proposals WHERE id=?',(second,)).fetchone()[0]
+        contract.job_finished(c,pid,{'id':job,'kind':'chat_edit'},'failed',error='The model timed out')
+    row=next(p for p in client.get(f'/api/projects/{pid}/change-proposals').json() if p['id']==second)
+    assert row['status']=='open' and 'failed: The model timed out' in row['resolution']
+
+def test_answering_or_cancelling_on_the_build_page_closes_the_change_proposal(client,project,monkeypatch):
+    signed(client,project);pid=project['id']
+    factory_with_waiting_tasks(pid,monkeypatch)
+    client.post(f'/api/projects/{pid}/change-proposals/sync');drain()
+    proposals={p['source_ref']:p for p in client.get(f'/api/projects/{pid}/change-proposals').json()}
+    assert proposals['mf-TASK-001']['status']=='open'
+    r=client.post(f'/api/projects/{pid}/code-factory/human-items/mf-TASK-001/resolve',json={'answer':'Use the JSON file store.'});assert r.status_code==200,r.text
+    row=next(p for p in client.get(f'/api/projects/{pid}/change-proposals').json() if p['source_ref']=='mf-TASK-001')
+    assert row['status']=='answered' and row['resolution']=='Answered on the Build page: Use the JSON file store.'
+
+def test_re_planning_supersedes_feedback_from_the_archived_run(client,project,monkeypatch):
+    signed(client,project);pid=project['id']
+    factory_with_waiting_tasks(pid,monkeypatch)
+    client.post(f'/api/projects/{pid}/change-proposals/sync');drain()
+    with db.connect() as c:assert contract.supersede_run(c,pid)>=1
+    statuses={p['source_ref']:p['status'] for p in client.get(f'/api/projects/{pid}/change-proposals').json()}
+    assert statuses['mf-TASK-001']=='superseded' and statuses['mf-TASK-002']=='auto_resolved'

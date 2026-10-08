@@ -82,7 +82,7 @@ Epics and stories with Given/When/Then acceptance criteria are written from the 
 
 It renders the contract as Markdown (`CONTRACT.md`) and stores a hash and a snapshot of what it covers. The contract contains:
 
-- the requirements with their acceptance criteria;
+- the functional spec: purpose and scope, the business process and its steps, the applicable standards, and the requirements with their acceptance criteria;
 - the constraints and architecture diagram;
 - every grill-down answer and its decision;
 - the stories with their acceptance criteria;
@@ -96,7 +96,7 @@ The grill-down decisions are approved under the signature note.
 - **Decided by the agents:** reversible choices that are outside scope and architecture, are not technology choices and are not GxP-relevant.
 - **Escalated to the user, whatever their impact:** proposals that would change the contract.
 
-**The contract goes out of date** when the functional spec, the constraints or architecture, the accepted stories or a contract decision changes. The agents then escalate again until it is signed again.
+**The contract goes out of date** when the functional spec, the constraints or architecture, or the accepted stories change. It also goes out of date when a decision a person made is added, changed or withdrawn after signing, such as a new grill-down answer. The choices the agents settle inside the contract don't count, or each one would end the autonomy it was made under. The agents then escalate again until the contract is signed again.
 
 When it is out of date, the Contract page shows:
 
@@ -128,16 +128,27 @@ Sources:
 
 Each piece of feedback is filed once per time it is raised.
 
+- **Answered on the Build page:** answering or cancelling a factory item on the Build page closes its proposal too.
+- **Re-planned:** when the build is planned again, the earlier run is archived, and its proposals show *No longer applies*, since the new plan reuses the same task IDs for other work.
+
 Each proposal is checked against the contract (job `triage_change`):
 
-- **Inside the contract:** the contract answers it, or leaves it open. Under a current signed contract the agents settle it themselves: the guidance goes straight back to the factory task, the factory continues, and the proposal shows as *settled by agents*.
+- **Inside the contract:** the contract answers it, or leaves it open. Under a current signed contract the agents settle it themselves.
+  - The guidance goes straight back to the factory task, and the factory continues.
+  - The choice is recorded in the decision register as an agent decision.
+  - The proposal shows as *settled by agents*.
   - If feedback the agents settled comes back, it goes to the user.
   - If the check itself fails, the proposal goes to the user.
 - **Contract change:** it would change a requirement, an acceptance criterion, a story, the stack, the architecture or a binding decision. It waits for the user with a proposed edit and the document it targets.
 
 The user decides a waiting proposal in one of three ways:
 
-- **Accept** applies the change upstream, then tells the code how to proceed. The contract goes out of date until it is signed again.
+- **Accept** applies the change upstream first. The proposal shows *Updating the spec*, and the factory task keeps waiting. The code is told how to proceed only once the change is in the document.
+  - For the constraints and the user stories, that is when the job saves them.
+  - For the functional spec, it is when you accept the edit the assistant proposes on the Functional spec page.
+  - If the job fails, the assistant proposes no edit, or you reject it, the proposal opens again for you to decide.
+
+  The contract goes out of date until it is signed again.
 
   | Target | How the change is applied |
   |---|---|

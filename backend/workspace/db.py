@@ -72,6 +72,11 @@ def init():
             db.execute("ALTER TABLE baselines ADD COLUMN traceability TEXT DEFAULT '{}'")
         source_columns={r['name'] for r in db.execute('PRAGMA table_info(sources)')}
         if 'included' not in source_columns:db.execute('ALTER TABLE sources ADD COLUMN included INTEGER DEFAULT 1')
+        # An accepted change proposal waits in 'applying' for the job that updates the spec (applying_job) and, for the
+        # functional spec, for the user to accept the edit it proposed (applying_ref, a proposals id).
+        change_columns={r['name'] for r in db.execute('PRAGMA table_info(change_proposals)')}
+        for column in ('applying_job','applying_ref'):
+            if column not in change_columns:db.execute(f"ALTER TABLE change_proposals ADD COLUMN {column} TEXT DEFAULT ''")
         proposal_columns={r['name'] for r in db.execute('PRAGMA table_info(proposals)')}
         if 'changes' not in proposal_columns:db.execute("ALTER TABLE proposals ADD COLUMN changes TEXT DEFAULT '[]'")
         chat_columns={r['name'] for r in db.execute('PRAGMA table_info(chat_messages)')}

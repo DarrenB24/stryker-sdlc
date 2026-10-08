@@ -372,7 +372,10 @@ def code_factory_cancel_task(pid: str, task_id: str):
     # No re-enqueue here, unlike retry/resolve: a cancelled task is dropped, not re-run.
     with db.connect() as c:
         db.project(c, pid)
-    return code_factory.cancel_task(pid, task_id)
+    result = code_factory.cancel_task(pid, task_id)
+    with db.connect() as c:
+        contract.closed_on_build(c, pid, task_id, 'cancel')
+    return result
 
 @app.get('/api/projects/{pid}/code-factory/human-items')
 def code_factory_human_items(pid: str):
@@ -386,6 +389,7 @@ def code_factory_resolve_human_item(pid: str, task_id: str, value: HumanAnswerIn
         db.project(c, pid)
     result = code_factory.resolve_human_item(pid, task_id, value.answer)
     with db.connect() as c:
+        contract.closed_on_build(c, pid, task_id, 'answer', value.answer)
         try:
             db.enqueue(c, pid, 'code_factory', {'pid': pid}, dedup_key=f'code-factory:{pid}')
         except ValueError:
@@ -506,6 +510,7 @@ def apply_proposal_changes(pid:str,proposal_id:str):
         saved=db.save_revision(c,pid,row['base_revision'],urs,'Applied selected AI changes')
         service.carry_findings(c,pid,row['base_revision'],db.decode(base['urs']),saved,proposal_id)
         c.execute("UPDATE proposals SET status='accepted' WHERE id=?",(proposal_id,))
+        contract.urs_proposal_decided(c,pid,proposal_id,True)
         return {'revision':saved['revision']}
 
 @app.post('/api/projects/{pid}/proposals/{proposal_id}/decision')
@@ -519,6 +524,7 @@ def decide(pid:str,proposal_id:str,value:DecisionInput):
             saved=db.save_revision(c,pid,row['base_revision'],db.decode(row['urs']),'Accepted AI proposal')
             service.carry_findings(c,pid,row['base_revision'],base,saved,proposal_id)
         c.execute('UPDATE proposals SET status=? WHERE id=?',('accepted' if value.action=='accept' else 'rejected',proposal_id))
+        contract.urs_proposal_decided(c,pid,proposal_id,value.action=='accept')
     return {'status':value.action}
 
 @app.put('/api/projects/{pid}/artifacts/{aid}')

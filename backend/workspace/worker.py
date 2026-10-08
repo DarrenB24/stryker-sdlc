@@ -180,6 +180,8 @@ def _build(job,payload,generator):
         draft=generator('build_tasks',inputs)
         with db.connect() as c:flow.store_build_tasks(c,pid,inputs,draft)
         code_factory.archive_run(pid)
+        # Feedback from the archived run points at task IDs the new plan reuses for other work.
+        with db.connect() as c:contract.supersede_run(c,pid)
     progress('Coding agents are building and checking each task')
     output={'results':code_factory.run(pid),'planned':bool(inputs)}
     # What the run left for a person, and what it built that the constraints do not allow, come back as change
@@ -197,6 +199,7 @@ def _usage(calls):
 
 def _mark_failed(c,job,payload,error,calls=()):
     scheduler.finish(c,job['id'],'failed',{},error=error[:2000],usage=_usage(list(calls)) if calls else None)
+    contract.job_finished(c,job['project_id'],job,'failed',error=error)
     if job['kind'].startswith('chat'):
         c.execute("UPDATE chat_messages SET status='failed',error=? WHERE id=?",(error[:2000],payload['message_id']))
 
@@ -219,6 +222,8 @@ def process_one(generator=None,worker_id='worker'):
             output=write(c)
             status=output.pop('_status','completed') if isinstance(output,dict) else 'completed'
             scheduler.finish(c,job['id'],status,output,usage=_usage(calls))
+            # A change proposal applying through this job moves on (contract.job_finished).
+            contract.job_finished(c,job['project_id'],job,status,output if isinstance(output,dict) else {})
             orchestrator.refresh_run(c,job.get('run_id'))
     except ai.RateLimited as exc:
         # A usage limit with a known reset waits for it (up to a day) without using up the automatic retries;

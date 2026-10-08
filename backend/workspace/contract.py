@@ -72,7 +72,12 @@ def snapshot(conn,pid):
     p=db.project(conn,pid);c=_flow().constraints_of(p);story_id,story_version,_=_stories(conn,pid)
     return {'urs_hash':_urs_hash(p['urs']),'urs_revision':p['revision'],'constraints_hash':_hash(c.model_dump()) if c else '',
             'stories':story_id,'stories_version':story_version,
-            'decisions':{ref:d['statement'] for ref,d in _grill_decisions(conn,pid).items() if d['status'] in ontology.BINDING}}
+            # Every binding decision a person made (grill-down answers among them). Choices the agents settle inside the
+            # contract are left out, or each one would end the autonomy it was made under.
+            'decisions':{d['ref']:d['statement'] for d in _user_decisions(conn,pid)},'decision_scope':'user'}
+
+def _user_decisions(conn,pid):
+    return [d for d in ontology.list_decisions(conn,pid) if d['status'] in ontology.BINDING and d['statement'] and d['authority'] in ontology.HUMAN]
 
 def drift(conn,pid,contract=None):
     """How the project moved away from the signed contract. Any drift ends autonomy until it is signed again."""
@@ -83,9 +88,14 @@ def drift(conn,pid,contract=None):
     if signed['constraints_hash']!=current['constraints_hash']:out.append('The constraints or the architecture changed.')
     if signed['stories']!=current['stories']:out.append(f'The user stories changed (signed v{signed["stories_version"]}, now '+(f'v{current["stories_version"]}' if current['stories'] else 'none accepted')+').')
     decisions={d['ref']:d for d in ontology.list_decisions(conn,pid)}
-    for ref in signed['decisions']:
+    for ref,statement in signed['decisions'].items():
         d=decisions.get(ref)
         if not d or d['status'] not in ontology.BINDING:out.append(f'{ref} is no longer binding ({d["status"] if d else "missing"}).')
+        elif statement and d['statement']!=statement:out.append(f'{ref} changed since signing.')
+    # Contracts signed before decision_scope only covered the grill-down's decisions, so only those are compared.
+    if signed.get('decision_scope')=='user':
+        added=[ref for ref in current['decisions'] if ref not in signed['decisions']]
+        if added:out.append(f'{len(added)} decision{"s were" if len(added)>1 else " was"} made after signing ({", ".join(added[:5])}{", …" if len(added)>5 else ""}).')
     return out
 
 def blockers(conn,pid):
@@ -147,6 +157,12 @@ def render(conn,pid,version=0,stamp='',note='',since=None):
         lines+=[f'## Changes since v{since["version"]}','']+[f'- {reason}' for reason in since['drift']]
         lines+=[f'- {c["section"]}: {len(c["added"])} line{"s" if len(c["added"])!=1 else ""} added, {len(c["removed"])} removed.' for c in since['changes']]+['']
     lines+=['## 1. Functional spec','',urs.get('purpose_and_scope','').strip() or '-','']
+    # Everything _urs_hash covers is shown, so a change that puts the contract out of date also shows in its diff.
+    if (urs.get('basic_business_process_description') or '').strip():lines+=['### Business process','',urs['basic_business_process_description'].strip(),'']
+    if urs.get('process_steps'):lines+=['### Process steps','']+[f'{n}. {_cell(step)}' for n,step in enumerate(urs['process_steps'],1)]+['']
+    standards=[f'- {_cell(s.get("title"))}'+(f': {_cell(s.get("applicability"))}' if s.get('applicability') else '')+('' if s.get('confirmed') else ' (not confirmed)') for s in urs.get('standards') or []]
+    if standards or (urs.get('standards_not_applicable_reason') or '').strip():
+        lines+=['### Regulations and standards','']+standards+([f'Not applicable: {_cell(urs["standards_not_applicable_reason"])}'] if (urs.get('standards_not_applicable_reason') or '').strip() else [])+['']
     if urs['user_requirements']:
         lines+=['### User requirements','','| ID | Requirement | Acceptance criteria |','|---|---|---|']+[f'| {r["id"]} | {_cell(r["description"])} | {_cell(r.get("acceptance_criteria"))} |' for r in urs['user_requirements']]+['']
     if urs['non_functional_requirements']:
@@ -355,6 +371,11 @@ def store_triage(conn,pid,payload,result):
         status,stamp='auto_resolved',db.now()
         resolution='Settled inside the signed contract: '+t['answer']
         _answer_code(conn,pid,_proposal(row),t['answer'])
+        # Section 6 of the contract says these choices are recorded in the decision register.
+        decision=ontology.create(conn,pid,{'key':ontology.normalize_key(f'{row["source_ref"]}_{row["title"]}'[:80],'architecture'),'concern':'architecture',
+            'question':row['title'],'statement':t['answer'],'rationale':'Settled by the agents inside the signed contract: '+t['reasoning'],
+            'authority':'agent','kind':'executive','reversibility':'two_way','within_contract':True},'agent','decided')
+        if decision and decision.get('ref'):resolution+=f' (recorded as {decision["ref"]})'
     conn.execute('UPDATE change_proposals SET classification=?,reasoning=?,answer=?,target_doc=?,target_ids=?,proposed_change=?,status=?,resolution=?,resolved_at=? WHERE id=?',
                  (t['classification'],reasoning,t['answer'],t['target_doc'],db.dump(t['target_ids'] or db.decode(row['target_ids']) or []),t['proposed_change'],status,resolution,stamp,row['id']))
     return {'proposal_id':row['id'],'status':status}
@@ -388,8 +409,10 @@ def resolve(conn,pid,cid,action,note,start_chat):
         if target=='constraints':job=request_constraints_edit(conn,pid,{'title':row['title'],'detail':row['detail'],'proposed_change':change})
         elif target=='stories':job=_flow().start_stories(conn,pid,message)
         else:job=start_chat(conn,pid,'urs' if target=='urs' else target,message,{'page':'contract'})['id']
-        guidance=f'The specification is being updated: {change}'+(f' {row["answer"]}' if row['answer'] else '')
-        status='accepted'
+        # The code hears about it only once the spec has changed (applied()); until then the proposal is 'applying'.
+        conn.execute("UPDATE change_proposals SET status='applying',proposed_change=?,applying_job=?,applying_ref='',resolution=?,resolved_at='' WHERE id=?",
+                     (change,job,f'Updating {targetNames(target)}: {change}',cid))
+        return {'id':cid,'status':'applying','job_id':job}
     elif action=='keep_spec':
         guidance=('Bring the code back in line with the contract'+(f': {note}' if note else '; remove what the constraints do not allow and use what they do.')) if row['source']=='as-built' else \
                  'Keep to the contract as written'+(f': {note}' if note else '. '+(row['reasoning'] or ''))
@@ -403,6 +426,52 @@ def resolve(conn,pid,cid,action,note,start_chat):
         except LookupError as exc:resolution+=f' {exc}'
     conn.execute('UPDATE change_proposals SET status=?,resolution=?,resolved_at=? WHERE id=?',(status,resolution,db.now(),cid))
     return {'id':cid,'status':status,'job_id':job}
+
+def targetNames(target):
+    return {'urs':'the functional spec','stories':'the user stories','constraints':'the constraints','techspec':'the technical spec','design':'the design','code':'the implementation tasks'}.get(target,'the '+target)
+
+def _applied(conn,pid,row,what):
+    """The accepted change is now in the spec: close the proposal and let the code continue with it."""
+    change=row['proposed_change'] or row['detail']
+    guidance=f'The specification was updated: {change}'+(f' {row["answer"]}' if row['answer'] else '')
+    sent=_answer_code(conn,pid,row,guidance)
+    note=' The task was no longer waiting, so the next build picks the change up.' if row['source']=='factory' and not sent else ''
+    conn.execute("UPDATE change_proposals SET status='accepted',resolution=?,applying_job='',resolved_at=? WHERE id=?",(f'{what}: {change}.{note}',db.now(),row['id']))
+
+def _reopen(conn,row,why):
+    conn.execute("UPDATE change_proposals SET status='open',resolution=?,applying_job='',applying_ref='',resolved_at='' WHERE id=?",(why+' Decide it again.',row['id']))
+
+def job_finished(conn,pid,job,status,output=None,error=''):
+    """The worker calls this when a job ends. A proposal applying through it moves on: accepted once its constraints or
+    stories are saved, waiting for the user's review of a functional spec edit, or open again when nothing changed."""
+    row=conn.execute("SELECT * FROM change_proposals WHERE project_id=? AND applying_job=? AND status='applying'",(pid,job['id'])).fetchone()
+    if not row:return
+    row=_proposal(row);output=output or {};kind=job['kind']
+    if status!='completed':return _reopen(conn,row,f'Updating {targetNames(row["target_doc"] or "urs")} failed: {(error or "the job did not finish")[:300]}.')
+    if kind=='constraints_edit':return _applied(conn,pid,row,'Constraints updated')
+    if kind=='stories':return _applied(conn,pid,row,'User stories rewritten')
+    if kind=='chat_stage':return _applied(conn,pid,row,f'A new {targetNames(row["target_doc"])[4:]} draft is ready to review on its page')
+    if output.get('proposal_id'):
+        conn.execute('UPDATE change_proposals SET applying_ref=?,resolution=? WHERE id=?',(output['proposal_id'],
+                     f'Review the proposed edit on the Functional spec page. The code waits until you accept it: {row["proposed_change"]}',row['id']))
+    else:_reopen(conn,row,'The functional spec assistant proposed no edit for it.')
+
+def urs_proposal_decided(conn,pid,proposal_id,accepted):
+    """The user accepted or rejected a functional spec edit that a change proposal is waiting for."""
+    for row in conn.execute("SELECT * FROM change_proposals WHERE project_id=? AND applying_ref=? AND status='applying'",(pid,proposal_id)).fetchall():
+        if accepted:_applied(conn,pid,_proposal(row),'Functional spec updated')
+        else:_reopen(conn,_proposal(row),'You rejected the proposed functional spec edit.')
+
+def closed_on_build(conn,pid,task_id,action,text=''):
+    """A factory item answered or cancelled on the Build page: its change proposal is closed with it, so the two inboxes agree."""
+    status,resolution=('rejected','Cancelled on the Build page.') if action=='cancel' else ('answered','Answered on the Build page'+(f': {text}' if text else '.'))
+    conn.execute("UPDATE change_proposals SET status=?,resolution=?,resolved_at=? WHERE project_id=? AND source='factory' AND source_ref=? AND status IN ('open','triaging')",
+                 (status,resolution,db.now(),pid,task_id))
+
+def supersede_run(conn,pid):
+    """A new build plan archived the factory run: feedback from that run no longer points at tasks that exist."""
+    return conn.execute("UPDATE change_proposals SET status='superseded',resolution='The build was planned again, so this feedback from the earlier run no longer applies.',resolved_at=? "
+                        "WHERE project_id=? AND source IN ('factory','as-built') AND status IN ('open','triaging','applying')",(db.now(),pid)).rowcount
 
 # ---- Jobs -----------------------------------------------------------------------------------------------
 
