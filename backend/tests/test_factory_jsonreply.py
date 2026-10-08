@@ -68,3 +68,18 @@ def test_a_writer_role_keeps_its_tools_and_never_gets_the_json_only_retry(monkey
     monkeypatch.setattr(backend, '_invoke', fake_invoke)
     asyncio.run(backend.run('/worktree', 'task'))
     assert len(calls) == 1  # no retry
+
+
+# --- usage/session limit detection ------------------------------------------
+
+def test_rate_limit_message_detects_a_429_session_limit():
+    from factory.provider import _rate_limit_message
+    payload = {'is_error': True, 'api_error_status': 429,
+               'result': "You've hit your session limit · resets 3:10pm (America/Detroit)"}
+    assert 'session limit' in _rate_limit_message(payload)
+
+
+def test_rate_limit_message_ignores_an_ordinary_error():
+    from factory.provider import _rate_limit_message
+    assert _rate_limit_message({'is_error': True, 'result': 'some other failure'}) is None
+    assert _rate_limit_message({'is_error': False, 'result': 'ok'}) is None

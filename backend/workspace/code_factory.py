@@ -391,9 +391,17 @@ def run(pid: str) -> dict:
     cfg = factory_config.Config(cfg_data, factory_config.DEFAULT_PATH)
 
     _prepare_from_manifest(tasks, manifest_edges, manifest_units, manifest_task_units)
-    results = asyncio.run(scheduler.run_ready_tasks(cfg, root, head, build_command=None, test_command=suite, max_parallel=2))
+    from factory.provider import ClaudeRateLimitError
+    try:
+        results = asyncio.run(scheduler.run_ready_tasks(cfg, root, head, build_command=None, test_command=suite, max_parallel=2))
+    except ClaudeRateLimitError as rl:
+        # The Claude account hit its usage/session limit. The run paused with already-built tasks kept;
+        # starting the Code Factory again after the limit resets resumes the remaining tasks.
+        show_merged_code(root)
+        raise ValueError(f'Paused: {rl.message} The Code Factory kept what it already built - start it '
+                         f'again after the limit resets to finish the remaining tasks.')
     show_merged_code(root)
-    return {task_id: verdict.result for task_id, verdict in results.items()}
+    return {task_id: verdict.result for task_id, verdict in results.items() if verdict is not None}
 
 def status(pid: str) -> dict:
     """Read-only status for polling - reads the sqlite file directly rather

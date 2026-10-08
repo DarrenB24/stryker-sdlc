@@ -270,3 +270,30 @@ def test_one_tasks_unhandled_exception_does_not_crash_the_whole_run(factory_env,
     assert flaky['retries'] == 3
     assert remaining_locks == []  # its unit lock was released every time, never left stuck
     assert 'Request timed out' in finding['detail']  # the real error is recorded, not swallowed
+
+
+def test_a_usage_limit_pauses_the_run_leaving_tasks_pending(factory_env, target_repo, monkeypatch):
+    # A Claude usage/session limit (429) is not the task's fault and can't be retried now: the run pauses,
+    # every task stays 'pending' with no retry consumed and no fail verdict, so a re-run after the reset
+    # resumes cleanly. (Both tasks share one unit, so they'd run one at a time anyway.)
+    import pytest
+    from factory.provider import ClaudeRateLimitError
+    repo, head = target_repo
+    with db.connect() as conn:
+        _insert_task(conn, 'a', ['unit:app'])
+        _insert_task(conn, 'b', ['unit:app'])
+
+    async def fake_run_task(run_id, cfg, task_id, repo_root, base_commit, build_command=None, test_command=None):
+        raise ClaudeRateLimitError("You've hit your session limit · resets 3:10pm")
+
+    monkeypatch.setattr(task_worker, 'run_task', fake_run_task)
+    with pytest.raises(ClaudeRateLimitError, match='session limit'):
+        asyncio.run(scheduler.run_ready_tasks(config.load(), repo, head, test_command='true', max_parallel=2))
+
+    with db.connect() as conn:
+        rows = {r['id']: (r['status'], r['retries']) for r in conn.execute('SELECT id,status,retries FROM tasks')}
+        locks = conn.execute('SELECT * FROM locks').fetchall()
+        verdicts = conn.execute('SELECT * FROM verdicts').fetchall()
+    assert rows == {'a': ('pending', 0), 'b': ('pending', 0)}  # paused, nothing failed or retried
+    assert locks == []  # the limited task released its lock
+    assert verdicts == []  # no fail verdict recorded for a rate limit

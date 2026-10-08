@@ -107,6 +107,25 @@ class AzureBackend(ToolCallingBackend):
         for call_id, output, _ in results:
             self.input.append({'type': 'function_call_output', 'call_id': call_id, 'output': output})
 
+class ClaudeRateLimitError(RuntimeError):
+    """The Claude account hit its usage/session limit (HTTP 429). The run should PAUSE and resume after
+    the limit resets - not fail the task and burn every retry across every task (which is what a plain
+    RuntimeError would do here)."""
+    def __init__(self, message: str):
+        super().__init__(message)
+        self.message = message
+
+
+def _rate_limit_message(payload: dict) -> str | None:
+    """If a `claude -p --output-format json` error payload is a usage/session limit, the human-readable
+    reason (e.g. "You've hit your session limit · resets 3:10pm"), else None."""
+    result = str(payload.get('result') or '')
+    if payload.get('api_error_status') == 429 or (
+            payload.get('terminal_reason') == 'api_error' and ('limit' in result.lower())):
+        return result or 'Claude API usage limit (HTTP 429).'
+    return None
+
+
 def claude_cli_path() -> str:
     """CLAUDE_CLI_PATH, else `claude` on PATH, else the binary bundled with the VS Code
     extension (newest version first)."""
@@ -174,8 +193,21 @@ class ClaudeCLIBackend(DelegatingBackend):
             proc.kill()
             raise RuntimeError(f'claude CLI did not finish within {self.timeout_seconds}s')
         if proc.returncode != 0:
+            # A usage/session limit (429) comes back as a JSON error payload on stdout even though the
+            # process exits non-zero. Surface it as ClaudeRateLimitError so the run pauses instead of
+            # failing every task's retries against a wall that resets on a clock.
+            try:
+                err_payload = json.loads(stdout.decode())
+            except Exception:
+                err_payload = {}
+            limit = _rate_limit_message(err_payload)
+            if limit:
+                raise ClaudeRateLimitError(limit)
             raise RuntimeError(f"claude CLI exited {proc.returncode}: {(stderr or stdout).decode()[-2000:]}")
         payload = json.loads(stdout.decode())
+        limit = _rate_limit_message(payload)
+        if limit:
+            raise ClaudeRateLimitError(limit)
         usage = payload.get('usage') or {}
         self.usage = {'input_tokens': usage.get('input_tokens', 0)
                       + usage.get('cache_creation_input_tokens', 0) + usage.get('cache_read_input_tokens', 0),

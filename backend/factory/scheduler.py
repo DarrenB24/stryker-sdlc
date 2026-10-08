@@ -48,11 +48,13 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
     what lets a Class A dependent become ready later in this same call, once
     its dependency's merges row actually exists.
     """
+    from .provider import ClaudeRateLimitError
     max_parallel = max_parallel or config.limit('max_parallel')
     results: dict = {}
     running: dict[str, asyncio.Task] = {}
     merge_lock = asyncio.Lock()
     integration_lock = asyncio.Lock()
+    paused_message = None  # set when a task hits a Claude usage/session limit; stops launching new tasks
 
     async def attempt_merge(task_id: str, wt_path: str):
         with db.connect() as conn:
@@ -106,6 +108,15 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
                 start_commit = merge_queue._current_integration_head(base_commit)
                 verdict = await task_worker.run_task(run_id, config, task_id, repo_root, start_commit,
                                                       build_command, test_command)
+            except ClaudeRateLimitError as rl:
+                # Not the task's fault and not fixable by retrying now: leave it 'pending' (no retry
+                # consumed, no fail verdict) and signal the loop to stop launching. Re-running the factory
+                # after the limit resets resumes from here, keeping every already-merged task.
+                nonlocal paused_message
+                paused_message = rl.message
+                with db.connect() as conn:
+                    conn.execute("UPDATE tasks SET status='pending', updated_at=? WHERE id=?", (db.now(), task_id))
+                return None
             except Exception as exc:
                 # An exception here (e.g. an Azure call exceeding its client timeout) must
                 # be handled as a per-task failure like any other, not left to propagate:
@@ -162,16 +173,17 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
     while True:
         await drain_queued()
 
-        with db.connect() as conn:
-            tasks, edges, merged_ids, certified_ids = _load_state(conn)
-            running_ids = set(running)
-            ready = graph.ready_tasks(tasks, edges, merged_ids, certified_ids, running_ids, config)
-            launchable = []
-            for task_id in _prioritize(ready, edges, tasks):
-                if len(running) + len(launchable) >= max_parallel:
-                    break
-                if _try_acquire_locks(conn, task_id, tasks[task_id]['units']):
-                    launchable.append(task_id)
+        launchable = []
+        if not paused_message:  # once a usage limit is hit, start no new tasks; let in-flight ones finish
+            with db.connect() as conn:
+                tasks, edges, merged_ids, certified_ids = _load_state(conn)
+                running_ids = set(running)
+                ready = graph.ready_tasks(tasks, edges, merged_ids, certified_ids, running_ids, config)
+                for task_id in _prioritize(ready, edges, tasks):
+                    if len(running) + len(launchable) >= max_parallel:
+                        break
+                    if _try_acquire_locks(conn, task_id, tasks[task_id]['units']):
+                        launchable.append(task_id)
 
         for task_id in launchable:
             with db.connect() as conn:
@@ -186,4 +198,8 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
             if running[task_id] in done:
                 results[task_id] = running.pop(task_id).result()
 
+    if paused_message:
+        # Every in-flight task has drained; stop the run so the caller can report the pause. Completed
+        # tasks are merged and their verdicts saved - a later re-run resumes the still-pending tasks.
+        raise ClaudeRateLimitError(paused_message)
     return results
