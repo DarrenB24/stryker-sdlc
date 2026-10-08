@@ -17,7 +17,13 @@ def client(tmp_path,monkeypatch):
 @pytest.fixture
 def project(client):
     r=client.post('/api/demo');assert r.status_code==200,r.text
-    return r.json()
+    p=r.json()
+    # The demo is a regulated operations system, and these tests exercise the full analyst fan-out
+    # (security/compliance and quality/operations). The product default is now 'lite' (fewer analysts
+    # for a simple app - see test_constraints), so opt this project into 'full'.
+    base=client.get(f'/api/projects/{p["id"]}/constraints').json()
+    client.put(f'/api/projects/{p["id"]}/constraints',json={'base_version':base['version'],'constraints':{**base['constraints'],'rigor':'full'}})
+    return p
 
 def ctx(client,p):return client.get(f'/api/projects/{p["id"]}/context').json()
 def drain(generator,limit=60):

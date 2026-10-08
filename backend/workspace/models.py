@@ -233,6 +233,7 @@ class Constraints(Model):
     captures. One document per project, versioned on edit. Toy demos use React/Next/Postgres; a real
     deployment swaps in the Azure stack without touching the pipeline."""
     build_preset: str = 'node-web'  # which runnable scaffold the Code Factory builds into ('node-web' | 'custom')
+    rigor: str = 'lite'  # how many analysts run the spec: 'lite' (functional/integration/architecture only) | 'full' (adds security & quality)
     frontend: str = ''
     backend: str = ''
     database: str = ''

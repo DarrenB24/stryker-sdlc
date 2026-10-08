@@ -7,6 +7,7 @@ from .quality import check
 # reads whatever is stored and never hard-codes a stack of its own.
 DEFAULT_CONSTRAINTS={
  'build_preset':'node-web',
+ 'rigor':'lite',
  'frontend':'Plain HTML/CSS and vanilla JavaScript (ES modules) under public/. One module per feature in public/features/*.js - they are auto-loaded, so features never edit the same file. No framework, no build step.',
  'backend':'Node.js built-in http server (server.js). One feature per routes/*.js file (auto-loaded), each default-exporting register(router, store). No web framework.',
  'database':'No external database: an in-memory / JSON-file store (lib/store.js) via store.collection(name) with insert/all/get/update/remove. Everything runs with no DB server.',

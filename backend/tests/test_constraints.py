@@ -71,6 +71,21 @@ def test_stale_base_version_is_rejected(client, project):
     assert r.status_code == 409
 
 
+def test_rigor_controls_how_many_analysts_run(client, project):
+    pid = project['id']; prefix = f'/api/projects/{pid}'
+    # Default is lite: only functional + integration + architecture write the spec.
+    preview = client.post(prefix + '/orchestrations/preview', json={'kind': 'spec'}).json()
+    analysts = [n for n in preview['levels'][0]['nodes'] if n.startswith('analyst:')]
+    assert set(analysts) == {'analyst:functional', 'analyst:integration', 'analyst:architecture'}
+    assert preview['model_calls'] == 3
+    # Switching to full adds the security/compliance and quality/operations analysts.
+    base = client.get(prefix + '/constraints').json()
+    client.put(prefix + '/constraints', json={'base_version': base['version'],
+                                               'constraints': {**base['constraints'], 'rigor': 'full'}})
+    preview = client.post(prefix + '/orchestrations/preview', json={'kind': 'spec'}).json()
+    assert preview['model_calls'] == 5
+
+
 def test_factory_project_context_includes_stack(client, project):
     with db.connect() as conn:
         text = code_factory.project_context(conn, project['id'])

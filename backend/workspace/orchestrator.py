@@ -27,6 +27,17 @@ BUILD_STAGES=[s for s in STAGES if s not in ('implementation_spec','questioning'
 QUESTION_BUDGET=5
 EVIDENCE_LIMIT=60000
 MODEL_TASKS=('analyst','run_stage','critic')
+# How many analysts the spec fan-out runs, by the Constraints doc's `rigor`. 'lite' keeps the three that
+# a simple app needs and drops the two that flood a toy spec with non-functional TRs (audit trails,
+# session timeouts, perf/reliability/ops/usability/verification) - fewer TRs, fewer concern groups, fewer
+# Code Factory tasks. 'full' runs everything for a real, regulated system.
+RIGOR_ANALYSTS={'lite':['functional','integration','architecture']}
+
+def enabled_analysts(conn,pid):
+    """The analyst roles allowed for this project, per its Constraints `rigor` (default full)."""
+    rigor=(service.get_constraints(conn,pid)['constraints'].get('rigor') or 'full').strip()
+    allowed=RIGOR_ANALYSTS.get(rigor)
+    return [r for r in ontology.ANALYST_ROLES if allowed is None or r in allowed]
 RUN_KINDS=MODEL_TASKS+('integrate_techspec','integrate_review','gate')
 EMPTY_ARBITRATION={'created':[],'merged':[],'rejected':[],'superseded':[],'challenged':[],'conflicts':[],'escalated':[]}
 # Deterministic "lost step" triggers: URS wording that implies technical concerns users rarely state.
@@ -141,12 +152,13 @@ def plan(conn,pid,value,create=True):
     else:
         grouped=[['implementation_spec']]
     focus=list(dict.fromkeys(value.get('focus') or [])) if kind=='refine' else [];targets=[]
-    roles=affected_roles(conn,pid) if kind=='refine' else list(ontology.ANALYST_ROLES)
+    allowed=enabled_analysts(conn,pid)
+    roles=[r for r in (affected_roles(conn,pid) if kind=='refine' else list(ontology.ANALYST_ROLES)) if r in allowed]
     if focus:
         urs_now=db.project(conn,pid)['urs'];targets,focus_roles=focus_targets(conn,pid,focus,urs_now)
         if not targets:raise ValueError('None of these IDs is in the current URS or implementation specification: '+', '.join(focus))
         decided=affected_roles(conn,pid,fallback=False)
-        roles=list(ontology.ANALYST_ROLES) if set(decided)==set(ontology.ANALYST_ROLES) else [r for r in ontology.ANALYST_ROLES if r in set(focus_roles)|set(decided)]
+        roles=[r for r in (list(ontology.ANALYST_ROLES) if set(decided)==set(ontology.ANALYST_ROLES) else [r for r in ontology.ANALYST_ROLES if r in set(focus_roles)|set(decided)]) if r in allowed]
     view_levels=[];calls=0
     for i,level in enumerate(grouped):
         if kind=='review':nodes=['critic:'+c for c in ontology.CRITICS]+['integrate:review'];calls+=len(ontology.CRITICS)

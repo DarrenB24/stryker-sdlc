@@ -1398,6 +1398,11 @@ export interface components {
              */
             build_preset: string;
             /**
+             * Rigor
+             * @default lite
+             */
+            rigor: string;
+            /**
              * Frontend
              * @default
              */

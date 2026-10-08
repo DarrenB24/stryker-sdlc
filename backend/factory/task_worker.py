@@ -1,6 +1,6 @@
-import asyncio, re, shlex, shutil, subprocess
+import re, shlex, shutil, subprocess
 from pydantic import BaseModel, Field
-from . import (db, worktree, tools, agent, jsonreply, review_policy, test_author as test_author_module,
+from . import (db, worktree, tools, agent, jsonreply, review_policy,
                checker as checker_module, gates as gates_module, verdict as verdict_module)
 
 class ChangePlan(BaseModel):
@@ -26,15 +26,14 @@ PLAN_SYSTEM = (
     "real file in it.) Then decide a concrete approach, which "
     "specific files — within the allowed globs — you'll change, and the interface contract (the "
     "real current or planned function/endpoint signatures, module names, and behavior) other roles "
-    "can rely on staying stable; the test author will receive only this contracts text and the file "
-    "location, never the source itself, so state it precisely enough to write correct tests from. "
-    "THE CONTRACT IS THE SINGLE SOURCE OF TRUTH that the implementer and a separate blind test author "
-    "each build against WITHOUT seeing each other's work, so it MUST pin every concrete identifier "
-    "either would otherwise invent: exact table/column names, function/trigger/index/constraint names, "
+    "can rely on staying stable. "
+    "THE CONTRACT PINS THE CONCRETE NAMES the implementer must use so its code and the tests it writes "
+    "against that code agree, and so the checker can judge the diff against a fixed spec. It MUST pin "
+    "every concrete identifier the implementer would otherwise invent: exact table/column names, "
+    "function/trigger/index/constraint names, "
     "endpoint paths and methods, request/response field names and shapes, module export names, error "
     "codes. Where the task leaves a name or detail open, YOU pick a specific concrete value and state "
-    "it here - do NOT leave it as 'a reasonable field' or 'an appropriate name', because the implementer "
-    "and test author will then each invent a different one and the task fails on the mismatch. Make the "
+    "it here - do NOT leave it as 'a reasonable field' or 'an appropriate name'. Make the "
     "contract a precise enumerated spec of exact names and signatures, not vague prose. Pin observable "
     "behavior too: which inputs are rejected and how (error type, status code, exact message only if "
     "callers depend on it), nullability, defaults and edge cases the acceptance criteria name. "
@@ -53,13 +52,18 @@ PLAN_SYSTEM = (
 )
 
 IMPLEMENTER_SYSTEM = (
-    "Implement exactly the assigned backlog task, following the approved change plan. Use the EXACT "
+    "Implement exactly the assigned backlog task, following the approved change plan, AND write the "
+    "tests that prove it. Use the EXACT "
     "identifiers the change plan's contract states - table/column names, function/trigger/index names, "
-    "endpoint paths, request/response field names, module export names - verbatim; do not rename, "
-    "pluralize, or substitute your own, because a separate test author is writing tests against those "
-    "same contract names without seeing your code, and any divergence fails the task. The test "
-    "author's tests are then executed with the plan's test command, so the code must run in the "
-    "stated environment as-is (no build step or package that isn't already there). You may only "
+    "endpoint paths, request/response field names, module export names - verbatim in both the code and "
+    "the tests; do not rename, pluralize, or substitute your own. "
+    "Write tests covering the task's acceptance criteria as test files (e.g. tests/<feature>.test.js for "
+    "`node --test`, or a test_<feature>.py module for `python3 -m unittest`): put them where the stated "
+    "test command finds them, name them so they do not collide with other features' tests, and write "
+    "real assertions that would FAIL if the behavior were missing - do not write trivially-passing or "
+    "placeholder tests. The tests are then executed with the stated test command, so both the code and "
+    "the tests must run in the stated environment as-is (no build step or package that isn't already "
+    "there). You may only "
     "edit files inside your assigned unit; the sandbox will reject anything else. Do not add a new "
     "third-party dependency — if the task seems to need one, stop and say so in your final reply "
     "instead of adding it; a human evaluates new dependencies, not you. When you're done, reply with "
@@ -118,8 +122,8 @@ def _fetch_task_and_units(task_id: str):
 _TEST_NAME = re.compile(r'(^|[._-])(tests?|specs?)([._-]|$)', re.IGNORECASE)
 
 def fallback_test_command(test_files: list[str]) -> str | None:
-    """A built-in runner command for the test author's files when the plan named none. Only files
-    named as tests are run; helpers, fixtures and package markers in a test directory are not."""
+    """A built-in runner command for the test files the implementer wrote when the plan named none. Only
+    files named as tests are run; helpers, fixtures and package markers in a test directory are not."""
     tests = [f for f in test_files if _TEST_NAME.search(f.rsplit('/', 1)[-1])]
     node = [f for f in tests if f.endswith(('.js', '.mjs', '.cjs', '.ts', '.mts'))]
     python = [f for f in tests if f.endswith('.py')]
@@ -129,18 +133,6 @@ def fallback_test_command(test_files: list[str]) -> str | None:
     if python:
         commands.append('python3 -m unittest ' + ' '.join(shlex.quote(f) for f in python))
     return ' && '.join(commands) or None
-
-def _merge_test_files(test_wt: worktree.Worktree, impl_wt: worktree.Worktree, base_commit: str) -> list[str]:
-    """Copy every file the (blind) test author touched into the implementer's
-    worktree. Its worktree is removed by the caller once this is done — the
-    merged copy is the only trace of it that survives."""
-    changed = test_author_module.changed_test_files(test_wt, base_commit)
-    for rel_path in changed:
-        src = test_wt.path / rel_path
-        dst = impl_wt.path / rel_path
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(src, dst)
-    return changed
 
 GENERATED_ARTIFACT_DIRS = ('__pycache__', '.pytest_cache', '.mypy_cache')
 
@@ -169,13 +161,10 @@ async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: st
                     build_command: str | None = None, test_command: str | None = None) -> verdict_module.Verdict:
     """Take one task from a fresh worktree to a saved, structured verdict.
 
-    Independence (build plan Phase 3): the test author runs in its own
-    worktree checked out from base_commit, in parallel with the implementer,
-    with no read_file/list_files tool at all — there is no implementation
-    file it could read even if it tried. The checker then judges the merged
-    diff against the task text and gate results alone, never the
-    implementer's reasoning (which was never persisted anywhere it could see
-    it in the first place).
+    The implementer writes both the code and its tests in one worktree; the
+    planner froze a contract first so names stay consistent and the checker can
+    judge the diff against a fixed spec. The task's tests are then run by the
+    gate, and the checker judges the diff against the task text and gate results.
 
     Opens its own short-lived DB connection per discrete read/write rather
     than taking one connection for its whole (multi-minute, LLM-bound)
@@ -184,15 +173,6 @@ async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: st
     other and roll back an unrelated task's work if this one raised.
     """
     row, unit_rows, prior_findings = _fetch_task_and_units(task_id)
-    with db.connect() as conn:
-        prior_test_defects = verdict_module.prior_findings(conn, task_id, for_tests=True)
-    if prior_test_defects:
-        # The code roles don't get the test defects themselves (those go to the
-        # test author), only the fact, so they hold to the contract instead of
-        # bending working code to fit a test that was judged wrong.
-        prior_findings = prior_findings + [
-            'Some of the previous tests were judged wrong and sent back to the test author; follow '
-            'the contract and acceptance criteria rather than reproducing what those tests asserted.']
     attempt = row['retries'] + 1
     allowed_globs = [g for u in unit_rows for g in (db.decode(u['file_globs']) or [])]
 
@@ -225,28 +205,14 @@ async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: st
     implementer_prompt = (
         _context_pack(row, unit_rows, prior_findings, config) +
         f"\n\nApproved change plan — approach: {plan.approach}\nFiles to change: {', '.join(plan.files_to_change)}\n\n"
-        # The same contract text the blind test author writes its tests against. Without it the
-        # implementer had to invent names, and tests and code disagreed on exports almost every time.
-        f"Interface contract (use these exact names; the tests are written against them):\n{contracts_text}\n\n"
-        f"Test command that will run the tests: {task_test_command or '(none; no executable behavior)'}\n\n"
-        "Implement the change.")
+        # The contract pins the concrete names so the implementer's code and its own tests agree.
+        f"Interface contract (use these exact names in the code AND the tests):\n{contracts_text}\n\n"
+        f"Test command that will run your tests: {task_test_command or '(none; the factory will run any test-named files you add)'}\n\n"
+        "Implement the change and write its tests.")
 
-    async def run_implementer():
-        registry = tools.build_tools(impl_wt, writable=True)
-        await agent.run_agent(run_id, 'implementer', config, IMPLEMENTER_SYSTEM, implementer_prompt,
-                               registry, max_turns=20, cwd=impl_wt.path)
-
-    async def run_test_author():
-        # No unit file-glob allowlist here: that's the implementer's allowed
-        # *source* files, which would block the test author from writing its
-        # own (differently-named) test file. Its own tool wrapper already
-        # restricts it to test-named files regardless.
-        module_hint = ', '.join(plan.files_to_change) or ', '.join(allowed_globs)
-        return await test_author_module.write_tests(
-            run_id, config, repo_root, base_commit, task_id, row, contracts_text, module_hint,
-            test_command=task_test_command or '', prior_test_defects=prior_test_defects)
-
-    _, test_wt = await asyncio.gather(run_implementer(), run_test_author())
+    registry = tools.build_tools(impl_wt, writable=True)
+    await agent.run_agent(run_id, 'implementer', config, IMPLEMENTER_SYSTEM, implementer_prompt,
+                          registry, max_turns=20, cwd=impl_wt.path)
 
     # Backend-agnostic backstop (provider.DelegatingBackend): the implementer's
     # unit allowlist was enforced by write_file's own wrapper for a
@@ -255,36 +221,13 @@ async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: st
     scope_findings = [{'criterion': "Implementer may only edit files in its assigned unit",
                         'observed': f, 'location': f, 'kind': 'contract_violation'}
                        for f in worktree.allowlist_violations(impl_wt, base_commit)]
-    merged_tests = []
-    try:
-        merged_tests = _merge_test_files(test_wt, impl_wt, base_commit)
-    except PermissionError as e:
-        scope_findings.append({'criterion': 'Test author may only write test files',
-                                'observed': str(e), 'location': '', 'kind': 'contract_violation'})
-    # Tests the test author wrote are run even when the plan named no command;
-    # otherwise an unrun, failing test is merged and every later task inherits it.
-    task_test_command = task_test_command or fallback_test_command(merged_tests)
-    # The test author's worktree is the code before this change plus its tests.
-    # Tests that already pass there can't tell a correct implementation from
-    # no implementation, so a pass verdict resting on them proves nothing.
-    detects_change = 'not_configured'
-    if task_test_command and merged_tests:
-        before_status, _ = gates_module._run(test_wt, task_test_command)
-        detects_change = 'pass' if before_status == 'fail' else (
-            'advisory' if review_policy.functional(config) else 'fail')
-    worktree.remove(test_wt)
+    # If the plan named no test command, fall back to a built-in runner over whatever test files the
+    # implementer added, so its own tests still run rather than being merged unrun.
+    task_test_command = task_test_command or fallback_test_command(worktree.changed_files(impl_wt.path, base_commit))
 
     gate_results, raw = gates_module.run_gates(impl_wt, base_commit, config, row['safety_class'],
                                                 build_command, task_test_command)
-    gate_results['tests_fail_before_change'] = detects_change
     gate_findings = gates_module.findings_from_gates(gate_results, raw)
-    if detects_change in ('advisory', 'fail'):
-        gate_findings.append({
-            'criterion': "The task's tests must fail on the code before this change",
-            'observed': f'`{task_test_command}` already passes without the implementation, so the tests '
-                        "don't exercise the new behavior.",
-            'location': ', '.join(merged_tests), 'kind': verdict_module.TEST_DEFECT,
-            'severity': 'advisory' if detects_change == 'advisory' else 'blocking'})
 
     diff_text = _diff_text(impl_wt, base_commit)
     checker_findings = await checker_module.check(run_id, config, row, diff_text, gate_results,

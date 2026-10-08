@@ -206,10 +206,11 @@ class ClaudeCLIText(ClaudeCLIBackend):
 
 CLAUDE_CLI_BACKENDS = {'claude-cli-readonly': ClaudeCLIReadOnly, 'claude-cli-writer': ClaudeCLIWriter,
                        'claude-cli-test-author': ClaudeCLITestAuthor, 'claude-cli-text': ClaudeCLIText}
-# The provider each factory role uses when it is switched to the Claude Code CLI.
+# The provider each factory role uses when it is switched to the Claude Code CLI. (The implementer now
+# writes its own tests, so there is no separate blind test-author role.)
 CLAUDE_CLI_ROLE_PROVIDERS = {
     'architecture_mapper': 'claude-cli-readonly', 'task_worker': 'claude-cli-readonly',
-    'implementer': 'claude-cli-writer', 'test_author': 'claude-cli-test-author',
+    'implementer': 'claude-cli-writer',
     'task_unit_assigner': 'claude-cli-text', 'dependency_mapper': 'claude-cli-text',
     'per_task_checker': 'claude-cli-text', 'integration_checker': 'claude-cli-text'}
 

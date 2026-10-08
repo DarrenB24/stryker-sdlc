@@ -1,6 +1,6 @@
 import asyncio, json, shlex, subprocess, sys
 import pytest
-from factory import db, config, task_worker, test_author, provenance, verdict as verdict_module
+from factory import db, config, task_worker, provenance, verdict as verdict_module
 from workspace import ai
 
 
@@ -29,9 +29,13 @@ TEST_CMD = f'{shlex.quote(sys.executable)} -m pytest -q'
 @pytest.fixture
 def calc_task(factory_env):
     with db.connect() as conn:
+        # The unit allows the source file AND test files: the implementer now writes both the code and
+        # its tests in the one worktree, so test files it adds must be in scope (production units are the
+        # whole repo, '**', so this only matters for a narrow unit like this fixture).
         conn.execute(
             "INSERT INTO units(id,name,description,file_globs,safety_class,status,source,created_at) "
-            "VALUES('calc','Calculator','arithmetic module','[\"calc.py\"]',NULL,'pending_human_approval','factory_proposed',?)",
+            "VALUES('calc','Calculator','arithmetic module',"
+            "'[\"calc.py\", \"test_*.py\", \"tests/*.py\"]',NULL,'pending_human_approval','factory_proposed',?)",
             (db.now(),))
         conn.execute(
             "INSERT INTO tasks(id,backlog_text,req_ids,units,safety_class,status,retries,branch_base_commit,"
@@ -60,18 +64,16 @@ def _write_file_call(path, content, call_id='c1'):
 
 FINAL_MESSAGE = _FakeResponse(output=[_FakeItem(type='message', content=[])], output_text='Done.')
 
-# One marker per role's SYSTEM prompt (from task_worker.py / test_author.py / checker.py) —
-# needed because the implementer and test author now run concurrently, so a flat
-# sequential response queue can't assume which one calls the fake client first.
+# One marker per role's SYSTEM prompt (from task_worker.py / checker.py). The implementer now writes
+# both the code and its tests, so there is no separate test-author role.
 MARKERS = {
     'plan': 'planning one backlog task',
     'implementer': 'Implement exactly the assigned backlog task',
-    'test_author': 'You write tests for one backlog task',
     'checker': "You check one backlog task's diff",
 }
 
 def _fake_client(queues: dict):
-    """queues: {'plan': [...], 'implementer': [...], 'test_author': [...], 'checker': [...]}"""
+    """queues: {'plan': [...], 'implementer': [...], 'checker': [...]}"""
     state = {key: 0 for key in queues}
     def responses_create(**kwargs):
         instructions = kwargs.get('instructions', '')
@@ -100,26 +102,29 @@ CHANGE_REQUEST_JSON = '''```json
 
 NO_FINDINGS_JSON = '```json\n{"findings": []}\n```'
 
-TEST_AUTHOR_TEST = (
+# The test the implementer writes alongside its code — exercises the actual requirement, so it fails if
+# the validation is missing.
+REQUIREMENT_TEST = (
     'from calc import add\nimport pytest\n\n'
     'def test_add_rejects_non_numeric_input():\n'
     '    with pytest.raises(TypeError):\n        add("a", "b")\n')
 
-def _default_test_author_turns():
-    return [_write_file_call('test_extra.py', TEST_AUTHOR_TEST), FINAL_MESSAGE]
+GOOD_FIX = (
+    'def add(a, b):\n'
+    '    if not isinstance(a, (int, float)) or not isinstance(b, (int, float)):\n'
+    '        raise TypeError("add() requires numeric input")\n'
+    '    return a + b\n')
+
+def _impl_code_and_test(code, test_path='test_extra.py', test_src=REQUIREMENT_TEST):
+    """The implementer's turns: write the code, write its test, then finish."""
+    return [_write_file_call('calc.py', code), _write_file_call(test_path, test_src), FINAL_MESSAGE]
 
 
 def test_one_task_goes_from_start_to_a_passing_verdict(factory_env, calc_repo, calc_task, monkeypatch):
     repo, head = calc_repo
-    good_fix = (
-        'def add(a, b):\n'
-        '    if not isinstance(a, (int, float)) or not isinstance(b, (int, float)):\n'
-        '        raise TypeError("add() requires numeric input")\n'
-        '    return a + b\n')
     fake_client = _fake_client({
         'plan': [_FakeResponse(output=[], output_text=PLAN_JSON)],
-        'implementer': [_write_file_call('calc.py', good_fix), FINAL_MESSAGE],
-        'test_author': _default_test_author_turns(),
+        'implementer': _impl_code_and_test(GOOD_FIX),  # code + a passing requirement test
         'checker': [_FakeResponse(output=[], output_text=NO_FINDINGS_JSON)],
     })
     monkeypatch.setattr(ai, 'client', lambda: fake_client)
@@ -134,15 +139,14 @@ def test_one_task_goes_from_start_to_a_passing_verdict(factory_env, calc_repo, c
     assert task_row['status'] == 'checked'
     assert task_row['retries'] == 1
     assert (repo / 'calc.py').read_text() == 'def add(a, b):\n    return a + b\n'  # target repo itself untouched
-    assert (repo / 'test_extra.py').exists() is False  # and its worktree, not the target repo, got the new test
+    assert (repo / 'test_extra.py').exists() is False  # the worktree, not the target repo, got the new test
 
 def test_a_deliberately_broken_change_fails_with_a_specific_finding(factory_env, calc_repo, calc_task, monkeypatch):
     repo, head = calc_repo
     broken_fix = 'def add(a, b):\n    return a - b  # deliberately broken\n'
     fake_client = _fake_client({
         'plan': [_FakeResponse(output=[], output_text=PLAN_JSON)],
-        'implementer': [_write_file_call('calc.py', broken_fix), FINAL_MESSAGE],
-        'test_author': _default_test_author_turns(),
+        'implementer': [_write_file_call('calc.py', broken_fix), FINAL_MESSAGE],  # pre-existing test_calc.py catches it
         'checker': [_FakeResponse(output=[], output_text=NO_FINDINGS_JSON)],
     })
     monkeypatch.setattr(ai, 'client', lambda: fake_client)
@@ -173,56 +177,33 @@ def test_an_ambiguous_task_raises_a_change_request_instead_of_guessing(factory_e
     assert cr is not None and 'UR-001' in cr['reason']
 
 
-# ── Phase 3: independence ───────────────────────────────────────────────────
-
-def test_test_author_has_no_read_or_list_tools(factory_env, calc_repo):
-    from factory import worktree
-    repo, head = calc_repo
-    wt = worktree.create(repo, 'tool-check', head)
-    try:
-        registry = test_author._test_author_tools(wt)
-        assert set(registry) == {'write_file'}  # no shell: it could read the implementer's worktree
-    finally:
-        worktree.remove(wt)
-
-def test_seeded_defect_missing_from_implementation_is_caught_by_the_test_authors_test(
+def test_the_implementers_own_test_catches_an_incomplete_change(
         factory_env, calc_repo, calc_task, monkeypatch):
+    # The implementer makes a cosmetic change but never adds the required validation, yet writes a real
+    # test for the requirement — so its own test fails and the task is caught. (With the implementer
+    # writing its own tests, this rests on the implementer being told to write failing-if-missing tests.)
     repo, head = calc_repo
-    # the "implementer" makes a cosmetic change but never actually adds the
-    # required validation — the pre-existing test_calc.py::test_add can't see
-    # this gap (add(2,3) still works fine); only the blind test author's own
-    # test exercises the actual requirement.
     unchanged_fix = 'def add(a, b):\n    """Add two values."""\n    return a + b\n'
     fake_client = _fake_client({
         'plan': [_FakeResponse(output=[], output_text=PLAN_JSON)],
-        'implementer': [_write_file_call('calc.py', unchanged_fix), FINAL_MESSAGE],
-        'test_author': _default_test_author_turns(),
+        'implementer': _impl_code_and_test(unchanged_fix),  # cosmetic code + a test that exercises the gap
         'checker': [_FakeResponse(output=[], output_text=NO_FINDINGS_JSON)],
     })
     monkeypatch.setattr(ai, 'client', lambda: fake_client)
 
     cfg = config.load()
-    run_id = db.uid()
-    result = asyncio.run(task_worker.run_task(run_id, cfg, calc_task, repo, head, test_command=TEST_CMD))
+    result = asyncio.run(task_worker.run_task(db.uid(), cfg, calc_task, repo, head, test_command=TEST_CMD))
 
     assert result.result == 'fail'
     assert any('test_extra.py::test_add_rejects_non_numeric_input' in f.location for f in result.findings)
 
-    # acceptance criterion: the test author's context has no implementation
-    # files, verified from the provenance log — not just asserted by design.
-    with db.connect() as conn:
-        entries = provenance.for_run(conn, run_id)
-    test_author_calls = [call for e in entries if e['agent_role'] == 'test_author' for call in e['tool_calls']]
-    assert all(call['name'] not in ('read_file', 'list_files') for call in test_author_calls)
-
 
 def test_an_out_of_scope_write_that_bypasses_the_tool_wrapper_is_still_caught(
         factory_env, calc_repo, calc_task, monkeypatch):
-    # Simulates exactly what a delegating (CLI) backend would do: its own
-    # file tools write straight to cwd, never through tools.py's write_file
-    # wrapper at all. If only the wrapper enforced the unit allowlist, this
-    # would slip through silently. worktree.allowlist_violations() is the
-    # backend-agnostic backstop that catches it regardless.
+    # Simulates exactly what a delegating (CLI) backend would do: its own file tools write straight to
+    # cwd, never through tools.py's write_file wrapper. worktree.allowlist_violations() is the
+    # backend-agnostic backstop that catches a write outside the unit (and rogue_outside_unit.py is
+    # neither the source file nor a test file, so the widened test-file scope does not excuse it).
     repo, head = calc_repo
     real_agent_run_agent = task_worker.agent.run_agent
 
@@ -234,7 +215,6 @@ def test_an_out_of_scope_write_that_bypasses_the_tool_wrapper_is_still_caught(
 
     fake_client = _fake_client({
         'plan': [_FakeResponse(output=[], output_text=PLAN_JSON)],
-        'test_author': _default_test_author_turns(),
         'checker': [_FakeResponse(output=[], output_text=NO_FINDINGS_JSON)],
     })
     monkeypatch.setattr(ai, 'client', lambda: fake_client)
@@ -245,31 +225,6 @@ def test_an_out_of_scope_write_that_bypasses_the_tool_wrapper_is_still_caught(
 
     assert result.result == 'fail'
     assert any(f.kind == 'contract_violation' and 'rogue_outside_unit.py' in f.observed for f in result.findings)
-
-
-def test_the_implementer_is_given_the_same_contract_as_the_test_author(factory_env, calc_repo, calc_task, monkeypatch):
-    # The implementer is told to use the contract's exact names, so it must actually receive the
-    # contract: without it, it invented its own names and the blind tests failed against them.
-    repo, head = calc_repo
-    prompts = {}
-    fake_client = _fake_client({
-        'plan': [_FakeResponse(output=[], output_text=PLAN_JSON)],
-        'implementer': [_write_file_call('calc.py', 'def add(a, b):\n    return a + b\n'), FINAL_MESSAGE],
-        'test_author': _default_test_author_turns(),
-        'checker': [_FakeResponse(output=[], output_text=NO_FINDINGS_JSON)],
-    })
-    original = fake_client.responses.create
-    def recording_create(**kwargs):
-        for key, marker in MARKERS.items():
-            if marker in kwargs.get('instructions', '') and key not in prompts:
-                prompts[key] = json.dumps(kwargs.get('input', ''))
-        return original(**kwargs)
-    fake_client.responses.create = recording_create
-    monkeypatch.setattr(ai, 'client', lambda: fake_client)
-    asyncio.run(task_worker.run_task(db.uid(), config.load(), calc_task, repo, head, test_command=TEST_CMD))
-    contract = 'add(a, b) raises TypeError if a or b is not int/float.'
-    assert contract in prompts['test_author']
-    assert contract in prompts['implementer']
 
 
 # ── Contract, real test runs and finding severity ──────────────────────────
@@ -288,52 +243,49 @@ def _recording_client(queues: dict, seen: dict):
         responses = Responses()
     return Client()
 
-GOOD_FIX = (
-    'def add(a, b):\n'
-    '    if not isinstance(a, (int, float)) or not isinstance(b, (int, float)):\n'
-    '        raise TypeError("add() requires numeric input")\n'
-    '    return a + b\n')
-
 def _plan_with_test_command(command):
     return ('```json\n' + json.dumps({
         'approach': 'Raise TypeError for non-numeric input', 'files_to_change': ['calc.py'],
         'contracts': 'add(a, b) raises TypeError if a or b is not int/float.',
         'test_command': command, 'needs_change_request': False, 'change_request_reason': ''}) + '\n```')
 
-def test_the_implementer_receives_the_contract_the_test_author_builds_against(
-        factory_env, calc_repo, calc_task, monkeypatch):
+def test_the_contract_reaches_the_implementer_and_the_checker(factory_env, calc_repo, calc_task, monkeypatch):
+    # The implementer is told to use the contract's exact names in both code and tests, so it must
+    # receive the contract; the checker judges the diff against that same contract.
     repo, head = calc_repo
     seen = {}
-    monkeypatch.setattr(ai, 'client', lambda: _recording_client({
+    # AzureBackend.step() calls ai.client() every turn, so the fake must be ONE persistent instance -
+    # a fresh client per call would reset the queue index and the implementer could never advance to its
+    # second write (the test file).
+    rec = _recording_client({
         'plan': [_FakeResponse(output=[], output_text=PLAN_JSON)],
-        'implementer': [_write_file_call('calc.py', GOOD_FIX), FINAL_MESSAGE],
-        'test_author': _default_test_author_turns(),
+        'implementer': _impl_code_and_test(GOOD_FIX),
         'checker': [_FakeResponse(output=[], output_text=NO_FINDINGS_JSON)],
-    }, seen))
+    }, seen)
+    monkeypatch.setattr(ai, 'client', lambda: rec)
 
     asyncio.run(task_worker.run_task(db.uid(), config.load(), calc_task, repo, head, test_command=TEST_CMD))
 
     contract = 'add(a, b) raises TypeError if a or b is not int/float.'
     assert contract in seen['implementer'][0]
-    assert contract in seen['test_author'][0]
     assert contract in seen['checker'][0]
 
-def test_the_planners_test_command_runs_the_tests_when_none_is_configured(
+def test_the_planners_test_command_runs_the_implementers_tests_when_none_is_configured(
         factory_env, calc_repo, calc_task, monkeypatch):
-    # With no project-wide test command (the Code Factory never has one), the
-    # tests used to go unrun and the checker guessed their outcome from the
-    # diff. The planner's per-task command now runs them for real.
+    # With no project-wide test command (the Code Factory never has one), the planner's per-task command
+    # runs the implementer's tests for real rather than the checker guessing their outcome from the diff.
     repo, head = calc_repo
     unchanged_fix = 'def add(a, b):\n    """Add two values."""\n    return a + b\n'
     seen = {}
-    monkeypatch.setattr(ai, 'client', lambda: _recording_client({
+    rec = _recording_client({
         'plan': [_FakeResponse(output=[], output_text=_plan_with_test_command(TEST_CMD + ' test_extra.py'))],
-        'implementer': [_write_file_call('calc.py', unchanged_fix), FINAL_MESSAGE],
-        'test_author': _default_test_author_turns(),
+        'implementer': _impl_code_and_test(unchanged_fix),  # cosmetic code + a test that fails against it
         'checker': [_FakeResponse(output=[], output_text=NO_FINDINGS_JSON)],
-    }, seen))
+    }, seen)
+    monkeypatch.setattr(ai, 'client', lambda: rec)
 
     result = asyncio.run(task_worker.run_task(db.uid(), config.load(), calc_task, repo, head))
+    import sys as _s; print('DBG findings=', [(f.kind,f.location) for f in result.findings], file=_s.stderr)
 
     assert result.gates['tests'] == 'fail'
     assert result.result == 'fail'
@@ -345,12 +297,12 @@ def test_an_advisory_checker_finding_is_kept_but_does_not_fail_the_task(
     repo, head = calc_repo
     advisory = ('```json\n{"findings": [{"criterion": "Domain object", "observed": "Uses a function, not a class",'
                 ' "location": "calc.py", "kind": "quality", "severity": "advisory"}]}\n```')
-    monkeypatch.setattr(ai, 'client', lambda: _fake_client({
+    fc = _fake_client({
         'plan': [_FakeResponse(output=[], output_text=PLAN_JSON)],
-        'implementer': [_write_file_call('calc.py', GOOD_FIX), FINAL_MESSAGE],
-        'test_author': _default_test_author_turns(),
+        'implementer': _impl_code_and_test(GOOD_FIX),
         'checker': [_FakeResponse(output=[], output_text=advisory)],
-    }))
+    })
+    monkeypatch.setattr(ai, 'client', lambda: fc)
 
     result = asyncio.run(task_worker.run_task(db.uid(), config.load(), calc_task, repo, head, test_command=TEST_CMD))
 
@@ -364,12 +316,12 @@ def test_a_checker_finding_without_an_advisory_severity_still_fails_the_task(
     repo, head = calc_repo
     unlabelled = ('```json\n{"findings": [{"criterion": "Reject non-numeric input", "observed": "No check",'
                   ' "location": "calc.py", "kind": "gap", "severity": "High"}]}\n```')
-    monkeypatch.setattr(ai, 'client', lambda: _fake_client({
+    fc = _fake_client({
         'plan': [_FakeResponse(output=[], output_text=PLAN_JSON)],
-        'implementer': [_write_file_call('calc.py', GOOD_FIX), FINAL_MESSAGE],
-        'test_author': _default_test_author_turns(),
+        'implementer': _impl_code_and_test(GOOD_FIX),
         'checker': [_FakeResponse(output=[], output_text=unlabelled)],
-    }))
+    })
+    monkeypatch.setattr(ai, 'client', lambda: fc)
 
     result = asyncio.run(task_worker.run_task(db.uid(), config.load(), calc_task, repo, head, test_command=TEST_CMD))
 
@@ -377,20 +329,20 @@ def test_a_checker_finding_without_an_advisory_severity_still_fails_the_task(
     assert [f.severity for f in result.findings] == ['blocking']
 
 def test_tests_written_without_a_planned_command_still_run(factory_env, calc_repo, calc_task, monkeypatch):
-    # The planner left test_command empty (it judged a SQL migration untestable) but the test author
-    # wrote a test anyway; unrun, that failing test was merged and every later task inherited it.
+    # The planner left test_command empty but the implementer wrote a test anyway; unrun, that failing
+    # test would be merged and every later task would inherit it. The fallback runner executes it.
     repo, head = calc_repo
     unittest_test = ('import unittest\nfrom calc import add\n\n'
                      'class AddTests(unittest.TestCase):\n'
                      '    def test_rejects_non_numeric_input(self):\n'
                      '        with self.assertRaises(TypeError):\n            add("a", "b")\n')
     unchanged_fix = 'def add(a, b):\n    """Add two values."""\n    return a + b\n'
-    monkeypatch.setattr(ai, 'client', lambda: _fake_client({
+    fc = _fake_client({
         'plan': [_FakeResponse(output=[], output_text=_plan_with_test_command(''))],
-        'implementer': [_write_file_call('calc.py', unchanged_fix), FINAL_MESSAGE],
-        'test_author': [_write_file_call('test_add_unittest.py', unittest_test), FINAL_MESSAGE],
+        'implementer': _impl_code_and_test(unchanged_fix, test_path='test_add_unittest.py', test_src=unittest_test),
         'checker': [_FakeResponse(output=[], output_text=NO_FINDINGS_JSON)],
-    }))
+    })
+    monkeypatch.setattr(ai, 'client', lambda: fc)
 
     result = asyncio.run(task_worker.run_task(db.uid(), config.load(), calc_task, repo, head))
 
@@ -403,43 +355,11 @@ def test_fallback_test_command_uses_each_languages_built_in_runner():
     assert task_worker.fallback_test_command(['tests/test_z.py']) == 'python3 -m unittest tests/test_z.py'
 
 
-# ── Tests must detect the change; criteria-based checking; test-defect routing ──
-
-ALREADY_PASSING_TEST = 'from calc import add\n\ndef test_add_still_adds():\n    assert add(2, 3) == 5\n'
+# ── Criteria-based checking ────────────────────────────────────────────────
 
 def _checker_reply(criteria=(), findings=()):
     return _FakeResponse(output=[], output_text='```json\n' + json.dumps(
         {'criteria': list(criteria), 'findings': list(findings)}) + '\n```')
-
-def test_tests_that_already_pass_before_the_change_are_flagged(factory_env, calc_repo, calc_task, monkeypatch):
-    # A test that passes on the code before the change can't tell a correct implementation from
-    # none, so a pass resting on it proves nothing.
-    repo, head = calc_repo
-    queues = lambda: {
-        'plan': [_FakeResponse(output=[], output_text=PLAN_JSON)],
-        'implementer': [_write_file_call('calc.py', GOOD_FIX), FINAL_MESSAGE],
-        'test_author': [_write_file_call('test_extra.py', ALREADY_PASSING_TEST), FINAL_MESSAGE],
-        'checker': [_FakeResponse(output=[], output_text=NO_FINDINGS_JSON)],
-    }
-    monkeypatch.setattr(ai, 'client', lambda: _fake_client(queues()))
-    cfg = config.load()  # default.json: functional review
-    result = asyncio.run(task_worker.run_task(db.uid(), cfg, calc_task, repo, head, test_command=TEST_CMD))
-    assert result.gates['tests_fail_before_change'] == 'advisory'
-    assert result.result == 'pass'
-    flagged = [f for f in result.findings if f.kind == 'test_defect']
-    assert len(flagged) == 1 and flagged[0].severity == 'advisory' and 'test_extra.py' in flagged[0].location
-
-def test_tests_that_fail_before_the_change_detect_it(factory_env, calc_repo, calc_task, monkeypatch):
-    repo, head = calc_repo
-    monkeypatch.setattr(ai, 'client', lambda: _fake_client({
-        'plan': [_FakeResponse(output=[], output_text=PLAN_JSON)],
-        'implementer': [_write_file_call('calc.py', GOOD_FIX), FINAL_MESSAGE],
-        'test_author': _default_test_author_turns(),
-        'checker': [_FakeResponse(output=[], output_text=NO_FINDINGS_JSON)],
-    }))
-    result = asyncio.run(task_worker.run_task(db.uid(), config.load(), calc_task, repo, head, test_command=TEST_CMD))
-    assert result.gates['tests_fail_before_change'] == 'pass'
-    assert result.result == 'pass' and result.findings == []
 
 def test_a_missing_acceptance_criterion_fails_and_an_untested_one_is_advisory(
         factory_env, calc_repo, calc_task, monkeypatch):
@@ -447,12 +367,12 @@ def test_a_missing_acceptance_criterion_fails_and_an_untested_one_is_advisory(
     def run(criteria):
         with db.connect() as conn:
             conn.execute("UPDATE tasks SET status='pending' WHERE id=?", (calc_task,))
-        monkeypatch.setattr(ai, 'client', lambda: _fake_client({
+        fc = _fake_client({
             'plan': [_FakeResponse(output=[], output_text=PLAN_JSON)],
-            'implementer': [_write_file_call('calc.py', GOOD_FIX), FINAL_MESSAGE],
-            'test_author': _default_test_author_turns(),
+            'implementer': _impl_code_and_test(GOOD_FIX),
             'checker': [_checker_reply(criteria)],
-        }))
+        })
+        monkeypatch.setattr(ai, 'client', lambda: fc)
         return asyncio.run(task_worker.run_task(db.uid(), config.load(), calc_task, repo, head, test_command=TEST_CMD))
 
     untested = run([{'criterion': 'Rejects non-numeric input', 'status': 'met', 'evidence': 'TypeError raised'},
@@ -463,43 +383,3 @@ def test_a_missing_acceptance_criterion_fails_and_an_untested_one_is_advisory(
     missing = run([{'criterion': 'Logs rejected input', 'status': 'missing', 'evidence': 'Nothing is logged'}])
     assert missing.result == 'fail'
     assert [(f.kind, f.severity, f.criterion) for f in missing.findings] == [('gap', 'blocking', 'Logs rejected input')]
-
-def test_test_defects_go_to_the_test_author_and_code_defects_to_the_implementer(
-        factory_env, calc_repo, calc_task, monkeypatch):
-    repo, head = calc_repo
-    with db.connect() as conn:
-        verdict_module.save(conn, verdict_module.Verdict(task_id=calc_task, attempt=1, result='fail', findings=[
-            verdict_module.Finding(criterion='Error message', observed='Test asserts an exact message the contract does not state',
-                                   kind='test_defect', severity='advisory'),
-            verdict_module.Finding(criterion='Reject non-numeric input', observed='add("a", "b") returns "ab"',
-                                   kind='gap', severity='blocking')]))
-        assert verdict_module.prior_findings(conn, calc_task, for_tests=True) == [
-            'Error message: Test asserts an exact message the contract does not state']
-        assert verdict_module.prior_findings(conn, calc_task) == ['Reject non-numeric input: add("a", "b") returns "ab"']
-    seen = {}
-    monkeypatch.setattr(ai, 'client', lambda: _recording_client({
-        'plan': [_FakeResponse(output=[], output_text=PLAN_JSON)],
-        'implementer': [_write_file_call('calc.py', GOOD_FIX), FINAL_MESSAGE],
-        'test_author': _default_test_author_turns(),
-        'checker': [_FakeResponse(output=[], output_text=NO_FINDINGS_JSON)],
-    }, seen))
-    asyncio.run(task_worker.run_task(db.uid(), config.load(), calc_task, repo, head, test_command=TEST_CMD))
-    assert 'exact message the contract does not state' in seen['test_author'][0]
-    assert 'returns \\"ab\\"' not in seen['test_author'][0]  # the blind test author never hears about the code
-    assert 'returns \\"ab\\"' in seen['implementer'][0]
-    assert 'exact message the contract does not state' not in seen['implementer'][0]
-    assert 'judged wrong and sent back to the test author' in seen['implementer'][0]
-
-def test_strict_review_blocks_tests_that_pass_before_the_change(factory_env, calc_repo, calc_task, monkeypatch):
-    repo, head = calc_repo
-    monkeypatch.setattr(ai, 'client', lambda: _fake_client({
-        'plan': [_FakeResponse(output=[], output_text=PLAN_JSON)],
-        'implementer': [_write_file_call('calc.py', GOOD_FIX), FINAL_MESSAGE],
-        'test_author': [_write_file_call('test_extra.py', ALREADY_PASSING_TEST), FINAL_MESSAGE],
-        'checker': [_FakeResponse(output=[], output_text=NO_FINDINGS_JSON)],
-    }))
-    cfg = config.load()
-    cfg.data['review_policy'] = {'mode': 'strict'}
-    result = asyncio.run(task_worker.run_task(db.uid(), cfg, calc_task, repo, head, test_command=TEST_CMD))
-    assert result.gates['tests_fail_before_change'] == 'fail'
-    assert result.result == 'fail'

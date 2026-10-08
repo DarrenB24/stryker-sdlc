@@ -367,11 +367,18 @@ def run(pid: str) -> dict:
     cfg_data['limits']['cohort_size'] = 1
     # SDLC_FACTORY_BACKEND=claude-cli runs every role through the Claude Code CLI instead of the
     # Azure deployment (factory/provider.py's role-scoped ClaudeCLI* backends); SDLC_FACTORY_MODEL
-    # picks its model (e.g. 'sonnet'), otherwise the CLI's own default.
+    # picks the model for the heavy implementer (e.g. 'sonnet'), otherwise the CLI's own default. The
+    # lighter roles (planner, checkers, mappers) run on haiku - they judge/plan, they don't write the
+    # code - which cuts most of each task's wall-clock without touching implementation quality.
+    FAST_ROLES = {'task_worker', 'architecture_mapper', 'per_task_checker', 'integration_checker',
+                  'task_unit_assigner', 'dependency_mapper'}
     if os.getenv('SDLC_FACTORY_BACKEND', '').strip() == 'claude-cli':
         from factory.provider import CLAUDE_CLI_ROLE_PROVIDERS
+        main_model = os.getenv('SDLC_FACTORY_MODEL', '').strip() or None
         for name, role in cfg_data['roles'].items():
-            role.update(provider=CLAUDE_CLI_ROLE_PROVIDERS[name], model=os.getenv('SDLC_FACTORY_MODEL', '').strip() or None)
+            if name not in CLAUDE_CLI_ROLE_PROVIDERS:
+                continue  # a role with no CLI provider (e.g. a removed one) keeps its configured backend
+            role.update(provider=CLAUDE_CLI_ROLE_PROVIDERS[name], model='haiku' if name in FAST_ROLES else main_model)
     cfg_data['project_context'] = shared_context
     cfg = factory_config.Config(cfg_data, factory_config.DEFAULT_PATH)
 
