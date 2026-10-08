@@ -306,6 +306,6 @@ async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: st
         findings=[verdict_module.Finding(**f) for f in all_findings], gates=gate_results)
     with db.connect() as conn:
         verdict_module.save(conn, result)
-        conn.execute("UPDATE tasks SET status=?, retries=?, updated_at=? WHERE id=?",
-                     ('checked' if passed else 'failed', attempt, db.now(), task_id))
+        conn.execute("UPDATE tasks SET status=?, retries=?, test_command=?, updated_at=? WHERE id=?",
+                     ('checked' if passed else 'failed', attempt, task_test_command or '', db.now(), task_id))
     return result

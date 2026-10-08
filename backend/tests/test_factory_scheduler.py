@@ -331,3 +331,52 @@ def test_a_task_stopped_by_a_claude_usage_limit_waits_for_the_reset_without_coun
     with db.connect() as conn:
         row = conn.execute("SELECT status, retries FROM tasks WHERE id='limited'").fetchone()
     assert row['status'] == 'merged' and row['retries'] == 0
+
+
+def test_a_custom_stack_merge_reruns_earlier_tasks_tests_and_a_merged_branch_is_deleted(factory_env, target_repo):
+    """With no suite command, a merge re-runs every merged task's own test command, so a task that breaks an earlier
+    feature doesn't merge; a merged attempt's factory/<task>-aN branch goes, a failed one's stays."""
+    repo, head = target_repo
+    with db.connect() as conn:
+        _insert_task(conn, 'first', ['unit-first'], created_at='2026-01-01T00:00:00')
+        _insert_task(conn, 'second', ['unit-second'], created_at='2026-01-02T00:00:00')
+
+    async def fake_run_task(run_id, cfg, task_id, repo_root, base_commit, build_command=None, test_command=None):
+        wt = worktree.create(repo_root, f'{task_id}-a1', base_commit)
+        # 'first' ships a feature and its test; 'second' breaks it while its own test still passes.
+        (wt.path / 'feature.txt').write_text('working\n' if task_id == 'first' else 'failing\n')
+        command = 'grep -qx working feature.txt' if task_id == 'first' else 'true'
+        with db.connect() as conn:
+            conn.execute("UPDATE tasks SET worktree=?, test_command=? WHERE id=?", (str(wt.path), command, task_id))
+        return verdict_module.Verdict(task_id=task_id, attempt=1, result='pass')
+
+    async def no_check(*args, **kwargs):
+        return None
+
+    from factory import integration
+    monkey = pytest.MonkeyPatch()
+    monkey.setattr(task_worker, 'run_task', fake_run_task)
+    monkey.setattr(integration, 'maybe_run_check', no_check)
+    try:
+        # One at a time, in order: 'second' starts from the integration head that already has 'first' merged.
+        asyncio.run(scheduler.run_ready_tasks(config.load(), repo, head, test_command=None, max_parallel=1))
+    finally:
+        monkey.undo()
+    with db.connect() as conn:
+        statuses = {r['id']: r['status'] for r in conn.execute('SELECT id, status FROM tasks')}
+    assert statuses == {'first': 'merged', 'second': 'merge_conflict'}
+    branches = subprocess.run(['git', 'branch', '--list', 'factory/*'], cwd=repo, capture_output=True, text=True).stdout
+    assert 'factory/first-a1' not in branches and 'factory/second-a1' in branches
+
+
+def test_merged_test_command_combines_each_merged_tasks_command_once():
+    from factory import merge_queue
+    import sqlite3
+    conn = sqlite3.connect(':memory:'); conn.row_factory = sqlite3.Row
+    conn.execute('CREATE TABLE tasks(id TEXT, test_command TEXT)'); conn.execute('CREATE TABLE merges(task_id TEXT, queue_position INT)')
+    conn.executemany('INSERT INTO tasks VALUES(?,?)', [('a', 'node --test tests/a.test.js'), ('b', ''), ('c', 'node --test tests/a.test.js'), ('d', 'cd x && make test')])
+    conn.executemany('INSERT INTO merges VALUES(?,?)', [('a', 1), ('b', 2), ('c', 3)])
+    assert merge_queue.merged_test_command(conn) == 'node --test tests/a.test.js'
+    assert merge_queue.merged_test_command(conn, task_id='d') == '(node --test tests/a.test.js) && (cd x && make test)'
+    assert merge_queue.merged_test_command(conn, through_position=2, task_id='b') == 'node --test tests/a.test.js'
+    assert merge_queue.merged_test_command(conn, through_position=0) is None

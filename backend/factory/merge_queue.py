@@ -19,6 +19,22 @@ def _current_integration_head(fallback_commit: str) -> str:
         row = conn.execute('SELECT integration_head FROM baseline WHERE id=1').fetchone()
     return (row['integration_head'] if row else '') or fallback_commit
 
+def merged_test_command(conn, through_position: int | None = None, task_id: str | None = None) -> str | None:
+    """For a stack with no suite command (a custom stack): the test commands of every task merged up to a queue
+    position, plus task_id's own, so a later merge's retest and each integration check re-run the tests the merged
+    tasks passed with instead of running nothing. Each runs in a subshell, so one task's `cd` can't move the next."""
+    query, args = 'SELECT t.test_command FROM merges m JOIN tasks t ON t.id=m.task_id', []
+    if through_position is not None:
+        query, args = query + ' WHERE m.queue_position<=?', [through_position]
+    commands = [r['test_command'] for r in conn.execute(query + ' ORDER BY m.queue_position', args)]
+    if task_id:
+        row = conn.execute('SELECT test_command FROM tasks WHERE id=?', (task_id,)).fetchone()
+        commands.append(row['test_command'] if row else '')
+    unique = list(dict.fromkeys(c.strip() for c in commands if c and c.strip()))
+    if len(unique) > 1:
+        return ' && '.join(f'({c})' for c in unique)
+    return unique[0] if unique else None
+
 def _next_queue_position(conn) -> int:
     row = conn.execute('SELECT MAX(queue_position) AS m FROM merges').fetchone()
     return (row['m'] or 0) + 1
@@ -41,6 +57,9 @@ async def merge_task(lock, repo_root, task_id: str, wt_path, fallback_base_commi
                 conn.execute("UPDATE tasks SET status='merge_conflict', updated_at=? WHERE id=?", (db.now(), task_id))
             return {'status': 'rebase_conflict', 'detail': (rebase.stdout + rebase.stderr)[-4000:]}
 
+        if not test_command:
+            with db.connect() as conn:
+                test_command = merged_test_command(conn, task_id=task_id)
         if test_command:
             retest = subprocess.run(test_command, shell=True, cwd=wt_path, capture_output=True, text=True)
             if retest.returncode != 0:

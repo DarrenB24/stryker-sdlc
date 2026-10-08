@@ -1,4 +1,5 @@
 import asyncio, subprocess, sys
+from pathlib import Path
 from . import db, graph, task_worker, merge_queue, integration, recovery, provider, verdict as verdict_module
 
 def _load_state(conn):
@@ -61,6 +62,10 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
         outcome = await merge_queue.merge_task(merge_lock, repo_root, task_id, wt_path, base_commit, test_command)
         if outcome['status'] == 'merged':
             subprocess.run(['git', 'worktree', 'remove', '--force', wt_path],
+                           cwd=repo_root, capture_output=True, text=True)
+            # Its commit is on the integration branch now; worktree.create named the branch after the directory.
+            # A failed attempt's branch is kept with its worktree for inspection.
+            subprocess.run(['git', 'branch', '-D', f'factory/{Path(wt_path).name}'],
                            cwd=repo_root, capture_output=True, text=True)
             try:
                 if task_id == pending_fix_task_id:

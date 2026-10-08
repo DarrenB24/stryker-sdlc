@@ -128,6 +128,33 @@ def test_a_question_the_story_writer_asks_keeps_its_options_and_recommendation(c
     assert 'questions' not in backlog[0]['draft']
 
 
+@needs_node
+def test_re_plan_archives_the_previous_run_and_builds_again_from_a_clean_repository(client, project):
+    pid = project['id']
+    client.post(f'/api/projects/{pid}/grill', json={})
+    drain()
+    client.post(f'/api/projects/{pid}/grill/finish')
+    client.post(f'/api/projects/{pid}/stories', json={})
+    drain()
+    client.post(f'/api/projects/{pid}/build', json={})
+    drain()
+    first_head = subprocess.run(['git', 'rev-parse', 'factory-integration'], cwd=code_factory.repo_dir(pid), capture_output=True, text=True).stdout.strip()
+    assert client.post(f'/api/projects/{pid}/build', json={'replan': True}).status_code == 200
+    drain()
+    builds = [j for j in client.get(f'/api/projects/{pid}/context').json()['jobs'] if j['kind'] == 'build']
+    assert builds[0]['status'] == 'completed' and builds[0]['result']['planned'] is True
+    # The old run is set aside, not deleted, and the new one starts over: fresh task records, a new history.
+    archived = [d for d in code_factory.repo_dir(pid).parents[1].iterdir() if d.name.startswith(f'{pid}-previous-')]
+    assert len(archived) == 1 and (archived[0] / 'repo' / '.git').exists()
+    status = client.get(f'/api/projects/{pid}/code-factory/status').json()
+    assert len(status['tasks']) == 3 and all(t['merged'] for t in status['tasks'])
+    new_head = subprocess.run(['git', 'rev-parse', 'factory-integration'], cwd=code_factory.repo_dir(pid), capture_output=True, text=True).stdout.strip()
+    assert new_head and new_head != first_head
+    # Merged attempts leave no factory/<task> branches behind.
+    branches = subprocess.run(['git', 'branch', '--list', 'factory/mf-*'], cwd=code_factory.repo_dir(pid), capture_output=True, text=True).stdout
+    assert branches.strip() == '', branches
+
+
 def test_scaffold_is_committed_for_the_node_web_preset(tmp_path):
     head = code_factory.scaffold_and_commit(tmp_path / 'repo', 'Ops <Hub>', 'node-web')
     assert head

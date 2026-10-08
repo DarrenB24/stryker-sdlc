@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from . import db, worktree, agent, jsonreply, gates as gates_module, recovery, review_policy
+from . import db, worktree, agent, jsonreply, merge_queue, gates as gates_module, recovery, review_policy
 
 class IntegrationFinding(BaseModel):
     criterion: str
@@ -77,13 +77,15 @@ async def _check_cohort(run_id: str, config, repo_root, cohort: list[dict],
         task_rows = {r['id']: r['backlog_text'] for r in conn.execute(
             f"SELECT id, backlog_text FROM tasks WHERE id IN ({placeholders})",
             [m['task_id'] for m in cohort])}
+        # No suite command (a custom stack): re-run what every task merged up to the snapshot passed with.
+        snapshot_tests = test_command or merge_queue.merged_test_command(conn, cohort[-1]['queue_position'])
 
     snapshot = cohort[-1]['merge_commit']  # "when a cohort's last task merges, pin that merge commit"
     covered_task_ids = [m['task_id'] for m in cohort]
 
     wt = worktree.create(repo_root, f'integration-{snapshot[:12]}', snapshot)
     try:
-        gate_results, raw = gates_module.run_gates(wt, snapshot, config, None, build_command, test_command)
+        gate_results, raw = gates_module.run_gates(wt, snapshot, config, None, build_command, snapshot_tests)
         gate_findings = gates_module.findings_from_gates(gate_results, raw)
 
         task_lines = '\n'.join(f"- {tid}: {task_rows.get(tid, '(unknown task)')}" for tid in covered_task_ids)

@@ -121,3 +121,30 @@ def test_a_claude_plan_limit_in_a_factory_role_says_when_it_resets(tmp_path, mon
     with pytest.raises(UsageLimitReached) as caught:
         asyncio.run(ClaudeCLIText(None, 'Reply with ```json.').run(tmp_path, 'Check it.'))
     assert 'session limit' in str(caught.value) and 60 < caught.value.retry_after <= 24 * 3600 + 60
+
+
+def test_every_claude_cli_call_is_recorded_in_provenance_even_when_it_fails(cfg_with_fake_cli_role, tmp_path, monkeypatch):
+    """A run on Claude must be reconstructible from provenance: each CLI call's prompt, system hash, reply and
+    usage, and a failed call's error, including the JSON re-ask's second call."""
+    import json as json_module, stat
+    cfg = cfg_with_fake_cli_role
+    cfg.data['roles']['fake_cli_role']['provider'] = 'claude-cli-text'
+    _scripted_cli(tmp_path, monkeypatch, ['no json here', '```json\n{"findings": []}\n```'])
+    run_id = db.uid()
+    reply = asyncio.run(agent.run_agent(run_id, 'fake_cli_role', cfg, 'Reply with ```json.', 'Check task 1.', {}))
+    assert reply.endswith('```')
+    with db.connect() as conn:
+        rows = [dict(r) for r in conn.execute('SELECT * FROM provenance WHERE run_id=? ORDER BY rowid', (run_id,))]
+    assert [r['result'] for r in rows] == ['no json here', '```json\n{"findings": []}\n```']
+    assert rows[0]['prompt'] == 'Check task 1.' and 'YOUR PREVIOUS REPLY' in rows[1]['prompt']
+    assert rows[0]['system_hash'] == provenance.text_hash('Reply with ```json.') and json_module.loads(rows[0]['token_counts'])['input_tokens'] == 10
+    # A call that fails is recorded with its error before the error propagates.
+    script = tmp_path / 'claude'
+    script.write_text('#!/usr/bin/env python3\nimport json,sys\nprint(json.dumps({"type":"result","is_error":True,"result":"Invalid model","usage":{"input_tokens":3}}))\nsys.exit(1)\n')
+    script.chmod(script.stat().st_mode | stat.S_IEXEC)
+    failed_run = db.uid()
+    with pytest.raises(RuntimeError):
+        asyncio.run(agent.run_agent(failed_run, 'fake_cli_role', cfg, 'sys', 'Check task 2.', {}))
+    with db.connect() as conn:
+        [row] = [dict(r) for r in conn.execute('SELECT * FROM provenance WHERE run_id=?', (failed_run,))]
+    assert 'Invalid model' in row['error'] and row['prompt'] == 'Check task 2.' and json_module.loads(row['token_counts'])['input_tokens'] == 3

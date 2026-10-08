@@ -56,8 +56,10 @@ class DelegatingBackend(ABC):
       violation as a failure rather than trusting the backend's restraint.
       Callers (task_worker.py, test_author.py) apply this after every run.
     - Also weaker: per-turn provenance. There's one run, not a sequence of
-      logged turns, so the provenance log records one entry for the whole
-      call rather than a step-by-step trace.
+      logged turns, so the provenance log records one entry per CLI call
+      (its prompt, a hash of the system prompt, the trimmed reply, usage and
+      cost, and the error when it failed) rather than a step-by-step trace
+      of the tools the CLI used inside it.
 
     A role configured for a DelegatingBackend must be called with a `cwd`
     (agent.run_agent's cwd= parameter) — there's no such thing as a
@@ -144,6 +146,20 @@ def cli_failure(stdout: str, stderr: str) -> tuple[str, str]:
         return message, 'network'
     return message, 'error'
 
+def cli_usage(stdout: str) -> dict:
+    """Tokens, cost and turns from a 'claude -p --output-format json' result; empty when there is no result to read."""
+    try:
+        payload = json.loads(stdout or '{}')
+    except ValueError:
+        return {}
+    if not isinstance(payload, dict) or not payload:
+        return {}
+    usage = payload.get('usage') or {}
+    return {'input_tokens': usage.get('input_tokens', 0)
+            + usage.get('cache_creation_input_tokens', 0) + usage.get('cache_read_input_tokens', 0),
+            'output_tokens': usage.get('output_tokens', 0),
+            'cost_usd': payload.get('total_cost_usd', 0), 'turns': payload.get('num_turns', 0)}
+
 class UsageLimitReached(RuntimeError):
     """The Claude plan's usage limit stopped a call before it did any work; retry_after is the seconds until it
     resets, when the CLI said (the scheduler waits for it instead of counting a failed attempt)."""
@@ -181,6 +197,8 @@ class ClaudeCLIBackend(DelegatingBackend):
     def __init__(self, model: str | None, system: str):
         super().__init__(model, system)
         self.usage = {}
+        # One entry per 'claude -p' call, a failed one with its error: agent.run_agent records each in provenance.
+        self.calls: list[dict] = []
 
     async def run(self, cwd, task: str) -> str:
         reply, usage = await self._call(cwd, task)
@@ -193,6 +211,16 @@ class ClaudeCLIBackend(DelegatingBackend):
         return reply
 
     async def _call(self, cwd, task: str) -> tuple[str, dict]:
+        call = {'prompt': task, 'result': '', 'usage': {}, 'error': ''}
+        self.calls.append(call)
+        try:
+            call['result'], call['usage'] = await self._invoke(cwd, task, call)
+            return call['result'], call['usage']
+        except BaseException as exc:
+            call['error'] = f'{type(exc).__name__}: {exc}'
+            raise
+
+    async def _invoke(self, cwd, task: str, call: dict) -> tuple[str, dict]:
         system = self.system + (self.NO_TOOLS if not self.tools else '')
         cmd = [claude_cli_path(), '-p', task, '--output-format', 'json',
                '--append-system-prompt', system,
@@ -208,21 +236,18 @@ class ClaudeCLIBackend(DelegatingBackend):
         except asyncio.TimeoutError:
             proc.kill()
             raise RuntimeError(f'claude CLI did not finish within {self.timeout_seconds}s')
+        stdout, stderr = stdout.decode(), stderr.decode()
+        # A failed or limited call still prints its result with the usage it spent, so that is kept before raising.
+        call['usage'] = cli_usage(stdout)
         if proc.returncode != 0:
-            message, kind = cli_failure(stdout.decode(), stderr.decode())
+            message, kind = cli_failure(stdout, stderr)
             _raise_if_limited(message, kind)
             raise RuntimeError(f'claude CLI exited {proc.returncode}: {message}')
-        payload = json.loads(stdout.decode())
-        usage = payload.get('usage') or {}
-        usage = {'input_tokens': usage.get('input_tokens', 0)
-                 + usage.get('cache_creation_input_tokens', 0) + usage.get('cache_read_input_tokens', 0),
-                 'output_tokens': usage.get('output_tokens', 0),
-                 'cost_usd': payload.get('total_cost_usd', 0), 'turns': payload.get('num_turns', 0)}
+        payload = json.loads(stdout)
         if payload.get('is_error'):
-            self.usage = usage
-            _raise_if_limited(*cli_failure(stdout.decode(), ''))
+            _raise_if_limited(*cli_failure(stdout, ''))
             raise RuntimeError(f"claude CLI reported an error: {str(payload.get('result'))[-2000:]}")
-        return payload.get('result') or '', usage
+        return payload.get('result') or '', call['usage']
 
 class ClaudeCLIReadOnly(ClaudeCLIBackend):
     """The change planner: reads the worktree, writes nothing."""

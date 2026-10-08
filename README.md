@@ -95,6 +95,7 @@ pnpm dev            # Claude when .env has no AZURE_OPENAI_API_KEY (or SDLC_AI_B
 pnpm dev:claude     # always Claude
 pnpm dev:azure      # always Azure OpenAI
 pnpm check:claude   # sign-in check, then one real call per AI output format (about a dozen short calls)
+pnpm check:claude --factory   # also one tiny run through each Code Factory agent kind
 ```
 
 This needs the `claude` CLI installed and signed in with `claude auth login` (`claude` on `PATH`, or `CLAUDE_CLI_PATH` set). `pnpm dev` warns at startup when it is not, and **Setup & activity** shows the sign-in and a **Test Claude connection** action.
