@@ -137,12 +137,28 @@ class ClaudeCLIBackend(DelegatingBackend):
     tools = ''
     permission_mode = 'dontAsk'
     timeout_seconds = 900
+    # A no-tools judgment role (checker/mapper) must answer from the prompt alone and return a json block.
+    # Newer models sometimes narrate ("I'll check the working directory...") instead; these roles get a
+    # firm JSON-only directive and one corrective retry (they are idempotent - they write nothing).
+    require_json = False
+    JSON_ONLY = ('\n\nYou have NO tools and cannot read files, run commands or inspect the repository - '
+                 'everything you need is already in this message. Do not describe what you are about to do. '
+                 'Reply with ONLY a single fenced ```json ... ``` code block and nothing else.')
 
     def __init__(self, model: str | None, system: str):
         super().__init__(model, system)
         self.usage = {}
+        if self.require_json:
+            self.system = self.system + self.JSON_ONLY
 
     async def run(self, cwd, task: str) -> str:
+        result = await self._invoke(cwd, task)
+        if self.require_json and '```json' not in result:
+            result = await self._invoke(cwd, task + '\n\nYour previous reply did not contain a ```json block. '
+                                        'Reply now with ONLY the ```json block - no preamble, no explanation.')
+        return result
+
+    async def _invoke(self, cwd, task: str) -> str:
         cmd = [claude_cli_path(), '-p', task, '--output-format', 'json',
                '--append-system-prompt', self.system,
                '--tools', self.tools, '--permission-mode', self.permission_mode,
@@ -186,6 +202,7 @@ class ClaudeCLITestAuthor(ClaudeCLIBackend):
 class ClaudeCLIText(ClaudeCLIBackend):
     """Checkers and mappers: judge only what is in the prompt, with no tools at all."""
     tools = ''
+    require_json = True
 
 CLAUDE_CLI_BACKENDS = {'claude-cli-readonly': ClaudeCLIReadOnly, 'claude-cli-writer': ClaudeCLIWriter,
                        'claude-cli-test-author': ClaudeCLITestAuthor, 'claude-cli-text': ClaudeCLIText}
