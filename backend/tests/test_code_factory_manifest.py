@@ -41,6 +41,11 @@ def _expected_groups(items):
         if concern not in groups:
             groups[concern] = []; order.append(concern)
         groups[concern].append(it)
+    rank = {c: i for i, c in enumerate(['architecture', 'data', 'process', 'integration', 'users_roles',
+                                        'security', 'audit_compliance', 'performance', 'reliability',
+                                        'operations', 'usability', 'verification', 'delivery'])}
+    spec_pos = {c: i for i, c in enumerate(order)}
+    order = sorted(order, key=lambda c: (rank.get(c, len(rank)), spec_pos[c]))
     return order, groups
 
 
@@ -70,6 +75,22 @@ def test_one_task_per_concern_sharing_a_whole_repo_unit(client, project, monkeyp
         # req_ids is the union of the group's parent URs (falling back to TR ids when all derived).
         expected = sorted({r for it in gi for r in (it.get('requirement_ids') or [])}) or [it['id'] for it in gi]
         assert t['req_ids'] == expected
+
+
+def test_concern_tasks_build_in_dependency_order(client, project, monkeypatch, tmp_path):
+    _build_spec(client, project)
+    monkeypatch.setenv('FACTORY_DATA_DIR', str(tmp_path / 'factory'))
+    with db.connect() as c:
+        tasks, _, _, _ = code_factory._tasks_from_spec(c, project['id'])
+    order = [t['id'] for t in tasks]
+    rank = {'build-architecture': 0, 'build-data': 1, 'build-process': 2, 'build-integration': 3,
+            'build-users-roles': 4, 'build-delivery': 12}
+    present = [tid for tid in order if tid in rank]
+    # Whatever subset of concerns the spec has, they come out in the fixed build order (structure/data/
+    # routes before cross-cutting access control, delivery last) - not raw spec order.
+    assert present == sorted(present, key=lambda t: rank[t])
+    if 'build-users-roles' in order and 'build-process' in order:
+        assert order.index('build-process') < order.index('build-users-roles')
 
 
 def test_prepare_writes_every_concern_task_and_the_whole_repo_unit(client, project, monkeypatch, tmp_path):

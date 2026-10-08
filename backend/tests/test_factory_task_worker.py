@@ -311,22 +311,26 @@ def test_an_advisory_checker_finding_is_kept_but_does_not_fail_the_task(
     with db.connect() as conn:
         assert verdict_module.prior_findings(conn, calc_task) == []  # a retry never chases advisory notes
 
-def test_a_checker_finding_without_an_advisory_severity_still_fails_the_task(
+def test_a_checker_gap_is_recorded_but_does_not_fail_a_task_whose_gate_passes(
         factory_env, calc_repo, calc_task, monkeypatch):
+    # Per-task the deterministic gate rules: a checker 'gap' (even one the model marked blocking) is kept
+    # with the verdict but does not fail a task whose code builds, passes its tests and stays in scope -
+    # that requirement may belong to another concern's task, and holistic completeness is the integration
+    # checker's job. A real break still fails via the test gate (see the deliberately-broken tests above).
     repo, head = calc_repo
-    unlabelled = ('```json\n{"findings": [{"criterion": "Reject non-numeric input", "observed": "No check",'
-                  ' "location": "calc.py", "kind": "gap", "severity": "High"}]}\n```')
+    gap = ('```json\n{"findings": [{"criterion": "Reject non-numeric input", "observed": "No check",'
+           ' "location": "calc.py", "kind": "gap", "severity": "blocking"}]}\n```')
     fc = _fake_client({
         'plan': [_FakeResponse(output=[], output_text=PLAN_JSON)],
         'implementer': _impl_code_and_test(GOOD_FIX),
-        'checker': [_FakeResponse(output=[], output_text=unlabelled)],
+        'checker': [_FakeResponse(output=[], output_text=gap)],
     })
     monkeypatch.setattr(ai, 'client', lambda: fc)
 
     result = asyncio.run(task_worker.run_task(db.uid(), config.load(), calc_task, repo, head, test_command=TEST_CMD))
 
-    assert result.result == 'fail'
-    assert [f.severity for f in result.findings] == ['blocking']
+    assert result.result == 'pass'
+    assert any(f.criterion == 'Reject non-numeric input' for f in result.findings)  # recorded, not blocking
 
 def test_tests_written_without_a_planned_command_still_run(factory_env, calc_repo, calc_task, monkeypatch):
     # The planner left test_command empty but the implementer wrote a test anyway; unrun, that failing
@@ -380,6 +384,9 @@ def test_a_missing_acceptance_criterion_fails_and_an_untested_one_is_advisory(
     assert untested.result == 'pass'
     assert [(f.kind, f.severity) for f in untested.findings] == [('untested', 'advisory')]
 
+    # A checker-reported missing criterion is recorded as a gap but no longer fails the task on its own:
+    # the code built and its tests passed, and that requirement may belong to another concern's task.
+    # Holistic completeness is judged by the integration checker over the whole merged codebase.
     missing = run([{'criterion': 'Logs rejected input', 'status': 'missing', 'evidence': 'Nothing is logged'}])
-    assert missing.result == 'fail'
-    assert [(f.kind, f.severity, f.criterion) for f in missing.findings] == [('gap', 'blocking', 'Logs rejected input')]
+    assert missing.result == 'pass'
+    assert [(f.kind, f.criterion) for f in missing.findings] == [('gap', 'Logs rejected input')]

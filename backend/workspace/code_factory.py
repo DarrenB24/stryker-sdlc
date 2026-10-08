@@ -145,6 +145,14 @@ def _tasks_from_spec(conn, pid: str):
         if concern not in groups:
             groups[concern] = []; order.append(concern)
         groups[concern].append(it)
+    # Build in dependency order: the repo structure and data layer first, then the feature routes, then
+    # the cross-cutting access control (which wires auth into the routes that now exist), delivery last.
+    # A concern not listed keeps its spec order, after the listed ones.
+    rank = {c: i for i, c in enumerate(['architecture', 'data', 'process', 'integration', 'users_roles',
+                                        'security', 'audit_compliance', 'performance', 'reliability',
+                                        'operations', 'usability', 'verification', 'delivery'])}
+    spec_pos = {c: i for i, c in enumerate(order)}
+    order.sort(key=lambda c: (rank.get(c, len(rank)), spec_pos[c]))
     tasks, task_units = [], {}
     for concern in order:
         gi = groups[concern]

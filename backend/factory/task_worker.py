@@ -234,12 +234,16 @@ async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: st
                                                   contracts=contracts_text, test_command=task_test_command or '',
                                                   test_output=raw.get('tests', ''))
 
-    # Scope violations are code-detected and always block; the checker's findings carry the
-    # severity review_policy gave them. Only blocking findings fail the task — advisory ones
-    # are saved with the verdict for a human to read.
+    # Per-task, the authoritative signals are deterministic: does it build, do its own tests pass, and did
+    # it stay inside its write scope. Scope violations are code-detected and always block. The checker's
+    # judgments (missing or incomplete behaviour) are recorded and travel with the verdict, but do NOT
+    # fail a task on their own: in a split-by-concern build the checker routinely flags a requirement whose
+    # implementation belongs to a different concern's task (e.g. access-control filtering in review routes
+    # that a later task creates), and blocking on that would stall a task whose own code works. Holistic
+    # completeness over the whole merged codebase is the integration checker's job, which still blocks.
     scope_findings = [dict(f, severity='blocking') for f in scope_findings]
     all_findings = scope_findings + gate_findings + [f.model_dump() for f in checker_findings]
-    passed = gates_module.gates_pass(gate_results) and not review_policy.blocking(all_findings)
+    passed = gates_module.gates_pass(gate_results) and not review_policy.blocking(scope_findings + gate_findings)
     result = verdict_module.Verdict(
         task_id=task_id, attempt=attempt, result='pass' if passed else 'fail',
         findings=[verdict_module.Finding(**f) for f in all_findings], gates=gate_results)
