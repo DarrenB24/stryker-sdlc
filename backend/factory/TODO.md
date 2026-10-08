@@ -4,6 +4,14 @@ Tracked here rather than only in commit messages/chat, so anyone picking this
 up later (including a future session) doesn't have to reconstruct it. Update
 this file whenever a phase closes out a gap or opens a new one.
 
+**About "the build plan" (Oct 7, 2026).** The plan cited below and in
+`config.py`'s errors (Phases 0–9, safety classes, cohorts, the replay
+benchmark, "Open decisions needed before Phase 1", "Rigor by safety class")
+is the one the factory was first built from on Sep 24, 2026. It was never
+committed and is in no branch, so those references can't be followed.
+`docs/factory/IMPLEMENTATION_PLAN.md` is a different plan (Darren's P0–P15:
+Docker sandbox, model proxy, MCP) and has none of those sections.
+
 ## Temporary relaxation — make this strict again before trusting the output
 
 - **The task planner is currently allowed to guess.** `task_worker.py`'s
@@ -69,7 +77,7 @@ Covered by `test_a_dependent_task_starts_from_the_code_its_dependency_merged`.
 
 ## Fixed: the generated tests were never run
 
-The Code Factory passes no `test_command`, so the `tests` gate was always
+The Code Factory passed no `test_command`, so the `tests` gate was always
 `not_configured` and the checker predicted test failures by reading the diff.
 In a live 16-task Azure run (Oct 1, 2026) that alone escalated the foundation
 task after 3 attempts with no real defect. Now:
@@ -112,6 +120,12 @@ their first attempts with tests actually executed. Two things remain:
   as `run_command`. Neither is contained beyond the worktree's working
   directory.
 
+Since Oct 6, on the Node web app preset, `workspace/code_factory.py`'s
+`suite_test_command()` makes the whole suite (`node --test`) every task's
+`test_command`. It overrides the planner's command and also runs at merge and
+at each integration check, so a change that breaks another feature's tests
+doesn't merge. A custom stack still uses the planner's per-task command.
+
 ## Blocked on a human/QA decision — do not default these
 
 - **Safety class approval.** Every unit `units.py` proposes lands with
@@ -135,12 +149,22 @@ their first attempts with tests actually executed. Two things remain:
   depends on how long the eventual target repo's full test suite takes to
   run. Treat the default as a placeholder to revisit once there's a real
   suite to time, not a considered number.
+  - **The app doesn't use the 5.** `workspace/code_factory.py`'s `run()` sets
+    `cohort_size` to 1 on every Code Factory run (`scripts/factory_cereal2.py`
+    does the same). Its units are never classified (safety class approval,
+    above), so every dependent waits for its dependency to be *certified*,
+    and certification only runs when a cohort closes. With 5, a dependency
+    chain stalls: the second task can't start until the first is certified,
+    and nothing is certified until 5 tasks have merged. So the size can't be
+    tuned on its own; it's tied to the safety class decision above.
+  - **`cohort_close_policy` is read nowhere.** `integration.next_cohort()`
+    only closes a cohort by count.
 
-## Swapping in a CLI agent (Claude Code, Codex CLI, ...) instead of the API
+## Claude Code CLI backends (the default under `pnpm dev`)
 
-Added Sep 25, 2026, on request, so the factory can later use a CLI coding
-agent for some or all roles instead of the raw Azure API. `provider.py` now
-defines two backend interfaces instead of one:
+Added Sep 25, 2026, on request, so the factory can use a CLI coding agent
+for some or all roles instead of the raw Azure API. `provider.py` defines two
+backend interfaces instead of one:
 
 - `ToolCallingBackend` — a raw model API (AzureBackend is the only one
   implemented). `agent.py` owns the tool loop itself: it executes each call
@@ -154,16 +178,63 @@ defines two backend interfaces instead of one:
 `provider` resolves to (checked in this session by
 `test_role_modules_never_choose_the_backend_kind_themselves`) — no role
 module (`units.py`, `task_worker.py`, `test_author.py`, `checker.py`, ...)
-imports either interface or knows which kind ran. Swapping a role to a CLI
-agent later is: implement a `DelegatingBackend` subclass, register it via
+imports either interface or knows which kind ran. Swapping a role to another
+CLI agent is: implement a `DelegatingBackend` subclass, register it via
 `provider.register_backend(name, cls)`, and change that role's `"provider"`
-in `configs/default.json`. `provider.ClaudeCLIBackend` is a **reference
-template only** — plausible headless-mode flags (`-p`, `--output-format
-json`, `--permission-mode bypassPermissions`, `--allowedTools`), not
-registered in `BACKENDS` by default, and never actually invoked (spawning a
-real nested CLI agent from in here wasn't appropriate to test). Verify its
-exact flags/output shape against the installed CLI version before opting a
-role into it. A Codex CLI equivalent doesn't exist yet at all.
+in `configs/default.json`. A Codex CLI equivalent doesn't exist yet at all.
+
+**Claude Code is now real, registered and the app's default** (Oct 7, 2026;
+it replaced the Sep 25 reference template, which was never run).
+`scripts/dev.mjs` starts the app with `SDLC_FACTORY_BACKEND=claude-cli`
+whenever `.env` has no Azure key (`pnpm dev:claude` forces it, `pnpm
+dev:azure` forces Azure), and `workspace/code_factory.py`'s `run()` then
+points every role at its CLI backend from
+`provider.CLAUDE_CLI_ROLE_PROVIDERS`, with `SDLC_FACTORY_MODEL` as the model
+(`sonnet` under `pnpm dev`). `configs/default.json` still names `"azure"`
+for every role; that is what runs when the app is on Azure.
+
+- **One backend per kind of role**, each with a fixed `--tools` set (it
+  removes every other built-in tool rather than asking for restraint):
+  - `claude-cli-readonly` (`architecture_mapper`, `task_worker`'s planner):
+    `Read,Glob,Grep`, `--permission-mode dontAsk`.
+  - `claude-cli-writer` (`implementer`): `Read,Glob,Grep,Write,Edit`,
+    `acceptEdits`.
+  - `claude-cli-test-author` (`test_author`): `Write` only, `acceptEdits`.
+    It can create files but has no tool that reads one.
+  - `claude-cli-text` (`task_unit_assigner`, `dependency_mapper`,
+    `per_task_checker`, `integration_checker`): no tools, `dontAsk`, plus a
+    system line telling it so. It runs in an empty scratch directory.
+- **Isolation flags.** Each call is `claude -p <task> --output-format json
+  --append-system-prompt <role prompt> --tools <set> --permission-mode
+  <mode> --setting-sources '' --strict-mcp-config --no-session-persistence`
+  (plus `--model`), with the worktree as cwd and stdin closed. No role gets
+  Bash, so none can leave its worktree through a shell. `acceptEdits`
+  accepts writes inside cwd only; in `-p` mode anything needing approval,
+  including an edit outside cwd, is denied. This machine's own settings,
+  hooks and MCP servers are not loaded. 900 s timeout per call.
+- **CLI version.** The flags were verified against Claude Code 2.1.287 on
+  Oct 1 (Rohit: a live write outside the worktree was denied; cereal2 merged
+  4 of 4 tasks on Sonnet in the app), and ran unchanged in the app's
+  end-to-end run on a Claude plan on Oct 6 (a 4-task build). Check them
+  again after a CLI upgrade. The executable is `CLAUDE_CLI_PATH`, else `claude` on PATH, else
+  the copy bundled with the VS Code extension.
+- **The JSON re-ask is a deliberate exception** to never re-running a call
+  that completed. The read-only and no-tools roles (`json_retry = True`)
+  are asked once more when their reply lacks the fenced JSON block their
+  instructions require: on Oct 6 a no-tools checker wrote out a pretend
+  `find` command instead of its verdict. That is a second paid call; both
+  calls' usage is summed into the one provenance entry. A role that edits
+  files (implementer, test author) is never re-run.
+- **A usage limit waits instead of failing.** When the CLI reports a rate
+  or plan limit (`provider.cli_failure()`: HTTP 429/529, or "You've hit your
+  session limit · resets 8:10pm"), the backend raises `UsageLimitReached`
+  with the seconds until the reset. `scheduler.launch()` sleeps that long
+  (15 min when the CLI gave no time, at most 6 h), holding the task's run
+  slot, then puts the task back to `pending` without counting an attempt,
+  so a run on a Claude plan resumes on its own. A limit hit by the
+  integration checker isn't waited out: that merge stays uncertified (its
+  dependents wait) until the next merge's check or the next run's startup
+  sweep.
 
 What changes about the safety guarantees when a role moves to a
 `DelegatingBackend`, and what doesn't:
@@ -187,27 +258,27 @@ What changes about the safety guarantees when a role moves to a
   entirely) in `test_an_out_of_scope_write_that_bypasses_the_tool_wrapper_is_still_caught`.
 - **Weaker, not backed up yet:** per-turn provenance. A delegating run logs
   one entry for the whole call, not a step-by-step trace — there's no
-  per-turn boundary to log. Token/cost accounting from the CLI's own JSON
-  output also isn't parsed into provenance yet.
-- A role calling a `DelegatingBackend` must be given a `cwd`
-  (`agent.run_agent(..., cwd=worktree_path)`); the read-only planner step,
-  the implementer, and the test author all pass one today. The pure-text
-  roles (`task_unit_assigner`, `dependency_mapper`, `per_task_checker`,
-  `integration_checker`) don't have a natural worktree and would need a
-  scratch directory if ever pointed at a delegating backend — not built,
-  since none of them need file access today.
+  per-turn boundary to log. That entry does carry the CLI's own token, cost
+  and turn counts (`ClaudeCLIBackend.usage`).
+- A role on a `DelegatingBackend` works in the `cwd` it's given
+  (`agent.run_agent(..., cwd=worktree_path)`); the architecture mapper, the
+  read-only planner step, the implementer, and the test author all pass
+  one. The pure-text roles (`task_unit_assigner`, `dependency_mapper`,
+  `per_task_checker`, `integration_checker`) pass none, so `run_agent()`
+  runs them in an empty scratch directory with nothing to read.
 
 ## Known, accepted gap
 
 - **"Different model/vendor" independence is not real yet.** The build plan
   wants the checker (and ideally the test author) on a different model than
   the implementer — same idea as a second reviewer who doesn't share the
-  first reviewer's blind spots. Everything currently points at the same
-  Azure OpenAI deployment (`configs/default.json` → every role's `provider:
-  "azure"`). The provider adapter (`provider.py`) is shaped so a second
-  vendor is an addition, not a rewrite, but until one is actually approved
-  and wired in, don't describe this factory's verification as fully
-  independent — it isn't, on this specific axis.
+  first reviewer's blind spots. Every role currently runs on the same model:
+  the same Azure OpenAI deployment (`configs/default.json` → every role's
+  `provider: "azure"`), or, on a Claude login, the same Claude model through
+  the CLI (`SDLC_FACTORY_MODEL`). The provider adapter (`provider.py`) is
+  shaped so a second vendor is an addition, not a rewrite, but until one is
+  actually approved and wired in, don't describe this factory's
+  verification as fully independent — it isn't, on this specific axis.
 - **GitHub-link target repo was deferred, not built.** `config.py`'s
   `target_repo_path()` only supports `kind: "local_path"` and raises for
   anything else. If a GitHub-link target is ever wanted, that's new code, not

@@ -1,6 +1,6 @@
 # Coding Factory: implementation plan for Claude Code
 
-> **Original plan (24 Sep 2026), kept for reference.** The factory that was built in `backend/factory/` differs from it: it runs inside the app, isolates each task in a git worktree, and either owns the tool loop itself (`agent.py`, Azure OpenAI) or delegates to the Claude Code CLI (`provider.py`). It has no Docker sandbox, model proxy, MCP server, factory CLI or benchmark. `backend/factory/TODO.md` tracks its open items.
+> **Original plan (24 Sep 2026), kept for reference.** The factory that was built in `backend/factory/` differs from it: it runs inside the app, isolates each task in a git worktree, and either owns the tool loop itself (`agent.py`, Azure OpenAI) or delegates to the Claude Code CLI (`provider.py`). It has no Docker sandbox, model proxy, MCP server, factory CLI or benchmark. `backend/factory/TODO.md` tracks its open items. The "build plan" that TODO.md and `config.py` cite (Phases 0–9, safety classes, cohorts) is not this plan: it is the one the factory was first built from, and it was never committed.
 
 Place this file at `docs/factory/IMPLEMENTATION_PLAN.md`. It is written to be executed by Claude Code, one
 phase per session, alongside the rules in `CLAUDE.md`. Each phase has a goal, the files to create or
