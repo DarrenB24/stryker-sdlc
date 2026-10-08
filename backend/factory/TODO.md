@@ -222,8 +222,8 @@ for every role; that is what runs when the app is on Azure.
   that completed. The read-only and no-tools roles (`json_retry = True`)
   are asked once more when their reply lacks the fenced JSON block their
   instructions require: on Oct 6 a no-tools checker wrote out a pretend
-  `find` command instead of its verdict. That is a second paid call; both
-  calls' usage is summed into the one provenance entry. A role that edits
+  `find` command instead of its verdict. That is a second paid call, and
+  provenance records it as its own row. A role that edits
   files (implementer, test author) is never re-run.
 - **A usage limit waits instead of failing.** When the CLI reports a rate
   or plan limit (`provider.cli_failure()`: HTTP 429/529, or "You've hit your
@@ -258,8 +258,9 @@ What changes about the safety guarantees when a role moves to a
   entirely) in `test_an_out_of_scope_write_that_bypasses_the_tool_wrapper_is_still_caught`.
 - **Weaker, not backed up yet:** per-turn provenance. A delegating run logs
   one entry for the whole call, not a step-by-step trace — there's no
-  per-turn boundary to log. That entry does carry the CLI's own token, cost
-  and turn counts (`ClaudeCLIBackend.usage`).
+  per-turn boundary to log. Each CLI call gets one entry with its prompt, the
+  system prompt's hash, the reply (trimmed), the CLI's own token, cost and
+  turn counts, and a failed call's error.
 - A role on a `DelegatingBackend` works in the `cwd` it's given
   (`agent.run_agent(..., cwd=worktree_path)`); the architecture mapper, the
   read-only planner step, the implementer, and the test author all pass
