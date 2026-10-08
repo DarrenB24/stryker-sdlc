@@ -148,3 +148,11 @@ def init():
         task_columns = {r['name'] for r in db.execute('PRAGMA table_info(tasks)')}
         if 'human_note' not in task_columns:
             db.execute("ALTER TABLE tasks ADD COLUMN human_note TEXT NOT NULL DEFAULT ''")
+        # The command a task's tests passed with; on a stack with no suite command, merges and integration checks
+        # re-run the merged tasks' commands (merge_queue.merged_test_command).
+        if 'test_command' not in task_columns:
+            db.execute("ALTER TABLE tasks ADD COLUMN test_command TEXT NOT NULL DEFAULT ''")
+        provenance_columns = {r['name'] for r in db.execute('PRAGMA table_info(provenance)')}
+        for column in ('prompt', 'system_hash', 'result', 'error'):
+            if column not in provenance_columns:
+                db.execute(f"ALTER TABLE provenance ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")

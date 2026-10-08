@@ -14,9 +14,10 @@ Simplifications made to fit this into one working, honestly-scoped slice:
   dependency-mapper step is run, so those tasks have no ordering edges
   between them (fine for a first draft pass - real cross-task ordering is
   a later refinement, not needed to prove this pipeline out).
-- No build_command/test_command is wired up (nothing is installed, and the
-  stack is whatever the tasks build), so factory/gates.py's build/test gates
-  report 'not_configured' rather than actually compiling/running anything.
+- No build_command is wired up (nothing is installed). The test command is the
+  scaffold's whole suite when it has a known runner (suite_test_command);
+  otherwise each task's planner names its own, and merges and integration
+  checks re-run the merged tasks' commands together.
 
 Units ARE proposed and assigned (see run()) - an earlier version of this
 skipped that step to save time, and every single task came back
@@ -388,6 +389,11 @@ def run(pid: str) -> dict:
     if suite:
         shared_context += (f'\n\nThe whole test suite (`{suite}`) runs after every task, again when it merges and at each '
                            'integration check: a change that breaks another feature\'s tests does not merge.')
+    else:
+        # No suite to run (a custom stack): the merge queue and integration checks re-run every merged task's own
+        # test command instead (factory/merge_queue.merged_test_command).
+        shared_context += ('\n\nEach task\'s test command runs again, together with every earlier task\'s, when it merges '
+                           'and at each integration check: a change that breaks another feature\'s tests does not merge.')
     cfg_data['project_context'] = shared_context
     cfg = factory_config.Config(cfg_data, factory_config.DEFAULT_PATH)
 

@@ -1,5 +1,5 @@
 import subprocess
-from . import db, worktree, gates as gates_module
+from . import db, worktree, merge_queue, gates as gates_module
 
 def apply_retry_or_escalate(conn, task_id: str, config):
     """Per-task failure (build plan): after MAX_RETRIES, escalate to a
@@ -35,9 +35,14 @@ async def bisect_cohort(config, repo_root, cohort_merges: list[dict],
     while lo <= hi:
         mid = (lo + hi) // 2
         commit = cohort_merges[mid]['merge_commit']
+        command = test_command
+        if not command:
+            # Only the tests merged by this commit: a later task's test files don't exist here yet.
+            with db.connect() as conn:
+                command = merge_queue.merged_test_command(conn, cohort_merges[mid].get('queue_position'))
         wt = worktree.create(repo_root, f'bisect-{commit[:12]}', commit)
         try:
-            gate_results, _ = gates_module.run_gates(wt, commit, config, None, build_command, test_command)
+            gate_results, _ = gates_module.run_gates(wt, commit, config, None, build_command, command)
             ok = gates_module.gates_pass(gate_results)
         finally:
             worktree.remove(wt)
