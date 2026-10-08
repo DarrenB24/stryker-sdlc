@@ -49,6 +49,9 @@ def _git(repo_root: Path, *args):
 # http + an in-memory/file store + vanilla-JS frontend) that runs under `node --test` with no npm install,
 # no network and no database - so the factory can actually build AND verify it in its sandbox. The
 # Constraints doc's build_preset picks one; swap it (and the stack fields) for a different stack later.
+# A single implementer run has a hard 900s ceiling; keep each build task to at most this many technical
+# requirements so a large concern (e.g. a 27-TR UI) is split into numbered sub-tasks rather than timing out.
+MAX_TRS_PER_TASK = 10
 SCAFFOLDS = {'node-web': workspace_db.ROOT / 'templates' / 'node-web'}
 # The whole suite for a scaffold whose test runner is known, wired as each task's test gate (and re-run
 # after the merge-queue rebase), so one feature slice cannot silently break another.
@@ -155,11 +158,17 @@ def _tasks_from_spec(conn, pid: str):
     order.sort(key=lambda c: (rank.get(c, len(rank)), spec_pos[c]))
     tasks, task_units = [], {}
     for concern in order:
+        slug = 'build-' + (re.sub(r'[^a-z0-9]+', '-', concern.lower()).strip('-') or 'general')
+        # Cap the TRs per task: one implementer run has a 900s ceiling, and a 27-TR concern (a rich UI,
+        # say) overran it. Split a big concern into numbered sub-tasks (build-interface-1, -2, ...) that
+        # each stay buildable; they share the unit and still run in order.
         gi = groups[concern]
-        tid = 'build-' + (re.sub(r'[^a-z0-9]+', '-', concern.lower()).strip('-') or 'general')
-        req_ids = sorted({r for it in gi for r in (it.get('requirement_ids') or [])}) or [it['id'] for it in gi]
-        tasks.append({'id': tid, 'source_item_id': aid, 'backlog_text': _group_task_text(concern, gi), 'req_ids': req_ids})
-        task_units[tid] = ['unit:app']
+        chunks = [gi[i:i + MAX_TRS_PER_TASK] for i in range(0, len(gi), MAX_TRS_PER_TASK)] or [gi]
+        for n, chunk in enumerate(chunks, 1):
+            tid = slug + ('' if len(chunks) == 1 else f'-{n}')
+            req_ids = sorted({r for it in chunk for r in (it.get('requirement_ids') or [])}) or [it['id'] for it in chunk]
+            tasks.append({'id': tid, 'source_item_id': aid, 'backlog_text': _group_task_text(concern, chunk), 'req_ids': req_ids})
+            task_units[tid] = ['unit:app']
     return tasks, [], unit_rows, task_units
 
 def _group_task_text(concern: str, items: list) -> str:

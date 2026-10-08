@@ -139,6 +139,26 @@ def test_build_preset_comes_from_the_constraints(client, project):
         assert code_factory._build_preset(c, project['id']) == 'custom'
 
 
+def test_a_large_concern_is_split_into_capped_subtasks(client, project, monkeypatch, tmp_path):
+    # A concern with more TRs than the cap (a rich UI, say) must split into numbered sub-tasks so no single
+    # implementer run overruns its 900s ceiling.
+    pid = project['id']
+    items = [{'id': f'TR-{n:03d}', 'title': f'Screen {n}', 'description': 'x', 'requirement_ids': ['UR-001'],
+              'concern': 'interface', 'acceptance_criteria': 'shown'} for n in range(1, 13)]  # 12 > cap(10)
+    draft = {'title': 'Spec', 'summary': 's', 'sections': [], 'items': items}
+    with db.connect() as c:
+        c.execute('INSERT INTO artifacts(id,project_id,stage,version,baseline_id,upstream,draft,status,stale,created_at,reviewed)'
+                  ' VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                  ('spec-big', pid, 'implementation_spec', 99, 'b', '[]', db.dump(draft), 'draft', 0, db.now(), 1))
+    monkeypatch.setenv('FACTORY_DATA_DIR', str(tmp_path / 'factory'))
+    with db.connect() as c:
+        tasks, _, _, task_units = code_factory._tasks_from_spec(c, pid)
+    ids = [t['id'] for t in tasks]
+    assert ids == ['build-interface-1', 'build-interface-2']  # 12 TRs -> 10 + 2, in order
+    assert task_units == {'build-interface-1': ['unit:app'], 'build-interface-2': ['unit:app']}
+    assert len([i for i in items if f"[{i['id']}]" in tasks[0]['backlog_text']]) == code_factory.MAX_TRS_PER_TASK
+
+
 def test_project_context_shares_stack_spec_and_binding_decisions(client, project):
     # Every factory role shares the same stack constraints, the spec summary and the binding decisions,
     # so independent agents start from the same stack rather than each picking its own.
