@@ -335,7 +335,9 @@ def test_a_task_stopped_by_a_claude_usage_limit_waits_for_the_reset_without_coun
 
 def test_a_custom_stack_merge_reruns_earlier_tasks_tests_and_a_merged_branch_is_deleted(factory_env, target_repo):
     """With no suite command, a merge re-runs every merged task's own test command, so a task that breaks an earlier
-    feature doesn't merge; a merged attempt's factory/<task>-aN branch goes, a failed one's stays."""
+    feature doesn't merge; a merged attempt's factory/<task>-aN branch goes, a failed one's stays. The failed merge is a
+    failed attempt with the test output as its finding, retried from the latest merged code; failing the same way
+    twice, it goes to a human."""
     repo, head = target_repo
     with db.connect() as conn:
         _insert_task(conn, 'first', ['unit-first'], created_at='2026-01-01T00:00:00')
@@ -347,7 +349,7 @@ def test_a_custom_stack_merge_reruns_earlier_tasks_tests_and_a_merged_branch_is_
         (wt.path / 'feature.txt').write_text('working\n' if task_id == 'first' else 'failing\n')
         command = 'grep -qx working feature.txt' if task_id == 'first' else 'true'
         with db.connect() as conn:
-            conn.execute("UPDATE tasks SET worktree=?, test_command=? WHERE id=?", (str(wt.path), command, task_id))
+            conn.execute("UPDATE tasks SET worktree=?, test_command=?, retries=retries+1 WHERE id=?", (str(wt.path), command, task_id))
         return verdict_module.Verdict(task_id=task_id, attempt=1, result='pass')
 
     async def no_check(*args, **kwargs):
@@ -364,7 +366,11 @@ def test_a_custom_stack_merge_reruns_earlier_tasks_tests_and_a_merged_branch_is_
         monkey.undo()
     with db.connect() as conn:
         statuses = {r['id']: r['status'] for r in conn.execute('SELECT id, status FROM tasks')}
-    assert statuses == {'first': 'merged', 'second': 'merge_conflict'}
+    assert statuses == {'first': 'merged', 'second': 'escalated'}
+    with db.connect() as conn:
+        verdicts = conn.execute("SELECT attempt, findings FROM verdicts WHERE task_id='second' ORDER BY attempt").fetchall()
+    assert [v['attempt'] for v in verdicts] == [1, 2]  # retried once, then the same failure again went to a human
+    assert 'the tests failed' in db.decode(verdicts[-1]['findings'])[0]['observed']
     branches = subprocess.run(['git', 'branch', '--list', 'factory/*'], cwd=repo, capture_output=True, text=True).stdout
     assert 'factory/first-a1' not in branches and 'factory/second-a1' in branches
 
@@ -441,6 +447,8 @@ def test_a_dependent_is_built_while_its_dependency_is_and_verified_on_its_merge(
     files = subprocess.run(['git', 'ls-tree', '--name-only', 'factory-integration'], cwd=repo,
                            capture_output=True, text=True).stdout.split()
     assert {'catalog.txt', 'orders.txt'} <= set(files)
+    log = subprocess.run(['git', 'log', '-1', '--format=%B', 'factory-integration'], cwd=repo, capture_output=True, text=True).stdout
+    assert log.startswith('factory: orders\n\nTASK: orders\n') and 'Task: orders\nAttempt: 0\nRequirements: -\nImplementer: azure' in log
 
 def test_a_parked_task_gives_its_slot_to_another_task(factory_env, target_repo, monkeypatch):
     repo, head = target_repo

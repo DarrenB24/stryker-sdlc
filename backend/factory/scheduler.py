@@ -35,6 +35,18 @@ def _try_acquire_locks(conn, task_id: str, unit_ids: list) -> bool:
         conn.execute('INSERT INTO locks(unit_id, task_id, acquired_at) VALUES(?,?,?)', (uid, task_id, now))
     return True
 
+def _commit_message(task_id: str, config) -> str:
+    """The merged commit's message: the subject other code reads ('factory: <task>', see
+    workspace/code_factory.added_dependencies), the task's title, and provenance trailers, so `git log` and `git blame`
+    lead from a line of code back to the task, its attempt, its requirements and the model that wrote it."""
+    with db.connect() as conn:
+        row = conn.execute('SELECT backlog_text, req_ids, retries FROM tasks WHERE id=?', (task_id,)).fetchone()
+    implementer = config.role('implementer')
+    trailers = [f'Task: {task_id}', f'Attempt: {row["retries"]}',
+                f'Requirements: {", ".join(db.decode(row["req_ids"]) or []) or "-"}',
+                f'Implementer: {implementer["provider"]}' + (f' ({implementer["model"]})' if implementer.get('model') else '')]
+    return f'factory: {task_id}\n\n{row["backlog_text"].split(chr(10), 1)[0][:200]}\n\n' + '\n'.join(trailers)
+
 def _release_locks(task_id: str):
     with db.connect() as conn:
         conn.execute('DELETE FROM locks WHERE task_id=?', (task_id,))
@@ -126,7 +138,7 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
     async def attempt_merge(task_id: str, wt_path: str):
         with db.connect() as conn:
             _, pending_fix_task_id = recovery.merges_are_paused(conn)
-        merge_queue.commit_worktree(wt_path, task_id)
+        merge_queue.commit_worktree(wt_path, task_id, _commit_message(task_id, config))
         outcome = await merge_queue.merge_task(merge_lock, repo_root, task_id, wt_path, base_commit, test_command)
         if outcome['status'] == 'merged':
             subprocess.run(['git', 'worktree', 'remove', '--force', wt_path],
@@ -154,11 +166,22 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
                 # run's startup sweep checks it again, and its dependents wait until one passes.
                 print(f'Integration check after merging {task_id} failed and will be retried: '
                       f'{type(exc).__name__}: {exc}'[:2000], file=sys.stderr)
-        # a rebase conflict or failed re-test leaves the worktree in place and
-        # the task at status='merge_conflict' -- there's no automatic retry
-        # for that path (unlike a per-task failure): a merge-time conflict
-        # usually means the plan itself is stale against a moved integration
-        # head, which re-running the same attempt wouldn't fix.
+        else:
+            # A rebase conflict or a failed re-test with the latest merged code is a failed attempt, not a dead
+            # end (DarrenB24/stryker_sdlc2 hands it back to the implementer too): the next attempt starts from
+            # the integration head as it is now, with the conflict or the test output as findings. The worktree
+            # is kept for inspection, like any failed attempt's; past the retry cap the task is escalated.
+            finding = ({'criterion': 'The change must apply on top of the latest merged code',
+                        'observed': 'Rebasing onto the merged work of other tasks conflicted:\n' + outcome.get('detail', '')[-1500:]}
+                       if outcome['status'] == 'rebase_conflict' else
+                       {'criterion': 'All tests must pass together with the latest merged code',
+                        'observed': 'After rebasing onto the merged work of other tasks, the tests failed:\n'
+                                    + outcome.get('detail', '')[-1500:]})
+            with db.connect() as conn:
+                attempt = conn.execute('SELECT retries FROM tasks WHERE id=?', (task_id,)).fetchone()['retries']
+                verdict_module.save(conn, verdict_module.Verdict(task_id=task_id, attempt=attempt, result='fail',
+                                                                 findings=[verdict_module.Finding(**finding)]))
+                recovery.apply_retry_or_escalate(conn, task_id, config)
 
     async def drain_queued():
         """A task that passed while merges were paused sits at 'queued' —
@@ -185,6 +208,9 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
 
     async def run_one(task_id: str):
         run_id = db.uid()
+        with db.connect() as conn:
+            # Which task this run's provenance rows belong to, for the run report (workspace/trace.py).
+            conn.execute('INSERT INTO task_runs(run_id, task_id, started_at) VALUES(?,?,?)', (run_id, task_id, db.now()))
         try:
             try:
                 # Start from the integration head as it stands now, not the run's original
@@ -226,7 +252,7 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
                     verdict = verdict_module.Verdict(
                         task_id=task_id, attempt=attempt, result='fail',
                         findings=[verdict_module.Finding(
-                            criterion='The agent pipeline must complete without an unhandled error',
+                            criterion=verdict_module.PIPELINE_ERROR,
                             observed=f'{type(exc).__name__}: {exc}', kind='gap')])
                     verdict_module.save(conn, verdict)
                     conn.execute("UPDATE tasks SET status='failed', retries=?, updated_at=? WHERE id=?",

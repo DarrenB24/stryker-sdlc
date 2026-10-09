@@ -66,3 +66,31 @@ def urs_md(pid:str):
 @router.get('/stories.md',response_class=MarkdownResponse)
 def stories_md(pid:str):
     with db.connect() as c:return _download(stories_markdown(c,pid),'STORIES.md')
+
+# The Code Factory build's traceability matrix and run report (trace.py): JSON for the Build page, files to download.
+@router.get('/trace')
+def trace_json(pid:str):
+    from . import trace
+    with db.connect() as c:return trace.matrix(c,pid)
+
+@router.get('/trace.md',response_class=MarkdownResponse)
+def trace_md(pid:str):
+    from . import trace
+    with db.connect() as c:return _download(trace.matrix_markdown(c,pid,trace.matrix(c,pid)),'TRACE.md')
+
+@router.get('/trace.csv')
+def trace_csv(pid:str):
+    from . import trace
+    with db.connect() as c:text=trace.matrix_csv(trace.matrix(c,pid))
+    return PlainTextResponse(text,media_type='text/csv',headers={'Content-Disposition':'attachment; filename="trace.csv"'})
+
+@router.get('/run-report')
+def run_report_json(pid:str):
+    from . import trace
+    with db.connect() as c:db.project(c,pid)
+    return trace.run_report(pid)
+
+@router.get('/run-report.md',response_class=MarkdownResponse)
+def run_report_md(pid:str):
+    from . import trace
+    with db.connect() as c:return _download(trace.report_markdown(c,pid,trace.run_report(pid)),'RUN-REPORT.md')

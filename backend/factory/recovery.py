@@ -1,5 +1,5 @@
 import subprocess
-from . import db, worktree, merge_queue, gates as gates_module
+from . import db, worktree, merge_queue, gates as gates_module, verdict
 
 def apply_retry_or_escalate(conn, task_id: str, config):
     """Per-task failure (build plan): after MAX_RETRIES, escalate to a
@@ -10,9 +10,19 @@ def apply_retry_or_escalate(conn, task_id: str, config):
     """
     row = conn.execute('SELECT retries FROM tasks WHERE id=?', (task_id,)).fetchone()
     max_retries = config.limit('max_retries')
-    status = 'pending' if row['retries'] < max_retries else 'escalated'
+    status = 'pending' if row['retries'] < max_retries and not repeated_failure(conn, task_id) else 'escalated'
     conn.execute("UPDATE tasks SET status=?, updated_at=? WHERE id=?", (status, db.now(), task_id))
     return status
+
+def repeated_failure(conn, task_id: str) -> bool:
+    """The last two attempts failed in exactly the same way (verdict.failure_signature): a third would too, so the
+    task goes to a human now instead of spending another attempt."""
+    rows = conn.execute("SELECT result, findings FROM verdicts WHERE task_id=? AND kind='task' ORDER BY created_at DESC, rowid DESC LIMIT 2",
+                        (task_id,)).fetchall()
+    if len(rows) < 2 or any(r['result'] != 'fail' for r in rows):
+        return False
+    first, second = (verdict.failure_signature(db.decode(r['findings']) or []) for r in rows)
+    return bool(first) and first == second
 
 def is_ancestor(repo_root, ancestor_commit: str, commit: str) -> bool:
     result = subprocess.run(['git', 'merge-base', '--is-ancestor', ancestor_commit, commit],

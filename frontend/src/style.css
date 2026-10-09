@@ -195,7 +195,7 @@ input[type=checkbox]{accent-color:#171717}
 .stage-assistant-compose button{width:36px;height:36px;padding:0;flex-shrink:0}
 @media(max-width:700px){.stage-assistant-popover{right:12px;left:12px;width:auto;bottom:78px}.stage-assistant-fab{right:16px;bottom:16px}}
 
-.code-factory-summary{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0 16px}.code-factory-summary .run-error{white-space:normal;overflow-wrap:anywhere;max-width:100%;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.code-factory-summary{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0 16px}.code-factory-report{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;margin:-8px 0 16px;font-size:12.5px;color:var(--muted)}.code-factory-report em{font-style:normal;color:#936b1d}.code-factory-report a{display:inline-flex;align-items:center;gap:4px;color:inherit;text-decoration:underline;text-underline-offset:2px}.code-factory-summary .run-error{white-space:normal;overflow-wrap:anywhere;max-width:100%;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .code-factory-tasks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .code-factory-tasks li{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:7px;font-size:12px;background:#fff}
 .code-factory-tasks li span:first-of-type{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -402,6 +402,7 @@ input[type=checkbox]{accent-color:#171717}
 @media (max-width:1050px){.markdown-editor{grid-template-columns:1fr}}
 .grill-round-head{display:flex;flex-direction:column;gap:2px;margin-top:4px}
 .grill-round-head small{font-size:11.5px;color:var(--muted)}
+.grill-round-head .text-button{align-self:flex-start;margin-top:4px}
 .flow-architecture{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
 .flow-architecture h3{margin:0 0 4px;font-size:15px}
 .flow-architecture .markdown-editor textarea{min-height:240px}

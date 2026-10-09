@@ -420,6 +420,10 @@ async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: st
                                                         build_command, command)
             gate_results['tests_fail_before_change'] = detects_change
             gate_findings = gates_module.findings_from_gates(gate_results, raw)
+            for f in gate_findings:
+                # A weakened test file the test author didn't write was the implementer's edit: it fixes that one.
+                if f['criterion'] == gates_module.WEAKENING_CRITERION and f['location'] not in test_files:
+                    f['kind'] = 'contract_violation'
             if detects_change in ('advisory', 'fail'):
                 gate_findings.append({
                     'criterion': "The task's tests must fail on the code before this change",
@@ -440,10 +444,14 @@ async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: st
 
         merge_tests()
         rounds = config.limit('repair_rounds')
+        signature = None
         for round_ in range(rounds + 1):
             command, gate_results, raw, findings, passed = await verify()
             if passed or round_ == rounds:
                 break
+            if verdict_module.failure_signature(findings) == signature:
+                break  # the last repair changed nothing that matters: another round would be wasted
+            signature = verdict_module.failure_signature(findings)
             blocking = review_policy.blocking(findings)
             if all(f['criterion'] == SCOPE_CRITERION for f in blocking):
                 break  # writes outside the unit: deleting files is beyond the implementer's tools, so the attempt fails

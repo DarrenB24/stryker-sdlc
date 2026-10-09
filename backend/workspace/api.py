@@ -425,6 +425,15 @@ def grill(pid:str,value:GrillInput):
 def grill_finish(pid:str):
     with db.connect() as c:return flow.finish_grill(c,pid).model_dump()
 
+@app.post('/api/projects/{pid}/grill/accept-recommended')
+def grill_accept_recommended(pid:str):
+    """Answer the round's open questions with their recommended options in one click."""
+    with db.connect() as c:
+        db.project(c,pid)
+        result=flow.accept_recommended(c,pid)
+        orchestrator.release_gates(c,pid)
+        return result
+
 @app.post('/api/projects/{pid}/stories')
 def stories(pid:str,value:StoriesInput):
     with db.connect() as c:

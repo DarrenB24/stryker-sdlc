@@ -1,5 +1,5 @@
 from pathlib import Path
-import asyncio
+import asyncio, json
 import pytest
 from factory import db, config, agent, provenance
 from factory.provider import DelegatingBackend, BACKENDS
@@ -135,9 +135,33 @@ def test_the_implementer_may_run_exactly_the_commands_it_is_given_and_no_other_s
                                 commands=['node --test tests/a.test.js', 'node --test', 'node --test']))
     [argv] = [c['argv'] for c in calls()]
     assert argv[argv.index('--tools') + 1] == ClaudeCLIWriter.tools + ',Bash'
-    allowed = argv[argv.index('--allowedTools') + 1:argv.index('--permission-mode')]
+    allowed = argv[argv.index('--allowedTools') + 1:argv.index('--settings')]
     assert allowed == ['Bash(node --test tests/a.test.js)', 'Bash(node --test tests/a.test.js *)',
                        'Bash(node --test)', 'Bash(node --test *)']  # as written, or with a test file or flag added
+    # They run in Claude Code's sandbox: no network, and publishing and credentials are denied outright.
+    settings = json.loads(argv[argv.index('--settings') + 1])
+    assert settings['sandbox']['enabled'] and settings['sandbox']['network']['allowedDomains'] == []
+    assert not settings['sandbox']['allowUnsandboxedCommands'] and not settings['sandbox']['autoAllowBashIfSandboxed']
+    assert {'Bash(git push:*)', 'Bash(curl:*)', 'Read(~/.ssh/**)'} <= set(settings['permissions']['deny'])
+    assert '--disable-slash-commands' in argv  # the operator's own skills stay out of the agent
+
+
+def test_claude_cli_calls_never_carry_anthropic_api_credentials(tmp_path, monkeypatch):
+    """An API key in the operator's environment would bill the API instead of the signed-in Claude account."""
+    import stat
+    from factory.provider import ClaudeCLIText, claude_env
+    monkeypatch.setenv('ANTHROPIC_API_KEY', 'sk-ant-should-not-pass')
+    monkeypatch.setenv('ANTHROPIC_AUTH_TOKEN', 'token-should-not-pass')
+    monkeypatch.setenv('ANTHROPIC_BASE_URL', 'https://proxy.example')
+    script, seen = tmp_path / 'claude', tmp_path / 'env.json'
+    script.write_text('#!/usr/bin/env python3\nimport json,os\n'
+                      f'json.dump({{k: v for k, v in os.environ.items() if k.startswith("ANTHROPIC_")}}, open({str(seen)!r}, "w"))\n'
+                      'print(json.dumps({"type":"result","is_error":False,"result":"```json\\n{}\\n```","usage":{}}))\n')
+    script.chmod(script.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv('CLAUDE_CLI_PATH', str(script))
+    asyncio.run(ClaudeCLIText(None, 'Reply with ```json.').run(tmp_path, 'Check.'))
+    assert json.loads(seen.read_text()) == {'ANTHROPIC_BASE_URL': 'https://proxy.example'}
+    assert 'ANTHROPIC_API_KEY' not in claude_env() and claude_env({'PATH': '/bin'}) == {'PATH': '/bin'}
 
 
 def test_an_api_backend_gets_a_run_command_tool_limited_to_the_given_commands(tmp_path):

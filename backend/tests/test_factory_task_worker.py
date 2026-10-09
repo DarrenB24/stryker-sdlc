@@ -689,3 +689,16 @@ def test_a_task_whose_dependency_can_no_longer_merge_hands_back_without_a_verdic
     with db.connect() as conn:
         assert not conn.execute('SELECT * FROM verdicts').fetchall()
         assert conn.execute('SELECT plan FROM tasks WHERE id=?', (calc_task,)).fetchone()['plan']  # kept for next time
+
+def test_repairs_stop_once_a_round_changes_nothing(factory_env, calc_repo, calc_task, monkeypatch):
+    repo, head = calc_repo
+    seen = {}
+    monkeypatch.setattr(ai, 'client', _capturing_client({
+        'plan': [_FakeResponse(output=[], output_text=PLAN_JSON)],
+        # The repair round changes nothing; a second repair would run out of replies.
+        'implementer': [_write_file_call('calc.py', 'def add(a, b):\n    return a - b\n'), FINAL_MESSAGE, FINAL_MESSAGE],
+        'test_author': _default_test_author_turns(),
+        'checker': [_FakeResponse(output=[], output_text=NO_FINDINGS_JSON)] * 2,
+    }, seen))
+    result = asyncio.run(task_worker.run_task(db.uid(), config.load(), calc_task, repo, head, test_command=TEST_CMD))
+    assert result.result == 'fail' and len(seen['implementer']) == 3 and len(seen['checker']) == 2

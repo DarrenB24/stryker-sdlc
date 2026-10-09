@@ -1,3 +1,4 @@
+import hashlib, re
 from pydantic import BaseModel, Field
 from . import db
 
@@ -55,3 +56,16 @@ def prior_findings(conn, task_id: str, for_tests: bool = False) -> list[str]:
         rows = conn.execute("SELECT detail, evidence FROM findings WHERE task_id=? AND severity='blocking' "
                             'AND type!=? ORDER BY created_at', (task_id, TEST_DEFECT))
     return [f"{r['detail']}" + (f" (at {r['evidence']})" if r['evidence'] else '') for r in rows]
+
+# A crash of the agent pipeline itself (a timeout, an unreachable API): often transient, so it never counts as the
+# same failure repeating.
+PIPELINE_ERROR = 'The agent pipeline must complete without an unhandled error'
+
+def failure_signature(findings) -> str:
+    """What makes a failure the same failure: its blocking findings, with numbers (timings, counts, line numbers)
+    blanked out. Empty when nothing blocks. Two attempts, or two repair rounds, in a row with the same signature are
+    stuck: another identical try is wasted (loop detection in DarrenB24/stryker_sdlc2)."""
+    rows = sorted({(f.get('criterion', ''), f.get('location', ''), re.sub(r'\d+(?:\.\d+)?', '#', f.get('observed', ''))[-600:])
+                   for f in (x if isinstance(x, dict) else x.model_dump() for x in findings)
+                   if f.get('severity', 'blocking') == 'blocking' and f.get('criterion') != PIPELINE_ERROR})
+    return hashlib.sha256(repr(rows).encode()).hexdigest()[:16] if rows else ''

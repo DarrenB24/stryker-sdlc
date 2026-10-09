@@ -126,6 +126,27 @@ def claude_cli_path() -> str:
         return str(bundled[-1])
     raise RuntimeError('Claude Code CLI not found: install it, or set CLAUDE_CLI_PATH to its executable.')
 
+# Anthropic API credentials in the operator's environment would make the CLI bill the API instead of the signed-in
+# Claude account, without saying so: every Claude CLI child runs without them (provider routing settings such as
+# ANTHROPIC_BASE_URL are kept).
+CREDENTIAL_ENV = ('ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN')
+
+def claude_env(base: dict | None = None) -> dict:
+    return {k: v for k, v in (os.environ if base is None else base).items() if k not in CREDENTIAL_ENV}
+
+# Settings for a role that may run shell commands (the implementer's test command), passed with --settings: Claude
+# Code's sandbox runs every shell command with no network and writes confined to the worktree, and the deny rules
+# close what it leaves open (publishing, git internals, credentials). From DarrenB24/stryker_sdlc2's policy.py, which
+# verified them on CLI 2.1.289.
+SHELL_SETTINGS = {
+    'sandbox': {'enabled': True, 'autoAllowBashIfSandboxed': False, 'allowUnsandboxedCommands': False,
+                'network': {'allowedDomains': []}},
+    'permissions': {'deny': [
+        'Bash(git push:*)', 'Bash(git remote:*)', 'Bash(git config:*)', 'Bash(gh:*)', 'Bash(curl:*)', 'Bash(wget:*)',
+        'Bash(ssh:*)', 'Bash(scp:*)', 'Edit(.git/**)', 'Write(.git/**)', 'Read(~/.ssh/**)', 'Read(~/.aws/**)',
+        'Read(~/.config/gh/**)', 'Read(**/.env)', 'Read(**/.env.*)']},
+}
+
 _LIMIT_WORDS = ('rate limit', 'usage limit', 'session limit', 'weekly limit', 'limit reached', 'hit your limit', 'overloaded')
 _NETWORK_WORDS = ("can't reach the api", 'enotfound', 'econnrefused', 'econnreset', 'etimedout', 'connection error',
                   'network error', 'fetch failed')
@@ -150,7 +171,8 @@ def cli_failure(stdout: str, stderr: str) -> tuple[str, str]:
     return message, 'error'
 
 def cli_usage(stdout: str) -> dict:
-    """Tokens, cost and turns from a 'claude -p --output-format json' result; empty when there is no result to read."""
+    """Tokens, cost, turns and duration from a 'claude -p --output-format json' result; empty when there is no result
+    to read."""
     try:
         payload = json.loads(stdout or '{}')
     except ValueError:
@@ -161,7 +183,8 @@ def cli_usage(stdout: str) -> dict:
     return {'input_tokens': usage.get('input_tokens', 0)
             + usage.get('cache_creation_input_tokens', 0) + usage.get('cache_read_input_tokens', 0),
             'output_tokens': usage.get('output_tokens', 0),
-            'cost_usd': payload.get('total_cost_usd', 0), 'turns': payload.get('num_turns', 0)}
+            'cost_usd': payload.get('total_cost_usd', 0), 'turns': payload.get('num_turns', 0),
+            'duration_ms': payload.get('duration_ms', 0)}
 
 class UsageLimitReached(RuntimeError):
     """The Claude plan's usage limit stopped a call before it did any work; retry_after is the seconds until it
@@ -239,22 +262,25 @@ class ClaudeCLIBackend(DelegatingBackend):
         if self.commands:
             # Each command as written or with arguments added (a test file, a name filter): found live, the model
             # runs `node --test hello.test.js` when it is given `node --test`. A compound command (`&&`, `;`) is
-            # checked part by part by the CLI, so nothing else rides along.
+            # checked part by part by the CLI, so nothing else rides along. They run in the sandbox.
             tools = ','.join(t for t in (tools, 'Bash') if t)
-            allowed = ['--allowedTools', *(rule for c in self.commands for rule in (f'Bash({c})', f'Bash({c} *)'))]
+            allowed = ['--allowedTools', *(rule for c in self.commands for rule in (f'Bash({c})', f'Bash({c} *)')),
+                       '--settings', json.dumps(SHELL_SETTINGS)]
         if tools:
             prompt = ['--append-system-prompt', self.system, '--exclude-dynamic-system-prompt-sections']
         else:
             prompt = ['--system-prompt', self.system + self.NO_TOOLS]
+        # --disable-slash-commands: without it the operator's own skills load into the agent (found by
+        # DarrenB24/stryker_sdlc2, alongside the MCP leak --strict-mcp-config closes).
         cmd = [claude_cli_path(), '-p', task, '--output-format', 'json', *prompt,
                '--tools', tools, *allowed, '--permission-mode', self.permission_mode,
-               '--setting-sources', '', '--strict-mcp-config', '--no-session-persistence']
+               '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence']
         return cmd + (['--model', self.model] if self.model and self.model != 'cli-default' else [])
 
     async def _invoke(self, cwd, task: str, call: dict) -> tuple[str, dict]:
         cmd = self.cli_args(task)
         proc = await asyncio.create_subprocess_exec(
-            *cmd, cwd=str(cwd), stdin=asyncio.subprocess.DEVNULL,
+            *cmd, cwd=str(cwd), stdin=asyncio.subprocess.DEVNULL, env=claude_env(),
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
         try:
             stdout, stderr = await asyncio.wait_for(proc.communicate(), self.timeout_seconds)

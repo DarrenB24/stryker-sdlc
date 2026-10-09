@@ -162,6 +162,42 @@ author and checker, about 6 minutes each).
   not yet measured on a live build. `tasks.phase` shows each task's step on the
   Build page, including "waiting for … to merge".
 
+## Ported from DarrenB24/stryker_sdlc2 (Oct 9, 2026)
+
+Darren's rewrite (a separate repo) solved some of the same problems; these were brought over:
+
+- **Sandboxed test runs.** The implementer's test command runs with `--settings` enabling Claude Code's sandbox
+  (`provider.SHELL_SETTINGS`: no network, writes only in the worktree) plus deny rules for publishing, git internals
+  and credentials. Checked live on CLI 2.1.275: a test that called `fetch` got ENOTFOUND, a write outside the
+  worktree got EPERM, a write inside worked. The factory's own gates (`gates._run`, the merge re-test) still run
+  on the host unsandboxed; they now run without Anthropic API credentials in their environment.
+- **Isolation flags.** Every CLI call adds `--disable-slash-commands` (without it the operator's skills load into
+  the agent) and runs without `ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN` (`provider.claude_env`), so it bills the
+  signed-in Claude account. `ai.claude_login` checks the sign-in the same way.
+- **Diff-based gates** (`gates.weakened_tests`, `placeholders`, `secrets`, `protected_changes`): a deleted, removed,
+  skipped or weakened test (a moved file is compared with where it was), an unimplemented placeholder (`throw new
+  Error('not implemented')`, a Python stub), a TODO/FIXME comment (advisory under functional review), a committed
+  secret, and changes to `docs/CONTRACT.md`, `docs/ARCHITECTURE.md`, `CLAUDE.md`, `.claude/` or CI. A weakened test
+  file the test author wrote goes back to it; one it didn't goes to the implementer.
+- **Merge failures retry.** A rebase conflict or a failed re-test with the latest merged code is saved as a failed
+  attempt with the output as its finding (`scheduler.attempt_merge`), not left at `merge_conflict` for a human.
+- **The same failure twice stops early** (`verdict.failure_signature`, numbers blanked): a repair round that changes
+  nothing ends the repairs, and two attempts in a row failing the same way escalate instead of a third attempt
+  (`recovery.repeated_failure`). A pipeline crash (timeout, unreachable API) never counts as the same failure.
+- **Commit trailers** on every merged task: `Task:`, `Attempt:`, `Requirements:`, `Implementer:`.
+- **Grill-down: Accept all recommended** in one click per round.
+- **Traceability matrix and run report** (`workspace/trace.py`; `TRACE.md`, `trace.csv`, `RUN-REPORT.md` on the
+  Build page): requirement → story → task → merged commit → the test files it added → the checker's verdict, with
+  gaps; per task, attempts, repair rounds, merge retries, agent calls and tokens (`task_runs` ties each run's
+  provenance to its task); for the build, wall clock, agent time (the CLI's `duration_ms`) and the average number of
+  agents at work; "Needs a look" lists merged tasks with advisory findings. A story's task is the one its
+  Given/When/Then lines were copied into, else one citing the same requirement; there are no per-criterion test tags
+  yet, so tests are traced per task, not per acceptance criterion.
+
+Not brought over, as a separate product rather than an improvement to this one: the existing-repo path (profiling,
+GitHub PRs), screenshots for the reviewer, AC-tagged tests, risk tiers, the impl-spec compiler.
+Angelina's `impl-spec-consistency` branch there fixes IDs in that repo's impl spec, which this app doesn't have.
+
 ## Blocked on a human/QA decision — do not default these
 
 - **Safety class approval.** Every unit `units.py` proposes lands with

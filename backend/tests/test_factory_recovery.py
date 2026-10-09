@@ -148,3 +148,34 @@ def test_resume_merges_clears_pause_state(factory_env):
         paused, pending = recovery.merges_are_paused(conn)
     assert paused is False
     assert pending == ''
+
+
+def test_the_same_failure_twice_in_a_row_goes_to_a_human_without_a_third_attempt(factory_env):
+    from factory import verdict
+    cfg = config.load()
+    with db.connect() as conn:
+        conn.execute("INSERT INTO tasks(id, backlog_text, status, retries, created_at, updated_at) "
+                     "VALUES('t1', 'TASK: x', 'failed', 1, ?, ?)", (db.now(), db.now()))
+        failing = lambda ms: verdict.Verdict(task_id='t1', attempt=1, result='fail', findings=[verdict.Finding(
+            criterion='All tests must pass', observed=f'not ok 2 - rejects a blank name\n# duration_ms {ms}')])
+        verdict.save(conn, failing(12.5))
+        assert recovery.apply_retry_or_escalate(conn, 't1', cfg) == 'pending'  # one failure: retry
+        conn.execute("UPDATE tasks SET retries=2 WHERE id='t1'")
+        verdict.save(conn, failing(48.1))  # identical apart from the timing
+        assert recovery.apply_retry_or_escalate(conn, 't1', cfg) == 'escalated'
+
+def test_a_different_failure_or_a_crash_still_gets_its_retry(factory_env):
+    from factory import verdict
+    cfg = config.load()
+    with db.connect() as conn:
+        conn.execute("INSERT INTO tasks(id, backlog_text, status, retries, created_at, updated_at) "
+                     "VALUES('t1', 'TASK: x', 'failed', 2, ?, ?)", (db.now(), db.now()))
+        for observed in ('not ok 2 - rejects a blank name', 'not ok 3 - lists products'):
+            verdict.save(conn, verdict.Verdict(task_id='t1', attempt=1, result='fail', findings=[
+                verdict.Finding(criterion='All tests must pass', observed=observed)]))
+        assert recovery.apply_retry_or_escalate(conn, 't1', cfg) == 'pending'  # it made progress: a new failure
+        for _ in range(2):  # a timeout twice may be the network, not the task
+            verdict.save(conn, verdict.Verdict(task_id='t1', attempt=1, result='fail', findings=[
+                verdict.Finding(criterion=verdict.PIPELINE_ERROR, observed='TimeoutError: Request timed out.')]))
+        assert recovery.apply_retry_or_escalate(conn, 't1', cfg) == 'pending'
+        assert verdict.failure_signature([{'criterion': 'x', 'observed': 'y', 'severity': 'advisory'}]) == ''

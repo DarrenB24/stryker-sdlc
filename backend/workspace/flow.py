@@ -192,6 +192,28 @@ def after_answer(conn, pid: str, question: dict) -> str:
         return ''  # a round is already running
 
 
+def accept_recommended(conn, pid: str) -> dict:
+    """One click for a round: answer every open grill question that has a recommended option with it, each recorded
+    as if it had been picked (source, binding decision), then start the next round once. A question without a
+    recommendation stays open for the user."""
+    rows = [dict(r) for r in conn.execute("SELECT * FROM questions WHERE project_id=? AND origin=? AND status='open' ORDER BY rowid",
+                                          (pid, ORIGIN))]
+    answered = []
+    for q in rows:
+        if not (q.get('recommended') or '').strip():
+            continue
+        text = ontology.option_text(db.decode(q['options']) or [], q['recommended'])
+        conn.execute("UPDATE questions SET status='answered', answer=? WHERE id=?", (text, q['id']))
+        db.add_source(conn, pid, 'Interview: ' + q['topic'], 'answer', q['question'] + '\n' + text)
+        ontology.decide_from_answer(conn, pid, q, text, 'answered')
+        answered.append(q)
+    next_round = ''
+    if answered:
+        set_flow(conn, pid, grill_answered_at=db.now())
+        next_round = after_answer(conn, pid, answered[-1])
+    return {'answered': len(answered), 'left': len(rows) - len(answered), 'next_round': bool(next_round)}
+
+
 def finish_grill(conn, pid: str) -> FlowState:
     """The user has heard enough questions: defer what is still open and move on."""
     conn.execute("UPDATE questions SET status='deferred' WHERE project_id=? AND origin=? AND status='open'", (pid, ORIGIN))

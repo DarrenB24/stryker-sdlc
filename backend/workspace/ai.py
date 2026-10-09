@@ -224,7 +224,7 @@ def claude_login():
     'billing','error'}. state is signed_in, signed_out, missing, error or checking; billing is 'plan' on a Claude
     account and 'api' otherwise. The health check polls it, so it is cached (a minute when signed in, a few seconds
     when signed out so a new sign-in shows up), runs one check at a time, and gives up on a CLI that hangs after 5s."""
-    from factory.provider import claude_cli_path
+    from factory.provider import claude_cli_path,claude_env
     try:path=claude_cli_path()
     except RuntimeError as exc:return {'ok':False,'state':'missing','path':'','method':'','billing':'','error':str(exc)}
     cached=_login_cache.get(path)
@@ -234,7 +234,8 @@ def claude_login():
     try:
         state,error,status='error','',{}
         try:
-            status=json.loads(subprocess.run([path,'auth','status'],capture_output=True,text=True,timeout=5).stdout or '{}')
+            # Checked as every call runs: without Anthropic API credentials (factory/provider.py claude_env).
+            status=json.loads(subprocess.run([path,'auth','status'],capture_output=True,text=True,timeout=5,env=claude_env()).stdout or '{}')
             if not isinstance(status,dict):raise ValueError('not an object')
         except OSError as exc:state,error='missing',f'The Claude CLI at {path} could not be run: {exc}. Reinstall it, or set CLAUDE_CLI_PATH to its executable.'
         except subprocess.TimeoutExpired:error=f'The Claude CLI at {path} did not answer `claude auth status` within 5s.'
@@ -251,14 +252,15 @@ def claude_login():
     finally:_login_lock.release()
 
 def claude_structured(system,task,payload,model):
-    """One structured call through 'claude -p --json-schema': no tools, no user or project settings, no session.
+    """One structured call through 'claude -p --json-schema': no tools, no user or project settings, skills or session,
+    and no Anthropic API credentials, so it runs on the signed-in Claude account.
     SDLC_AI_MODEL picks the model (for example sonnet), otherwise the CLI's default."""
-    from factory.provider import claude_cli_path
+    from factory.provider import claude_cli_path,claude_env
     cmd=[claude_cli_path(),'-p','--output-format','json','--json-schema',json.dumps(model.model_json_schema()),'--system-prompt',system,
-         '--tools','','--setting-sources','','--strict-mcp-config','--no-session-persistence']
+         '--tools','','--setting-sources','','--strict-mcp-config','--disable-slash-commands','--no-session-persistence']
     if os.getenv('SDLC_AI_MODEL','').strip():cmd+=['--model',os.getenv('SDLC_AI_MODEL').strip()]
     from factory.provider import cli_failure
-    try:proc=subprocess.run(cmd,input=task+'\nPROJECT DATA\n'+json.dumps(payload,ensure_ascii=False),capture_output=True,text=True,timeout=REQUEST_TIMEOUT_SECONDS)
+    try:proc=subprocess.run(cmd,input=task+'\nPROJECT DATA\n'+json.dumps(payload,ensure_ascii=False),capture_output=True,text=True,timeout=REQUEST_TIMEOUT_SECONDS,env=claude_env())
     except subprocess.TimeoutExpired as exc:raise RuntimeError(f'The Claude CLI did not finish within {REQUEST_TIMEOUT_SECONDS}s.') from exc
     try:result=json.loads(proc.stdout or '{}')
     except ValueError:result={}

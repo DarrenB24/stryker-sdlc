@@ -128,6 +128,11 @@ def init():
             token_counts TEXT NOT NULL DEFAULT '{}',
             created_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS task_runs(
+            run_id TEXT PRIMARY KEY,
+            task_id TEXT NOT NULL,
+            started_at TEXT NOT NULL
+        );
         CREATE INDEX IF NOT EXISTS idx_deps_task ON deps(task_id);
         CREATE INDEX IF NOT EXISTS idx_deps_depends_on ON deps(depends_on_task_id);
         CREATE INDEX IF NOT EXISTS idx_verdicts_task ON verdicts(task_id, attempt);

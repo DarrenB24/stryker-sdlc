@@ -1,6 +1,7 @@
-import json, py_compile, re, shutil, subprocess
+import ast, json, py_compile, re, shutil, subprocess
 from .config import ConfigError
 from . import review_policy, worktree
+from .provider import claude_env
 
 DEPENDENCY_MANIFESTS = ['requirements.txt', 'pyproject.toml', 'package.json', 'Pipfile', 'Cargo.toml', 'go.mod']
 _ANSI_RE = re.compile(r'\x1b\[[0-9;]*m')
@@ -9,7 +10,8 @@ def _strip_ansi(text: str) -> str:
     return _ANSI_RE.sub('', text)
 
 def _run(wt, command: str) -> tuple[str, str]:
-    result = subprocess.run(command, shell=True, cwd=wt.path, capture_output=True, text=True, timeout=300)
+    # Model-written code runs here: without the operator's Anthropic API credentials in its environment.
+    result = subprocess.run(command, shell=True, cwd=wt.path, capture_output=True, text=True, timeout=300, env=claude_env())
     status = 'pass' if result.returncode == 0 else 'fail'
     output = _strip_ansi(result.stdout[-8000:] + '\n' + result.stderr[-4000:])
     return status, output
@@ -61,6 +63,145 @@ def _syntax_errors(wt, base_commit) -> tuple[str, list[str]]:
         return 'not_configured', []
     return ('fail' if errors else 'pass'), errors
 
+# ── Diff-based detectors, adapted from DarrenB24/stryker_sdlc2's gates.py: what a test run can't see. ──
+
+def _name_status(wt, base_commit, renames: dict | None = None) -> list[tuple[str, str]]:
+    """(status letter, path) for every file that differs from base_commit, new files included. A renamed file is
+    ('R', new path), and renames gets {new path: old path}."""
+    subprocess.run(['git', 'add', '-A'], cwd=wt.path, capture_output=True, text=True)
+    out = subprocess.run(['git', 'diff', '--cached', '--name-status', base_commit], cwd=wt.path,
+                         capture_output=True, text=True).stdout
+    rows = []
+    for line in out.splitlines():
+        parts = line.split('\t')
+        if len(parts) < 2:
+            continue
+        rows.append((parts[0][:1], parts[-1]))
+        if parts[0][:1] in ('R', 'C') and renames is not None:
+            renames[parts[-1]] = parts[1]
+    return rows
+
+def _before(wt, base_commit, path) -> str:
+    shown = subprocess.run(['git', 'show', f'{base_commit}:{path}'], cwd=wt.path, capture_output=True, text=True)
+    return shown.stdout if shown.returncode == 0 else ''
+
+def _added_lines(wt, base_commit, path) -> list[str]:
+    diff = subprocess.run(['git', 'diff', '--cached', base_commit, '--', path], cwd=wt.path,
+                          capture_output=True, text=True).stdout
+    return [line[1:] for line in diff.splitlines() if line.startswith('+') and not line.startswith('+++')]
+
+def _is_test_path(path: str) -> bool:
+    from .test_author import is_test_file
+    return is_test_file(path)
+
+JS_EXTENSIONS = ('.js', '.mjs', '.cjs', '.ts', '.mts', '.tsx', '.jsx')
+JS_TEST_RE = re.compile(r"""\b(?:it|test)\s*\(\s*(['"`])(.+?)\1""")
+JS_ASSERT_RE = re.compile(r'\bassert(?:\.\w+)?\s*\(|\bexpect\s*\(')
+JS_SKIP_RE = re.compile(r'\b(?:it|test|describe)\.(?:skip|only|todo)\b|\bx(?:it|describe)\s*\(|\b(?:skip|todo|only)\s*:\s*true'
+                        r'|\bt\.(?:skip|todo)\s*\(')
+PY_SKIP_RE = re.compile(r'pytest\.(?:mark\.)?(?:skip|xfail|skipif)\b|unittest\.skip|\bskipTest\s*\(')
+
+def _py_tests(src: str) -> dict[str, int]:
+    """Test function name -> how many assertions it makes."""
+    try:
+        tree = ast.parse(src)
+    except SyntaxError:
+        return {}
+    return {n.name: sum(isinstance(x, ast.Assert) or (isinstance(x, ast.Call) and isinstance(x.func, ast.Attribute)
+                                                      and (x.func.attr.startswith('assert') or x.func.attr == 'raises'))
+                        for x in ast.walk(n))
+            for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith('test')}
+
+def weakened_tests(wt, base_commit) -> list[tuple[str, str]]:
+    """(path, problem) for each way the change weakens tests that existed at base_commit: a deleted test file, a
+    removed test, fewer assertions, an added skip/only/todo. In the factory this is mostly one task's test author
+    rewriting another feature's test file, which the suite run alone can't see: fewer tests still pass."""
+    problems, renames = [], {}
+    for status, path in _name_status(wt, base_commit, renames):
+        if not _is_test_path(path) and not _is_test_path(renames.get(path, '')):
+            continue
+        if status == 'D':
+            problems.append((path, f'deleted the test file {path}'))
+            continue
+        if status not in ('A', 'M', 'R') or not (wt.path / path).is_file():
+            continue
+        # A moved test file is compared with where it was.
+        new = (wt.path / path).read_text(errors='replace')
+        old = _before(wt, base_commit, renames.get(path, path)) if status in ('M', 'R') else ''
+        if path.endswith(JS_EXTENSIONS):
+            problems += [(path, f'removed the test "{t}" from {path}')
+                         for t in sorted({m.group(2) for m in JS_TEST_RE.finditer(old)} - {m.group(2) for m in JS_TEST_RE.finditer(new)})]
+            if old and len(JS_ASSERT_RE.findall(new)) < len(JS_ASSERT_RE.findall(old)):
+                problems.append((path, f'fewer assertions in {path} ({len(JS_ASSERT_RE.findall(old))} before, '
+                                       f'{len(JS_ASSERT_RE.findall(new))} now)'))
+            if len(JS_SKIP_RE.findall(new)) > len(JS_SKIP_RE.findall(old)):
+                problems.append((path, f'skip, only or todo added in {path}'))
+        elif path.endswith('.py'):
+            before, after = _py_tests(old), _py_tests(new)
+            for name, count in before.items():
+                if name not in after:
+                    problems.append((path, f'removed the test {name} from {path}'))
+                elif after[name] < count:
+                    problems.append((path, f'fewer assertions in {path}::{name} ({count} before, {after[name]} now)'))
+            if len(PY_SKIP_RE.findall(new)) > len(PY_SKIP_RE.findall(old)):
+                problems.append((path, f'skip or xfail added in {path}'))
+    return problems
+
+STUB_RE = re.compile(r"""throw\s+new\s+Error\s*\(\s*['"`][^'"`]*\b(?:not\s+implemented|unimplemented|todo)\b""", re.I)
+TODO_RE = re.compile(r'(?://|#|/\*|^\s*\*)\s*(?:TODO|FIXME|XXX)\b')  # in a comment: a to-do app's 'TODO' text is fine
+
+def _py_stubs(src: str) -> set[str]:
+    """Functions whose whole body is pass, ... or raise NotImplementedError (a docstring aside); abstract ones excepted."""
+    try:
+        tree = ast.parse(src)
+    except SyntaxError:
+        return set()
+    stubs = set()
+    for n in ast.walk(tree):
+        if not isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if {getattr(d, 'id', getattr(d, 'attr', '')) for d in n.decorator_list} & {'abstractmethod', 'overload'}:
+            continue
+        body = [b for b in n.body if not (isinstance(b, ast.Expr) and isinstance(b.value, ast.Constant) and isinstance(b.value.value, str))]
+        if len(body) == 1 and (isinstance(body[0], ast.Pass)
+                               or (isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) and body[0].value.value is Ellipsis)
+                               or (isinstance(body[0], ast.Raise) and 'NotImplementedError' in ast.unparse(body[0]))):
+            stubs.add(n.name)
+    return stubs
+
+def placeholders(wt, base_commit) -> tuple[list[str], list[str]]:
+    """(stubs, notes) the change adds to non-test code: a function left unimplemented, and TODO/FIXME notes."""
+    stubs, notes = [], []
+    for status, path in _name_status(wt, base_commit):
+        if status not in ('A', 'M') or _is_test_path(path) or not path.endswith(JS_EXTENSIONS + ('.py',)):
+            continue
+        added = _added_lines(wt, base_commit, path)
+        stubs += [f'{path}: {line.strip()[:100]}' for line in added if STUB_RE.search(line)]
+        notes += [f'{path}: {line.strip()[:100]}' for line in added if TODO_RE.search(line)]
+        if path.endswith('.py') and (wt.path / path).is_file():
+            stubs += [f'{path}: {name}() is not implemented' for name in
+                      sorted(_py_stubs((wt.path / path).read_text(errors='replace')) - _py_stubs(_before(wt, base_commit, path)))]
+    return stubs, notes
+
+SECRET_RES = [re.compile(r'AKIA[0-9A-Z]{16}'), re.compile(r'-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----'),
+              re.compile(r'\bgh[pousr]_[A-Za-z0-9]{30,}'), re.compile(r'\bsk-(?:ant-)?[A-Za-z0-9_-]{20,}'),
+              re.compile(r'xox[abpr]-[A-Za-z0-9-]{10,}')]
+
+def secrets(wt, base_commit) -> list[str]:
+    _name_status(wt, base_commit)
+    diff = subprocess.run(['git', 'diff', '--cached', base_commit], cwd=wt.path, capture_output=True, text=True).stdout
+    return [line[1:].strip()[:60] for line in diff.splitlines()
+            if line.startswith('+') and not line.startswith('+++') and any(r.search(line) for r in SECRET_RES)]
+
+# Written by the workspace, never by a task: the contract documents it syncs into the repo (workspace/code_factory.py
+# sync_repo_documents), agent instructions a later agent would load, and CI.
+PROTECTED_FILES = ('docs/CONTRACT.md', 'docs/ARCHITECTURE.md', 'CLAUDE.md')
+PROTECTED_DIRS = ('.claude/', '.github/workflows/')
+
+def protected_changes(wt, base_commit) -> list[str]:
+    return [path for _, path in _name_status(wt, base_commit)
+            if path in PROTECTED_FILES or path.startswith(PROTECTED_DIRS) or path.endswith('/CLAUDE.md')]
+
 def run_gates(wt, base_commit: str, config, safety_class, build_command: str | None, test_command: str | None):
     """Deterministic gates only — no agent involved. Returns (gates, raw_output).
     Coverage/mutation gates are marked 'skipped_no_threshold_set' rather than
@@ -101,10 +242,22 @@ def run_gates(wt, base_commit: str, config, safety_class, build_command: str | N
             gates[gate_key] = 'skipped_no_threshold_set'
 
     gates['static_analysis'] = 'not_configured'
+
+    raw['test_weakening'] = weakened_tests(wt, base_commit)
+    gates['test_weakening'] = 'fail' if raw['test_weakening'] else 'pass'
+    raw['stubs'], raw['todo_notes'] = placeholders(wt, base_commit)
+    # An unimplemented function always blocks; a TODO note is advisory under functional review.
+    gates['placeholders'] = 'fail' if raw['stubs'] or (raw['todo_notes'] and not review_policy.functional(config)) else (
+        'advisory' if raw['todo_notes'] else 'pass')
+    raw['secrets'] = secrets(wt, base_commit)
+    gates['secrets'] = 'fail' if raw['secrets'] else 'pass'
+    raw['protected'] = protected_changes(wt, base_commit)
+    gates['protected_paths'] = 'fail' if raw['protected'] else 'pass'
     return gates, raw
 
 PASSING_GATE_VALUES = {'pass', 'advisory', 'not_configured', 'skipped_no_threshold_set', 'not_implemented'}
 TESTS_CRITERION = 'All tests must pass'
+WEAKENING_CRITERION = 'Existing tests must not be removed or weakened'
 
 def gates_pass(gates: dict) -> bool:
     return all(v in PASSING_GATE_VALUES for v in gates.values())
@@ -132,6 +285,25 @@ def findings_from_gates(gates: dict, raw: dict) -> list[dict]:
                           'observed': ', '.join(raw['changed_manifests']),
                           'location': ', '.join(raw['changed_manifests']), 'kind': 'scope_creep',
                           'severity': 'advisory' if gates['new_dependency_check'] == 'advisory' else 'blocking'})
+    # Weakened tests go back to whoever wrote the test file: the test author, unless the caller re-routes a file
+    # it did not write (task_worker.run_task).
+    for path, problem in raw.get('test_weakening') or []:
+        findings.append({'criterion': WEAKENING_CRITERION, 'observed': problem,
+                         'location': path, 'kind': 'test_defect'})
+    for stub in raw.get('stubs') or []:
+        findings.append({'criterion': 'No unimplemented placeholder in the code', 'observed': stub,
+                         'location': stub.split(':', 1)[0], 'kind': 'gap'})
+    if gates.get('placeholders') in ('advisory', 'fail'):
+        for note in raw.get('todo_notes') or []:
+            findings.append({'criterion': 'No TODO or FIXME left in the code', 'observed': note,
+                             'location': note.split(':', 1)[0], 'kind': 'quality',
+                             'severity': 'advisory' if gates['placeholders'] == 'advisory' else 'blocking'})
+    for hit in raw.get('secrets') or []:
+        findings.append({'criterion': 'No secret or credential committed', 'observed': f'possible secret: {hit}',
+                         'location': '', 'kind': 'contract_violation'})
+    for path in raw.get('protected') or []:
+        findings.append({'criterion': 'The contract documents, agent instructions and CI are not a task\'s to change',
+                         'observed': f'changed {path}', 'location': path, 'kind': 'contract_violation'})
     for f in findings:
         f.setdefault('severity', 'blocking')  # code-detected failures always block
     return findings

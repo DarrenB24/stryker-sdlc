@@ -77,6 +77,26 @@ def test_grill_rounds_continue_on_their_own_and_answers_become_decisions(client,
     assert client.get(f'/api/projects/{pid}').json()['constraints']['preset'] == 'node-web'
 
 
+def test_accept_all_recommended_answers_a_round_in_one_click(client, project):
+    pid = project['id']
+    client.post(f'/api/projects/{pid}/grill', json={})
+    drain()
+    first = grill_questions(client, pid)
+    result = client.post(f'/api/projects/{pid}/grill/accept-recommended').json()
+    assert result == {'answered': len(first), 'left': 0, 'next_round': True}
+    answered = grill_questions(client, pid, 'answered')
+    # Each records what picking the recommended option records, and becomes a binding decision.
+    from workspace import ontology
+    by_id = {q['id']: q for q in first}
+    assert {q['id']: q['answer'] for q in answered} == {
+        i: ontology.option_text(q['options'], q['recommended']) for i, q in by_id.items()}
+    keys = {d['key'] for d in client.get(f'/api/projects/{pid}/context').json()['decisions'] if d['status'] == 'decided'}
+    assert {q['topic'] for q in first} <= keys
+    drain()
+    assert len(grill_questions(client, pid)) == 2  # the next round started once, not once per answer
+    assert client.post(f'/api/projects/{pid}/grill/accept-recommended').json()['answered'] == 2
+
+
 def test_finish_defers_open_questions(client, project):
     pid = project['id']
     client.post(f'/api/projects/{pid}/grill', json={})
@@ -276,3 +296,59 @@ def test_saving_constraints_never_overwrites_a_newer_save(client, project):
     assert r.status_code == 409 and 'changed since you opened them' in r.json()['detail']
     assert client.get(f'/api/projects/{pid}/constraints').json()['constraints']['data_storage'] == 'PostgreSQL'
     assert client.get(f'/api/projects/{pid}/context').json()['flow']['constraints_saved_at']
+
+
+def test_a_build_has_a_traceability_matrix_and_a_run_report(client, project):
+    pid = project['id']
+    client.post(f'/api/projects/{pid}/grill', json={})
+    drain()
+    client.post(f'/api/projects/{pid}/grill/finish')
+    client.post(f'/api/projects/{pid}/stories', json={})
+    drain()
+    client.post(f'/api/projects/{pid}/build', json={})
+    drain()
+    # Every user requirement traces to a story, the task that delivered it, its merged commit and the tests it added.
+    m = client.get(f'/api/projects/{pid}/trace').json()
+    built = [r for r in m['rows'] if r['requirement'].startswith('UR')]
+    assert built and all(r['story'] and r['task'] and r['status'] == 'merged' and len(r['commit']) == 12
+                         and r['tests'] and all(t.startswith('tests/') for t in r['tests']) and r['checker'] == 'pass'
+                         for r in built), built
+    assert m['gaps'] == []
+    text = client.get(f'/api/projects/{pid}/trace.md')
+    assert 'filename="TRACE.md"' in text.headers['content-disposition'] and '## Gaps\n\n- None.' in text.text
+    assert f"| {built[0]['requirement']} | {built[0]['story']} | {built[0]['task']} | merged |" in text.text
+    rows = client.get(f'/api/projects/{pid}/trace.csv').text.splitlines()
+    assert rows[0].startswith('Requirement,Requirement text,Story,Task') and len(rows) == len(m['rows']) + 1
+    # The run report attributes every agent call to its task; the integration checks are counted in the totals.
+    r = client.get(f'/api/projects/{pid}/run-report').json()
+    assert r['totals']['tasks'] == r['totals']['merged'] == 3 and r['totals']['retries'] == 0
+    assert all(t['calls'] >= 4 and t['attempts'] == 1 for t in r['tasks'])  # planner, implementer, test author, checker
+    assert r['totals']['calls'] > sum(t['calls'] for t in r['tasks'])
+    report = client.get(f'/api/projects/{pid}/run-report.md').text
+    assert report.startswith('# Run report: ') and '3 of 3 tasks merged.' in report and '## Needs a look' in report
+    # Merged work with an advisory note goes on the "Needs a look" list.
+    factory = sqlite3.connect(code_factory.factory_data_dir(pid) / 'factory.sqlite3')
+    try:
+        with factory:
+            factory.execute("UPDATE verdicts SET findings=? WHERE task_id='mf-TASK-001'", (json.dumps([
+                {'criterion': 'Error messages', 'observed': 'Generic wording', 'kind': 'quality', 'severity': 'advisory'}]),))
+    finally:
+        factory.close()
+    look = client.get(f'/api/projects/{pid}/run-report').json()['needs_a_look']
+    assert [(x['task'], x['notes']) for x in look] == [('TASK-001', ['Error messages: Generic wording'])]
+    # On the Claude CLI each call reports its tokens and duration: agent time over wall clock says how parallel the
+    # build was, and an implementer call with a repair prompt counts as a repair round.
+    factory = sqlite3.connect(code_factory.factory_data_dir(pid) / 'factory.sqlite3')
+    try:
+        with factory:
+            factory.execute("UPDATE provenance SET token_counts=?", (json.dumps({'input_tokens': 1000, 'output_tokens': 50, 'duration_ms': 30000}),))
+            run = factory.execute("SELECT run_id FROM task_runs WHERE task_id='mf-TASK-002'").fetchone()[0]
+            factory.execute("UPDATE provenance SET prompt='... REPAIR ROUND 1: your change is in this worktree' "
+                            "WHERE run_id=? AND agent_role='implementer'", (run,))
+    finally:
+        factory.close()
+    totals = client.get(f'/api/projects/{pid}/run-report').json()
+    assert totals['totals']['input_tokens'] == 1000 * totals['totals']['calls']
+    assert totals['totals']['agent_minutes'] == round(totals['totals']['calls'] * 0.5, 1)
+    assert totals['totals']['parallel'] > 1  # half a minute per call, all within seconds of wall clock
+    assert [t['repairs'] for t in totals['tasks']] == [0, 1, 0] and totals['totals']['repairs'] == 1

@@ -61,7 +61,7 @@ The grill-down follows Matt Pocock's `grill-me` / `grilling` Claude Code skills 
 - **Each question** has a recommended answer and short options, and records the earlier answers it builds on (`depends_on`). The page shows the whole round together.
 - **Facts versus decisions:** finding facts is the AI's job, so it never asks what the spec, the constraints or an earlier answer already settles. The decisions are the user's.
 - **Each answer** becomes a binding user decision in the decision register. An answer is not a URS edit, so nothing downstream goes stale.
-- **Rounds continue on their own:** answering the last question of a round starts the next one, until the frontier is empty. **That's enough** skips the rest.
+- **Rounds continue on their own:** answering the last question of a round starts the next one, until the frontier is empty. **Accept all recommended** answers a round in one click (`flow.accept_recommended`), each recorded as if picked. **That's enough** skips the rest.
 - **Going round again:**
   - When the functional spec or the constraints change after a round, the page offers **Grill again**, which starts a new pass at round 1. Answered questions are never asked again.
   - **Ask more questions** after the last round also starts a new pass.

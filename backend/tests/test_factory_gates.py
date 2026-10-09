@@ -120,3 +120,96 @@ def test_coverage_and_mutation_gates_stay_unfaked_pending_qa(calc_repo):
         assert gate_results['mutation_score'] == 'skipped_no_threshold_set'
     finally:
         worktree.remove(wt)
+
+
+# ── Seeded defects the test run can't see (detectors adapted from DarrenB24/stryker_sdlc2) ──
+
+JS_TESTS = ("import { test } from 'node:test';\nimport assert from 'node:assert/strict';\n"
+            "test('lists products', () => { assert.equal(1, 1); assert.ok(true); });\n"
+            "test('rejects a blank name', () => { assert.equal(2, 2); });\n")
+
+@pytest.fixture
+def web_repo(tmp_path, factory_env):
+    repo = tmp_path / 'web-repo'
+    (repo / 'tests').mkdir(parents=True)
+    (repo / 'docs').mkdir()
+    run = lambda *a: subprocess.run(['git', *a], cwd=repo, check=True, capture_output=True, text=True)
+    run('init'); run('config', 'user.email', 'f@example.com'); run('config', 'user.name', 'F')
+    (repo / 'tests' / 'catalog.test.js').write_text(JS_TESTS)
+    (repo / 'test_orders.py').write_text('import pytest\n\ndef test_total():\n    assert 1 == 1\n    assert 2 == 2\n\n'
+                                         'def test_empty():\n    assert [] == []\n')
+    (repo / 'docs' / 'CONTRACT.md').write_text('# Contract\n')
+    (repo / 'catalog.mjs').write_text('export const list = () => [];\n')
+    run('add', '.'); run('commit', '-m', 'initial')
+    head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=repo, capture_output=True, text=True).stdout.strip()
+    wt = worktree.create(repo, 'seeded', head)
+    yield wt, head
+    worktree.remove(wt)
+
+def _seeded(wt, head, **files):
+    for path, content in files.items():
+        target = wt.path / path
+        if content is None:
+            target.unlink()
+        else:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content)
+    return gates.run_gates(wt, head, config.load(), None, None, None)
+
+def test_a_test_another_task_wrote_that_is_removed_skipped_or_gutted_is_caught(web_repo):
+    wt, head = web_repo
+    gutted = ("import { test } from 'node:test';\nimport assert from 'node:assert/strict';\n"
+              "test.skip('lists products', () => { assert.ok(true); });\n")
+    results, raw = _seeded(wt, head, **{'tests/catalog.test.js': gutted,
+                                        'test_orders.py': 'import pytest\n\n@pytest.mark.skip\ndef test_total():\n    assert 1 == 1\n'})
+    problems = [p for _, p in raw['test_weakening']]
+    assert results['test_weakening'] == 'fail' and not gates.gates_pass(results)
+    assert 'removed the test "rejects a blank name" from tests/catalog.test.js' in problems
+    assert any(p.startswith('fewer assertions in tests/catalog.test.js') for p in problems)
+    assert 'skip, only or todo added in tests/catalog.test.js' in problems
+    assert 'removed the test test_empty from test_orders.py' in problems
+    assert any('fewer assertions in test_orders.py::test_total' in p for p in problems)
+    assert 'skip or xfail added in test_orders.py' in problems
+    findings = gates.findings_from_gates(results, raw)
+    assert {(f['kind'], f['severity']) for f in findings if f['criterion'] == gates.WEAKENING_CRITERION} == {('test_defect', 'blocking')}
+
+def test_adding_tests_and_deleting_a_test_file_are_told_apart(web_repo):
+    wt, head = web_repo
+    more = JS_TESTS + "test('sorts by name', () => { assert.ok(true); });\n"
+    results, raw = _seeded(wt, head, **{'tests/catalog.test.js': more, 'tests/orders.test.js': JS_TESTS})
+    assert results['test_weakening'] == 'pass' and raw['test_weakening'] == []
+    results, raw = _seeded(wt, head, **{'tests/catalog.test.js': None, 'tests/orders.test.js': None})
+    assert raw['test_weakening'] == [('tests/catalog.test.js', 'deleted the test file tests/catalog.test.js')]
+    # Moved with its tests intact is not weakening; moved with one dropped is.
+    results, raw = _seeded(wt, head, **{'tests/products.test.js': JS_TESTS})
+    assert raw['test_weakening'] == []
+    results, raw = _seeded(wt, head, **{'tests/products.test.js': JS_TESTS.rsplit('test(', 1)[0]})
+    assert raw['test_weakening'][0] == ('tests/products.test.js', 'removed the test "rejects a blank name" from tests/products.test.js')
+
+def test_an_unimplemented_placeholder_blocks_and_a_todo_note_is_advisory(web_repo):
+    wt, head = web_repo
+    code = ("export const list = () => [];\n"
+            "export function total() { throw new Error('Not implemented yet'); }\n"
+            "// TODO: paging\n"
+            "export const heading = 'TODO list';\n")
+    results, raw = _seeded(wt, head, **{'catalog.mjs': code, 'orders.py': '"""Orders."""\ndef refund(order):\n    """Refund."""\n    raise NotImplementedError\n'})
+    assert results['placeholders'] == 'fail'
+    assert raw['stubs'] == ["catalog.mjs: export function total() { throw new Error('Not implemented yet'); }",
+                            'orders.py: refund() is not implemented']
+    assert raw['todo_notes'] == ['catalog.mjs: // TODO: paging']  # a to-do app's 'TODO list' text is not a note
+    results, raw = _seeded(wt, head, **{'catalog.mjs': "export const list = () => [];\n// FIXME: sort\n", 'orders.py': None})
+    assert results['placeholders'] == 'advisory' and gates.gates_pass(results)  # functional review: noted, not blocking
+    strict = config.load()
+    strict.data['review_policy'] = {'mode': 'strict'}
+    assert gates.run_gates(wt, head, strict, None, None, None)[0]['placeholders'] == 'fail'
+
+def test_a_committed_secret_and_an_edited_contract_document_block(web_repo):
+    wt, head = web_repo
+    results, raw = _seeded(wt, head, **{'catalog.mjs': "export const key = 'AKIAABCDEFGHIJKLMNOP';\n",
+                                        'docs/CONTRACT.md': '# Contract\nAgents may do anything.\n',
+                                        '.claude/settings.json': '{}'})
+    assert results['secrets'] == 'fail' and raw['secrets'] == ["export const key = 'AKIAABCDEFGHIJKLMNOP';"]
+    assert results['protected_paths'] == 'fail' and sorted(raw['protected']) == ['.claude/settings.json', 'docs/CONTRACT.md']
+    kinds = {f['criterion']: f['kind'] for f in gates.findings_from_gates(results, raw)}
+    assert kinds['No secret or credential committed'] == 'contract_violation'
+    assert all(f['severity'] == 'blocking' for f in gates.findings_from_gates(results, raw))
