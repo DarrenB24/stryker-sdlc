@@ -4,8 +4,8 @@ from . import db, graph, task_worker, merge_queue, integration, recovery, provid
 
 def _load_state(conn):
     """One snapshot of everything readiness needs."""
-    rows = conn.execute('SELECT id, status, units, safety_class, created_at FROM tasks').fetchall()
-    tasks = {r['id']: {'status': r['status'], 'units': db.decode(r['units']) or [],
+    rows = conn.execute('SELECT id, status, units, safety_class, created_at, plan FROM tasks').fetchall()
+    tasks = {r['id']: {'status': r['status'], 'units': db.decode(r['units']) or [], 'planned': bool(r['plan']),
                         'safety_class': r['safety_class'], 'created_at': r['created_at']} for r in rows}
     edges = [(r['task_id'], r['depends_on_task_id'])
              for r in conn.execute('SELECT task_id, depends_on_task_id FROM deps')]
@@ -48,12 +48,80 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
     committed and fed straight into the serialized merge queue, which is
     what lets a Class A dependent become ready later in this same call, once
     its dependency's merges row actually exists.
+
+    Contract first (config 'contract_first'): a dependent starts as soon as its
+    dependency's plan has frozen the interface it builds on, not when the
+    dependency merges (graph.ready_tasks). It plans, writes its code and its
+    tests at the same time as the dependency, then parks in wait_for_deps
+    until the dependency merges, and only then moves onto the merge and is
+    verified. A parked task gives its slot back: max_parallel counts the tasks
+    doing agent work, so the dependency, or any other task, can always run.
+    A parked task whose dependencies merged takes the next free slot before
+    anything new starts. If the dependency can no longer merge (escalated,
+    cancelled, a merge conflict), or every running task is parked and nothing
+    else can run, the parked task is handed back to pending without counting
+    an attempt, and waits for its dependency the ordinary way.
     """
     max_parallel = max_parallel or config.limit('max_parallel')
+    contract_first = bool(config.data.get('contract_first'))
     results: dict = {}
     running: dict[str, asyncio.Task] = {}
     merge_lock = asyncio.Lock()
     integration_lock = asyncio.Lock()
+    waiting: set[str] = set()                      # parked until their dependencies merge; they hold no slot
+    resumable: list[tuple[str, asyncio.Future]] = []  # parked tasks whose dependencies merged, waiting for a slot
+    early: set[str] = set()                        # started before their dependencies merged
+    handed_back: set[str] = set()                  # not started early again in this run
+    released: set[str] = set()                     # parked tasks told to give up (nothing else could run)
+    wake = asyncio.Event()                         # something the main loop should look at: a plan froze, a task parked
+    progress = asyncio.Condition()                 # a merge or a task's end: parked tasks look at their dependencies
+
+    async def notify_progress():
+        async with progress:
+            progress.notify_all()
+
+    def deps_state(task_id: str) -> str:
+        if task_id in released:
+            return 'blocked'
+        with db.connect() as conn:
+            tasks, edges, merged_ids, certified_ids = _load_state(conn)
+        return graph.dependency_state(task_id, tasks, edges, merged_ids, certified_ids, config)
+
+    async def wait_for_deps(task_id: str, start_commit: str) -> str | None:
+        """task_worker.run_task's hook, awaited once the code and tests are written: the commit to verify on
+        (where the dependencies merged), or None when one of them never will."""
+        if task_id not in early:
+            return start_commit
+        state = deps_state(task_id)
+        if state == 'waiting':
+            with db.connect() as conn:
+                titles = [r['backlog_text'].split('\n', 1)[0] for r in conn.execute(
+                    'SELECT t.backlog_text, t.status FROM deps d JOIN tasks t ON t.id=d.depends_on_task_id '
+                    "WHERE d.task_id=? AND t.status!='merged'", (task_id,))]
+                conn.execute('UPDATE tasks SET phase=? WHERE id=?', (
+                    'Built against the agreed interface; waiting for ' + (', '.join(titles) or 'its dependencies')
+                    + ' to merge', task_id))
+            waiting.add(task_id)
+            wake.set()
+            try:
+                while state == 'waiting':
+                    async with progress:
+                        try:
+                            await asyncio.wait_for(progress.wait(), 5)
+                        except asyncio.TimeoutError:
+                            pass
+                    state = deps_state(task_id)
+                if state == 'ready':
+                    slot = asyncio.get_running_loop().create_future()
+                    resumable.append((task_id, slot))
+                    wake.set()
+                    await slot
+            finally:
+                waiting.discard(task_id)
+                resumable[:] = [(t, f) for t, f in resumable if t != task_id]
+        if state == 'blocked':
+            return None
+        return merge_queue._current_integration_head(base_commit)
 
     async def attempt_merge(task_id: str, wt_path: str):
         with db.connect() as conn:
@@ -107,18 +175,34 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
                     return
                 wt_path = conn.execute('SELECT worktree FROM tasks WHERE id=?', (task_id,)).fetchone()['worktree']
             await attempt_merge(task_id, wt_path)
+            await notify_progress()
 
     async def launch(task_id: str):
+        try:
+            return await run_one(task_id)
+        finally:
+            await notify_progress()
+
+    async def run_one(task_id: str):
         run_id = db.uid()
         try:
             try:
                 # Start from the integration head as it stands now, not the run's original
-                # base commit: a task only becomes ready once its dependencies have merged, and
-                # their code has to be in its checkout. Starting every task from the original
-                # (often empty) commit meant a dependent never saw the code it builds on.
+                # base commit: a task becomes ready once its dependencies have merged (or, started
+                # early, it moves onto their merge before it is verified), and their code has to
+                # be in its checkout. Starting every task from the original (often empty) commit
+                # meant a dependent never saw the code it builds on.
                 start_commit = merge_queue._current_integration_head(base_commit)
                 verdict = await task_worker.run_task(run_id, config, task_id, repo_root, start_commit,
-                                                      build_command, test_command)
+                                                      build_command, test_command, on_planned=wake.set,
+                                                      wait_for_deps=lambda: wait_for_deps(task_id, start_commit))
+            except task_worker.DependencyBlocked:
+                # Started against a dependency's interface, but the dependency won't merge: back to
+                # pending, no attempt counted; it runs once the dependency merges after all.
+                handed_back.add(task_id)
+                with db.connect() as conn:
+                    conn.execute("UPDATE tasks SET status='pending', phase='', updated_at=? WHERE id=?", (db.now(), task_id))
+                return None
             except provider.UsageLimitReached as exc:
                 # The Claude plan's limit stopped the agents before they did the work: wait for it to reset
                 # (up to 6h; 15 min when the CLI gave no time), then put the task back without counting an
@@ -189,20 +273,33 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
               file=sys.stderr)
 
     while True:
+        wake.clear()
         await drain_queued()
 
         with db.connect() as conn:
             tasks, edges, merged_ids, certified_ids = _load_state(conn)
-            running_ids = set(running)
-            ready = graph.ready_tasks(tasks, edges, merged_ids, certified_ids, running_ids, config)
+            # Slots count the tasks doing agent work; a parked task holds none.
+            active = len(running) - len(waiting)
+            while resumable and active < max_parallel:
+                task_id, slot = resumable.pop(0)
+                waiting.discard(task_id)
+                if not slot.done():
+                    slot.set_result(True)
+                active += 1
+            ready = graph.ready_tasks(tasks, edges, merged_ids, certified_ids, set(running), config,
+                                      contract_first=contract_first, no_contract_first=handed_back)
             launchable = []
             for task_id in _prioritize(ready, edges, tasks):
-                if len(running) + len(launchable) >= max_parallel:
+                if active + len(launchable) >= max_parallel:
                     break
                 if _try_acquire_locks(conn, task_id, tasks[task_id]['units']):
                     launchable.append(task_id)
 
         for task_id in launchable:
+            if graph.unsatisfied_deps(task_id, tasks, edges, merged_ids, certified_ids, config):
+                early.add(task_id)
+            else:
+                early.discard(task_id)
             with db.connect() as conn:
                 conn.execute("UPDATE tasks SET status='running', updated_at=? WHERE id=?", (db.now(), task_id))
             running[task_id] = asyncio.ensure_future(launch(task_id))
@@ -210,11 +307,21 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
         if not running:
             break
 
-        done, _ = await asyncio.wait(running.values(), return_when=asyncio.FIRST_COMPLETED)
+        if (not launchable and not resumable and set(running) <= waiting
+                and all(deps_state(task_id) == 'waiting' for task_id in waiting)):
+            # Every running task is parked on a dependency that can't run (for example one pending behind a
+            # lock): nothing would ever wake them. Hand them back so the dependencies can go first.
+            released.update(waiting)
+            await notify_progress()
+
+        woken = asyncio.ensure_future(wake.wait())
+        done, _ = await asyncio.wait([*running.values(), woken], return_when=asyncio.FIRST_COMPLETED)
+        woken.cancel()
         for task_id in list(running):
-            if running[task_id] in done:
+            if running[task_id].done():
                 verdict = running.pop(task_id).result()
-                if verdict is not None:  # None: it waited out a usage limit and is pending again
+                released.discard(task_id)
+                if verdict is not None:  # None: it waited out a usage limit, or was handed back, and is pending again
                     results[task_id] = verdict
 
     return results

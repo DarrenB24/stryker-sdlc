@@ -54,9 +54,10 @@ The grill-down never asks about these choices. User stories respect them, and ev
 The grill-down follows Matt Pocock's `grill-me` / `grilling` Claude Code skills (prompts `GRILL_SYSTEM` and `GRILL_TASK` in `ai.py`):
 
 - **The design tree:** the AI maps what will be built as a tree, where every decision branches into the decisions that hang off it.
-- **Rounds:** each round asks the **frontier**, every question whose prerequisites are already answered. A question that depends on another question still open in the same round waits for a later round.
-  - A round has at most eight questions (`GRILL_QUESTIONS_PER_ROUND`).
-  - The grill-down has at most six rounds (`MAX_GRILL_ROUNDS`).
+- **Rounds:** each round asks the **frontier**, the questions whose prerequisites are already answered, highest impact first. A question that depends on another question still open in the same round waits for a later round.
+  - A round has at most five questions (`GRILL_QUESTIONS_PER_ROUND`).
+  - The grill-down has at most three rounds (`MAX_GRILL_ROUNDS`); the last round asks only what a wrong guess would mean rework for.
+  - A detail with a sensible default the product owner would almost certainly accept isn't asked; the user stories record it as an assumption.
 - **Each question** has a recommended answer and short options, and records the earlier answers it builds on (`depends_on`). The page shows the whole round together.
 - **Facts versus decisions:** finding facts is the AI's job, so it never asks what the spec, the constraints or an earlier answer already settles. The decisions are the user's.
 - **Each answer** becomes a binding user decision in the decision register. An answer is not a URS edit, so nothing downstream goes stale.

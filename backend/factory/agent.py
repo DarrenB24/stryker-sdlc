@@ -1,9 +1,9 @@
 import asyncio, tempfile
-from . import db, provenance
+from . import db, provenance, tools as tools_module
 from .provider import BACKENDS, DelegatingBackend
 
 async def run_agent(run_id: str, role: str, config, system: str, task: str,
-                     tools: dict, max_turns: int = 20, cwd=None) -> str:
+                     tools: dict, max_turns: int = 20, cwd=None, commands: list[str] | None = None) -> str:
     """Run one role, whichever kind of backend its config points at.
 
     A ToolCallingBackend (an API vendor) drives agent.py's own multi-turn
@@ -25,6 +25,11 @@ async def run_agent(run_id: str, role: str, config, system: str, task: str,
     No role module (units.py, task_worker.py, test_author.py, ...) needs to
     know which kind ran; they only ever call run_agent(role=...).
 
+    commands: exact shell commands the role may also run in cwd (the task's
+    test command, for the implementer), and nothing else. A ToolCallingBackend
+    gets a run_command tool that refuses any other command; a delegating CLI
+    backend approves only these through its own permission rules.
+
     Every DB write here opens its own short-lived connection rather than
     taking one from the caller: several of these run concurrently (an
     implementer and a test author in parallel, and from Phase 4 on, several
@@ -38,9 +43,11 @@ async def run_agent(run_id: str, role: str, config, system: str, task: str,
     if provider not in BACKENDS:
         raise ValueError(f"provider '{provider}' has no adapter yet (approved: {sorted(BACKENDS)})")
     backend = BACKENDS[provider](role_cfg.get('model'), system)
+    commands = [c for c in dict.fromkeys(c.strip() for c in commands or []) if c] if cwd is not None else []
 
     system_hash = provenance.text_hash(system)
     if isinstance(backend, DelegatingBackend):
+        backend.commands = commands
         text, error = '', ''
         try:
             if cwd is None:
@@ -66,6 +73,8 @@ async def run_agent(run_id: str, role: str, config, system: str, task: str,
                                        call['usage'], prompt=call['prompt'], system_hash=system_hash,
                                        result=call['result'], error=call['error'])
 
+    if commands:
+        tools = {**tools, **tools_module.allowed_commands_tool(cwd, commands)}
     tool_specs = [(name, desc, schema) for name, (_, desc, schema) in tools.items()]
     backend.add_user(task)
 

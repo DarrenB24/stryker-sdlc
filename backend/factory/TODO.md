@@ -126,6 +126,42 @@ Since Oct 6, on the Node web app preset, `workspace/code_factory.py`'s
 at each integration check, so a change that breaks another feature's tests
 doesn't merge. A custom stack still uses the planner's per-task command.
 
+## Contract first and repair rounds (Oct 9, 2026)
+
+Found live on cereal2 (Oct 8): Orders depended on Catalog, so nothing ran in
+parallel, and Catalog's two failed attempts were each one blind-test mismatch
+in a UI render helper that cost a whole new attempt (planner, implementer, test
+author and checker, about 6 minutes each).
+
+- **The plan is frozen** (`tasks.plan`). A retry reuses it instead of planning
+  again; a human answer or a manual retry clears it
+  (`workspace/code_factory.py`).
+- **Contract first** (`configs/default.json` → `contract_first`). A dependent
+  becomes ready once its dependency's plan is frozen (`graph.ready_tasks`), not
+  when the dependency merges. The planner, implementer, test author and checker
+  get the dependency's contract (`task_worker._dependency_interfaces`). After
+  writing its code and tests the task parks in `wait_for_deps` until the
+  dependency merges, then moves its work onto that merge (`task_worker._advance`)
+  and only then is verified. A parked task holds no slot, so `max_parallel`
+  counts agent work only. Not when the two share a unit. If the dependency can
+  no longer merge, or every running task is parked and nothing else can run, the
+  parked task goes back to pending without counting an attempt
+  (`DependencyBlocked`) and waits the ordinary way.
+- **Repair rounds** (`limits.repair_rounds`, 2). When the gates or the checker
+  block, the checker's routing decides who fixes it, in the same attempt: a code
+  fault goes back to the implementer in its worktree with the failures and the
+  test output, and a `test_defect` goes back to the blind test author with its own
+  previous files. The implementer may run the test command (`agent.run_agent`'s
+  `commands=`); its edits to test files are put back. Writes outside the unit
+  end the repairs. Only after the last round does the attempt fail.
+- **Rendered output is pinned in the contract.** The planner states the exact
+  pieces a render helper's output contains, the test author asserts only those
+  as substrings, and the checker treats an assertion on unpinned markup as a
+  test defect.
+- **Status:** unit and scheduler tests and both fixture browser journeys pass;
+  not yet measured on a live build. `tasks.phase` shows each task's step on the
+  Build page, including "waiting for … to merge".
+
 ## Blocked on a human/QA decision — do not default these
 
 - **Safety class approval.** Every unit `units.py` proposes lands with
@@ -198,20 +234,33 @@ for every role; that is what runs when the app is on Azure.
   - `claude-cli-readonly` (`architecture_mapper`, `task_worker`'s planner):
     `Read,Glob,Grep`, `--permission-mode dontAsk`.
   - `claude-cli-writer` (`implementer`): `Read,Glob,Grep,Write,Edit`,
-    `acceptEdits`.
+    `acceptEdits`, plus `Bash` limited by `--allowedTools` to the task's test
+    command(s), as written or with arguments added (since Oct 9; see
+    "Contract first and repair rounds" below).
   - `claude-cli-test-author` (`test_author`): `Write` only, `acceptEdits`.
     It can create files but has no tool that reads one.
   - `claude-cli-text` (`task_unit_assigner`, `dependency_mapper`,
     `per_task_checker`, `integration_checker`): no tools, `dontAsk`, plus a
     system line telling it so. It runs in an empty scratch directory.
 - **Isolation flags.** Each call is `claude -p <task> --output-format json
-  --append-system-prompt <role prompt> --tools <set> --permission-mode
-  <mode> --setting-sources '' --strict-mcp-config --no-session-persistence`
-  (plus `--model`), with the worktree as cwd and stdin closed. No role gets
-  Bash, so none can leave its worktree through a shell. `acceptEdits`
-  accepts writes inside cwd only; in `-p` mode anything needing approval,
-  including an edit outside cwd, is denied. This machine's own settings,
-  hooks and MCP servers are not loaded. 900 s timeout per call.
+  <system prompt> --tools <set> --permission-mode <mode> --setting-sources ''
+  --strict-mcp-config --no-session-persistence` (plus `--model`), with the
+  worktree as cwd and stdin closed. Only the implementer gets Bash, and only
+  for its test command; checked live on Oct 9 (CLI 2.1.275), `acceptEdits`
+  still let `ls` run inside cwd but refused reading or writing outside it,
+  `curl` and `python3 -c`. `acceptEdits` accepts writes inside cwd only; in
+  `-p` mode anything needing approval, including an edit outside cwd, is
+  denied. This machine's own settings, hooks and MCP servers are not loaded.
+  900 s timeout per call.
+- **System prompts (since Oct 9).** A no-tools role (checkers, mappers) gets
+  `--system-prompt <role prompt>`, which replaces Claude Code's own coding-agent
+  prompt: far fewer input tokens per call, and nothing priming the pretend tool
+  calls described below. A role with tools keeps Claude Code's prompt with
+  `--append-system-prompt <role prompt> --exclude-dynamic-system-prompt-sections`,
+  so the per-worktree sections move into the first message and the same role's
+  system prompt is identical, and cached, across worktrees. All roles stay on
+  `SDLC_FACTORY_MODEL`; a cheaper checker model was considered and left out, since
+  the checker now also routes repair rounds.
 - **CLI version.** The flags were verified against Claude Code 2.1.287 on
   Oct 1 (Rohit: a live write outside the worktree was denied; cereal2 merged
   4 of 4 tasks on Sonnet in the app), and ran unchanged in the app's

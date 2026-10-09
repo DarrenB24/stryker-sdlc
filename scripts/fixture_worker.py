@@ -409,10 +409,13 @@ def build_tasks(payload):
     ]
     items = [{"id": tid, "title": title, "description": description, "requirement_ids": ids[n:n + 1], "technical_requirement_ids": [],
               "acceptance_criteria": "Given the feature is merged, when its tests run with node --test, then they pass and the tab works in the running app.",
-              "expected_result": "", "execution_status": "Not run", "concern": "process", "depends_on": [],
+              "expected_result": "", "execution_status": "Not run", "concern": "process",
+              # Assigning acts on submitted requests, so that slice depends on the requests one: the factory builds it
+              # at the same time, against the requests interface, and verifies it once requests has merged.
+              "depends_on": ["TASK-001"] if feature == "assignments" else [],
               "write_scope": [f"routes/{feature}.js", f"public/features/{feature}.js", f"tests/{feature}.test.js"],
               "checks": [f"node --test tests/{feature}.test.js"]} for n, (tid, feature, title, description) in enumerate(specs)]
-    return {"title": "Build plan", "summary": "Three independent feature slices on the node-web scaffold, built in parallel.",
+    return {"title": "Build plan", "summary": "Three feature slices on the node-web scaffold, built in parallel; assignments builds against the requests interface and is verified once requests merges.",
             "sections": [{"term": "Layout", "acronym": "", "definition": "One routes/, public/features/ and tests/ file per feature; shared scaffold files are untouched."}],
             "items": items, "assumptions": [], "open_issues": [], "diagram": "", "terraform": ""}
 

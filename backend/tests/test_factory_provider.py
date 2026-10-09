@@ -84,8 +84,9 @@ def _scripted_cli(tmp_path, monkeypatch, replies):
     script.write_text('#!/usr/bin/env python3\nimport json,sys\n'
                       f'log={str(log)!r};replies={replies!r}\n'
                       'n=sum(1 for _ in open(log)) if __import__("os").path.exists(log) else 0\n'
-                      'argv=sys.argv[1:];open(log,"a").write(json.dumps({"task":argv[argv.index("-p")+1],'
-                      '"system":argv[argv.index("--append-system-prompt")+1]})+"\\n")\n'
+                      'argv=sys.argv[1:];flag="--system-prompt" if "--system-prompt" in argv else "--append-system-prompt"\n'
+                      'open(log,"a").write(json.dumps({"task":argv[argv.index("-p")+1],'
+                      '"system":argv[argv.index(flag)+1],"argv":argv})+"\\n")\n'
                       'print(json.dumps({"type":"result","is_error":False,"result":replies[min(n,len(replies)-1)],'
                       '"usage":{"input_tokens":10,"output_tokens":2},"num_turns":1}))\n')
     script.chmod(script.stat().st_mode | stat.S_IEXEC)
@@ -108,6 +109,46 @@ def test_a_read_only_claude_role_is_asked_again_when_its_json_block_is_missing(t
     writer = ClaudeCLIWriter(None, 'Reply with ONLY a fenced ```json code block.')
     asyncio.run(writer.run(tmp_path, 'Implement it.'))
     assert len(calls()) == 1 and 'You have no tools' not in calls()[0]['system']
+
+
+def test_a_role_without_tools_replaces_the_cli_system_prompt_and_a_role_with_tools_keeps_it_cacheable(tmp_path, monkeypatch):
+    """A checker doesn't pay for Claude Code's coding-agent system prompt on every call; a role with tools keeps it,
+    with the per-worktree sections moved out so every worktree shares the cached prefix."""
+    from factory.provider import ClaudeCLIText, ClaudeCLIWriter
+    calls = _scripted_cli(tmp_path, monkeypatch, ['```json\n{"findings": []}\n```'])
+    asyncio.run(ClaudeCLIText('sonnet', 'Check it. Reply with ```json.').run(tmp_path, 'Check.'))
+    asyncio.run(ClaudeCLIWriter(None, 'Implement it.').run(tmp_path, 'Implement.'))
+    text, writer = (c['argv'] for c in calls())
+    assert '--system-prompt' in text and '--append-system-prompt' not in text
+    assert text[text.index('--tools') + 1] == '' and text[text.index('--model') + 1] == 'sonnet'
+    assert '--append-system-prompt' in writer and '--exclude-dynamic-system-prompt-sections' in writer
+    assert '--model' not in writer  # no model named: the CLI's own default, never the 'cli-default' placeholder
+    assert 'Bash' not in writer[writer.index('--tools') + 1] and '--allowedTools' not in writer
+
+
+def test_the_implementer_may_run_exactly_the_commands_it_is_given_and_no_other_shell(tmp_path, monkeypatch, factory_env):
+    from factory.provider import ClaudeCLIWriter
+    calls = _scripted_cli(tmp_path, monkeypatch, ['done'])
+    cfg = config.load()
+    cfg.data['roles']['implementer'] = {'provider': 'claude-cli-writer', 'model': None, 'prompt_version': 'v1'}
+    asyncio.run(agent.run_agent(db.uid(), 'implementer', cfg, 'Implement it.', 'Go.', {}, cwd=tmp_path,
+                                commands=['node --test tests/a.test.js', 'node --test', 'node --test']))
+    [argv] = [c['argv'] for c in calls()]
+    assert argv[argv.index('--tools') + 1] == ClaudeCLIWriter.tools + ',Bash'
+    allowed = argv[argv.index('--allowedTools') + 1:argv.index('--permission-mode')]
+    assert allowed == ['Bash(node --test tests/a.test.js)', 'Bash(node --test tests/a.test.js *)',
+                       'Bash(node --test)', 'Bash(node --test *)']  # as written, or with a test file or flag added
+
+
+def test_an_api_backend_gets_a_run_command_tool_limited_to_the_given_commands(tmp_path):
+    from factory import tools
+    registry = tools.allowed_commands_tool(tmp_path, ['echo allowed'])
+    run = registry['run_command'][0]
+    assert run('echo allowed').startswith('exit=0\nallowed')
+    assert run('echo other').startswith('ERROR: only these commands are allowed: echo allowed')
+    assert run('echo allowed tests/a.test.js').startswith('exit=0\nallowed tests/a.test.js')  # a test file added
+    for smuggled in ('echo allowed; echo smuggled', 'echo allowed && rm x', 'echo allowed > ../out', 'echo allowed $(id)'):
+        assert run(smuggled).startswith('ERROR'), smuggled
 
 
 def test_a_claude_plan_limit_in_a_factory_role_says_when_it_resets(tmp_path, monkeypatch):

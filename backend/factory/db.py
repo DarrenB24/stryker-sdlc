@@ -152,6 +152,14 @@ def init():
         # re-run the merged tasks' commands (merge_queue.merged_test_command).
         if 'test_command' not in task_columns:
             db.execute("ALTER TABLE tasks ADD COLUMN test_command TEXT NOT NULL DEFAULT ''")
+        # The change plan, frozen the first time the task is planned: its interface contract is what dependent tasks
+        # build against while this one is still being written, and a retry reuses it instead of planning again.
+        # Cleared when a human answers or retries the task (workspace/code_factory.py).
+        if 'plan' not in task_columns:
+            db.execute("ALTER TABLE tasks ADD COLUMN plan TEXT NOT NULL DEFAULT ''")
+        # What a running task is doing right now (planning, building, waiting for a dependency, fixing), for the UI.
+        if 'phase' not in task_columns:
+            db.execute("ALTER TABLE tasks ADD COLUMN phase TEXT NOT NULL DEFAULT ''")
         provenance_columns = {r['name'] for r in db.execute('PRAGMA table_info(provenance)')}
         for column in ('prompt', 'system_hash', 'result', 'error'):
             if column not in provenance_columns:

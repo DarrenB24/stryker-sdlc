@@ -17,10 +17,10 @@ from . import db, service, ontology
 from .models import Constraints, FlowState
 
 # Each round asks the frontier of the design tree, as the grill-me / grilling Claude Code skills do: every question
-# whose prerequisites are answered. The caps keep a round readable and the whole grill-down bounded; "That's enough"
-# ends it sooner.
-MAX_GRILL_ROUNDS = 6
-GRILL_QUESTIONS_PER_ROUND = 8
+# whose prerequisites are answered, highest impact first. The caps keep the grill-down short (a sensible default the
+# stories record as an assumption beats a question); "That's enough" ends it sooner.
+MAX_GRILL_ROUNDS = 3
+GRILL_QUESTIONS_PER_ROUND = 5
 ORIGIN = 'grill'
 
 PRESETS = {

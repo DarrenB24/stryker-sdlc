@@ -104,6 +104,7 @@ def run_gates(wt, base_commit: str, config, safety_class, build_command: str | N
     return gates, raw
 
 PASSING_GATE_VALUES = {'pass', 'advisory', 'not_configured', 'skipped_no_threshold_set', 'not_implemented'}
+TESTS_CRITERION = 'All tests must pass'
 
 def gates_pass(gates: dict) -> bool:
     return all(v in PASSING_GATE_VALUES for v in gates.values())
@@ -121,10 +122,10 @@ def findings_from_gates(gates: dict, raw: dict) -> list[dict]:
         failed = re.findall(r'^FAILED (\S+)', raw['tests'], re.MULTILINE)
         if failed:
             for name in failed:
-                findings.append({'criterion': 'All tests must pass', 'observed': f'{name} failed',
+                findings.append({'criterion': TESTS_CRITERION, 'observed': f'{name} failed',
                                   'location': name, 'kind': 'gap'})
         else:
-            findings.append({'criterion': 'All tests must pass', 'observed': raw['tests'][-2000:],
+            findings.append({'criterion': TESTS_CRITERION, 'observed': raw['tests'][-2000:],
                               'location': '', 'kind': 'gap'})
     if gates.get('new_dependency_check') in ('fail', 'advisory'):
         findings.append({'criterion': 'No new third-party dependency without human review',

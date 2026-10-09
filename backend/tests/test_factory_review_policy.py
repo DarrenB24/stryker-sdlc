@@ -116,7 +116,7 @@ def test_a_dependent_task_starts_from_the_code_its_dependency_merged(factory_env
     monkeypatch.setattr(ai, 'client', lambda: _client('```json\n{"findings": []}\n```'))
     seen = {}
 
-    async def fake_run_task(run_id, cfg, task_id, repo_root, base_commit, build_command=None, test_command=None):
+    async def fake_run_task(run_id, cfg, task_id, repo_root, base_commit, build_command=None, test_command=None, **_):
         wt = worktree.create(repo_root, task_id, base_commit)
         seen[task_id] = (base_commit, (wt.path / 'app.js').exists())
         if task_id == 'scaffold':

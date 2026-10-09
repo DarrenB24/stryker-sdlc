@@ -71,6 +71,9 @@ class DelegatingBackend(ABC):
         # placeholder for provenance, not a real model identifier.
         self.model = model or 'cli-default'
         self.system = system
+        # Exact shell commands the role may run besides its file tools (agent.run_agent's commands=), such as the
+        # task's test command for the implementer. Empty: no shell at all.
+        self.commands: list[str] = []
 
     @abstractmethod
     async def run(self, cwd, task: str) -> str: ...
@@ -179,10 +182,21 @@ class ClaudeCLIBackend(DelegatingBackend):
     Each subclass fixes its tool set with --tools, which removes every other built-in tool
     rather than asking for restraint. Writes are auto-accepted inside cwd only
     (acceptEdits); in -p mode anything needing approval, including an edit outside cwd, is
-    denied. Bash is never offered, so a role can't reach outside its worktree through a
-    shell. User/project settings, hooks and MCP servers are not loaded, so this machine's
-    own Claude Code setup doesn't leak into factory runs. worktree.allowlist_violations()
-    and test_author.changed_test_files() still check the result on disk afterwards.
+    denied. Bash is offered only with `commands`, and then --allowedTools approves those
+    commands (the task's test command), as written or with arguments added. acceptEdits also
+    lets read-only and file commands such as `ls` run inside cwd, the same reach as the file
+    tools; checked live (CLI 2.1.275): reading or writing outside cwd, `curl` and
+    `python3 -c` were refused, so a role can't reach further through a shell than the test
+    command (which runs the task's own code, as the test gate does anyway). User/project settings,
+    hooks and MCP servers are not loaded, so this machine's own Claude Code setup doesn't
+    leak into factory runs. worktree.allowlist_violations() and
+    test_author.changed_test_files() still check the result on disk afterwards.
+
+    A role with no tools replaces Claude Code's own system prompt, which is written for a
+    coding agent with tools, with the role's: a much shorter prompt to pay for on every call,
+    and nothing that primes a pretend tool call. A role with tools keeps it, with the role's
+    appended and the per-machine sections (cwd, git status) moved out, so the same role's
+    system prompt is identical in every worktree and is served from the prompt cache.
     """
     tools = ''
     permission_mode = 'dontAsk'
@@ -220,14 +234,25 @@ class ClaudeCLIBackend(DelegatingBackend):
             call['error'] = f'{type(exc).__name__}: {exc}'
             raise
 
-    async def _invoke(self, cwd, task: str, call: dict) -> tuple[str, dict]:
-        system = self.system + (self.NO_TOOLS if not self.tools else '')
-        cmd = [claude_cli_path(), '-p', task, '--output-format', 'json',
-               '--append-system-prompt', system,
-               '--tools', self.tools, '--permission-mode', self.permission_mode,
+    def cli_args(self, task: str) -> list[str]:
+        tools, allowed = self.tools, []
+        if self.commands:
+            # Each command as written or with arguments added (a test file, a name filter): found live, the model
+            # runs `node --test hello.test.js` when it is given `node --test`. A compound command (`&&`, `;`) is
+            # checked part by part by the CLI, so nothing else rides along.
+            tools = ','.join(t for t in (tools, 'Bash') if t)
+            allowed = ['--allowedTools', *(rule for c in self.commands for rule in (f'Bash({c})', f'Bash({c} *)'))]
+        if tools:
+            prompt = ['--append-system-prompt', self.system, '--exclude-dynamic-system-prompt-sections']
+        else:
+            prompt = ['--system-prompt', self.system + self.NO_TOOLS]
+        cmd = [claude_cli_path(), '-p', task, '--output-format', 'json', *prompt,
+               '--tools', tools, *allowed, '--permission-mode', self.permission_mode,
                '--setting-sources', '', '--strict-mcp-config', '--no-session-persistence']
-        if self.model:
-            cmd += ['--model', self.model]
+        return cmd + (['--model', self.model] if self.model and self.model != 'cli-default' else [])
+
+    async def _invoke(self, cwd, task: str, call: dict) -> tuple[str, dict]:
+        cmd = self.cli_args(task)
         proc = await asyncio.create_subprocess_exec(
             *cmd, cwd=str(cwd), stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
@@ -255,7 +280,8 @@ class ClaudeCLIReadOnly(ClaudeCLIBackend):
     json_retry = True
 
 class ClaudeCLIWriter(ClaudeCLIBackend):
-    """The implementer: reads and edits files inside its worktree, no shell."""
+    """The implementer: reads and edits files inside its worktree; its only shell commands are the ones it is given
+    (the task's test command)."""
     tools = 'Read,Glob,Grep,Write,Edit'
     permission_mode = 'acceptEdits'
 

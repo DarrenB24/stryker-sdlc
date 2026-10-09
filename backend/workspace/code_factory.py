@@ -354,7 +354,7 @@ def run(pid: str) -> dict:
         # its stale unit locks so it's picked up again instead of stuck forever.
         stuck = [r['id'] for r in fconn.execute("SELECT id FROM tasks WHERE status='running'")]
         for task_id in stuck:
-            fconn.execute("UPDATE tasks SET status='pending', updated_at=? WHERE id=?", (factory_db.now(), task_id))
+            fconn.execute("UPDATE tasks SET status='pending', phase='', updated_at=? WHERE id=?", (factory_db.now(), task_id))
             fconn.execute('DELETE FROM locks WHERE task_id=?', (task_id,))
 
     head = sync_repo_documents(root, head, documents)
@@ -568,6 +568,10 @@ def answer_task(pid: str, task_id: str, answer: str) -> bool:
             conn.execute("UPDATE change_requests SET status='resolved' WHERE task_id=? AND status='open'", (task_id,))
             conn.execute("UPDATE tasks SET status='pending', retries=0, human_note=?, updated_at=? WHERE id=?",
                          (answer, workspace_db.now(), task_id))
+            # The answer can change the plan, so the task is planned again. A database from before plans were
+            # saved has no plan column (factory/db.py adds it on the next run).
+            if 'plan' in {r['name'] for r in conn.execute('PRAGMA table_info(tasks)')}:
+                conn.execute("UPDATE tasks SET plan='' WHERE id=?", (task_id,))
     finally:
         conn.close()
     return True
@@ -592,8 +596,11 @@ def status(pid: str) -> dict:
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     try:
+        columns = {r['name'] for r in conn.execute('PRAGMA table_info(tasks)')}
+        # phase: what a running task is doing (planning, building, waiting for a dependency to merge, fixing).
         tasks = [dict(r) for r in conn.execute(
-            'SELECT id, backlog_text, status, retries FROM tasks ORDER BY created_at')]
+            'SELECT id, backlog_text, status, retries' + (', phase' if 'phase' in columns else ", '' AS phase")
+            + ' FROM tasks ORDER BY created_at')]
         merged = {r['task_id'] for r in conn.execute('SELECT task_id FROM merges')}
         latest = {}
         for r in conn.execute('SELECT task_id, findings FROM verdicts ORDER BY task_id, attempt'):
@@ -659,7 +666,8 @@ def resolve_human_item(pid: str, task_id: str, answer: str) -> dict:
         if row['status'] not in ('change_request', 'escalated'):
             raise ValueError('This task is not currently waiting on a human answer.')
         conn.execute("UPDATE change_requests SET status='resolved' WHERE task_id=? AND status='open'", (task_id,))
-        conn.execute("UPDATE tasks SET status='pending', retries=0, human_note=?, updated_at=? WHERE id=?",
+        # The answer can change the plan, so the task is planned again (tasks.plan).
+        conn.execute("UPDATE tasks SET status='pending', retries=0, human_note=?, plan='', updated_at=? WHERE id=?",
                      (answer, factory_db.now(), task_id))
     return {'task_id': task_id, 'status': 'pending'}
 
@@ -684,7 +692,8 @@ def retry_task(pid: str, task_id: str) -> dict:
         if row['status'] == 'pending':
             raise ValueError('This task is already queued to run.')
         conn.execute("UPDATE change_requests SET status='resolved' WHERE task_id=? AND status='open'", (task_id,))
-        conn.execute("UPDATE tasks SET status='pending', retries=0, updated_at=? WHERE id=?", (factory_db.now(), task_id))
+        # A manual retry plans the task afresh rather than reusing the frozen plan (tasks.plan).
+        conn.execute("UPDATE tasks SET status='pending', retries=0, plan='', updated_at=? WHERE id=?", (factory_db.now(), task_id))
         conn.execute('DELETE FROM locks WHERE task_id=?', (task_id,))
     return {'task_id': task_id, 'status': 'pending'}
 

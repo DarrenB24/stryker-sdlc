@@ -26,22 +26,37 @@ def probe(name):
     except Exception as exc:  # report every failure, keep checking the rest
         return name, False, time.monotonic() - started, str(exc)[-600:]
 
+TEST_COMMAND = 'node --test'
+
 def factory_probe(kind):
     """One tiny run through a Code Factory backend kind: the JSON reply the checkers and the planner must give, or the
-    file the writer and the test author must create."""
+    file the writer and the test author must create. The writer also has to run the one test command it is allowed,
+    as the implementer does, and see its result."""
     from factory.provider import CLAUDE_CLI_BACKENDS
     started = time.monotonic()
     writes = kind in ('claude-cli-writer', 'claude-cli-test-author')
+    runs_tests = kind == 'claude-cli-writer'
     system = ('Create the file hello_test.txt containing the word hello, then reply done.' if writes
               else 'Reply with ONLY a fenced ```json code block containing {"ok": true}.')
+    if runs_tests:
+        system = (f'Create the file hello.test.js that fails with the message "probe-{kind}", run `{TEST_COMMAND}`, then '
+                  'reply with the failure message the test run printed. That test command is the only shell command you '
+                  'can run, as written or with test files or flags added after it; any other command is refused and no '
+                  'one can approve it, so never ask for approval.')
+    model = os.environ.get('SDLC_FACTORY_MODEL') or 'sonnet'
     try:
         with tempfile.TemporaryDirectory(prefix='check-claude-') as cwd:
-            backend = CLAUDE_CLI_BACKENDS[kind](os.environ.get('SDLC_FACTORY_MODEL') or 'sonnet', system)
+            backend = CLAUDE_CLI_BACKENDS[kind](model, system)
+            if runs_tests:
+                backend.commands = [TEST_COMMAND]
             reply = asyncio.run(backend.run(cwd, 'Do it now.'))
-            ok = (Path(cwd) / 'hello_test.txt').exists() if writes else '```json' in reply
-            return kind, ok, time.monotonic() - started, '' if ok else 'Unexpected reply: ' + reply[-300:]
+            if runs_tests:
+                ok = (Path(cwd) / 'hello.test.js').exists() and f'probe-{kind}' in reply
+            else:
+                ok = (Path(cwd) / 'hello_test.txt').exists() if writes else '```json' in reply
+            return f'{kind} ({model})', ok, time.monotonic() - started, '' if ok else 'Unexpected reply: ' + reply[-300:]
     except Exception as exc:
-        return kind, False, time.monotonic() - started, str(exc)[-600:]
+        return f'{kind} ({model})', False, time.monotonic() - started, str(exc)[-600:]
 
 def main():
     factory = '--factory' in sys.argv
@@ -60,7 +75,7 @@ def main():
             from factory.provider import CLAUDE_CLI_BACKENDS
             for kind, ok, seconds, error in pool.map(factory_probe, CLAUDE_CLI_BACKENDS):
                 failed += not ok
-                print(f'{"✓" if ok else "✗"} {kind:<24} {seconds:5.1f}s' + (f'\n    {error}' if error else ''))
+                print(f'{"✓" if ok else "✗"} {kind:<34} {seconds:5.1f}s' + (f'\n    {error}' if error else ''))
     total = len(names) + (4 if factory else 0)
     print('Everything checked works on your Claude login.' if not failed else f'{failed} of {total} failed.')
     return 1 if failed else 0

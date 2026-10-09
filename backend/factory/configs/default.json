@@ -7,10 +7,13 @@
   "limits": {
     "max_parallel": 4,
     "max_retries": 3,
+    "repair_rounds": 2,
     "cohort_size": 5,
     "cohort_close_policy": "count"
   },
   "starting_policy": "class_a_only",
+  "contract_first_status": "a dependent starts once its dependency's plan freezes the interface it builds on, and is verified only after that dependency merges (factory/scheduler.py)",
+  "contract_first": true,
   "review_policy_status": "temporary relaxation (see TODO.md) - 'functional' fails a task only on blocking findings; set 'strict' to fail on any finding",
   "review_policy": {
     "mode": "functional"

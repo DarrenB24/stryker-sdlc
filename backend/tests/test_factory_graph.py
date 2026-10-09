@@ -79,3 +79,42 @@ def test_conflicting_task_is_never_ready_while_unit_is_running():
     }
     ready = graph.ready_tasks(tasks, [], set(), set(), running_ids={'t1'}, config=_cfg())
     assert ready == {'t3'}
+
+
+# ── Contract first ──────────────────────────────────────────────────────────
+
+def _contract_first(tasks, edges, **kw):
+    return graph.ready_tasks(tasks, edges, set(), set(), kw.get('running', set()), _cfg(), contract_first=True,
+                             no_contract_first=kw.get('handed_back', ()))
+
+def _pair(dep_status='running', planned=True, dep_units=('catalog',), units=('orders',)):
+    return {'catalog': {'status': dep_status, 'units': list(dep_units), 'safety_class': None, 'planned': planned},
+            'orders': {'status': 'pending', 'units': list(units), 'safety_class': None, 'planned': False}}
+
+def test_a_dependent_starts_once_its_dependencys_interface_is_frozen():
+    edges = [('orders', 'catalog')]
+    assert _contract_first(_pair(), edges, running={'catalog'}) == {'orders'}
+    assert _contract_first(_pair(planned=False), edges, running={'catalog'}) == set()  # nothing frozen yet
+    assert graph.ready_tasks(_pair(), edges, set(), set(), {'catalog'}, _cfg()) == set()  # off: waits for the merge
+
+def test_a_dependent_does_not_start_early_on_a_dependency_that_wont_merge():
+    edges = [('orders', 'catalog')]
+    for status in ('escalated', 'cancelled', 'change_request', 'merge_conflict', 'needs_recheck'):
+        assert _contract_first(_pair(dep_status=status), edges) == set(), status
+    assert _contract_first(_pair(), edges, handed_back={'orders'}) == set()
+
+def test_a_dependent_sharing_a_unit_with_its_dependency_waits_for_the_merge():
+    # Parked, it would hold the lock its own dependency needs.
+    edges = [('orders', 'catalog')]
+    assert _contract_first(_pair(dep_status='pending'), edges) == {'catalog', 'orders'}
+    assert _contract_first(_pair(dep_status='pending', units=('catalog',)), edges) == {'catalog'}
+
+def test_dependency_state_looks_through_a_pending_dependency_to_what_it_waits_on():
+    tasks = {'a': {'status': 'escalated', 'units': [], 'safety_class': None, 'planned': True},
+             'b': {'status': 'pending', 'units': [], 'safety_class': None, 'planned': True},
+             'c': {'status': 'running', 'units': [], 'safety_class': None, 'planned': True}}
+    edges = [('b', 'a'), ('c', 'b')]
+    assert graph.dependency_state('c', tasks, edges, set(), set(), _cfg()) == 'blocked'  # b waits on escalated a
+    tasks['a']['status'] = 'running'
+    assert graph.dependency_state('c', tasks, edges, set(), set(), _cfg()) == 'waiting'
+    assert graph.dependency_state('c', tasks, edges, set(), {'b'}, _cfg()) == 'ready'
