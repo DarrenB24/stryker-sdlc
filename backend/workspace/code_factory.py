@@ -30,7 +30,10 @@ _tasks_from_spec() makes ONE factory task per concern (not per agile epic, and n
 TR - a real spec has dozens), so a handful of coherent tasks build the app and each stays
 traceable to its TRs/URs. The Claude CLI implements each group in its own worktree; there is
 no pre-planned epic manifest and no units.propose()/task_units.assign() LLM calls - every
-task shares one whole-repo write unit and they build incrementally on each other.
+task shares one whole-repo write unit and they build incrementally on each other. Tasks carry
+explicit dependency edges following BUILD_TIERS (the API routes exist before the interface that
+calls them), and each task's text carries the slice of the spec's structured contract (entities,
+operations, screens) that its TRs realise.
 """
 import json, os, re, sqlite3, subprocess
 from pathlib import Path
@@ -105,14 +108,25 @@ def _build_preset(conn, pid: str) -> str:
     return (service.get_constraints(conn, pid)['constraints'].get('build_preset') or 'node-web').strip() or 'node-web'
 
 def readiness(conn, pid: str) -> dict:
-    # Pared-down approval: the factory builds from the latest draft of each stage - it does not require
-    # you to accept them first, and a 'stale' flag (an upstream changed) is not a hard block. You just
-    # need a spec and a programming plan to exist.
+    # Pared-down approval: the factory builds from the latest implementation spec draft - it does not
+    # require you to accept it first, and a 'stale' flag (an upstream changed) is not a hard block.
     spec = conn.execute(
         "SELECT id FROM artifacts WHERE project_id=? AND stage='implementation_spec' AND status!='rejected' "
         "ORDER BY version DESC LIMIT 1", (pid,)).fetchone()
     # The factory builds straight from the implementation spec - that is the only thing it needs.
     return {'ready': bool(spec), 'spec_ready': bool(spec), 'tasks_ready': bool(spec)}
+
+# Build order, as tiers of concerns: each task depends on every task in the nearest earlier tier that has
+# one. Structure and data first, then the feature routes and the app's own API, roles, then the interface
+# (its screens call API routes that now exist), the cross-cutting concerns that wire into all of it, and
+# delivery last. A concern not listed joins the cross-cutting tier.
+BUILD_TIERS = [['architecture'], ['data'], ['process', 'integration'], ['users_roles'], ['interface'],
+               ['security', 'audit_compliance', 'performance', 'reliability', 'operations', 'usability',
+                'verification'], ['delivery']]
+CROSS_CUTTING = 5
+
+def _tier(concern: str) -> int:
+    return next((i for i, tier in enumerate(BUILD_TIERS) if concern in tier), CROSS_CUTTING)
 
 def _tasks_from_spec(conn, pid: str):
     """One factory task per CONCERN in the implementation spec - not per agile epic, and not one per
@@ -123,18 +137,22 @@ def _tasks_from_spec(conn, pid: str):
     concern - and still owns the file-level decomposition inside it. Every task shares a single whole-repo
     write unit, so the scheduler runs them one at a time against the growing codebase (each in its own
     worktree off the latest merged HEAD) rather than racing to create the same files. Tasks are created
-    in the spec's own order (sorted by concern in _integrate_techspec). A spec with no itemised TRs
-    collapses to a single whole-app build. Returns (tasks, edges, unit_rows, task_units).
+    in BUILD_TIERS order and each depends on the tasks of the nearest earlier tier (edges are
+    (task_id, depends_on_task_id), always pointing backwards, so they cannot cycle). A spec with no
+    itemised TRs collapses to a single whole-app build. Returns (tasks, edges, unit_rows, task_units).
 
     (Running concerns in parallel would need non-overlapping file scopes per task + a dependency DAG;
     the factory's unit/deps planner can supply those - a deliberate, cost-bearing opt-in, not the
     default here.)"""
     row = conn.execute(
-        "SELECT id,draft FROM artifacts WHERE project_id=? AND stage='implementation_spec' AND status!='rejected' "
+        "SELECT id,draft,baseline_id FROM artifacts WHERE project_id=? AND stage='implementation_spec' AND status!='rejected' "
         "ORDER BY version DESC LIMIT 1", (pid,)).fetchone()
     draft = json.loads(row['draft'] or '{}') if row else {}
     aid = row['id'] if row else ''
     items = [i for i in draft.get('items') or [] if i.get('id')]
+    baseline = conn.execute('SELECT urs FROM baselines WHERE id=?', (row['baseline_id'],)).fetchone() if row else None
+    urs = json.loads(baseline['urs'] or '{}') if baseline else {}
+    parents = {r['id']: r.get('description', '') for r in (urs.get('user_requirements') or []) + (urs.get('non_functional_requirements') or []) if r.get('id')}
     unit_rows = [{'id': 'unit:app', 'name': 'the application', 'file_globs': ['**']}]
     if not items:
         tasks = [{'id': 'build-app', 'source_item_id': aid, 'backlog_text': _spec_build_text(draft), 'req_ids': []}]
@@ -145,30 +163,54 @@ def _tasks_from_spec(conn, pid: str):
         if concern not in groups:
             groups[concern] = []; order.append(concern)
         groups[concern].append(it)
-    # Build in dependency order: the repo structure and data layer first, then the feature routes, then
-    # the cross-cutting access control (which wires auth into the routes that now exist), delivery last.
-    # A concern not listed keeps its spec order, after the listed ones.
-    rank = {c: i for i, c in enumerate(['architecture', 'data', 'process', 'integration', 'users_roles',
-                                        'security', 'audit_compliance', 'performance', 'reliability',
-                                        'operations', 'usability', 'interface', 'verification', 'delivery'])}
+    # Build in dependency order (BUILD_TIERS); within a tier, a listed concern keeps its listed order and
+    # an unlisted one its spec order.
+    rank = {c: i for i, c in enumerate(c for tier in BUILD_TIERS for c in tier)}
     spec_pos = {c: i for i, c in enumerate(order)}
-    order.sort(key=lambda c: (rank.get(c, len(rank)), spec_pos[c]))
-    tasks, task_units = [], {}
+    order.sort(key=lambda c: (_tier(c), rank.get(c, len(rank)), spec_pos[c]))
+    tasks, task_units, edges, by_tier = [], {}, [], {}
     for concern in order:
         gi = groups[concern]
         tid = 'build-' + (re.sub(r'[^a-z0-9]+', '-', concern.lower()).strip('-') or 'general')
         req_ids = sorted({r for it in gi for r in (it.get('requirement_ids') or [])}) or [it['id'] for it in gi]
-        tasks.append({'id': tid, 'source_item_id': aid, 'backlog_text': _group_task_text(concern, gi), 'req_ids': req_ids})
+        tasks.append({'id': tid, 'source_item_id': aid, 'backlog_text': _group_task_text(concern, gi, draft, parents), 'req_ids': req_ids})
         task_units[tid] = ['unit:app']
-    return tasks, [], unit_rows, task_units
+        earlier = [t for t in sorted(by_tier) if t < _tier(concern)]
+        edges += [(tid, dep) for dep in by_tier[earlier[-1]]] if earlier else []
+        by_tier.setdefault(_tier(concern), []).append(tid)
+    return tasks, edges, unit_rows, task_units
 
-def _group_task_text(concern: str, items: list) -> str:
+def _contract_slice(draft: dict, tr_ids: set) -> list[str]:
+    """The entities, operations and screens whose technical requirements this task implements, one line each."""
+    hit = lambda entry: tr_ids & set(entry.get('technical_requirement_ids') or [])
+    lines = []
+    for e in draft.get('entities') or []:
+        if hit(e):
+            fields = ', '.join(f"{f.get('name')} ({f.get('type') or 'string'}{'' if f.get('required', True) else ', optional'})" for f in e.get('fields') or [])
+            lines.append(f"- Entity {e.get('name')}: {fields or e.get('description') or 'no fields listed'}")
+    for o in draft.get('operations') or []:
+        if hit(o):
+            extra = '; '.join(x for x in (f"request: {o['request']}" if o.get('request') else '', f"response: {o['response']}" if o.get('response') else '',
+                                          'errors: ' + ', '.join(o['errors']) if o.get('errors') else '', 'roles: ' + ', '.join(o['roles']) if o.get('roles') else '') if x)
+            lines.append(f"- {o.get('id') or 'OP'} {o.get('method', 'GET')} {o.get('path', '')}" + (f" - {o['summary']}" if o.get('summary') else '') + (f" ({extra})" if extra else ''))
+    for x in draft.get('screens') or []:
+        if hit(x):
+            extra = '; '.join(v for v in ('roles: ' + ', '.join(x['roles']) if x.get('roles') else '', 'shows: ' + ', '.join(x['elements']) if x.get('elements') else '',
+                                          'calls: ' + ', '.join(x['operations']) if x.get('operations') else '', 'states: ' + ', '.join(x['states']) if x.get('states') else '') if v)
+            lines.append(f"- {x.get('id') or 'SCR'} screen {x.get('name')}" + (f" at {x['route']}" if x.get('route') else '') + (f" - {x['purpose']}" if x.get('purpose') else '') + (f" ({extra})" if extra else ''))
+    return lines
+
+def _group_task_text(concern: str, items: list, draft: dict | None = None, parents: dict | None = None) -> str:
     """All the technical requirements for one concern, written as a single coherent build task. The first
-    line (shown in the Code Factory panel) names the concern; each TR follows with its id so the build
-    stays traceable; a closing note frames it as an incremental build into the shared repo."""
+    line (shown in the Code Factory panel) names the concern; each TR follows with its id, verification
+    method and parent URS requirements so the build stays traceable; then the contract slice those TRs
+    realise; a closing note frames it as an incremental build into the shared repo."""
     title = concern.replace('_', ' ').strip().title() or 'General'
     parts = [f'Implement the {title} requirements below as one coherent part of the application.']
-    parts += [f"[{it.get('id','')}] " + _task_text(it) for it in items]
+    parts += [f"[{it.get('id','')}] " + _task_text(it, parents) for it in items]
+    contract = _contract_slice(draft or {}, {it['id'] for it in items})
+    if contract:
+        parts.append('Contract these requirements realise (build exactly these entities, endpoints and screens):\n' + '\n'.join(contract))
     parts.append('Build these into the shared repository described in the project context: create what '
                  'is missing, extend what already exists, follow the stated tech stack and architecture, '
                  'and add or update tests so the acceptance criteria pass.')
@@ -195,7 +237,7 @@ def _spec_build_text(draft: dict) -> str:
         parts.append('Infrastructure (Terraform):\n' + draft['terraform'])
     return '\n\n'.join(parts)
 
-def _task_text(item: dict) -> str:
+def _task_text(item: dict, parents: dict | None = None) -> str:
     """The task as every role reads it. The first line stays the title (the
     Code Factory panel shows it); acceptance criteria and checks follow the
     description because the test author and checker judge against them -
@@ -209,6 +251,11 @@ def _task_text(item: dict) -> str:
     checks = [c for c in item.get('checks') or [] if c]
     if checks:
         parts.append('Checks:\n' + '\n'.join(f'- {c}' for c in checks))
+    if item.get('verification_method'):
+        parts.append('Verification: ' + item['verification_method'])
+    sources = [f"- {r}: {(parents or {}).get(r)}" for r in item.get('requirement_ids') or [] if (parents or {}).get(r)]
+    if sources:
+        parts.append('Implements user requirements:\n' + '\n'.join(sources))
     return '\n\n'.join(p for p in parts if p).replace('\n\n', '\n', 1)
 
 def _environment() -> str:
@@ -266,6 +313,24 @@ def _constraints_summary(conn, pid: str) -> str:
         lines.append('- Notes: ' + c['notes'])
     return '\n'.join(lines)
 
+def _contract_summary(conn, pid: str, diagram_limit: int = 4000, limit: int = 6000) -> str:
+    """The spec's architecture diagram and a compact listing of every entity and operation, so each task
+    builds into the same data model and API whichever slice it owns."""
+    row = conn.execute(
+        "SELECT draft FROM artifacts WHERE project_id=? AND stage='implementation_spec' AND status!='rejected' "
+        'ORDER BY version DESC LIMIT 1', (pid,)).fetchone()
+    draft = json.loads(row['draft'] or '{}') if row else {}
+    parts = []
+    diagram = (draft.get('diagram') or '').strip()
+    if diagram:
+        parts.append('Architecture diagram (Mermaid):\n' + diagram[:diagram_limit] + ('\n%% [truncated]' if len(diagram) > diagram_limit else ''))
+    lines = [f"- Entity {e.get('name')}: " + (', '.join(f.get('name', '') for f in e.get('fields') or []) or e.get('description') or '-') for e in draft.get('entities') or []]
+    lines += [f"- {o.get('id') or 'OP'} {o.get('method', 'GET')} {o.get('path', '')}" + (f" - {o['summary']}" if o.get('summary') else '') for o in draft.get('operations') or []]
+    text = '\n'.join(lines)
+    if text:
+        parts.append('Data model and API (shared by every task; keep names, paths and shapes consistent):\n' + text[:limit] + ('\n[truncated]' if len(text) > limit else ''))
+    return '\n\n'.join(parts)
+
 def project_context(conn, pid: str) -> str:
     """Shared by every factory role, so independently working agents start
     from the same stack, design and decisions instead of each picking its own."""
@@ -276,6 +341,9 @@ def project_context(conn, pid: str) -> str:
     design = _design_summary(conn, pid)
     if design:
         parts.append('Accepted design (summary; the architecture every task builds into):\n' + design)
+    contract = _contract_summary(conn, pid)
+    if contract:
+        parts.append(contract)
     decisions = _binding_decisions(conn, pid)
     if decisions:
         parts.append('Binding decisions (follow these; do not re-decide them):\n' + decisions)
@@ -530,6 +598,8 @@ def cancel_task(pid: str, task_id: str) -> dict:
             raise ValueError('This task already merged; it cannot be cancelled.')
         conn.execute("UPDATE change_requests SET status='resolved' WHERE task_id=? AND status='open'", (task_id,))
         conn.execute("UPDATE tasks SET status='cancelled', updated_at=? WHERE id=?", (factory_db.now(), task_id))
+        # A cancelled task never merges, so its dependents must stop waiting for it.
+        conn.execute('DELETE FROM deps WHERE depends_on_task_id=?', (task_id,))
         conn.execute('DELETE FROM locks WHERE task_id=?', (task_id,))
     return {'task_id': task_id, 'status': 'cancelled'}
 

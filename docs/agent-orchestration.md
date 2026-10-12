@@ -104,6 +104,33 @@ that Terraform as the infrastructure baseline, and the handoff runbook uses its 
 In the Word documents, a derived item's rationale appears in its parent-requirement column, and the
 traceability section lists TR coverage after UR/NFR coverage. The task plan also lists each task's checks.
 
+## The implementation spec as it is built now
+
+The sections below still describe the earlier pipeline (design, backlog, QA and handoff levels). On this
+branch the pipeline is URS → Questioning → Implementation spec → Code Factory, and the spec works like this:
+
+- **Analysts.** The Constraints `rigor` picks them. *Lite* (the default) runs functional, integration,
+  interface and architecture; *full* adds security & compliance and quality & operations. Work routed to a
+  role that is not running (a focused refine, a lost step) goes to an active one, the functional analyst
+  first. Concern triggers for concerns no active analyst owns are reported once as *not analysed in lite*.
+- **Structured contract.** Besides `TR-###` items, the spec carries `entities` (the data model, owned by the
+  functional analyst), `operations` (the app's own HTTP API, `OP-###`, owned by the integration analyst) and
+  `screens` (`SCR-###`, owned by the interface analyst). Each entry lists the TRs it realises. Analysts name
+  their new TRs with local ids (`L1`, `L2`, …); the merge (`orchestrator.merge_contract`) remaps them to the
+  issued TR ids, merges twins (entities by name, operations by method and normalised path, screens by name
+  or route) and keeps OP/SCR ids stable across versions (`service.issue_contract_ids`).
+- **Testable criteria.** Every TR needs a verification method and acceptance criteria written as
+  `Given … When … Then …` lines; `verifiers.gwt_problem` blocks an analyst's output until it complies (within
+  the repair budget). `verifiers.check_contract` warns when an operation or screen traces to no TR, or a
+  screen calls an operation the API does not define.
+- **Build tasks.** `code_factory._tasks_from_spec` still makes one task per concern, now with dependency
+  edges by tier (architecture → data → process/integration → users & roles → interface → cross-cutting →
+  delivery). Each task's text carries its TRs' verification method, parent URS text and contract slice; the
+  shared project context carries the architecture diagram and the full entity and operation list.
+- **Claude instead of Azure.** `SDLC_AI_BACKEND=claude-cli` runs questioning, the analysts, critics and chat
+  through the Claude Code CLI (`ai.claude_structured`: no tools, no user settings or MCP servers, JSON
+  validated against the Pydantic model, one re-ask). Transcription stays on Azure.
+
 ## Runs, levels and gates (`orchestrator.py`)
 
 ```
@@ -267,11 +294,9 @@ The response tells you how to route the result:
 
 ## Try it without Azure
 
-```sh
-node scripts/demo.mjs   # API :8011, fixture worker with 3 threads and 2 s per call, UI on :5180
-```
-
-In the demo:
+The fixture worker was removed. To run without Azure keys, set `SDLC_AI_BACKEND=claude-cli` (and
+`SDLC_FACTORY_BACKEND=claude-cli` for the Code Factory) in `.env` and sign in to the Claude Code CLI. The
+walkthrough below predates the current pipeline.
 
 - Generate the Technical spec and answer the identity-provider decision and the session-timeout
   question. Then use *Refine with my answers*.

@@ -105,16 +105,31 @@ def _trace_checks(items,urs,tr_ids):
             results.append(verdict('trace.derived_justified','fail',f'{label} traces to no requirement. Cite its parent requirement IDs, or explain in the rationale why the system needs it (a derived requirement).',label))
     return results
 
+GWT=re.compile(r'\bgiven\b.+?\bwhen\b.+?\bthen\b',re.I|re.S)
+
+def gwt_problem(criteria):
+    """Why acceptance criteria are not testable Given/When/Then lines, or '' when they are."""
+    lines=[l for l in (criteria or '').splitlines() if l.strip()]
+    if not lines:return 'has no acceptance criteria'
+    return '' if any(GWT.search(l) for l in lines) else 'has acceptance criteria without a Given/When/Then scenario'
+
 @register('analysis','analysis.checks')
 def check_analysis(analysis,urs,role_concerns=(),**_):
     items=analysis.get('technical_requirements',[])
     results=_trace_checks(items,urs,None)
     for tr in items:
         label=tr.get('id') or tr.get('title') or 'Unnumbered TR'
-        if not (tr.get('acceptance_criteria') or '').strip():results.append(verdict('tr.verifiable','fail',f'{label} has no acceptance criteria. Add observable, measurable acceptance criteria.',label))
+        problem=gwt_problem(tr.get('acceptance_criteria'))
+        if problem:results.append(verdict('tr.acceptance_gwt','fail',f'{label} {problem}. Write one or more lines of the form "Given <precondition> When <action> Then <observable result>".',label))
+        if not tr.get('verification_method'):results.append(verdict('tr.verification_method','fail',f'{label} has no verification method. Choose test, inspection, analysis or demonstration.',label))
         if role_concerns and tr.get('concern') not in role_concerns:results.append(verdict('scope.role_concerns','warn',f'{label} is outside this analyst\'s concerns ({tr.get("concern")}).',label,severity='minor'))
         for rule,severity,message,source,matched in lint(tr.get('statement',''),technical=True):
             results.append(verdict('lint.'+rule,'fail' if severity=='error' else 'warn',f'{label}: {message} [{source}]'+(f' Found: "{matched}".' if matched else ''),label,severity='major' if severity=='error' else 'minor' if severity=='warning' else 'info'))
+    own={tr.get('id') for tr in items if tr.get('id')}
+    for field,name in (('entities','name'),('operations','path'),('screens','name')):
+        for entry in analysis.get(field,[]):
+            unknown=[t for t in entry.get('technical_requirement_ids',[]) if t not in own and not re.fullmatch(r'TR-\d+',t)]
+            if unknown:results.append(verdict('contract.local_ids','warn',f'{entry.get(name)} cites {", ".join(unknown)}, which are not ids of your technical requirements.',entry.get(name,''),severity='minor'))
     return results
 
 @register('implementation_spec','implementation_spec.checks')
@@ -130,6 +145,21 @@ def check_techspec(draft,urs,**_):
     for i,a in enumerate(items):
         for b in items[i+1:]:
             if similar(a.get('description'),b.get('description'))>=0.9:results.append(verdict('tr.duplicate','warn',f'{a["id"]} and {b["id"]} state nearly the same requirement; merge or distinguish them.',a['id'],severity='minor'))
+    return results+check_contract(draft)
+
+def check_contract(draft):
+    """Non-blocking contract traceability: every operation and screen realises a TR, and every screen calls
+    operations the API actually defines."""
+    from .service import op_key
+    results=[];known={op_key(o.get('method',''),o.get('path','')) for o in draft.get('operations',[])}
+    for o in draft.get('operations',[]):
+        label=o.get('id') or f'{o.get("method","")} {o.get("path","")}'
+        if not o.get('technical_requirement_ids'):results.append(verdict('contract.trace','warn',f'{label} traces to no technical requirement.',label,severity='minor',blocking=False))
+    for x in draft.get('screens',[]):
+        label=x.get('id') or x.get('name','')
+        if not x.get('technical_requirement_ids'):results.append(verdict('contract.trace','warn',f'{label} traces to no technical requirement.',label,severity='minor',blocking=False))
+        missing=[call for call in x.get('operations',[]) if op_key(call) not in known]
+        if missing:results.append(verdict('contract.screen_operations','warn',f'{label} calls operations the API does not define: {", ".join(missing)}.',label,severity='major',blocking=False))
     return results
 
 @register('stage','stage.checks')
@@ -137,55 +167,3 @@ def check_stage(stage,draft,urs,tr_ids=(),tr_items=(),**_):
     items=draft.get('items',[])
     results=_trace_checks(items,urs,set(tr_ids))
     return results
-
-def check_tasks(items,tr_items=()):
-    """Task contract for the coordinator: a valid dependency DAG, write scopes and runnable checks."""
-    results=[];ids=[i.get('id','') for i in items];known=set(ids)
-    duplicates=sorted({x for x in ids if ids.count(x)>1})
-    if duplicates or '' in known:results.append(verdict('tasks.ids','fail','Every task needs a unique ID'+(f'; duplicated: {", ".join(duplicates)}' if duplicates else '')+'.','tasks'))
-    graph={i.get('id',''):[d for d in i.get('depends_on',[])] for i in items}
-    for task_id,deps in graph.items():
-        unknown=sorted(set(deps)-known)
-        if unknown:results.append(verdict('tasks.dependencies','fail',f'{task_id} depends on unknown tasks: {", ".join(unknown)}.',task_id))
-    state={}
-    def visit(node,path):
-        if state.get(node)=='done':return None
-        if state.get(node)=='active':return path[path.index(node):]+[node]
-        state[node]='active'
-        for dep in graph.get(node,[]):
-            if dep in graph:
-                cycle=visit(dep,path+[node])
-                if cycle:return cycle
-        state[node]='done'
-    for node in graph:
-        cycle=visit(node,[])
-        if cycle:results.append(verdict('tasks.cycle','fail','Task dependencies form a cycle: '+' -> '.join(cycle)+'. Remove one dependency.','tasks'));break
-    for item in items:
-        if not item.get('checks') and not (item.get('acceptance_criteria') or '').strip():results.append(verdict('tasks.checks','fail',f'{item.get("id")} has no checks or acceptance criteria for the tester.',item.get('id','')))
-    reach={}
-    def ancestors(node,seen=None):
-        seen=set() if seen is None else seen
-        for dep in graph.get(node,[]):
-            if dep not in seen:seen.add(dep);ancestors(dep,seen)
-        return seen
-    for node in graph:reach[node]=ancestors(node)
-    def overlaps(a,b):
-        a=a.rstrip('/');b=b.rstrip('/')
-        return a==b or a.startswith(b+'/') or b.startswith(a+'/')
-    for i,a in enumerate(items):
-        for b in items[i+1:]:
-            if a.get('id') in reach.get(b.get('id'),set()) or b.get('id') in reach.get(a.get('id'),set()):continue
-            shared=sorted({x for x in a.get('write_scope',[]) for y in b.get('write_scope',[]) if overlaps(x,y)})
-            if shared:results.append(verdict('tasks.parallel_conflict','warn',f'{a.get("id")} and {b.get("id")} can run in parallel but both write {", ".join(shared)}. Add a dependency or split the scope.',a.get('id',''),severity='major',blocking=False))
-    uncovered=[t['id'] for t in tr_items if not any(t['id'] in i.get('technical_requirement_ids',[]) for i in items)]
-    if uncovered:results.append(verdict('tasks.tr_coverage','warn',f'No task implements {", ".join(uncovered)}.','tasks',severity='major',blocking=False))
-    return results
-
-@register('level','level.checks')
-def check_level(drafts,urs,tr_items=(),**_):
-    """Cross-stage checks after a level: technical requirements nobody downstream picked up are lost steps."""
-    build=[d for stage,d in drafts.items() if stage in ('iterative_programming',)]
-    if not build or not tr_items:return []
-    cited={t for d in build for i in d.get('items',[]) for t in i.get('technical_requirement_ids',[])}
-    missing=[t['id'] for t in tr_items if t['id'] not in cited]
-    return [verdict('level.tr_downstream_coverage','warn',f'No design, backlog or task item cites {", ".join(missing)}.','level',severity='major',blocking=False)] if missing else []

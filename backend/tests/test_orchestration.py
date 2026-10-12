@@ -32,7 +32,7 @@ def drain(generator,limit=60):
     raise AssertionError('The queue did not drain')
 
 def tr(title,statement,parents,concern,rationale='',id=''):
-    return {'id':id,'title':title,'statement':statement,'parent_ids':parents,'concern':concern,'derived':not parents,'rationale':rationale,'verification_method':'test','acceptance_criteria':'Observable result recorded in the test report.','decision_keys':[]}
+    return {'id':id,'title':title,'statement':statement,'parent_ids':parents,'concern':concern,'derived':not parents,'rationale':rationale,'verification_method':'test','acceptance_criteria':'Given the precondition holds When the step runs Then the observable result is recorded in the test report.','decision_keys':[]}
 
 def decision(key,concern,question,statement,kind='executive',**extra):
     return {'key':key,'concern':concern,'kind':kind,'question':question,'statement':statement,'options':[],'rationale':'Needed by the technical requirements.','reversibility':extra.get('reversibility','two_way'),'impact':extra.get('impact','medium'),'gxp_impact':False,'requirement_ids':extra.get('requirement_ids',[]),'evidence_ids':[]}
@@ -52,12 +52,18 @@ class Agents:
              'quality_operations':[tr('Status page response time','While 50 users are active, the system shall load the status page within 2 seconds for 95% of requests.',['NFR-001'],'performance')],
              'architecture':[]}.get(role,[])  # any other analyst (e.g. interface) contributes no TR in this fixture
         if role=='security_compliance' and previous:trs.append(tr('Idle session timeout','When a session is idle for 15 minutes, the system shall end it.',['UR-002'],'security'))
-        for item in trs:item['id']=previous.get(item['title'],'')
+        # New requirements carry a local id (L1, L2, ...) that the merge replaces with TR-###; kept ones keep theirs.
+        for n,item in enumerate(trs,1):item['id']=previous.get(item['title']) or f'L{n}'
+        first=[trs[0]['id']] if trs else []
+        contract={'functional':{'entities':[{'name':'Request','description':'A submitted operations request','fields':[{'name':'id','type':'string','required':True,'description':''},{'name':'status','type':'string','required':True,'description':'submitted, assigned or decided'}],'technical_requirement_ids':first}]},
+                  'integration':{'operations':[{'method':'POST','path':'/api/requests','summary':'Submit a request','request':'title, details','response':'the request','errors':['400 invalid'],'entity':'Request','roles':['requester'],'technical_requirement_ids':first},
+                                               {'method':'GET','path':'/api/requests/{id}','summary':'Read a request','entity':'Request','roles':['requester'],'technical_requirement_ids':first}]},
+                  'interface':{'screens':[{'name':'My requests','route':'/requests','purpose':'Requesters follow their requests','roles':['requester'],'elements':['request list','status badge'],'operations':['GET /api/requests/:id'],'states':['empty','loading','error'],'technical_requirement_ids':first}]}}.get(role,{})
         decisions={'integration':[decision('integration.identity_provider','integration','Which identity provider authenticates users?','Corporate identity provider over SAML',reversibility='one_way' if self.blocking_idp else 'two_way',impact='high' if self.blocking_idp else 'low')],
                    'quality_operations':[decision('performance.status_page_latency','performance','What is the status page response-time target?','95% of page loads within 2 seconds under 50 concurrent users','property',requirement_ids=['NFR-001'])]}.get(role,[])
         questions={'security_compliance':[{'topic':'security.session_timeout','question':'How long may an idle session stay signed in?','rationale':'Idle sessions on shared terminals expose requests.','options':[{'label':'15 minutes','description':''},{'label':'30 minutes','description':''}],'recommended':'15 minutes','impact':'high','targets':['UR-002']}]}.get(role,[])
         arch={'diagram':'flowchart TD\n  A["Next.js UI"] --> B["Postgres"]','terraform':'resource "postgresql_database" "app" {}'} if role=='architecture' else {}
-        return {'summary':f'{role} analysis','technical_requirements':trs,'decisions':decisions if not previous else [],'questions':questions if not previous else [],'assumptions':[],**arch}
+        return {'summary':f'{role} analysis','technical_requirements':trs,'decisions':decisions if not previous else [],'questions':questions if not previous else [],'assumptions':[],**arch,**contract}
     def run_stage(self,payload):
         stage=payload['stage'];trs=[t['id'] for t in payload['technical_requirements']]
         item=lambda i,title,**extra:{'id':i,'title':title,'description':title+'.','requirement_ids':extra.pop('reqs',['UR-001']),'technical_requirement_ids':extra.pop('trs',trs[:1]),'acceptance_criteria':'Given a request, when submitted, then it is routed.','expected_result':'Routed','execution_status':'Not run',**extra}

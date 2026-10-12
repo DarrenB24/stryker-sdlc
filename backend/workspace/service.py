@@ -204,10 +204,40 @@ def issue_tr_ids(conn,pid,items):
         highest+=1;item['id']=f'TR-{highest:03d}';seen.add(item['id'])
     return items
 
+def op_key(method,path=''):
+    """One API operation however it is written: 'post /API/Requests/:id/' and ('POST','/api/requests/{rid}') match."""
+    if not path:
+        parts=(method or '').strip().split(None,1)
+        method,path=parts if len(parts)==2 else ('GET',parts[0]) if parts and parts[0].startswith('/') else (method,'')
+    path=re.sub(r'\{[^}/]*\}|:[A-Za-z_]\w*|<[^>/]*>','{}',(path or '').strip().split('?')[0]).rstrip('/').lower() or '/'
+    return (method or 'GET').strip().upper(),path if path.startswith('/') else '/'+path
+
+def screen_key(screen):return ((screen.get('name') or '').strip().casefold(),(screen.get('route') or '').strip().rstrip('/').casefold())
+
+def same_screen(a,b):
+    (an,ar),(bn,br)=screen_key(a),screen_key(b)
+    return bool(an and an==bn) or bool(ar and ar==br)
+
+def issue_contract_ids(conn,pid,draft):
+    """Stable OP-### / SCR-### ids, mirroring issue_tr_ids: an operation (method and path) or screen (name or route)
+    an earlier specification version already numbered keeps that id; anything new gets the next unused number."""
+    for field,prefix,same in (('operations','OP',lambda a,b:op_key(a.get('method',''),a.get('path',''))==op_key(b.get('method',''),b.get('path',''))),('screens','SCR',same_screen)):
+        earlier=[x for row in conn.execute("SELECT draft FROM artifacts WHERE project_id=? AND stage='implementation_spec' ORDER BY version DESC",(pid,)) for x in db.decode(row['draft']).get(field,[]) if re.fullmatch(prefix+r'-\d+',x.get('id') or '')]
+        highest=max([int(x['id'].split('-')[1]) for x in earlier]+[0]);issued={x['id'] for x in earlier};entries=[dict(x) for x in draft.get(field,[])]
+        claimed={x.get('id') for x in entries if x.get('id') in issued};used=set()
+        for x in entries:
+            if x.get('id') in issued and x['id'] not in used:used.add(x['id']);continue
+            reuse=next((e['id'] for e in earlier if same(e,x) and e['id'] not in used|claimed),None)
+            if reuse:x['id']=reuse
+            else:highest+=1;x['id']=f'{prefix}-{highest:03d}'
+            used.add(x['id'])
+        draft={**draft,field:entries}
+    return draft
+
 def store_artifact(conn,pid,payload,draft,allow_drafts=False):
     """Validate and store a stage draft as the next version; stale when its inputs are no longer current."""
     stage=payload['stage'];upstream_ids=[x['id'] for x in payload['upstream']]
-    if stage=='implementation_spec':draft={**draft,'items':issue_tr_ids(conn,pid,[dict(i) for i in draft.get('items',[])])}
+    if stage=='implementation_spec':draft=issue_contract_ids(conn,pid,{**draft,'items':issue_tr_ids(conn,pid,[dict(i) for i in draft.get('items',[])])})
     tr_ids=upstream_tr_ids(conn,upstream_ids,stage,draft) if stage!='implementation_spec' else {i['id'] for i in draft['items']}
     draft=validate_stage(draft,payload['urs'],tr_ids,stage)
     stale=not stage_snapshot_is_current(conn,pid,payload['baseline_id'],upstream_ids,allow_drafts)
@@ -240,7 +270,7 @@ def dedup_key_for(kind,stage=''):
 def validate_edit(conn,row,draft):
     """Validate a user's edit of an artifact against the inputs that artifact was generated from."""
     baseline=conn.execute('SELECT urs FROM baselines WHERE id=?',(row['baseline_id'],)).fetchone()
-    if row['stage']=='implementation_spec':draft={**draft,'items':issue_tr_ids(conn,row['project_id'],[dict(i) for i in draft['items']])}
+    if row['stage']=='implementation_spec':draft=issue_contract_ids(conn,row['project_id'],{**draft,'items':issue_tr_ids(conn,row['project_id'],[dict(i) for i in draft['items']])})
     return validate_stage(draft,db.decode(baseline['urs']),upstream_tr_ids(conn,db.decode(row['upstream']) or [],row['stage'],draft),row['stage'])
 
 def validate_stage(draft,urs,tr_ids=(),stage=''):
@@ -254,6 +284,10 @@ def validate_stage(draft,urs,tr_ids=(),stage=''):
         if not set(item['technical_requirement_ids'])<=set(tr_ids): raise ValueError('Technical requirement references must exist in the implementation specification this draft was generated from.')
         item['derived']=not (item['requirement_ids'] or item['technical_requirement_ids'])
         if item['derived'] and stage=='implementation_spec' and not item['rationale'].strip(): raise ValueError('Every technical requirement must cite its parent URS requirements, or explain in its rationale why it is needed.')
+    # The contract (entities, operations, screens) may only trace to technical requirements that exist.
+    known={i['id'] for i in parsed['items']} if stage=='implementation_spec' else set(tr_ids)
+    for field in ('entities','operations','screens'):
+        for entry in parsed[field]:entry['technical_requirement_ids']=[t for t in dict.fromkeys(entry['technical_requirement_ids']) if t in known]
     return parsed
 
 

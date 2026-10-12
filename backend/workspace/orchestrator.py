@@ -27,15 +27,16 @@ BUILD_STAGES=[s for s in STAGES if s not in ('implementation_spec','questioning'
 QUESTION_BUDGET=5
 EVIDENCE_LIMIT=60000
 MODEL_TASKS=('analyst','run_stage','critic')
-# How many analysts the spec fan-out runs, by the Constraints doc's `rigor`. 'lite' keeps the three that
-# a simple app needs and drops the two that flood a toy spec with non-functional TRs (audit trails,
-# session timeouts, perf/reliability/ops/usability/verification) - fewer TRs, fewer concern groups, fewer
-# Code Factory tasks. 'full' runs everything for a real, regulated system.
+# How many analysts the spec fan-out runs, by the Constraints doc's `rigor`. 'lite' (the Constraints default)
+# keeps the four a simple app needs (functional, integration, architecture, interface) and drops the two that
+# flood a toy spec with non-functional TRs (audit trails, session timeouts, perf/reliability/ops/usability/
+# verification) - fewer TRs, fewer concern groups, fewer Code Factory tasks. 'full' (or any other value) runs
+# all six for a real, regulated system.
 RIGOR_ANALYSTS={'lite':['functional','integration','architecture','interface']}
 
 def enabled_analysts(conn,pid):
-    """The analyst roles allowed for this project, per its Constraints `rigor` (default full)."""
-    rigor=(service.get_constraints(conn,pid)['constraints'].get('rigor') or 'full').strip()
+    """The analyst roles allowed for this project, per its Constraints `rigor` (default lite)."""
+    rigor=(service.get_constraints(conn,pid)['constraints'].get('rigor') or 'lite').strip()
     allowed=RIGOR_ANALYSTS.get(rigor)
     return [r for r in ontology.ANALYST_ROLES if allowed is None or r in allowed]
 RUN_KINDS=MODEL_TASKS+('integrate_techspec','integrate_review','gate')
@@ -110,28 +111,36 @@ def owners(requirement):
     if requirement['id'].startswith('UR'):roles.add('functional')
     return roles or {'quality_operations'}
 
-def focus_targets(conn,pid,focus,urs):
+def active_role(roles,allowed):
+    """Route work owned by analysts this rigor does not run to one that does (the functional analyst first)."""
+    mine=[r for r in roles if r in allowed]
+    return set(mine) if mine else {'functional' if 'functional' in allowed else next(iter(allowed))} if allowed else set()
+
+def focus_targets(conn,pid,focus,urs,allowed=None):
     """What a focused refine must fix, and which analysts own it.
 
     Requirement IDs are lost steps (no technical requirement cites them) or imply a missing concern; TR IDs
     fail the derived or verifiable gate. A requirement goes to the analysts its wording and category point to
     (the functional analyst always takes a user requirement); a TR goes to the analyst owning its concern, or
-    to every analyst when no one owns it. Each target lists its roles."""
+    to every analyst when no one owns it. Each target lists its roles; with allowed (the roles active for this
+    rigor), a target owned only by inactive analysts goes to an active one instead of to nobody."""
     reqs={r['id']:r for r in urs['user_requirements']+urs['non_functional_requirements']}
     spec=latest_techspec(conn,pid);items=db.decode(spec['draft']).get('items',[]) if spec else []
     by_id={i['id']:i for i in items};gaps={}
-    for rid,concern,why in concern_gaps(urs,items):gaps.setdefault(rid,[]).append((concern,f'it implies {concern} ({why}), but the specification has no {concern} requirement'))
+    for rid,concern,why in concern_gaps(urs,items,allowed):gaps.setdefault(rid,[]).append((concern,f'it implies {concern} ({why}), but the specification has no {concern} requirement'))
     targets=[];roles=set()
     for key in focus:
         if key in reqs:
             r=reqs[key]
             needs=([] if any(key in i.get('requirement_ids',[]) for i in items) else ['no technical requirement cites it yet'])+[text for _,text in gaps.get(key,[])]
             mine=owners(r)|{role_for(concern) for concern,_ in gaps.get(key,[])}
+            if allowed is not None:mine=active_role(mine,allowed)
             targets.append({'id':key,'description':r['description'],'need':'; '.join(needs) or 'revisit the technical requirements that cover it','roles':sorted(mine)})
             roles|=mine
         elif key in by_id:
             item=by_id[key];concern=item.get('concern','')
             mine={role_for(concern)} if any(concern in info['concerns'] for info in ontology.ANALYST_ROLES.values()) else set(ontology.ANALYST_ROLES)
+            if allowed is not None:mine=active_role(mine,allowed)
             targets.append({'id':key,'description':item.get('description',''),'need':'; '.join(tr_problems(item)) or 'revisit it','roles':sorted(mine),'item':item})
             roles|=mine
     return targets,[r for r in ontology.ANALYST_ROLES if r in roles]
@@ -153,12 +162,13 @@ def plan(conn,pid,value,create=True):
         grouped=[['implementation_spec']]
     focus=list(dict.fromkeys(value.get('focus') or [])) if kind=='refine' else [];targets=[]
     allowed=enabled_analysts(conn,pid)
-    roles=[r for r in (affected_roles(conn,pid) if kind=='refine' else list(ontology.ANALYST_ROLES)) if r in allowed]
+    roles=[r for r in ontology.ANALYST_ROLES if r in (active_role(affected_roles(conn,pid),allowed) if kind=='refine' else allowed)]
     if focus:
-        urs_now=db.project(conn,pid)['urs'];targets,focus_roles=focus_targets(conn,pid,focus,urs_now)
+        urs_now=db.project(conn,pid)['urs'];targets,focus_roles=focus_targets(conn,pid,focus,urs_now,allowed)
         if not targets:raise ValueError('None of these IDs is in the current URS or implementation specification: '+', '.join(focus))
         decided=affected_roles(conn,pid,fallback=False)
-        roles=[r for r in (list(ontology.ANALYST_ROLES) if set(decided)==set(ontology.ANALYST_ROLES) else [r for r in ontology.ANALYST_ROLES if r in set(focus_roles)|set(decided)]) if r in allowed]
+        # "Every active analyst re-runs" compares against the roles this rigor runs, not all six.
+        roles=[r for r in ontology.ANALYST_ROLES if r in allowed and (set(allowed)<=set(decided) or r in set(focus_roles)|set(decided))]
     view_levels=[];calls=0
     for i,level in enumerate(grouped):
         if kind=='review':nodes=['critic:'+c for c in ontology.CRITICS]+['integrate:review'];calls+=len(ontology.CRITICS)
@@ -187,7 +197,7 @@ def plan(conn,pid,value,create=True):
         run_jobs={};gate=None
         for i,level in enumerate(grouped):
             if level==['implementation_spec']:
-                gate=_plan_techspec(conn,pid,run_id,b,urs,roles,attempts,targets)
+                gate=_plan_techspec(conn,pid,run_id,b,urs,roles,attempts,targets,allowed)
                 run_jobs['implementation_spec']=gate;continue
             if gate is None:gate=db.enqueue(conn,pid,'gate',{'run_id':run_id,'level':-1,'baseline_id':b['id'],'stages':[]},run_id=run_id,node='gate:start')
             ids=[]
@@ -202,7 +212,7 @@ def plan(conn,pid,value,create=True):
     view['run_id']=run_id
     return view
 
-def _plan_techspec(conn,pid,run_id,b,urs,roles,attempts,focus=()):
+def _plan_techspec(conn,pid,run_id,b,urs,roles,attempts,focus=(),active=None):
     evidence=ai.context(conn,pid,urs,EVIDENCE_LIMIT)
     previous=latest_techspec(conn,pid)
     previous_items=db.decode(previous['draft']).get('items',[]) if previous else []
@@ -220,7 +230,7 @@ def _plan_techspec(conn,pid,run_id,b,urs,roles,attempts,focus=()):
     # inserted in the same loop, so giving it to all of them would make the second analyst's own enqueue
     # collide with the first's. One job per resource is enough - it's blocked/queued/running for the
     # analysts' whole run, so a chat-driven edit on techspec is refused for the full duration either way.
-    return db.enqueue(conn,pid,'integrate_techspec',{'run_id':run_id,'baseline_id':b['id'],'roles':roles,'previous_id':previous['id'] if previous else '','focus_ids':[t['id'] for t in focus]},dedup_key='stage:implementation_spec',run_id=run_id,node='integrate:spec',depends_on=ids,concurrency_key=f'stage:{pid}:implementation_spec')
+    return db.enqueue(conn,pid,'integrate_techspec',{'run_id':run_id,'baseline_id':b['id'],'roles':roles,'previous_id':previous['id'] if previous else '','focus_ids':[t['id'] for t in focus],'active':list(active or ontology.ANALYST_ROLES)},dedup_key='stage:implementation_spec',run_id=run_id,node='integrate:spec',depends_on=ids,concurrency_key=f'stage:{pid}:implementation_spec')
 
 def _plan_review(conn,pid,run_id,b,urs):
     # An answer creates a new URS revision, so fall back to the latest specification until it is refined.
@@ -322,9 +332,10 @@ def merge_requirements(analyses,urs_ids):
         for tr in r['analysis']['technical_requirements']:
             parents=sorted({p for p in tr.get('parent_ids',[]) if p in urs_ids})
             if not parents and not tr.get('rationale','').strip():dropped.append(tr.get('title') or tr.get('statement','')[:60]);continue
-            item={'id':tr.get('id',''),'title':tr['title'],'description':tr['statement'],'requirement_ids':parents,'technical_requirement_ids':[],'acceptance_criteria':tr.get('acceptance_criteria',''),'expected_result':'','execution_status':'Not run','concern':tr['concern'],'derived':not parents,'rationale':tr.get('rationale',''),'verification_method':tr.get('verification_method','test'),'depends_on':[],'write_scope':[],'checks':[]}
+            # A kept TR-### stays; a local id (L1, L2, ...) only names the requirement inside its analyst's reply.
+            item={'_from':[(r['role'],tr.get('id',''))],'id':tr.get('id','') if re.fullmatch(r'TR-\d+',tr.get('id') or '') else '','title':tr['title'],'description':tr['statement'],'requirement_ids':parents,'technical_requirement_ids':[],'acceptance_criteria':tr.get('acceptance_criteria',''),'expected_result':'','execution_status':'Not run','concern':tr['concern'],'derived':not parents,'rationale':tr.get('rationale',''),'verification_method':tr.get('verification_method','test'),'depends_on':[],'write_scope':[],'checks':[]}
             twin=next((x for x in items if verifiers.similar(x['description'],item['description'])>=0.9),None)
-            if twin:twin['requirement_ids']=sorted(set(twin['requirement_ids'])|set(parents));twin['derived']=not twin['requirement_ids'];continue
+            if twin:twin['requirement_ids']=sorted(set(twin['requirement_ids'])|set(parents));twin['derived']=not twin['requirement_ids'];twin['_from']+=item['_from'];continue
             items.append(item)
     order={c:i for i,c in enumerate(CONCERNS)}
     return sorted(items,key=lambda i:order.get(i['concern'],99)),dropped
@@ -343,14 +354,54 @@ def add_questions(c,pid,questions,origin,budget):
         added.append(qid)
     return added
 
-def concern_gaps(urs,items):
-    """URS wording that implies a technical concern the specification does not address yet."""
+def concern_gaps(urs,items,active=None):
+    """URS wording that implies a technical concern the specification does not address yet. With active (the
+    analyst roles this rigor runs), concerns no active analyst owns are skipped: lite rigor does not analyse them."""
     covered={i.get('concern') for i in items};gaps=[]
     for req in urs.get('user_requirements',[])+urs.get('non_functional_requirements',[]):
         text=' '.join([req.get('description',''),req.get('measurable_criteria','')])
         for pattern,concern,why in CONCERN_TRIGGERS:
-            if concern not in covered and re.search(pattern,text,re.I):gaps.append((req['id'],concern,why))
+            if concern not in covered and re.search(pattern,text,re.I) and (active is None or role_for(concern) in active):gaps.append((req['id'],concern,why))
     return gaps
+
+def unanalysed_concerns(urs,items,active):
+    """Concerns the URS implies that lite rigor deliberately leaves to a full-rigor run."""
+    return sorted({concern for _,concern,_ in concern_gaps(urs,items)}-{concern for _,concern,_ in concern_gaps(urs,items,active)})
+
+def _union(*lists):return list(dict.fromkeys(x for values in lists for x in values or []))
+
+def merge_contract(analyses,local_ids,final_ids,carry):
+    """Deterministic fan-in for the structured contract. Each analyst's TR references are remapped from its own
+    ids (local L# or kept TR-###) to final TR-### ids, unknown ones dropped; entities merge by case-insensitive
+    name (fields unioned by name), operations by method and normalised path, screens by name or route. carry
+    holds the previous version's entries for parts no re-run analyst produced; their ids stay."""
+    entities=[{**e,'fields':[dict(f) for f in e.get('fields',[])]} for e in carry.get('entities',[])]
+    operations=[dict(o) for o in carry.get('operations',[])];screens=[dict(x) for x in carry.get('screens',[])]
+    for r in analyses:
+        role=r['role'];a=r['analysis']
+        refs=lambda values:[t for t in (local_ids.get((role,v)) or (v if v in final_ids else None) for v in values or []) if t]
+        for e in a.get('entities',[]):
+            twin=next((x for x in entities if x['name'].strip().casefold()==e['name'].strip().casefold()),None)
+            if twin is None:twin={**e,'fields':[],'technical_requirement_ids':[]};entities.append(twin)
+            names={f['name'].strip().casefold() for f in twin['fields']}
+            for f in e.get('fields',[]):
+                if f['name'].strip().casefold() not in names:twin['fields'].append(dict(f));names.add(f['name'].strip().casefold())
+            twin['description']=twin.get('description') or e.get('description','');twin['technical_requirement_ids']=_union(twin['technical_requirement_ids'],refs(e.get('technical_requirement_ids')))
+        for o in a.get('operations',[]):
+            key=service.op_key(o.get('method',''),o.get('path',''))
+            twin=next((x for x in operations if service.op_key(x.get('method',''),x.get('path',''))==key),None)
+            if twin is None:operations.append({**o,'id':'','technical_requirement_ids':refs(o.get('technical_requirement_ids'))});continue
+            for k in ('summary','request','response','entity'):twin[k]=twin.get(k) or o.get(k,'')
+            for k in ('errors','roles'):twin[k]=_union(twin.get(k),o.get(k))
+            twin['technical_requirement_ids']=_union(twin.get('technical_requirement_ids'),refs(o.get('technical_requirement_ids')))
+        for x in a.get('screens',[]):
+            twin=next((y for y in screens if service.same_screen(y,x)),None)
+            if twin is None:screens.append({**x,'id':'','technical_requirement_ids':refs(x.get('technical_requirement_ids'))});continue
+            for k in ('route','purpose'):twin[k]=twin.get(k) or x.get(k,'')
+            for k in ('roles','elements','operations','states'):twin[k]=_union(twin.get(k),x.get(k))
+            twin['technical_requirement_ids']=_union(twin.get('technical_requirement_ids'),refs(x.get('technical_requirement_ids')))
+    for entry in entities+operations+screens:entry['technical_requirement_ids']=[t for t in entry.get('technical_requirement_ids',[]) if t in final_ids]
+    return entities,operations,screens
 
 def _integrate_techspec(c,job,payload):
     pid=job['project_id']
@@ -362,8 +413,9 @@ def _integrate_techspec(c,job,payload):
     prev=db.decode(previous['draft']) if previous else {'sections':[],'items':[],'assumptions':[]}
     rerun={concern for r in analyses for concern in ontology.ANALYST_ROLES[r['role']]['concerns']}
     rerun_sections={ontology.ANALYST_ROLES[r['role']]['section'] for r in analyses}
-    # A refinement carries the concerns nobody re-analysed; a full run replaces everything.
-    full={r['role'] for r in analyses}==set(ontology.ANALYST_ROLES)
+    # A refinement carries the concerns nobody re-analysed; a run of every analyst active for this rigor replaces everything.
+    active=payload.get('active') or list(ontology.ANALYST_ROLES)
+    full={r['role'] for r in analyses}>=set(active)
     carried=[] if full else [i for i in prev['items'] if i.get('concern') not in rerun and set(i.get('requirement_ids',[]))<=urs_ids]
     merged,dropped=merge_requirements(analyses,urs_ids)
     for item in merged:
@@ -390,6 +442,15 @@ def _integrate_techspec(c,job,payload):
     open_issues+=[r['question'] for r in c.execute("SELECT question FROM questions WHERE project_id=? AND origin='spec' AND status='open'",(pid,))]
     order={c:i for i,c in enumerate(CONCERNS)};number=lambda i:int(i['id'][3:]) if re.fullmatch(r'TR-\d+',i.get('id') or '') else 10**6
     items=sorted(carried+merged,key=lambda i:(order.get(i['concern'],99),number(i)))
+    # Issue TR ids now (store_artifact re-issues them identically) so each analyst's local ids can be remapped.
+    service.issue_tr_ids(c,pid,items)
+    local_ids={key:i['id'] for i in items for key in i.pop('_from',[]) if key[1]}
+    ran={r['role'] for r in analyses};final_ids={i['id'] for i in items}
+    # Like carried TRs and the diagram fallback: a contract part keeps the previous version's entries when its
+    # owner did not re-run (or returned none) and in a focused refine, which changes only what it was asked to fix.
+    owners={'entities':'functional','operations':'integration','screens':'interface'}
+    carry={k:prev.get(k,[]) for k,role in owners.items() if payload.get('focus_ids') or role not in ran or not any(r['analysis'].get(k) for r in analyses if r['role']==role)}
+    entities,operations,screens=merge_contract(analyses,local_ids,final_ids,carry)
     derived=sum(1 for i in items if not i['requirement_ids'])
     who=f'{len(analyses)} parallel analysts' if len(analyses)>1 else f'the {ontology.ANALYST_ROLES[analyses[0]["role"]]["label"]}' if analyses else 'no analysts'
     # The architecture analyst carries the concrete system design; when it did not re-run (a focused
@@ -398,11 +459,13 @@ def _integrate_techspec(c,job,payload):
     diagram=arch['diagram'] if arch and arch.get('diagram') else prev.get('diagram','')
     terraform=arch['terraform'] if arch and arch.get('terraform') else prev.get('terraform','')
     draft={'title':'Implementation Specification','summary':f'Technical requirements and architecture derived from URS revision {b["revision"]} by {who}{" (refinement; other concerns carried over)" if carried else ""}: {len(items)} requirements, {derived} derived requirement{"s" if derived!=1 else ""} that need{"s" if derived==1 else ""} confirmation.','sections':sections,'items':items,
-           'assumptions':list(dict.fromkeys([a for a in prev.get('assumptions',[]) if carried]+[a for r in analyses for a in r['analysis']['assumptions']])),'open_issues':open_issues,'diagram':diagram,'terraform':terraform}
+           'assumptions':list(dict.fromkeys([a for a in prev.get('assumptions',[]) if carried]+[a for r in analyses for a in r['analysis']['assumptions']])),'open_issues':open_issues,'diagram':diagram,'terraform':terraform,'entities':entities,'operations':operations,'screens':screens}
     aid,stale=service.store_artifact(c,pid,{'stage':'implementation_spec','baseline_id':payload['baseline_id'],'upstream':[],'urs':urs},draft)
     stored=db.decode(c.execute('SELECT draft FROM artifacts WHERE id=?',(aid,)).fetchone()['draft'])
     checks=verifiers.run('implementation_spec',draft=stored,urs=urs)
-    checks+=[verifiers.verdict('coverage.concern_trigger','warn',f'{rid}: {why}, but the specification has no {concern} requirement.',rid,severity='major',blocking=False) for rid,concern,why in concern_gaps(urs,stored['items'])]
+    checks+=[verifiers.verdict('coverage.concern_trigger','warn',f'{rid}: {why}, but the specification has no {concern} requirement.',rid,severity='major',blocking=False) for rid,concern,why in concern_gaps(urs,stored['items'],active)]
+    skipped=unanalysed_concerns(urs,stored['items'],active)
+    if skipped:checks.append(verifiers.verdict('coverage.not_analysed','warn',f'Not analysed in lite rigor: {", ".join(skipped)}. The URS implies these concerns; set the Constraints rigor to full to analyse them.','implementation_spec',severity='info',blocking=False))
     checks+=[verifiers.verdict('merge.dropped','fail',f'Dropped "{title}": it had no valid parent requirement and no rationale.','implementation_spec',blocking=False) for title in dropped]
     checks+=[verifiers.verdict('decisions.dissent','warn',f'{r["actor"]} proposed "{r["statement"]}" for {r["key"]}: {r["reason"]}.',r['key'],severity='minor') for r in arbitration['rejected']]
     verifiers.store(c,pid,checks,job_id=job['id'],run_id=payload['run_id'],artifact_id=aid)
@@ -575,7 +638,7 @@ def readiness(conn,pid):
     decisions=ontology.list_decisions(conn,pid)
     blocking=[d['ref'] for d in decisions if d['blocking']];challenged=[d['ref'] for d in decisions if d['status']=='challenged']
     open_high=[r['id'] for r in conn.execute("SELECT id FROM questions WHERE project_id=? AND status='open' AND impact='high'",(pid,))]
-    gaps=concern_gaps(urs,items) if spec else []
+    gaps=concern_gaps(urs,items,enabled_analysts(conn,pid)) if spec else []
     listing=lambda ids,more='':(', '.join(ids[:8])+(f' and {len(ids)-8} more' if len(ids)>8 else '')) if ids else more
     finding_detail=(f'{len(ai_errors)} the AI can fix, {len(user_errors)} need you' if errors else 'No blocking findings')+(f' ({waived} waived with a reason)' if waived else '')
     spec_action=('ai','Refine with AI' if spec else 'Generate with AI')

@@ -45,7 +45,14 @@ def health():
     key=bool(os.getenv('AZURE_OPENAI_API_KEY','').strip())
     deployment=ai.text_deployment()
     transcription=os.getenv('AZURE_OPENAI_TRANSCRIPTION_DEPLOYMENT','').strip()
-    return {'status':'ok','ai_provider':'Azure OpenAI','ai_configured':bool(endpoint and key and deployment),'configuration_error':configuration_error,'text_model':deployment or 'Azure deployment needed','transcription_configured':bool(endpoint and key and transcription),'pdf_ready':bool(soffice()),'worker_running':heartbeat.exists() and time.time()-heartbeat.stat().st_mtime<15}
+    provider,configured,model='Azure OpenAI',bool(endpoint and key and deployment),deployment or 'Azure deployment needed'
+    if ai.backend()=='claude-cli':
+        # Text generation runs through the Claude Code CLI; transcription stays on Azure.
+        from factory.provider import claude_cli_path
+        try:claude_cli_path();configured,configuration_error=True,''
+        except RuntimeError as exc:configured,configuration_error=False,str(exc)
+        provider,model='Claude Code CLI',ai.cli_model() or 'Claude CLI default'
+    return {'status':'ok','ai_provider':provider,'ai_configured':configured,'configuration_error':configuration_error,'text_model':model,'transcription_configured':bool(endpoint and key and transcription),'pdf_ready':bool(soffice()),'worker_running':heartbeat.exists() and time.time()-heartbeat.stat().st_mtime<15}
 
 @app.get('/api/projects',response_model=list[ProjectView])
 def projects():
@@ -364,7 +371,7 @@ def code_factory_start(pid: str):
     with db.connect() as c:
         db.project(c, pid)
         if not code_factory.readiness(c, pid)['ready']:
-            raise ValueError('Design must be approved, and either the Implementation tasks manifest or the Backlog must be approved (and not stale), before starting the code factory.')
+            raise ValueError('Generate the implementation specification before starting the Code Factory; it builds straight from that spec.')
         return {'id': db.enqueue(c, pid, 'code_factory', {'pid': pid}, dedup_key=f'code-factory:{pid}')}
 
 @app.post('/api/projects/{pid}/code-factory/tasks/{task_id}/retry')
@@ -622,7 +629,7 @@ def run_questioning(pid:str):
 
 @app.post('/api/projects/{pid}/orchestrations/build',response_model=PlanView)
 def run_build(pid:str):
-    """Build from the (questioned) URS: the implementation spec and architecture, then iterative programming."""
+    """Build from the (questioned) URS: the implementation spec and architecture, which the Code Factory then builds."""
     with db.connect() as c:
         db.project(c,pid);return orchestrator.plan(c,pid,{'kind':'delivery'})
 

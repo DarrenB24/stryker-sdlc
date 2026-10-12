@@ -41,11 +41,9 @@ def _expected_groups(items):
         if concern not in groups:
             groups[concern] = []; order.append(concern)
         groups[concern].append(it)
-    rank = {c: i for i, c in enumerate(['architecture', 'data', 'process', 'integration', 'users_roles',
-                                        'security', 'audit_compliance', 'performance', 'reliability',
-                                        'operations', 'usability', 'interface', 'verification', 'delivery'])}
+    rank = {c: i for i, c in enumerate(c for tier in code_factory.BUILD_TIERS for c in tier)}
     spec_pos = {c: i for i, c in enumerate(order)}
-    order = sorted(order, key=lambda c: (rank.get(c, len(rank)), spec_pos[c]))
+    order = sorted(order, key=lambda c: (code_factory._tier(c), rank.get(c, len(rank)), spec_pos[c]))
     return order, groups
 
 
@@ -61,7 +59,11 @@ def test_one_task_per_concern_sharing_a_whole_repo_unit(client, project, monkeyp
     # TRs, and fewer whenever two TRs share a concern (a real 70-TR spec collapses to a handful).
     assert len(order) > 1 and len(tasks) == len(order) <= len(items)
     assert [t['id'] for t in tasks] == ['build-' + re.sub(r'[^a-z0-9]+', '-', c.lower()).strip('-') for c in order]
-    assert edges == []  # no pre-planned ordering edges; the shared unit serialises the incremental build
+    # Edges follow the build tiers: each task waits for the nearest earlier tier, so edges only point back.
+    position = {t['id']: i for i, t in enumerate(tasks)}
+    tier = {f'build-' + re.sub(r'[^a-z0-9]+', '-', c.lower()).strip('-'): code_factory._tier(c) for c in order}
+    assert edges and all(position[d] < position[t] and tier[d] < tier[t] for t, d in edges)
+    assert all(any(e[0] == t['id'] for e in edges) for t in tasks if tier[t['id']] > min(tier.values()))
     assert unit_rows == [{'id': 'unit:app', 'name': 'the application', 'file_globs': ['**']}]
     assert task_units == {t['id']: ['unit:app'] for t in tasks}  # every task may write anywhere
     by_id = {t['id']: t for t in tasks}

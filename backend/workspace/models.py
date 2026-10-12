@@ -193,6 +193,44 @@ VERIFICATION_METHODS = ('test','inspection','analysis','demonstration')
 DECISION_KINDS = ('existence','ban','property','executive')
 DECISION_STATUSES = ('idea','tentative','decided','approved','challenged','rejected','superseded','obsolesced')
 RELATION_TYPES = ('constrains','forbids','enables','subsumes','conflicts_with','overrides','supersedes','comprises','alternative_to','related_to','traces_to','does_not_comply_with')
+# Structured implementation contract: the data model, the app's own HTTP API and its screens, each
+# traced to the technical requirements it realises. Analysts reference their own TRs by local id
+# ('L1', 'L2', ...); the merge remaps them to TR-### and issues stable OP-### / SCR-### ids.
+class EntityField(Model):
+    name: str
+    type: str = 'string'
+    required: bool = True
+    description: str = ''
+
+class Entity(Model):
+    name: str
+    description: str = ''
+    fields: list[EntityField] = Field(default_factory=list)
+    technical_requirement_ids: list[str] = Field(default_factory=list)
+
+class ApiOperation(Model):
+    id: str = ''  # 'OP-###', assigned at merge
+    method: Literal['GET','POST','PUT','PATCH','DELETE'] = 'GET'
+    path: str
+    summary: str = ''
+    request: str = ''
+    response: str = ''
+    errors: list[str] = Field(default_factory=list)
+    entity: str = ''
+    roles: list[str] = Field(default_factory=list)
+    technical_requirement_ids: list[str] = Field(default_factory=list)
+
+class Screen(Model):
+    id: str = ''  # 'SCR-###', assigned at merge
+    name: str
+    route: str = ''
+    purpose: str = ''
+    roles: list[str] = Field(default_factory=list)
+    elements: list[str] = Field(default_factory=list)
+    operations: list[str] = Field(default_factory=list)  # 'METHOD /path' strings
+    states: list[str] = Field(default_factory=list)
+    technical_requirement_ids: list[str] = Field(default_factory=list)
+
 class StageItem(Model):
     id: str
     title: str
@@ -221,6 +259,9 @@ class StageDraft(Model):
     open_issues: list[str] = Field(default_factory=list)
     diagram: str = ''
     terraform: str = ''
+    entities: list[Entity] = Field(default_factory=list)
+    operations: list[ApiOperation] = Field(default_factory=list)
+    screens: list[Screen] = Field(default_factory=list)
 
 class StageEdit(Model):
     base_version: int
@@ -233,7 +274,7 @@ class Constraints(Model):
     captures. One document per project, versioned on edit. Toy demos use React/Next/Postgres; a real
     deployment swaps in the Azure stack without touching the pipeline."""
     build_preset: str = 'node-web'  # which runnable scaffold the Code Factory builds into ('node-web' | 'custom')
-    rigor: str = 'lite'  # how many analysts run the spec: 'lite' (functional/integration/architecture only) | 'full' (adds security & quality)
+    rigor: str = 'lite'  # how many analysts run the spec: 'lite' (functional/integration/architecture/interface) | 'full' (adds security & quality)
     frontend: str = ''
     backend: str = ''
     database: str = ''
@@ -305,6 +346,10 @@ class TechnicalAnalysis(Model):
     # the project constraints; other analysts leave them empty.
     diagram: str = ''
     terraform: str = ''
+    # Functional analyst: entities; integration analyst: operations; interface analyst: screens.
+    entities: list[Entity] = Field(default_factory=list)
+    operations: list[ApiOperation] = Field(default_factory=list)
+    screens: list[Screen] = Field(default_factory=list)
 
 class ReopenRequest(Model):
     """A later stage asking to reopen an earlier one. When iterative programming or the spec finds that
