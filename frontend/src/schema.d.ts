@@ -934,7 +934,7 @@ export interface paths {
         put?: never;
         /**
          * Run Build
-         * @description Build from the (questioned) URS: the implementation spec and architecture, then iterative programming.
+         * @description Build from the (questioned) URS: the implementation spec and architecture, which the Code Factory then builds.
          */
         post: operations["run_build_api_projects__pid__orchestrations_build_post"];
         delete?: never;
@@ -1241,6 +1241,48 @@ export interface components {
             /** Question Ids */
             question_ids: string[];
         };
+        /** ApiOperation */
+        ApiOperation: {
+            /**
+             * Id
+             * @default
+             */
+            id: string;
+            /**
+             * Method
+             * @default GET
+             * @enum {string}
+             */
+            method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+            /** Path */
+            path: string;
+            /**
+             * Summary
+             * @default
+             */
+            summary: string;
+            /**
+             * Request
+             * @default
+             */
+            request: string;
+            /**
+             * Response
+             * @default
+             */
+            response: string;
+            /** Errors */
+            errors?: string[];
+            /**
+             * Entity
+             * @default
+             */
+            entity: string;
+            /** Roles */
+            roles?: string[];
+            /** Technical Requirement Ids */
+            technical_requirement_ids?: string[];
+        };
         /** Approver */
         Approver: {
             /**
@@ -1535,7 +1577,7 @@ export interface components {
              * Concern
              * @enum {string}
              */
-            concern: "scope" | "users_roles" | "process" | "data" | "integration" | "security" | "audit_compliance" | "performance" | "reliability" | "operations" | "usability" | "architecture" | "verification" | "delivery";
+            concern: "scope" | "users_roles" | "process" | "data" | "integration" | "security" | "audit_compliance" | "performance" | "reliability" | "operations" | "usability" | "interface" | "architecture" | "verification" | "delivery";
             /** Question */
             question: string;
             /**
@@ -1727,6 +1769,40 @@ export interface components {
              * @default false
              */
             approve: boolean;
+        };
+        /** Entity */
+        Entity: {
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Fields */
+            fields?: components["schemas"]["EntityField"][];
+            /** Technical Requirement Ids */
+            technical_requirement_ids?: string[];
+        };
+        /** EntityField */
+        EntityField: {
+            /** Name */
+            name: string;
+            /**
+             * Type
+             * @default string
+             */
+            type: string;
+            /**
+             * Required
+             * @default true
+             */
+            required: boolean;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
         };
         /** EvidenceView */
         EvidenceView: {
@@ -2281,6 +2357,36 @@ export interface components {
             /** Priority */
             priority?: number | null;
         };
+        /** Screen */
+        Screen: {
+            /**
+             * Id
+             * @default
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Route
+             * @default
+             */
+            route: string;
+            /**
+             * Purpose
+             * @default
+             */
+            purpose: string;
+            /** Roles */
+            roles?: string[];
+            /** Elements */
+            elements?: string[];
+            /** Operations */
+            operations?: string[];
+            /** States */
+            states?: string[];
+            /** Technical Requirement Ids */
+            technical_requirement_ids?: string[];
+        };
         /** SemanticChange */
         SemanticChange: {
             /** Id */
@@ -2354,6 +2460,12 @@ export interface components {
              * @default
              */
             terraform: string;
+            /** Entities */
+            entities?: components["schemas"]["Entity"][];
+            /** Operations */
+            operations?: components["schemas"]["ApiOperation"][];
+            /** Screens */
+            screens?: components["schemas"]["Screen"][];
         };
         /** StageEdit */
         StageEdit: {

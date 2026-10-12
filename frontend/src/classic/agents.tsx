@@ -1,6 +1,6 @@
 import React,{useState,useEffect} from 'react';
 import {Check,X,AlertTriangle,RefreshCw,Clock,Ban,Eye,Play,Square,Scale,Network,ChevronRight,ArrowRight,Sparkles} from 'lucide-react';
-import {api,type Context,type Decision,type Run,type Task,type Plan,type Experiment,type Readiness,type Gate,type Question} from './api';
+import {api,type Context,type Decision,type Run,type Task,type Plan,type Experiment,type Readiness,type Gate,type Question} from '../api';
 
 // Parallel agent runs, the decision register and readiness gates. Mirrors backend/workspace/orchestrator.py
 // (run kinds and node names) and ontology.py (decision statuses).

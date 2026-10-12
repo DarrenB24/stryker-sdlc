@@ -1,7 +1,7 @@
 import React,{useState,useEffect,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Layers3,FileText,BookOpen,FolderInput,Workflow,ListChecks,Code2,Plus,ArrowRight,ChevronRight,Check,AlertCircle,AlertTriangle,Mic,Square,Upload,Download,RefreshCw,Save,History,Link2,X,Settings2,SlidersHorizontal,MessageSquare,Send,Sparkles,Trash2,Cpu,Scale,Network,ExternalLink,Ban} from 'lucide-react';
-import {api,type URS,type Project,type Context,type Health,type Requirement,type StageDraft,type StageItem,type WordWorkingCopy,type Finding,type Gate,type GateFix,type Decision,type Constraints,type ConstraintsView} from './api';
+import {api,type URS,type Project,type Context,type Health,type Requirement,type StageDraft,type StageItem,type WordWorkingCopy,type Finding,type Gate,type GateFix,type Decision,type Constraints,type ConstraintsView} from '../api';
 import './style.css';
 import {registerWorkspaceTools} from './webmcp';
 import {DecisionQueue,DecisionsPage,RunsPage,DecisionCard,open as decisionIsOpen,type AgentProps} from './agents';

@@ -1,4 +1,4 @@
-import {api,type Project} from './api';
+import {api,type Project} from '../api';
 type Registry={registerTool:(tool:{name:string;description:string;inputSchema:object;annotations:{readOnlyHint:boolean;untrustedContentHint:boolean};execute:(input:unknown)=>unknown},options:{signal:AbortSignal})=>void|Promise<void>};
 export function registerWorkspaceTools(onCreate:(p:Project)=>Promise<void>,beforeCreate:()=>void){
  const registry=(document as Document&{modelContext?:Registry}).modelContext;
