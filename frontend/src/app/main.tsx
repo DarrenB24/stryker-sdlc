@@ -1,13 +1,14 @@
 import React,{useEffect,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {LayoutDashboard,FileText,Layers,Cpu,Code2,Scale,Network,Settings,Moon,Sun,Plus,Pencil,Trash2,ExternalLink,X,Loader2} from 'lucide-react';
+import {Home as HomeIcon,LayoutDashboard,FileText,Layers,Cpu,Code2,Scale,Network,Settings,Moon,Sun,Plus,Pencil,Trash2,ExternalLink,X,Loader2} from 'lucide-react';
 import {api,type Project} from '../api';
 import './styles.css';
 import {Link,navigate,parse,usePath} from './router';
 import {StoreProvider,useStore,activeJobs} from './store';
 import {Button,Confirm,Field,Modal} from './ui';
 import {pipeline} from './model';
-import {Landing,NewProjectModal} from './pages/Landing';
+import {NewProjectModal} from './pages/Landing';
+import {Home} from './pages/Home';
 import {Overview} from './pages/Overview';
 import {UrsPage} from './pages/Urs';
 import {StackPage} from './pages/Stack';
@@ -28,19 +29,18 @@ function Root(){
 
 function Shell({route}:{route:ReturnType<typeof parse>}){
   const store=useStore();const {ready,projects,project,loadError}=store;
-  // Send / and unknown project ids to the last project the user had open.
-  useEffect(()=>{if(!ready||!projects.length)return;
-    if(route.name==='home'||(route.pid&&!projects.some(p=>p.id===route.pid))){const id=recall();const p=projects.find(x=>x.id===id)||projects[0];navigate(`/p/${p.id}/overview`,true)}
-    else if(route.pid)remember(route.pid)},[ready,projects,route.name,route.pid]);
+  // / is the home page. An unknown project id falls back to the last project opened, or home.
+  useEffect(()=>{if(!ready||!route.pid)return;
+    if(!projects.some(p=>p.id===route.pid)){const p=projects.find(x=>x.id===recall());navigate(p?`/p/${p.id}/overview`:'/',true)}
+    else remember(route.pid)},[ready,projects,route.pid]);
   if(!ready)return <div className="landing" style={{placeItems:'center',display:'grid'}}><Loader2 className="spin" color="#ffb500"/></div>;
-  if(!projects.length&&route.name!=='settings')return <><Landing error={loadError}/><Toasts/></>;
-  const page=route.name==='settings'?<SettingsPage/>:!project?null:
+  const page=route.name==='home'?<Home error={loadError}/>:route.name==='settings'?<SettingsPage/>:!project?null:
     route.name==='urs'?<UrsPage/>:route.name==='stack'?<StackPage/>:route.name==='spec'?<SpecPage tab={route.tab}/>:
     route.name==='factory'?<FactoryPage/>:route.name==='decisions'?<DecisionsPage/>:route.name==='runs'?<RunsPage/>:<Overview/>;
   return <div className="shell"><Rail route={route}/><div className="main"><TopBar route={route}/>{page}</div><Toasts/></div>;
 }
 
-const PAGE_TITLES:Record<string,string>={overview:'Overview',urs:'Requirements (URS)',stack:'Tech stack',spec:'Implementation spec',factory:'Code Factory',decisions:'Decisions',runs:'Agent runs',settings:'Settings'};
+const PAGE_TITLES:Record<string,string>={home:'Home',overview:'Overview',urs:'Requirements (URS)',stack:'Tech stack',spec:'Implementation spec',factory:'Code Factory',decisions:'Decisions',runs:'Agent runs',settings:'Settings'};
 
 function Rail({route}:{route:ReturnType<typeof parse>}){
   const {projects,project,ctx,run,pending,refresh}=useStore();
@@ -55,13 +55,14 @@ function Rail({route}:{route:ReturnType<typeof parse>}){
     ['factory','Code Factory',<Code2 size={16}/>,p.factory,null]];
   const escalated=(ctx.decisions||[]).filter(d=>d.escalated&&['idea','tentative','challenged'].includes(d.status)).length;
   return <aside className="rail">
-    <Link to={base?base+'/overview':'/'} className="brand"><span className="brand-mark">S</span><span className="brand-name"><strong>stryker</strong><span>SDLC Workspace</span></span></Link>
+    <Link to="/" className="brand"><span className="brand-mark">S</span><span className="brand-name"><strong>stryker</strong><span>SDLC Workspace</span></span></Link>
     <div className="project-switch"><span className="rail-label">Project</span>
       <select className="project-select" aria-label="Current project" value={project?.id||''} onChange={e=>navigate(`/p/${e.target.value}/${route.name==='settings'||route.name==='home'?'overview':route.name}`)}>
         {!project&&<option value="">Select a project</option>}{projects.map(x=><option key={x.id} value={x.id}>{x.system_name}</option>)}</select>
       <div className="rail-row"><button className="rail-link" onClick={()=>setCreating(true)}><Plus size={13}/>New</button>
         {project&&<><button className="rail-link" onClick={()=>{setName(project.system_name);setRenaming(true)}}><Pencil size={12}/>Rename</button><button className="rail-link" onClick={()=>setDeleting(true)}><Trash2 size={12}/>Delete</button></>}</div></div>
-    {project&&<nav className="nav" aria-label="Workflow">
+    <nav className="nav" aria-label="Workspace"><Link to="/" className="nav-item" current={route.name==='home'}><HomeIcon size={16}/><span>Home</span><span/></Link></nav>
+    {project&&<nav className="nav" aria-label="Workflow"><span className="rail-label">{project.system_name}</span>
       <Link to={base+'/overview'} className="nav-item" current={route.name==='overview'}><LayoutDashboard size={16}/><span>Overview</span><span/></Link>
       {steps.map(([id,label,,state,badge],i)=><Link key={id} to={`${base}/${id}`} className="nav-item" current={route.name===id}>
         <span className={'step '+(state==='done'?'done':state==='current'?'active':'')}>{state==='done'?'✓':i+1}</span><span>{label}</span>{badge?<span className="nav-badge" title="Open questions">{badge}</span>:<span/>}</Link>)}
@@ -88,7 +89,7 @@ function Rail({route}:{route:ReturnType<typeof parse>}){
 function TopBar({route}:{route:ReturnType<typeof parse>}){
   const {project,health,ctx,aiReady}=useStore();
   const jobs=activeJobs(ctx);
-  return <div className="topbar"><div className="crumbs">{project&&route.name!=='settings'&&<><strong>{project.system_name}</strong><span>/</span></>}<span>{PAGE_TITLES[route.name]||'Overview'}</span></div>
+  return <div className="topbar"><div className="crumbs">{project&&route.name!=='settings'&&route.name!=='home'&&<><strong>{project.system_name}</strong><span>/</span></>}<span>{PAGE_TITLES[route.name]||'Overview'}</span></div>
     <div className="topbar-right">
       {jobs.length>0&&<span className="job-pill" title={jobs.map(j=>j.progress||j.kind).join('\n')}><Loader2 size={13} className="spin"/>{jobs.length===1?(jobs[0].progress||'Working'):`${jobs.length} agents working`}</span>}
       {health&&<Link to="/settings" className={'ai-pill'+(aiReady?' ok':'')} title={health.configuration_error||''}><i/>{aiReady?health.ai_provider:'AI not connected'}</Link>}
