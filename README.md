@@ -22,7 +22,7 @@ On first launch select **Explore a fictional project**, or **Create your first p
 
 ## Guided flow
 
-The sidebar's main line takes a project from requirements to a running app. Nothing on this path waits for an approval click: you steer by answering questions and editing in place. Signing the contract is optional.
+The sidebar's main line takes a project from requirements to a running app. Nothing on this path waits for an approval click: you steer by answering questions and editing in place. Signing the contract is optional. **Overview** always names the next step, and every page has its own address (`#/p/<project>/<page>`), so the browser's back button, a reload or a shared link return to it.
 
 1. **Functional spec.** Draft the URS as described below. **Continue to grill-down** saves and approves the spec, including a previewed AI iteration, and starts the first round. Its export menu also downloads the saved spec as `URS.md`.
 2. **Constraints.** This is the architecture spec: stack, frontend, storage, auth, deployment, compliance and coding standards, plus the **architecture diagram** (Markdown with a Mermaid flowchart, previewed as you type and downloadable as `ARCHITECTURE.md`). Grill-down does not ask about these choices, user stories respect them, and every coding agent builds within them. The recommended **Node web app** preset is applied automatically if you skip this page. That preset makes the Code Factory start from the runnable, zero-dependency scaffold in `templates/node-web`. With **Custom stack**, the factory starts from an empty repository.

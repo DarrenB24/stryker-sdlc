@@ -1,6 +1,7 @@
 import React,{useState,useEffect,useRef} from 'react';
 import {Check,ArrowRight,RefreshCw,Sparkles,Plus,Trash2,ExternalLink,Play,Square,MessageSquare,Pencil,X,Hammer,ShieldCheck,SkipForward,AlertTriangle,Download} from 'lucide-react';
 import {Markdown} from './markdown';
+import {ask} from './confirm';
 import {api,type Context,type Project,type Question,type StageDraft,type StageItem,type Constraints,type ConstraintsView} from './api';
 
 // The guided flow: functional spec (URS) -> grill-down <-> user stories <-> build, with the constraints /
@@ -38,6 +39,24 @@ export function stepDone(step:string,project:Project,ctx:Context){
  if(step==='stories')return !!stories&&stories.status==='accepted'&&!stories.stale;
  if(step==='contract')return !!ctx.contract?.current;
  return latestJob(ctx,'build')?.status==='completed';
+}
+
+/** The one thing to do next on the guided flow, so the Overview always says it (from Danny Huang's huangdan/prototype
+ * interface). The contract is optional, so it is never the next step. */
+export function NextStep({project,ctx,go}:{project:Project;ctx:Context;go:(page:string)=>void}){
+ const open=grillQuestions(ctx).filter(q=>q.status==='open').length;
+ const building=['queued','running'].includes(latestJob(ctx,'build')?.status||'');
+ const step=building?'factory':flowSteps.map(([id])=>id as string).find(id=>id!=='contract'&&!stepDone(id,project,ctx));
+ const [eyebrow,title,body,label]:[string,string,string,string]=
+  step==='sources'?['Step 1','Write and approve the functional spec','Draft the URS with AI from a prompt or your documents, then approve it to start the grill-down.','Open the functional spec']:
+  step==='constraints'?['Step 2','Settle the constraints','The stack and architecture every agent builds within. Skipping uses the recommended Node web app preset.','Set the constraints']:
+  step==='grill'?(open?['Step 3',`Answer ${open} grill-down question${open>1?'s':''}`,'Each answer becomes a binding decision. Accepting the recommended answers is one click.','Answer them']:['Step 3','Run the grill-down','Short rounds of questions pin down behaviour before anything is built.','Start the grill-down']):
+  step==='stories'?['Step 4','Write the user stories','Epics and stories with acceptance criteria, written from the spec, the constraints and your answers.','Write the stories']:
+  building?['Building','The agents are building the app','Follow each task on the Build page. The live preview shows the merged app.','Watch the build']:
+  step==='factory'?['Step 6','Build the app','Parallel coding agents build the stories into a working app you can try in the page.','Build it']:
+  ['Done','The app is built','Try it in the live preview, or change a story or the spec and build again.','Open the build'];
+ return <section className="next-step"><div><span className="eyebrow">{eyebrow}</span><h2>{title}</h2><p>{body}</p></div>
+  <button className="primary" onClick={()=>go(step||'factory')}>{label}<ArrowRight size={15}/></button></section>;
 }
 
 export function FlowStepper({project,ctx,page,go}:{project:Project;ctx:Context;page:string;go:(page:string)=>void}){
@@ -152,7 +171,7 @@ export function StoriesPage({project,ctx,prefix,busy,aiReady,act,refresh,toast,g
  const tasks=items.filter(item=>/^TASK:/.test(item.title)).length;
  const constraintsNewer=!!artifact?.created_at&&!!ctx.flow?.constraints_saved_at&&ctx.flow.constraints_saved_at>artifact.created_at;
  const generate=(text='')=>act(async()=>{
-  if(tasks&&!confirm(`These stories also hold ${tasks} implementation task${tasks>1?'s':''} from Full SDLC › Backlog. Rewriting the stories replaces them. Continue?`))return;
+  if(tasks&&!await ask('Rewrite the stories?',`These stories also hold ${tasks} implementation task${tasks>1?'s':''} from Full SDLC › Backlog. Rewriting the stories replaces them.`,'Rewrite stories',true))return;
   await api(prefix+'/stories','POST',{instruction:text});setInstruction('');await refresh();toast('Writing user stories…')});
  // Saving an edit stores a new version and accepts it in one step: the edit is the review.
  const saveItems=async(next:StageItem[],message:string)=>{if(!artifact)return;const saved=await api<{id:string}>(prefix+'/artifacts/'+artifact.id,'PUT',{base_version:artifact.version,draft:{...artifact.draft,items:next} as StageDraft});await api(prefix+'/artifacts/'+saved.id+'/decision','POST',{action:'accept'});setEditing(null);setDraft(null);await refresh();toast(message)};
