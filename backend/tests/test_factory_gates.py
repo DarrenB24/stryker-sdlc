@@ -84,6 +84,39 @@ def test_functional_review_reports_a_new_dependency_without_failing(calc_repo):
     finally:
         worktree.remove(wt)
 
+def test_editing_a_manifest_without_adding_a_dependency_passes(calc_repo):
+    repo, head = calc_repo
+    wt = worktree.create(repo, 'gate-task-3e', head)
+    try:
+        (wt.path / 'requirements.txt').write_text('# test runner\npytest>=8\n')  # a version pin, nothing new
+        (wt.path / 'package.json').write_text('{"name": "app", "scripts": {"test": "node --test"}}')
+        gate_results, raw = gates.run_gates(wt, head, _config('strict'), None, build_command=None, test_command=TEST_CMD)
+        assert gate_results['new_dependency_check'] == 'pass' and raw['added_dependencies'] == []
+    finally:
+        worktree.remove(wt)
+
+def test_a_new_dependency_blocks_where_the_constraints_promise_none(calc_repo):
+    repo, head = calc_repo
+    wt = worktree.create(repo, 'gate-task-3b', head)
+    try:
+        (wt.path / 'package.json').write_text('{"name": "app", "dependencies": {"express": "^4"}}')
+        cfg = _config('functional')
+        cfg.data['review_policy']['new_dependencies'] = 'block'
+        gate_results, raw = gates.run_gates(wt, head, cfg, None, build_command=None, test_command=TEST_CMD)
+        assert gate_results['new_dependency_check'] == 'fail' and not gates.gates_pass(gate_results)
+        [finding] = [f for f in gates.findings_from_gates(gate_results, raw) if f['kind'] == 'scope_creep']
+        assert finding['severity'] == 'blocking' and finding['observed'] == 'Adds express (package.json)'
+        assert finding['location'] == 'package.json'
+    finally:
+        worktree.remove(wt)
+
+def test_dependency_names_are_read_from_each_manifest_kind():
+    assert gates.declared_dependencies('package.json', '{"dependencies": {"a": "1"}, "devDependencies": {"b": "2"}}') == {'a', 'b'}
+    assert gates.declared_dependencies('requirements.txt', 'Flask>=3\n# note\n-r base.txt\n') == {'flask'}
+    assert gates.declared_dependencies('pyproject.toml', '[project]\ndependencies = ["httpx[http2]>=0.27"]\n') == {'httpx'}
+    assert gates.declared_dependencies('package.json', '{not json') == set()
+    assert gates.declared_dependencies('package.json', None) == set()
+
 def test_a_changed_file_that_does_not_parse_fails_the_syntax_gate(calc_repo):
     repo, head = calc_repo
     wt = worktree.create(repo, 'gate-task-5', head)

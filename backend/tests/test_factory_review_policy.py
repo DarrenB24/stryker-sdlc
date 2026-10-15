@@ -146,3 +146,19 @@ def test_a_dependent_task_starts_from_the_code_its_dependency_merged(factory_env
 def test_the_test_author_may_write_test_files_and_anything_inside_a_test_directory(path, allowed):
     from factory import test_author
     assert test_author.is_test_file(path) is allowed
+
+
+def test_the_checker_cannot_wave_a_contract_violation_through_as_advisory():
+    cfg = _config('functional')
+    assert review_policy.classify(cfg, {'kind': 'contract_violation', 'severity': 'advisory'})['severity'] == 'blocking'
+    assert review_policy.classify(cfg, {'kind': 'scope_creep', 'severity': 'advisory'})['severity'] == 'advisory'
+
+def test_a_new_dependency_blocks_when_set_to_or_under_strict_review():
+    cfg = _config('functional')
+    assert not review_policy.dependencies_block(cfg)
+    cfg.data['review_policy']['new_dependencies'] = 'block'
+    assert review_policy.dependencies_block(cfg)
+    assert review_policy.dependencies_block(_config('strict'))
+    cfg.data['review_policy']['new_dependencies'] = 'maybe'
+    with pytest.raises(ValueError):
+        review_policy.dependencies_block(cfg)

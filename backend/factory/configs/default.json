@@ -14,9 +14,10 @@
   "starting_policy": "class_a_only",
   "contract_first_status": "a dependent starts once its dependency's plan freezes the interface it builds on, and is verified only after that dependency merges (factory/scheduler.py)",
   "contract_first": true,
-  "review_policy_status": "temporary relaxation (see TODO.md) - 'functional' fails a task only on blocking findings; set 'strict' to fail on any finding",
+  "review_policy_status": "'functional' fails a task on what code or the checker marks blocking and records the rest as advisory for review before release; 'strict' fails on any finding (factory/review_policy.py). new_dependencies: 'block' or 'review' (the app sets 'block' for the zero-dependency scaffold)",
   "review_policy": {
-    "mode": "functional"
+    "mode": "functional",
+    "new_dependencies": "review"
   },
   "sandbox": {
     "mode": "worktree_path_allowlist"

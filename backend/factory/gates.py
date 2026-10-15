@@ -16,11 +16,46 @@ def _run(wt, command: str) -> tuple[str, str]:
     output = _strip_ansi(result.stdout[-8000:] + '\n' + result.stderr[-4000:])
     return status, output
 
+def declared_dependencies(manifest: str, text: str | None) -> set[str]:
+    """The dependency names a manifest's text declares; empty when there is no text or it doesn't parse."""
+    if not text:
+        return set()
+    try:
+        if manifest == 'package.json':
+            data = json.loads(text)
+            return {name for key in ('dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies')
+                    for name in (data.get(key) or {})}
+        if manifest == 'requirements.txt':
+            return {re.split(r'[<>=!~\[;@ ]', line.strip(), maxsplit=1)[0].lower() for line in text.splitlines()
+                    if line.strip() and not line.strip().startswith(('#', '-'))}
+        if manifest == 'go.mod':
+            names, block = set(), False
+            for line in text.splitlines():
+                line = line.split('//')[0].strip()
+                if line.startswith('require ('):
+                    block = True
+                elif block and line == ')':
+                    block = False
+                elif block and line or line.startswith('require '):
+                    names.add(line.removeprefix('require ').split()[0])
+            return names
+        import tomllib
+        data = tomllib.loads(text)
+        if manifest == 'pyproject.toml':
+            project = data.get('project') or {}
+            specs = list(project.get('dependencies') or []) + [d for group in (project.get('optional-dependencies') or {}).values() for d in group]
+            return {re.split(r'[<>=!~\[;@ ]', spec.strip(), maxsplit=1)[0].lower() for spec in specs if spec.strip()}
+        if manifest == 'Pipfile':
+            return {name.lower() for key in ('packages', 'dev-packages') for name in (data.get(key) or {})}
+        if manifest == 'Cargo.toml':
+            return {name for key in ('dependencies', 'dev-dependencies', 'build-dependencies') for name in (data.get(key) or {})}
+    except (ValueError, TypeError):
+        return set()
+    return set()
+
 def _changed_dependency_manifests(wt, base_commit) -> list[str]:
-    """Any new/changed dependency manifest is blocked and routed to a human
-    (build plan: 'Third-party software... any new dependency is blocked').
-    Stages the manifest paths first so a brand-new (untracked) manifest is
-    caught too, not just edits to one that already existed at base_commit.
+    """The dependency manifests the worktree changed. Stages the manifest paths first so a brand-new (untracked)
+    manifest is caught too, not just edits to one that already existed at base_commit.
     Staged one at a time: 'git add -A -- <pathspecs>' fails fatally (and
     stages nothing at all) if any single pathspec matches zero files, which
     is the normal case here — most repos don't have all of these manifests."""
@@ -29,6 +64,19 @@ def _changed_dependency_manifests(wt, base_commit) -> list[str]:
     diff = subprocess.run(['git', 'diff', '--name-only', '--cached', base_commit, '--', *DEPENDENCY_MANIFESTS],
                           cwd=wt.path, capture_output=True, text=True)
     return [line for line in diff.stdout.splitlines() if line.strip()]
+
+def added_dependencies(wt, base_commit) -> list[str]:
+    """'name (manifest)' for each third-party dependency the worktree declares that base_commit did not. Editing a
+    manifest without adding one (its scripts, its name, a version bump) adds nothing."""
+    added = []
+    for path in _changed_dependency_manifests(wt, base_commit):
+        manifest = path.rsplit('/', 1)[-1]
+        before = subprocess.run(['git', 'show', f'{base_commit}:{path}'], cwd=wt.path, capture_output=True, text=True)
+        after = wt.path / path
+        new = declared_dependencies(manifest, after.read_text() if after.is_file() else None) - declared_dependencies(
+            manifest, before.stdout if before.returncode == 0 else None)
+        added += [f'{name} ({path})' for name in sorted(new)]
+    return added
 
 def _syntax_errors(wt, base_commit) -> tuple[str, list[str]]:
     """Does every changed file at least parse? Needs no installed dependencies, so it is the
@@ -224,15 +272,9 @@ def run_gates(wt, base_commit: str, config, safety_class, build_command: str | N
 
     gates['syntax'], raw['syntax'] = _syntax_errors(wt, base_commit)
 
-    changed = _changed_dependency_manifests(wt, base_commit)
-    # Functional review: the tasks build the project from an empty repo, so its first
-    # package.json/requirements.txt is part of the job, not a dependency smuggled in.
-    # It is still reported (advisory) for a human to review before release.
-    if not changed:
-        gates['new_dependency_check'] = 'pass'
-    else:
-        gates['new_dependency_check'] = 'advisory' if review_policy.functional(config) else 'fail'
-    raw['changed_manifests'] = changed
+    raw['added_dependencies'] = added_dependencies(wt, base_commit)
+    gates['new_dependency_check'] = ('pass' if not raw['added_dependencies'] else
+                                     'fail' if review_policy.dependencies_block(config) else 'advisory')
 
     for gate_key, threshold_key in (('coverage', 'coverage_min'), ('mutation_score', 'mutation_min')):
         try:
@@ -281,9 +323,11 @@ def findings_from_gates(gates: dict, raw: dict) -> list[dict]:
             findings.append({'criterion': TESTS_CRITERION, 'observed': raw['tests'][-2000:],
                               'location': '', 'kind': 'gap'})
     if gates.get('new_dependency_check') in ('fail', 'advisory'):
+        added = raw.get('added_dependencies') or []
         findings.append({'criterion': 'No new third-party dependency without human review',
-                          'observed': ', '.join(raw['changed_manifests']),
-                          'location': ', '.join(raw['changed_manifests']), 'kind': 'scope_creep',
+                          'observed': 'Adds ' + ', '.join(added),
+                          'location': ', '.join(dict.fromkeys(a.rsplit(' (', 1)[-1].rstrip(')') for a in added)),
+                          'kind': 'scope_creep',
                           'severity': 'advisory' if gates['new_dependency_check'] == 'advisory' else 'blocking'})
     # Weakened tests go back to whoever wrote the test file: the test author, unless the caller re-routes a file
     # it did not write (task_worker.run_task).

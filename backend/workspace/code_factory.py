@@ -369,6 +369,11 @@ def run(pid: str) -> dict:
     # mergeable task can ever start, because 5 tasks can't merge while each waits on the previous being
     # certified. Certifying after every single merge keeps certification in step with the chain.
     cfg_data['limits']['cohort_size'] = 1
+    # The scaffold's constraints promise a zero-dependency app, so a task that adds a dependency fails its check and
+    # goes back to the implementer, instead of merging and only then being filed as drift (contract.file_drift). A
+    # custom stack is built from an empty repo, where declaring its dependencies is part of the job: there an added
+    # dependency is a review note, and filed as drift for triage once it merges.
+    cfg_data.setdefault('review_policy', {})['new_dependencies'] = 'block' if preset in SCAFFOLDS else 'review'
     # SDLC_FACTORY_BACKEND=claude-cli runs every role through the Claude Code CLI instead of the
     # Azure deployment (factory/provider.py's role-scoped ClaudeCLI* backends); SDLC_FACTORY_MODEL
     # picks its model (e.g. 'sonnet'), otherwise the CLI's own default.
@@ -458,41 +463,9 @@ def sync_repo_documents(root: Path, head: str, documents: dict) -> str:
 
 def _declared_dependencies(root: Path, commit: str, manifest: str) -> set[str]:
     """Dependency names a manifest declares at a commit; empty when the file is absent or unreadable."""
+    from factory.gates import declared_dependencies
     shown = subprocess.run(['git', 'show', f'{commit}:{manifest}'], cwd=root, capture_output=True, text=True)
-    if shown.returncode != 0:
-        return set()
-    body = shown.stdout
-    try:
-        if manifest == 'package.json':
-            data = json.loads(body)
-            return {name for key in ('dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies') for name in (data.get(key) or {})}
-        if manifest == 'requirements.txt':
-            return {re.split(r'[<>=!~\[;@ ]', line.strip(), maxsplit=1)[0].lower() for line in body.splitlines()
-                    if line.strip() and not line.strip().startswith(('#', '-'))}
-        if manifest == 'go.mod':
-            names, block = set(), False
-            for line in body.splitlines():
-                line = line.split('//')[0].strip()
-                if line.startswith('require ('):
-                    block = True
-                elif block and line == ')':
-                    block = False
-                elif block and line or line.startswith('require '):
-                    names.add(line.removeprefix('require ').split()[0])
-            return names
-        import tomllib
-        data = tomllib.loads(body)
-        if manifest == 'pyproject.toml':
-            project = data.get('project') or {}
-            specs = list(project.get('dependencies') or []) + [d for group in (project.get('optional-dependencies') or {}).values() for d in group]
-            return {re.split(r'[<>=!~\[;@ ]', spec.strip(), maxsplit=1)[0].lower() for spec in specs if spec.strip()}
-        if manifest == 'Pipfile':
-            return {name.lower() for key in ('packages', 'dev-packages') for name in (data.get(key) or {})}
-        if manifest == 'Cargo.toml':
-            return {name for key in ('dependencies', 'dev-dependencies', 'build-dependencies') for name in (data.get(key) or {})}
-    except (ValueError, TypeError):
-        return set()
-    return set()
+    return declared_dependencies(manifest, shown.stdout if shown.returncode == 0 else None)
 
 def added_dependencies(pid: str) -> list[dict]:
     """As built: the dependencies the merged code declares that its starting point (the scaffold, or the empty
@@ -600,7 +573,7 @@ def status(pid: str) -> dict:
         # phase: what a running task is doing (planning, building, waiting for a dependency to merge, fixing).
         tasks = [dict(r) for r in conn.execute(
             'SELECT id, backlog_text, status, retries' + (', phase' if 'phase' in columns else ", '' AS phase")
-            + ' FROM tasks ORDER BY created_at')]
+            + (', plan' if 'plan' in columns else ", NULL AS plan") + ' FROM tasks ORDER BY created_at')]
         merged = {r['task_id'] for r in conn.execute('SELECT task_id FROM merges')}
         latest = {}
         for r in conn.execute('SELECT task_id, findings FROM verdicts ORDER BY task_id, attempt'):
@@ -616,8 +589,14 @@ def status(pid: str) -> dict:
         t['blocking'] = [f"{f.get('criterion', '')}: {f.get('observed', '')}"[:300]
                          for f in findings if f.get('severity', 'blocking') == 'blocking']
         t['advisory'] = [f"{f.get('criterion', '')}: {f.get('observed', '')}"[:300]
-                         for f in findings if f.get('severity') == 'advisory']
+                         for f in findings if f.get('severity') == 'advisory'] + assumed_notes(t.pop('plan'))
     return {'started': True, 'tasks': tasks, 'repo_path': str(repo_dir(pid))}
+
+def assumed_notes(plan) -> list[str]:
+    """The details a task's frozen plan settled itself (factory/task_worker.Assumption), as review notes. Only
+    reversible, non-GxP ones get this far; the others were sent to a person as a change request instead."""
+    data = json.loads(plan) if isinstance(plan, str) and plan else plan or {}
+    return [('Assumed: ' + str(a.get('detail', '')))[:300] for a in data.get('assumptions') or [] if a.get('detail')]
 
 def list_human_items(pid: str) -> list[dict]:
     """Everything currently waiting on a person: an open change request (the

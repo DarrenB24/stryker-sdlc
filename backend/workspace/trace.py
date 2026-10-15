@@ -158,7 +158,7 @@ def run_report(pid) -> dict:
     """Per task: outcome, attempts, repair rounds, merge-time retries, agent calls, tokens and agent time; for the
     build: wall-clock time, total agent time, and how many agents worked at once on average (agent time over wall
     clock, when the CLI reported call durations), plus what needs a person: escalations, open questions, and merged
-    tasks that carry advisory findings ("Needs a look"). Tokens and time, not dollars."""
+    tasks that carry advisory findings or details their plan assumed ("Needs a look"). Tokens and time, not dollars."""
     factory = _factory(pid)
     if not factory:
         return {'started': False, 'tasks': [], 'totals': {}, 'needs_a_look': [], 'escalations': []}
@@ -169,7 +169,9 @@ def run_report(pid) -> dict:
         prompt = 'prompt' in _columns(factory, 'provenance')
         calls = [dict(r) for r in factory.execute('SELECT run_id, agent_role, token_counts, created_at'
                                                    + (', prompt' if prompt else ", '' AS prompt") + ' FROM provenance')]
-        tasks = [dict(r) for r in factory.execute('SELECT id, backlog_text, status, retries FROM tasks ORDER BY created_at')]
+        tasks = [dict(r) for r in factory.execute('SELECT id, backlog_text, status, retries'
+                                                   + (', plan' if 'plan' in _columns(factory, 'tasks') else ', NULL AS plan')
+                                                   + ' FROM tasks ORDER BY created_at')]
         merges = {r['task_id']: r['merged_at'] for r in factory.execute('SELECT task_id, merged_at FROM merges')}
         verdicts = {}
         merge_retries = {}
@@ -197,7 +199,7 @@ def run_report(pid) -> dict:
     for t in tasks:
         title = t['backlog_text'].split('\n', 1)[0]
         advisory = [f"{f.get('criterion', '')}: {f.get('observed', '')}"[:300] for f in verdicts.get(t['id'], [])
-                    if f.get('severity') == 'advisory']
+                    if f.get('severity') == 'advisory'] + code_factory.assumed_notes(t['plan'])
         outcome = 'merged' if t['id'] in merges else t['status']
         rows.append({'task': t['id'].removeprefix('mf-'), 'title': title, 'outcome': outcome, 'attempts': t['retries'],
                      'merge_retries': merge_retries.get(t['id'], 0), **per_task[t['id']]})
@@ -240,7 +242,7 @@ def report_markdown(conn, pid, r) -> str:
     for row in r['tasks']:
         lines.append(f'| {row["task"]} {row["title"]} | {row["outcome"]} | {row["attempts"]} | {row["repairs"]} | {row["merge_retries"]} | '
                      f'{row["calls"]} | {row["input_tokens"]:,} / {row["output_tokens"]:,} | {_minutes(row["agent_seconds"])} |')
-    lines += ['', '## Needs a look', '', 'Merged after passing every blocking check, with advisory notes a reviewer should read.', '']
+    lines += ['', '## Needs a look', '', 'Merged after passing every blocking check, with advisory notes and assumed details a reviewer should read.', '']
     lines += [f'- **{x["task"]} {x["title"]}:** ' + '; '.join(x['notes']) for x in r['needs_a_look']] or ['- None.']
     lines += ['', '## Waiting on a person', '']
     lines += [f'- **{x["task"]} {x["title"]}** ({x["status"].replace("_", " ")}): ' + ('; '.join(x['reason']) or 'see the Build page')

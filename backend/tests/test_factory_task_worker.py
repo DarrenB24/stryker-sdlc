@@ -180,6 +180,56 @@ def test_an_ambiguous_task_raises_a_change_request_instead_of_guessing(factory_e
     assert cr is not None and 'UR-001' in cr['reason']
 
 
+def _plan_with(assumptions):
+    return _FakeResponse(output=[], output_text='```json\n' + json.dumps({
+        'approach': 'Raise TypeError for non-numeric input', 'files_to_change': ['calc.py'],
+        'contracts': 'add(a, b) raises TypeError if a or b is not int/float.', 'assumptions': assumptions,
+        'needs_change_request': False, 'change_request_reason': ''}) + '\n```')
+
+def test_a_one_way_assumption_goes_to_a_person_even_when_the_planner_would_proceed(factory_env, calc_repo, calc_task, monkeypatch):
+    repo, head = calc_repo
+    fake_client = _fake_client({'plan': [_plan_with([
+        {'detail': 'The error message is "numbers only"', 'reversibility': 'reversible', 'gxp_impact': False},
+        {'detail': 'Rejected inputs are not logged', 'reversibility': 'one_way', 'gxp_impact': False}])]})
+    monkeypatch.setattr(ai, 'client', lambda: fake_client)
+    result = asyncio.run(task_worker.run_task(db.uid(), config.load(), calc_task, repo, head, test_command=TEST_CMD))
+    with db.connect() as conn:
+        cr = conn.execute("SELECT reason FROM change_requests WHERE task_id=?", (calc_task,)).fetchone()
+        plan = conn.execute("SELECT plan FROM tasks WHERE id=?", (calc_task,)).fetchone()['plan']
+    assert result.result == 'change_request' and not plan  # nothing is frozen until a person answers
+    assert 'Rejected inputs are not logged (one-way)' in cr['reason'] and 'numbers only' not in cr['reason']
+
+def test_a_gxp_or_unclassified_assumption_is_not_an_agents_to_make():
+    plan = task_worker.ChangePlan.model_validate({'assumptions': [
+        'Records are kept for 30 days',  # bare text: unclassified, so one-way
+        {'detail': 'Edits overwrite the audit entry', 'reversibility': 'reversible', 'gxp_impact': True},
+        {'detail': 'The list is sorted by name', 'reversibility': 'reversible'}]})
+    reason = plan.change_request()
+    assert 'Records are kept for 30 days (one-way)' in reason and 'audit entry (GxP impact)' in reason
+    assert 'sorted by name' not in reason
+    assert task_worker.ChangePlan.model_validate({'assumptions': [
+        {'detail': 'The list is sorted by name', 'reversibility': 'reversible'}]}).change_request() == ''
+
+def test_a_reversible_assumption_proceeds_and_is_recorded_for_review(factory_env, calc_repo, calc_task, monkeypatch):
+    from factory import scheduler
+    from workspace import code_factory
+    repo, head = calc_repo
+    assumed = {'detail': 'The error message is "numbers only"', 'reversibility': 'reversible', 'gxp_impact': False}
+    monkeypatch.setattr(ai, 'client', _capturing_client({
+        'plan': [_plan_with([assumed])],
+        'implementer': [_write_file_call('calc.py', GOOD_FIX), FINAL_MESSAGE],
+        'test_author': _default_test_author_turns(),
+        'checker': [_FakeResponse(output=[], output_text=NO_FINDINGS_JSON)],
+    }, {}))
+    result = asyncio.run(task_worker.run_task(db.uid(), _one_pass(), calc_task, repo, head, test_command=TEST_CMD))
+    with db.connect() as conn:
+        plan = conn.execute("SELECT plan FROM tasks WHERE id=?", (calc_task,)).fetchone()['plan']
+    assert result.result == 'pass'
+    assert json.loads(plan)['assumptions'] == [assumed]
+    assert 'Assumption: The error message is "numbers only"' in scheduler._commit_message(calc_task, config.load())
+    assert code_factory.assumed_notes(plan) == ['Assumed: The error message is "numbers only"']
+
+
 # ── Phase 3: independence ───────────────────────────────────────────────────
 
 def test_test_author_has_no_read_or_list_tools(factory_env, calc_repo):

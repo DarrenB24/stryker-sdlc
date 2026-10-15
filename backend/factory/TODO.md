@@ -12,59 +12,38 @@ committed and is in no branch, so those references can't be followed.
 `docs/factory/IMPLEMENTATION_PLAN.md` is a different plan (Darren's P0–P15:
 Docker sandbox, model proxy, MCP) and has none of those sections.
 
-## Temporary relaxation — make this strict again before trusting the output
+## Settled (Oct 15, 2026): what the planner may assume, and what blocks a merge
 
-- **The task planner is currently allowed to guess.** `task_worker.py`'s
-  `PLAN_SYSTEM` originally required `needs_change_request: true` for *any*
-  ambiguity in a task's text — "do not guess your way past it." On request
-  (Sep 25, 2026), that was relaxed for now: an under-specified detail (an
-  exact schema, field, validation rule, etc.) gets a stated assumption and
-  a plan proceeds anyway, rather than stopping for a human. This was a live
-  problem, not theoretical — a real 56-task run against a real AI-generated
-  backlog came back 100% `change_request` once genuine architecture units
-  were in place, because the tasks themselves didn't specify things like a
-  DB schema.
-- **Why this matters:** the whole point of "enforce rules in code, not
-  prompts" (build plan) was that an LLM's restraint is not something to
-  rely on. This relaxation is exactly the opposite — it deliberately trades
-  away that restraint for a faster, less-blocked first pass. Every
-  assumption an implementer makes here is invisible to review unless
-  someone reads the diff/plan text; nothing routes it to a human by
-  construction anymore.
-- **To revert:** put back the original instruction — ambiguous task text
-  gets `needs_change_request: true`, not a guess — once there's an actual
-  need for that rigor (e.g. real safety-classified units, or QA asking for
-  it). `test_an_ambiguous_task_raises_a_change_request_instead_of_guessing`
-  (`tests/test_factory_task_worker.py`) still passes either way — it mocks
-  the model's reply directly, so it only proves the code correctly handles
-  a `needs_change_request: true` response, not that the model is likely to
-  send one. That test is not a substitute for reverting the prompt.
+These were two temporary relaxations (Sep 25 and Oct 1). Both were loosened because a strict rule blocked
+everything: a 56-task run came back 100% `change_request` because no task specified a DB schema, and checker nitpicks
+escalated every task. Since then the guided flow (grill-down, stories, constraints, the signed contract), frozen plans
+and repair rounds have taken over most of what the strict rules were for. So each rule is now enforced in code at the
+line the rest of the app already uses, and is no longer marked temporary.
 
-- **The checker only fails a task on blocking findings.** `configs/default.json`
-  → `review_policy.mode: "functional"` (Oct 1, 2026, on request: tasks kept
-  failing over nitpicks and nothing merged). Before this, *any* finding of any
-  kind failed a task, and a live checker almost always returns at least one
-  (missing error middleware, an accessibility note, "also exported a constant").
-  Three retries later the task escalated, and every task depending on it waited
-  forever. `review_policy.py` now gives each finding a severity:
-  - Always blocking: build/test failures, the new `syntax` gate (changed
-    `.py`/`.json`, and `.js` when `node` is on PATH, must parse), and writes
-    outside a task's write scope.
-  - Checker findings: blocking only when the code wouldn't run or a behavior the
-    task explicitly asks for is missing or wrong. Everything else is advisory.
-    If the model omits a severity, `gap`/`contract_violation` block and the
-    other kinds don't.
-  - A new dependency manifest is advisory, not a failure. The tasks build the
-    project from an empty repo, so its first `package.json` is part of the job.
-    This is a real loosening of "any new dependency is blocked": it still has
-    to be reviewed by a human before release (it's in each verdict's findings).
-  - The integration checker follows the same rule, so an advisory finding no
-    longer pauses merges or spawns a fix task.
-  Advisory findings are saved with the verdict, shown in the Code Factory panel,
-  and not fed back to retries. **To revert:** set `review_policy.mode` to
-  `"strict"` (also the behavior when `review_policy` is absent).
-  `scripts/factory_cereal2.py --mode strict|functional` shows both side by side
-  offline.
+- **The planner states its assumptions; code decides which may proceed.** `task_worker.ChangePlan.assumptions` lists
+  each detail the planner settled itself, classified like the decision register and `contract.autonomy()`:
+  `reversibility` (`reversible` | `one_way`) and `gxp_impact`. `ChangePlan.change_request()` lets a reversible, non-GxP
+  assumption proceed, and turns any other into a change request even when the planner set
+  `needs_change_request: false`. An unclassified assumption (bare text, or no `reversibility`) counts as one-way. The
+  change request goes to the Contract page like any other (`contract.file_factory_items`, then triage). The assumptions
+  that proceed are frozen with the plan, written into the merged commit as `Assumption:` trailers, and listed as
+  "Assumed: …" on the Build page and in RUN-REPORT.md's "Needs a look". The planner still classifies its own
+  assumptions, so a one-way choice it calls reversible gets through. That is the remaining gap, but it is now on the
+  record in the commit and the report instead of invisible. Tests: `test_a_one_way_assumption_goes_to_a_person_…`,
+  `test_a_gxp_or_unclassified_assumption_…`, `test_a_reversible_assumption_proceeds_and_is_recorded_for_review`.
+- **Functional review is the policy, with code deciding severity wherever it can** (`review_policy.py`). Deterministic
+  gates set their own severity. A missing acceptance criterion blocks and an untested one is advisory (`checker.py`). A
+  `contract_violation` always blocks, whatever severity the checker gave it. Otherwise the checker's severity applies.
+  Advisory findings go to the Build page and "Needs a look" for review before release. They are not fed to retries.
+  `"strict"` (also the behavior when `review_policy` is absent) still fails a task on any finding;
+  `scripts/factory_cereal2.py --mode strict|functional` compares the two offline.
+- **The dependency gate checks dependencies, not manifest edits.** `gates.added_dependencies()` compares the declared
+  names (`gates.declared_dependencies`, shared with the post-merge drift check) with the task's base, so a version bump
+  or a `scripts` entry no longer shows up as a new dependency. `review_policy.new_dependencies` is `"block"` on the
+  zero-dependency Node scaffold: an added dependency fails the check and goes back to the implementer in a repair round.
+  It is `"review"` on a custom stack, where declaring dependencies is part of building from an empty repo: there an
+  added dependency is advisory, and `contract.file_drift` files it for triage once it merges and a contract is signed.
+  Strict mode blocks either way.
 
 ## Fixed: dependent tasks started from the empty repo
 

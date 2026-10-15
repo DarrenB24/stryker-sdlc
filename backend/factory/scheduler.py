@@ -38,13 +38,16 @@ def _try_acquire_locks(conn, task_id: str, unit_ids: list) -> bool:
 def _commit_message(task_id: str, config) -> str:
     """The merged commit's message: the subject other code reads ('factory: <task>', see
     workspace/code_factory.added_dependencies), the task's title, and provenance trailers, so `git log` and `git blame`
-    lead from a line of code back to the task, its attempt, its requirements and the model that wrote it."""
+    lead from a line of code back to the task, its attempt, its requirements and the model that wrote it, and to
+    each detail the planner assumed (task_worker.Assumption) where the task left it open."""
     with db.connect() as conn:
-        row = conn.execute('SELECT backlog_text, req_ids, retries FROM tasks WHERE id=?', (task_id,)).fetchone()
+        row = conn.execute('SELECT backlog_text, req_ids, retries, plan FROM tasks WHERE id=?', (task_id,)).fetchone()
     implementer = config.role('implementer')
     trailers = [f'Task: {task_id}', f'Attempt: {row["retries"]}',
                 f'Requirements: {", ".join(db.decode(row["req_ids"]) or []) or "-"}',
                 f'Implementer: {implementer["provider"]}' + (f' ({implementer["model"]})' if implementer.get('model') else '')]
+    for assumption in (db.decode(row['plan']) or {}).get('assumptions') or []:
+        trailers.append('Assumption: ' + ' '.join(str(assumption.get('detail', '')).split())[:300])
     return f'factory: {task_id}\n\n{row["backlog_text"].split(chr(10), 1)[0][:200]}\n\n' + '\n'.join(trailers)
 
 def _release_locks(task_id: str):

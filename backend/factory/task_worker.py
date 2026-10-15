@@ -1,15 +1,46 @@
 import asyncio, re, shlex, shutil, subprocess
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from . import (db, worktree, tools, agent, jsonreply, review_policy, test_author as test_author_module,
                checker as checker_module, gates as gates_module, verdict as verdict_module)
+
+class Assumption(BaseModel):
+    """A detail the task left open that the planner settled itself. Classified the way the decision register and
+    the signed contract's autonomy are (workspace/ontology.py, workspace/contract.autonomy): an agent may make a
+    reversible, non-GxP choice on its own; anything else is the user's. Unclassified counts as one-way."""
+    detail: str
+    reversibility: str = 'one_way'  # reversible | one_way
+    gxp_impact: bool = False
+
+    def agents_may_decide(self) -> bool:
+        return self.reversibility == 'reversible' and not self.gxp_impact
 
 class ChangePlan(BaseModel):
     approach: str = ''
     files_to_change: list[str] = Field(default_factory=list)
     contracts: str = ''
     test_command: str = ''
+    assumptions: list[Assumption] = Field(default_factory=list)
     needs_change_request: bool = False
     change_request_reason: str = ''
+
+    @field_validator('assumptions', mode='before')
+    @classmethod
+    def _bare_text_is_unclassified(cls, value):
+        return [{'detail': a} if isinstance(a, str) else a for a in value or []]
+
+    def change_request(self) -> str:
+        """Why this plan has to go to a person before any code is written, or '' when it can proceed. The rule is
+        enforced here, not left to the planner's restraint: an assumption only an agent may make proceeds, and one
+        it may not (one-way, GxP, or unclassified) becomes a change request even when the planner didn't raise one."""
+        for_user = [a for a in self.assumptions if not a.agents_may_decide()]
+        if not self.needs_change_request and not for_user:
+            return ''
+        reasons = [self.change_request_reason.strip()] if self.change_request_reason.strip() else []
+        if for_user:
+            reasons.append("The task leaves open details that are not an agent's to settle: " + '; '.join(
+                a.detail + (' (one-way)' if a.reversibility != 'reversible' else '') + (' (GxP impact)' if a.gxp_impact else '')
+                for a in for_user))
+        return ' '.join(reasons)
 
 class DependencyBlocked(RuntimeError):
     """A task that started against a dependency's frozen interface can't finish: the dependency can no longer merge
@@ -58,12 +89,23 @@ PLAN_SYSTEM = (
     "no network), for example Node's built-in runner `node --test <test files>` or "
     "`python3 -m unittest <module>`. Leave it empty only when the task has no executable behavior "
     "(documentation, configuration only). "
-    "If the task under-specifies a detail, resolve it here in the contract and proceed; do not stop for "
-    "every ambiguity. Reserve needs_change_request for a genuine "
-    "structural conflict: the task needs a file outside the allowed globs, or it flatly contradicts "
-    "the stated architecture — quote the specific conflicting text in change_request_reason. "
+    "ASSUMPTIONS: when the task, its acceptance criteria, the project context, the binding decisions and any "
+    "human answer leave a detail open, settle it yourself in the contract and list it in assumptions, each "
+    "with its reversibility. 'reversible' is a choice later work can change without losing data or breaking "
+    "a promise to a user: names, the shape of this task's own data and endpoints, message wording, layout, "
+    "an internal default. 'one_way' is one that can't be cleanly undone or that a user requirement or story "
+    "would have to state: deleting or retaining records, who may see or change what, behaviour a user relies "
+    "on that the stories don't describe, a format or interface outside this application. Set gxp_impact "
+    "when the detail touches patient safety, product quality or data integrity (audit trail, electronic "
+    "records, signatures). List only what you decided, not what the inputs already settle. A reversible "
+    "assumption proceeds and is recorded for review; a one_way or gxp_impact one sends the task to a person "
+    "before any code is written, so classify honestly rather than to get past it. "
+    "Set needs_change_request for a structural conflict: the task needs a file outside the allowed globs, "
+    "or it contradicts the stated architecture or the signed contract — quote the conflicting text in "
+    "change_request_reason. "
     'Reply with ONLY a fenced ```json code block containing '
     '{"approach": "...", "files_to_change": ["..."], "contracts": "...", "test_command": "...", '
+    '"assumptions": [{"detail": "...", "reversibility": "reversible", "gxp_impact": false}], '
     '"needs_change_request": false, "change_request_reason": ""}.'
 )
 
@@ -310,12 +352,13 @@ async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: st
     if plan is None:
         _set_phase(task_id, 'Planning')
         plan = await _propose_change_plan(run_id, config, row, unit_rows, impl_wt, prior_findings, dependencies)
-        if plan.needs_change_request:
+        reason = plan.change_request()
+        if reason:
             with db.connect() as conn:
                 conn.execute(
                     'INSERT INTO change_requests(id, task_id, reason, quoted_source_text, status, created_at) '
                     'VALUES(?,?,?,?,?,?)',
-                    (db.uid(), task_id, plan.change_request_reason, row['backlog_text'], 'open', db.now()))
+                    (db.uid(), task_id, reason, row['backlog_text'], 'open', db.now()))
                 conn.execute("UPDATE tasks SET status='change_request', phase='', updated_at=? WHERE id=?", (db.now(), task_id))
             worktree.remove(impl_wt)
             return verdict_module.Verdict(task_id=task_id, attempt=attempt, result='change_request')
