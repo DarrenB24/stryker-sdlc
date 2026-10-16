@@ -7,7 +7,7 @@ A persistent, single-user requirements workbench with guided discovery, evidence
 Prerequisites: Node.js 22.12+ (Node 24 is tested), pnpm, Python 3.12+, and LibreOffice. On this machine the project virtual environment, node dependencies, LibreOffice and diagram browser are installed.
 
 ```sh
-pnpm setup
+pnpm run setup      # `pnpm setup` is a built-in pnpm command, so `run` is needed
 claude auth login   # once, if `claude auth status` does not say "loggedIn": true
 pnpm dev
 ```
@@ -33,7 +33,7 @@ With no Azure settings in `.env`, the AI and the Code Factory run on your own Cl
 
 Without a working AI provider (a signed-in Claude CLI or complete Azure OpenAI configuration), all manual editing, document upload, question capture, baseline review and export functions remain available. The fictional demonstration is deterministic sample data, not a substitute for a live AI response. Nothing silently switches to fake AI responses.
 
-On first launch select **Explore a fictional project**, or **Create your first project**. All demonstration identities and content are fictional; formal approver names remain empty.
+On first launch the **How to use** page walks through every stage of the pipeline in order; it stays in the sidebar. Select **Explore a fictional project**, or **Create your first project**. Every drafting box offers **Try an example** prompts, and an empty box sends the stage's default example (see `frontend/src/prompts.tsx`). To try the whole flow without a live AI, run `pnpm demo` and open http://127.0.0.1:5180. All demonstration identities and content are fictional; formal approver names remain empty.
 
 ## Guided flow
 

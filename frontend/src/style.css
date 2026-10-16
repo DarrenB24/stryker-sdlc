@@ -449,3 +449,53 @@ input[type=checkbox]{accent-color:#171717}
 .code-factory-change textarea{flex:1;min-width:0;resize:vertical;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:white}
 .code-factory-change button{flex:none}
 @media (max-width:720px){.code-factory-change>div{flex-direction:column;align-items:stretch}}
+
+
+/* How to use tab: sidebar entry and the start-to-finish guide page. */
+.guide-nav{width:100%;justify-content:flex-start;gap:11px;padding:9px 10px;margin:0 0 6px;font-size:12px;font-weight:600;background:#fffbe6;border:1px dashed #e4bd00;border-radius:7px;color:#171717}
+.guide-nav.active{background:#fff4be;border-style:solid;border-color:#f1c400;box-shadow:inset 4px 0 0 #171717}
+.guide-page{display:grid;gap:14px;max-width:920px;padding-top:24px}
+.guide-page .eyebrow{display:inline-flex;align-items:center;gap:6px}
+.guide-hero h1{margin:6px 0 8px;font-size:24px}
+.guide-hero>p{max-width:680px;margin:0 0 16px}
+.guide-flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:#9a9b95}
+.guide-flow button{gap:6px;padding:5px 10px;font-size:11px;border-radius:20px;background:#fff}
+.guide-flow button span{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#efefeb;font-size:10px}
+.guide-flow button.complete{background:#e8f1e4;border-color:#c5dcbd;color:#355f2f}
+.guide-flow button.next{background:#fff4be;border-color:#f1c400;font-weight:700}
+.guide-next{display:flex;align-items:center;gap:12px;margin-top:16px;padding:12px 14px;background:#fffbe6;border:1px solid #f1d661;border-radius:8px}
+.guide-next>span{flex:1}
+.guide-next .actions{margin:0}
+.guide-legend h2,.guide-tips h2{margin:0 0 12px;font-size:16px}
+.guide-legend dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px 22px;margin:0}
+.guide-legend dl>div{display:flex;gap:10px;align-items:flex-start}
+.guide-legend dt{display:grid;place-items:center;flex-shrink:0;width:26px;height:26px;border-radius:6px;background:#f4f4f1}
+.guide-legend dd{margin:0;font-size:12px;line-height:1.5;color:#595a56}
+.guide-section-title{margin:12px 0 0;font-size:15px}
+.guide-step{scroll-margin-top:80px}
+.guide-step header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.guide-step header h2{margin:2px 0 0;font-size:17px}
+.guide-step header .badge{margin-left:auto}
+.guide-step-number{display:grid;place-items:center;flex-shrink:0;width:32px;height:32px;border-radius:50%;background:#171717;color:#fff;font-weight:700}
+.guide-step.complete .guide-step-number{background:#e8f1e4;color:#355f2f}
+.guide-step.next{border-color:#f1c400;box-shadow:inset 4px 0 0 #f4c500,0 3px 12px #11111108}
+.guide-step>p{margin:12px 0 8px}
+.guide-step ol{margin:0;padding-left:20px;display:grid;gap:6px;line-height:1.5}
+.guide-step ol svg{vertical-align:-2px}
+.guide-step footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.guide-step footer small{display:inline-flex;align-items:center;gap:6px;color:#6f706c}
+.guide-step footer .actions{margin:0}
+.guide-tips ul{margin:0;padding-left:20px;display:grid;gap:6px;line-height:1.5}
+@media(max-width:700px){.guide-nav{width:auto;margin:8px 0 0}.guide-next{flex-wrap:wrap}}
+
+/* Example prompt chips and the AI-off explanation under prompt boxes. */
+.prompt-examples{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0 4px}
+.prompt-examples>span{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#777871;margin-right:2px}
+.prompt-examples button{padding:4px 10px;font-size:11px;border-radius:20px;background:#fffbe6;border-color:#f1d661}
+.prompt-examples button:hover{background:#fff4be}
+.ai-off-hint{display:block;margin:4px 0;font-size:11px;line-height:1.5;color:#654f00}
+.ai-off-hint .text-button{display:inline;padding:0;font-size:inherit;text-decoration:underline}
+.ai-off-hint code{font-size:10px;background:#f4f4f1;padding:1px 4px;border-radius:3px}
+.popover-hint,.stage-assistant-popover>.prompt-examples{margin-left:14px;margin-right:14px}
+.draft-chat-compose .prompt-examples button,.draft-studio .prompt-examples button{margin:0;min-width:0}
+.draft-chat-compose .ai-off-hint .text-button{margin:0;min-width:0}
