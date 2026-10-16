@@ -7,12 +7,12 @@
     "dev": "node scripts/dev.mjs",
     "dev:claude": "node scripts/dev.mjs --claude",
     "dev:azure": "node scripts/dev.mjs --azure",
-    "check:claude": ".venv/bin/python scripts/check_claude.py",
+    "check:claude": "node scripts/py.mjs scripts/check_claude.py",
     "build": "tsc -p frontend/tsconfig.json && vite build --config frontend/vite.config.ts",
-    "test": ".venv/bin/python -m pytest backend/tests -q",
+    "test": "node scripts/py.mjs -m pytest backend/tests -q",
     "test:e2e": "node scripts/e2e.mjs",
     "test:e2e:flow": "node scripts/e2e-flow.mjs",
-    "types": ".venv/bin/python scripts/schema.py && openapi-typescript data/openapi.json -o frontend/src/schema.d.ts",
+    "types": "node scripts/py.mjs scripts/schema.py && openapi-typescript data/openapi.json -o frontend/src/schema.d.ts",
     "setup": "bash scripts/setup.sh"
   },
   "dependencies": {

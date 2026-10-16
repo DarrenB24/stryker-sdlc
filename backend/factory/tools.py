@@ -22,7 +22,7 @@ def build_tools(wt: Worktree, writable: bool = True) -> dict:
 
     def list_files(path: str = '.') -> str:
         root = wt.resolve(path)
-        files = [str(f.relative_to(wt.path.resolve())) for f in root.rglob('*')
+        files = [f.relative_to(wt.path.resolve()).as_posix() for f in root.rglob('*')
                  if f.is_file() and '.git' not in f.parts]
         return '\n'.join(sorted(files)[:500])
 

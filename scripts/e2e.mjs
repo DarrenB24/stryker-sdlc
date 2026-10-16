@@ -4,17 +4,18 @@
 // a clarification answer and refinement -> design -> backlog epics/stories/tasks -> implementation tasks ->
 // QA, documentation, support handoff -> a parallel delivery run -> JSON export. The Code Factory and
 // Word/PDF export are not covered: they need a real model and LibreOffice.
+import {python} from './py.mjs';
 import {spawn} from 'node:child_process';
 import {mkdir,mkdtemp} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {delimiter,join} from 'node:path';
 import puppeteer from 'puppeteer';
 import {port,browserExecutable} from './e2e-env.mjs';
 
 const apiPort=await port(8021,'SDLC_E2E_API_PORT'),webPort=await port(5190,'SDLC_E2E_WEB_PORT');
 const dataDir=await mkdtemp(join(tmpdir(),'sdlc-e2e-'));
 const env={...process.env,SDLC_FIXTURE_AI:'1',SDLC_DATA_DIR:dataDir,SDLC_API_PORT:apiPort,SDLC_WEB_PORT:webPort,
-  PYTHONPATH:['backend',process.env.PYTHONPATH].filter(Boolean).join(':'),
+  PYTHONPATH:['backend',process.env.PYTHONPATH].filter(Boolean).join(delimiter),
   AZURE_OPENAI_ENDPOINT:'https://fixture.invalid',AZURE_OPENAI_API_KEY:'fixture-only',AZURE_OPENAI_GPT_MODEL:'fixture',FIXTURE_DELAY:'0'};
 const children=[];
 function start(command,args){const child=spawn(command,args,{env,stdio:['ignore','pipe','pipe']});children.push(child);child.stderr.on('data',chunk=>{if(/Traceback|Error/.test(chunk))process.stderr.write(chunk)});return child;}
@@ -58,9 +59,9 @@ const errors=[];
 // A screenshot of each stage, kept with the run's data so a failure (or a demo dry run) can be reviewed.
 const shot=async name=>{await mkdir(join(dataDir,'screens'),{recursive:true});await page.screenshot({path:join(dataDir,'screens',name+'.png'),fullPage:true})};
 
-start('.venv/bin/python',['-m','uvicorn','workspace.api:app','--host','127.0.0.1','--port',apiPort,'--no-access-log']);
-start('.venv/bin/python',['scripts/fixture_worker.py']);
-start('node',['node_modules/vite/bin/vite.js','--config','frontend/vite.config.ts']);
+start(python,['-m','uvicorn','workspace.api:app','--host','127.0.0.1','--port',apiPort,'--no-access-log']);
+start(python,['scripts/fixture_worker.py']);
+start(process.execPath,['node_modules/vite/bin/vite.js','--config','frontend/vite.config.ts']);
 let browser;
 try{
   await waitFor(API+'/health');

@@ -14,6 +14,21 @@ pnpm dev
 
 Open http://127.0.0.1:5173. The command starts Vite, FastAPI on port 8000, and one background worker. Stop them together with Ctrl-C. Both servers bind only to 127.0.0.1. The app itself has no account or sign-in.
 
+### Windows
+
+`pnpm setup` is a bash script, so on Windows set up by hand once (in PowerShell or cmd), then use the same `pnpm` commands:
+
+```bat
+py -3.12 -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.lock
+.venv\Scripts\python -m pip install --no-deps -e .
+pnpm install --frozen-lockfile
+copy .env.example .env
+pnpm dev
+```
+
+The scripts find `.venv\Scripts\python.exe` themselves (`scripts/py.mjs`), and the worker's single-instance lock uses `msvcrt` instead of `fcntl`. Claude Code's sandbox runs on macOS and Linux only, so on Windows the coder's test command keeps its allowlist and deny rules but runs unsandboxed. The Windows setup comes from Danny Huang's `huangdan/prototype`; it has not been run on Windows on this branch yet.
+
 With no Azure settings in `.env`, the AI and the Code Factory run on your own Claude login through the Claude Code CLI, so no API keys are needed (see [Running on your Claude login](#running-on-your-claude-login)). To use Azure OpenAI instead, add its endpoint, API key and deployment names to `.env`.
 
 Without a working AI provider (a signed-in Claude CLI or complete Azure OpenAI configuration), all manual editing, document upload, question capture, baseline review and export functions remain available. The fictional demonstration is deterministic sample data, not a substitute for a live AI response. Nothing silently switches to fake AI responses.
@@ -43,7 +58,9 @@ The sidebar's main line takes a project from requirements to a running app. Noth
    - **Merge failures retry:** when a task's tests fail together with work merged meanwhile, it goes back as a failed attempt with that output, starting from the latest merged code. Every merged commit carries `Task:`, `Attempt:`, `Requirements:` and `Implementer:` trailers.
    - **Traceability and run report:** the Build page downloads `TRACE.md` and `trace.csv`, which trace each requirement through its story and task to the merged commit, the tests it added and the checker's verdict, listing the gaps. `RUN-REPORT.md` gives each task's attempts, repair rounds, agent calls and tokens. It also shows how long the build took and how many agents worked at once on average, and lists the merged tasks with advisory notes under **Needs a look**.
 
-   **Live preview** starts the merged app in the page; you can also open it in a new tab or in VS Code. **Run again** reuses the plan. **Re-plan & rebuild** plans again from the current stories, starting from a fresh scaffold; the previous run is kept beside it.
+   - **Request a change:** once something has merged, describe a change on the Build page. It is recorded as your decision and built into the existing app as one more task, with tests, without planning everything again; a later story rewrite or re-plan keeps it because it is a binding decision.
+
+   **Live preview** starts the merged app in the page; you can also open it in a new tab or in VS Code. Stopping it stops everything it started, and a preview still running after the workspace restarted is found again and shown. **Run again** reuses the plan. **Re-plan & rebuild** plans again from the current stories, starting from a fresh scaffold; the previous run is kept beside it.
 
 The full controlled SDLC (Technical spec, Design, Backlog, Implementation tasks, QA, Documentation, Support handoff, Decisions and Agent runs) stays available under **Full SDLC** in the sidebar.
 

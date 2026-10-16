@@ -441,3 +441,11 @@ input[type=checkbox]{accent-color:#171717}
 .code-factory-findings.blocking summary{color:#b42318}
 .code-factory-findings ul{margin:6px 0 2px;padding-left:18px;display:grid;gap:4px;overflow-wrap:anywhere}
 .code-factory-findings pre{margin:6px 0 2px;padding:8px 10px;max-height:260px;overflow:auto;white-space:pre-wrap;background:var(--soft);border-radius:6px;font-size:11.5px}
+/* Build page: a change to the built app (code_factory.request_change) */
+.code-factory-change{display:grid;gap:8px;margin:0 0 14px;padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
+.code-factory-change label{display:grid;gap:2px}
+.code-factory-change label small{color:var(--muted);font-size:12px}
+.code-factory-change>div{display:flex;gap:10px;align-items:flex-start}
+.code-factory-change textarea{flex:1;min-width:0;resize:vertical;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:white}
+.code-factory-change button{flex:none}
+@media (max-width:720px){.code-factory-change>div{flex-direction:column;align-items:stretch}}

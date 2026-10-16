@@ -57,7 +57,7 @@ def matrix(conn, pid) -> dict:
     factory = _factory(pid)
     if factory:
         try:
-            tasks = {r['id']: dict(r) for r in factory.execute('SELECT id, status, retries FROM tasks')}
+            tasks = {r['id']: dict(r) for r in factory.execute('SELECT id, status, retries, req_ids, backlog_text FROM tasks ORDER BY created_at')}
             merged = {r['task_id']: r['merge_commit'] for r in factory.execute('SELECT task_id, merge_commit FROM merges')}
             for r in factory.execute("SELECT task_id, result, findings FROM verdicts WHERE kind='task' ORDER BY created_at, rowid"):
                 verdicts[r['task_id']] = (r['result'], json.loads(r['findings'] or '[]'))
@@ -102,6 +102,18 @@ def matrix(conn, pid) -> dict:
                              'commit': commit[:12],
                              'tests': [f for f in _changed_files(root, commit) if is_test_file(f)] if commit else [],
                              'checker': result, 'untested': untested})
+    # A change requested after the build or a fix for drift from the contract is a task of its own, traced to the
+    # decision it carries (code_factory.request_change) rather than to a story.
+    for factory_id, state in tasks.items():
+        if factory_id.startswith('mf-'):
+            continue
+        result, findings = verdicts.get(factory_id, ('', []))
+        commit = merged.get(factory_id, '')
+        rows.append({'requirement': (json.loads(state['req_ids'] or '[]') or [''])[0], 'requirement_text': '',
+                     'story': '', 'story_title': state['backlog_text'].split('\n', 1)[0], 'task': factory_id,
+                     'status': 'merged' if commit else state['status'], 'commit': commit[:12],
+                     'tests': [f for f in _changed_files(root, commit) if is_test_file(f)] if commit else [],
+                     'checker': result, 'untested': [f['criterion'] for f in findings if f.get('kind') == 'untested']})
     for factory_id, state in tasks.items():
         if factory_id not in merged and state['status'] not in ('cancelled',):
             gaps.append(('task_not_merged', factory_id.removeprefix('mf-'), state['status']))

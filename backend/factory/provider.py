@@ -1,4 +1,4 @@
-import asyncio, json, os, re, shutil
+import asyncio, json, os, re, shutil, sys
 from pathlib import Path
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -147,6 +147,13 @@ SHELL_SETTINGS = {
         'Read(~/.config/gh/**)', 'Read(**/.env)', 'Read(**/.env.*)']},
 }
 
+def shell_settings(platform: str = sys.platform) -> dict:
+    """SHELL_SETTINGS for this machine. Claude Code's sandbox runs on macOS and Linux only, so on Windows the shell
+    keeps the allowlist and the deny rules but runs unsandboxed."""
+    if platform == 'win32':
+        return {'permissions': SHELL_SETTINGS['permissions']}
+    return SHELL_SETTINGS
+
 _LIMIT_WORDS = ('rate limit', 'usage limit', 'session limit', 'weekly limit', 'limit reached', 'hit your limit', 'overloaded')
 _NETWORK_WORDS = ("can't reach the api", 'enotfound', 'econnrefused', 'econnreset', 'etimedout', 'connection error',
                   'network error', 'fetch failed')
@@ -265,7 +272,7 @@ class ClaudeCLIBackend(DelegatingBackend):
             # checked part by part by the CLI, so nothing else rides along. They run in the sandbox.
             tools = ','.join(t for t in (tools, 'Bash') if t)
             allowed = ['--allowedTools', *(rule for c in self.commands for rule in (f'Bash({c})', f'Bash({c} *)')),
-                       '--settings', json.dumps(SHELL_SETTINGS)]
+                       '--settings', json.dumps(shell_settings())]
         if tools:
             prompt = ['--append-system-prompt', self.system, '--exclude-dynamic-system-prompt-sections']
         else:

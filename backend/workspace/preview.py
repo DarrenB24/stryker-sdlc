@@ -1,10 +1,17 @@
 """Runs the Code Factory's merged app locally so the Build page can show it working.
 
-One process per project, owned by the API process, bound to 127.0.0.1 on a free port. Starting it
-again restarts it on the latest merged code. The app is generated code from the project's own
-factory run, so this has the same trust level as "Open in VS Code" followed by `npm start`.
+One process per project, bound to 127.0.0.1 on a free port. Starting it again restarts it on the latest
+merged code. The app is generated code from the project's own factory run, so this has the same trust
+level as "Open in VS Code" followed by `npm start`.
+
+The preview runs in its own process group, and stopping it stops the whole group: `npm start` runs the
+server as a child of npm, which used to keep running, holding its port, after npm was stopped. Each
+preview is recorded in preview.json beside the factory data, so one still running after the workspace
+restarted (a crash, a killed terminal) is adopted again, shown on the Build page and stoppable there,
+instead of running unseen. It is adopted only when its process start time matches the record, so a
+process that later reused the id is never touched; on Windows, without `ps`, nothing is adopted.
 """
-import atexit, json, os, shutil, socket, subprocess, sys, threading, time
+import atexit, json, os, shutil, signal, socket, subprocess, sys, threading, time
 from pathlib import Path
 from . import code_factory
 
@@ -70,15 +77,68 @@ def _wait_until_listening(port: int, process: subprocess.Popen, seconds: float =
     return False
 
 
+def _record_path(pid: str) -> Path:
+    return code_factory.factory_data_dir(pid) / 'preview.json'
+
+
+def _process_started(process_id: int) -> str:
+    """When a process started, as `ps` reports it ('' when it isn't running, or on Windows): with the id, what
+    identifies the preview's process across a workspace restart."""
+    if sys.platform == 'win32':
+        return ''
+    try:
+        return subprocess.run(['ps', '-o', 'lstart=', '-p', str(process_id)], capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ''
+
+
+class _Adopted:
+    """A preview an earlier workspace process started, found running again after a restart."""
+    def __init__(self, process_id: int, started: str):
+        self.pid, self.started, self.returncode = process_id, started, None
+
+    def poll(self):
+        if self.returncode is None and _process_started(self.pid) != self.started:
+            self.returncode = 0
+        return self.returncode
+
+
+def _adopt(pid: str) -> dict | None:
+    try:
+        record = json.loads(_record_path(pid).read_text())
+    except (OSError, ValueError):
+        return None
+    started = record.get('started') or ''
+    if not started or _process_started(int(record['pid'])) != started:
+        _record_path(pid).unlink(missing_ok=True)
+        return None
+    return {'process': _Adopted(int(record['pid']), started), 'port': record['port'], 'started_at': record['started_at'],
+            'synced': record.get('synced', False)}
+
+
+def _signal_group(process, sig) -> None:
+    """The preview and everything it started (start_new_session made it the leader of its own group)."""
+    if sys.platform == 'win32':
+        subprocess.run(['taskkill', '/PID', str(process.pid), '/T', '/F'], capture_output=True)
+        return
+    try:
+        os.killpg(process.pid, sig)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
 def stop(pid: str) -> dict:
     with _lock:
         entry = _running.pop(pid, None)
+    entry = entry or _adopt(pid)
     if entry and entry['process'].poll() is None:
-        entry['process'].terminate()
-        try:
-            entry['process'].wait(5)
-        except subprocess.TimeoutExpired:
-            entry['process'].kill()
+        _signal_group(entry['process'], signal.SIGTERM)
+        end = time.time() + 5
+        while time.time() < end and entry['process'].poll() is None:
+            time.sleep(.1)
+        if entry['process'].poll() is None:
+            _signal_group(entry['process'], signal.SIGKILL if sys.platform != 'win32' else signal.SIGTERM)
+    _record_path(pid).unlink(missing_ok=True)
     return {'running': False}
 
 
@@ -94,9 +154,13 @@ def start(pid: str) -> dict:
     log_path.parent.mkdir(parents=True, exist_ok=True)
     log = open(log_path, 'w')
     env = {**os.environ, 'PORT': str(port), 'HOST': '127.0.0.1', 'NODE_ENV': 'development'}
-    process = subprocess.Popen(command, cwd=root, stdout=log, stderr=subprocess.STDOUT, env=env, start_new_session=True)
+    group = {'creationflags': subprocess.CREATE_NEW_PROCESS_GROUP} if sys.platform == 'win32' else {'start_new_session': True}
+    process = subprocess.Popen(command, cwd=root, stdout=log, stderr=subprocess.STDOUT, env=env, **group)
+    entry = {'process': process, 'port': port, 'started_at': time.time(), 'synced': sync.get('synced', False)}
     with _lock:
-        _running[pid] = {'process': process, 'port': port, 'started_at': time.time(), 'synced': sync.get('synced', False)}
+        _running[pid] = entry
+    _record_path(pid).write_text(json.dumps({'pid': process.pid, 'port': port, 'started_at': entry['started_at'],
+                                             'synced': entry['synced'], 'started': _process_started(process.pid)}))
     if not _wait_until_listening(port, process):
         stop(pid)
         raise RuntimeError('The app did not start. Output:\n' + (_tail(pid) or '(no output)'))
@@ -107,10 +171,15 @@ def status(pid: str) -> dict:
     with _lock:
         entry = _running.get(pid)
     if not entry:
-        return {'running': False, 'url': '', 'log': _tail(pid)}
+        entry = _adopt(pid)
+        if not entry:
+            return {'running': False, 'url': '', 'log': _tail(pid)}
+        with _lock:
+            entry = _running.setdefault(pid, entry)
     if entry['process'].poll() is not None:
         with _lock:
             _running.pop(pid, None)
+        _record_path(pid).unlink(missing_ok=True)
         return {'running': False, 'url': '', 'exited': entry['process'].returncode, 'log': _tail(pid)}
     return {'running': True, 'url': f"http://127.0.0.1:{entry['port']}/", 'port': entry['port'],
             'started_at': entry['started_at'], 'log': _tail(pid)}

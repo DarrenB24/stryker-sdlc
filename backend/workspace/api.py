@@ -357,6 +357,13 @@ def code_factory_start(pid: str):
             raise ValueError(code_factory.NOT_READY)
         return {'id': db.enqueue(c, pid, 'code_factory', {'pid': pid}, dedup_key=f'code-factory:{pid}')}
 
+@app.post('/api/projects/{pid}/code-factory/changes')
+def code_factory_change(pid:str,value:ChangeRequestInput):
+    """A change to the built app, built in as one more factory task (code_factory.request_change)."""
+    with db.connect() as c:
+        db.project(c,pid)
+        return code_factory.request_change(c,pid,value.request)
+
 @app.post('/api/projects/{pid}/code-factory/tasks/{task_id}/retry')
 def code_factory_retry_task(pid: str, task_id: str):
     with db.connect() as c:

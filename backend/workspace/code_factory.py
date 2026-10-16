@@ -531,10 +531,7 @@ def add_fix_task(pid: str, title: str, instruction: str) -> str:
     path = factory_data_dir(pid) / 'factory.sqlite3'
     if not path.exists() or not (root / '.git').exists():
         raise LookupError('The code factory has not built this project yet.')
-    entries = subprocess.run(['git', 'ls-tree', '--name-only', 'factory-integration' if subprocess.run(
-        ['git', 'rev-parse', '--verify', '--quiet', 'factory-integration'], cwd=root, capture_output=True).returncode == 0 else 'HEAD'],
-        cwd=root, capture_output=True, text=True).stdout.split()
-    globs = [name + '/**' if (root / name).is_dir() else name for name in entries if name not in ('docs', '.gitignore')] + ['.gitignore']
+    globs = _repo_globs(root)
     task_id = 'drift-' + workspace_db.uid()[:8]
     unit_id = 'drift:' + task_id
     stamp = workspace_db.now()
@@ -550,6 +547,68 @@ def add_fix_task(pid: str, title: str, instruction: str) -> str:
     finally:
         conn.close()
     return task_id
+
+def _repo_globs(root: Path) -> list[str]:
+    """Every top-level entry of the merged code except the contract documents under docs/."""
+    entries = subprocess.run(['git', 'ls-tree', '--name-only', 'factory-integration' if subprocess.run(
+        ['git', 'rev-parse', '--verify', '--quiet', 'factory-integration'], cwd=root, capture_output=True).returncode == 0 else 'HEAD'],
+        cwd=root, capture_output=True, text=True).stdout.split()
+    return [name + '/**' if (root / name).is_dir() else name for name in entries if name not in ('docs', '.gitignore')] + ['.gitignore']
+
+# On the Node scaffold a change may touch any feature's route, UI module and tests, never the shared infrastructure.
+SCAFFOLD_FEATURE_GLOBS = ['routes/**', 'public/features/**', 'tests/**']
+CHANGE_UNIT = 'change:app'
+
+def request_change(conn, pid: str, request: str) -> dict:
+    """A change to the built app, in the user's words, built into it as one more factory task instead of planning and
+    building everything again (Re-plan & rebuild starts over from a fresh scaffold). It is the user's decision, so it is
+    recorded in the decision register first: the stories, the build plan and every agent read binding decisions, so a
+    later story rewrite or re-plan keeps the change. Every change task shares one unit, so two changes never edit the
+    same files at the same time. Writes the factory database directly, as add_fix_task does; the factory job that runs
+    next, or the one already running, picks the task up."""
+    from . import ontology, flow
+    request = request.strip()
+    if len(request) < 8:
+        raise ValueError('Describe the change in a sentence: what should the app do differently?')
+    root = repo_dir(pid)
+    path = factory_data_dir(pid) / 'factory.sqlite3'
+    if not path.exists() or not (root / '.git').exists():
+        raise LookupError('Build the app first: a change is built into the code the factory has merged.')
+    title = ' '.join(request.split('\n', 1)[0].split())[:90]
+    words = '_'.join(re.findall(r'[a-z0-9]+', title.lower())[:6]) or 'change'
+    decision = ontology.create(conn, pid, {
+        'key': ontology.normalize_key(f'scope.change_{words}_{workspace_db.uid()[:4]}', 'scope'), 'concern': 'scope',
+        'question': 'Change requested after the build', 'statement': request, 'authority': 'user', 'impact': 'medium',
+        'rationale': 'Requested on the Build page after the app was built.'}, 'user', 'decided')
+    c = flow.constraints_of(workspace_db.project(conn, pid))
+    scaffold = bool(c and c.preset == 'node-web' and (root / 'server.js').exists())
+    globs = SCAFFOLD_FEATURE_GLOBS if scaffold else _repo_globs(root)
+    task_id = 'change-' + workspace_db.uid()[:8]
+    text = (f'Change: {title}\n{request}\n\nAcceptance criteria:\n'
+            '- The app does what the change asks, and a test shows it.\n'
+            '- Everything that worked before still works: the whole test suite passes.\n\n'
+            f'This changes the app the earlier tasks built; read their code first and change it in place '
+            f'({decision["ref"]} records the change).')
+    stamp = workspace_db.now()
+    fconn = sqlite3.connect(path)
+    try:
+        with fconn:
+            fconn.execute("INSERT INTO units(id, name, description, file_globs, safety_class, status, source, created_at) "
+                          "VALUES(?,?,?,?,NULL,'pending_human_approval','change_request',?) "
+                          'ON CONFLICT(id) DO UPDATE SET file_globs=excluded.file_globs',
+                          (CHANGE_UNIT, 'Changes to the built app', 'Scope of a change requested after the build',
+                           json.dumps(globs), stamp))
+            fconn.execute("INSERT INTO tasks(id, backlog_text, req_ids, units, safety_class, status, retries, branch_base_commit, worktree, created_at, updated_at) "
+                          "VALUES(?,?,?,?,NULL,'pending',0,'','',?,?)",
+                          (task_id, text, json.dumps([decision['ref']]), json.dumps([CHANGE_UNIT]), stamp, stamp))
+    finally:
+        fconn.close()
+    from . import contract
+    job = contract._continue_factory(conn, pid)
+    # No new job: one is already queued or running, and its scheduler picks up the new pending task.
+    running = bool(job) or bool(conn.execute("SELECT 1 FROM jobs WHERE project_id=? AND dedup_key=? AND status IN ('queued','running')",
+                                             (pid, f'code-factory:{pid}')).fetchone())
+    return {'task_id': task_id, 'decision': decision['ref'], 'job_id': job, 'building': running}
 
 def answer_task(pid: str, task_id: str, answer: str) -> bool:
     """resolve_human_item for the workspace's own callers (an answer from a change proposal): writes the

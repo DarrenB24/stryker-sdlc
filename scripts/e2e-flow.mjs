@@ -1,20 +1,21 @@
 // Browser journey through the guided flow on an isolated data directory: functional spec -> continue ->
 // grill-down rounds (answered by clicking options) -> user stories (one raises a question that loops back
-// to grill-down) -> edit a story -> build -> live preview, then uses the built app inside the preview -> signs the
-// contract -> a spec gap from the code comes back and revises the constraints.
+// to grill-down) -> edit a story -> build -> live preview, then uses the built app inside the preview -> builds a change
+// into it -> signs the contract -> a spec gap from the code comes back and revises the constraints.
 // Model calls are answered by scripts/fixture_worker.py and the Code Factory's agents by
 // scripts/fixture_factory.py, so nothing leaves the machine. Needs Node.js on PATH.
+import {python} from './py.mjs';
 import {spawn} from 'node:child_process';
 import {mkdir,mkdtemp} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {delimiter,join} from 'node:path';
 import puppeteer from 'puppeteer';
 import {port,browserExecutable} from './e2e-env.mjs';
 
 const apiPort=await port(8031,'SDLC_E2E_API_PORT'),webPort=await port(5195,'SDLC_E2E_WEB_PORT');
 const dataDir=await mkdtemp(join(tmpdir(),'sdlc-e2e-flow-'));
 const env={...process.env,SDLC_FIXTURE_AI:'1',SDLC_FACTORY_BACKEND:'fixture',SDLC_DATA_DIR:dataDir,SDLC_API_PORT:apiPort,SDLC_WEB_PORT:webPort,
-  PYTHONPATH:['backend',process.env.PYTHONPATH].filter(Boolean).join(':'),
+  PYTHONPATH:['backend',process.env.PYTHONPATH].filter(Boolean).join(delimiter),
   AZURE_OPENAI_ENDPOINT:'https://fixture.invalid',AZURE_OPENAI_API_KEY:'fixture-only',AZURE_OPENAI_GPT_MODEL:'fixture',FIXTURE_DELAY:'0'};
 const children=[];
 function start(command,args){const child=spawn(command,args,{env,stdio:['ignore','pipe','pipe']});children.push(child);child.stderr.on('data',chunk=>{if(/Traceback|Error/.test(chunk))process.stderr.write(chunk)});return child}
@@ -58,9 +59,9 @@ async function answerGrill(){
   throw new Error('Grill-down did not converge');
 }
 
-start('.venv/bin/python',['-m','uvicorn','workspace.api:app','--host','127.0.0.1','--port',apiPort,'--no-access-log']);
-start('.venv/bin/python',['scripts/fixture_worker.py']);
-start('node',['node_modules/vite/bin/vite.js','--config','frontend/vite.config.ts']);
+start(python,['-m','uvicorn','workspace.api:app','--host','127.0.0.1','--port',apiPort,'--no-access-log']);
+start(python,['scripts/fixture_worker.py']);
+start(process.execPath,['node_modules/vite/bin/vite.js','--config','frontend/vite.config.ts']);
 let browser;
 try{
   await waitFor(API+'/health');
@@ -147,6 +148,18 @@ try{
   await app.waitForFunction(()=>document.body.innerText.includes('Nothing is waiting for your decision'),{timeout:10000});
   await shot('07-build-preview');
 
+  // Iterate on the built app: a change typed on the Build page is built in as one more task, without re-planning.
+  step='request a change';
+  await page.type('#change-request','Show how many requests there are, in total and by status.');
+  await click('Build this change');
+  await until('change merged',async()=>{const s=await api(`/projects/${pid}/code-factory/status`);if(s.job?.status==='failed')throw new Error('Change failed: '+s.job.error);
+    const t=s.tasks.find(x=>x.id.startsWith('change-'));return !!t?.merged&&s.job?.status==='completed'&&s.tasks.filter(x=>x.merged).length===4},120000);
+  await click('Restart on latest code');
+  await until('preview serves the change',async()=>{const p=await api(`/projects/${pid}/code-factory/preview`);if(!p.running)return false;
+    try{const r=await fetch(p.url+'api/requests-count');return r.ok&&typeof (await r.json()).total==='number'}catch{return false}},30000);
+  await waitText('4 of 4 tasks merged',10000);
+  await shot('07b-change');
+
   // Contract: sign what the flow agreed, then a spec gap from the tester that would change the stack comes back
   // as a change proposal; accepting it revises the constraints and leaves the contract out of date.
   step='contract';
@@ -169,7 +182,7 @@ try{
 
   if(errors.length)throw new Error('Browser errors: '+errors.join(' | '));
   console.log('Screenshots: '+join(dataDir,'screens'));
-  console.log('Guided flow journey passed: spec → grill-down (2 rounds + a question from the stories) → user stories (edited) → build (3 tasks merged) → live preview used end to end → contract signed → a spec gap from the code revised the constraints.');
+  console.log('Guided flow journey passed: spec → grill-down (2 rounds + a question from the stories) → user stories (edited) → build (3 tasks merged) → live preview used end to end → a change built into the app → contract signed → a spec gap from the code revised the constraints.');
 }catch(e){
   if(page)await page.screenshot({path:join(dataDir,'e2e-flow-failure.png'),fullPage:true}).catch(()=>{});
   console.error(`Guided flow journey failed at: ${step}\n${e.message}\nScreenshot: ${join(dataDir,'e2e-flow-failure.png')}`);

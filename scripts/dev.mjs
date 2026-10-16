@@ -1,11 +1,13 @@
+import {python} from './py.mjs';
+import {delimiter} from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-if (!existsSync('.venv/bin/python')) { console.error('Run pnpm setup first.'); process.exit(1); }
+if (!existsSync(python)) { console.error('Run pnpm setup first.'); process.exit(1); }
 const children=[];
-const devEnv={...process.env,PYTHONPATH:['backend',process.env.PYTHONPATH].filter(Boolean).join(':')};
+const devEnv={...process.env,PYTHONPATH:['backend',process.env.PYTHONPATH].filter(Boolean).join(delimiter)};
 // What the backend will see: .env parsed by python-dotenv exactly as workspace/__init__.py loads it (without
 // override, so this environment wins), and the Claude CLI's sign-in checked by the backend's own ai.claude_login().
-const probe=spawnSync('.venv/bin/python',['-c',`
+const probe=spawnSync(python,['-c',`
 import json,os
 from dotenv import dotenv_values
 values={k:v for k,v in dotenv_values('.env').items() if v is not None}
@@ -36,6 +38,6 @@ let stopping=false;
 function stop(code=0){if(stopping)return;stopping=true;for(const p of children)p.kill('SIGTERM');setTimeout(()=>process.exit(code),300);}
 process.on('SIGINT',()=>stop());process.on('SIGTERM',()=>stop());
 // SDLC_API_PORT / SDLC_WEB_PORT (vite.config.ts) move the app, to run a second copy with its own SDLC_DATA_DIR.
-start('.venv/bin/python',['-m','uvicorn','workspace.api:app','--host','127.0.0.1','--port',devEnv.SDLC_API_PORT||'8000','--no-access-log']);
-start('.venv/bin/python',['-m','workspace.worker']);
-start('node',['node_modules/vite/bin/vite.js','--config','frontend/vite.config.ts']);
+start(python,['-m','uvicorn','workspace.api:app','--host','127.0.0.1','--port',devEnv.SDLC_API_PORT||'8000','--no-access-log']);
+start(python,['-m','workspace.worker']);
+start(process.execPath,['node_modules/vite/bin/vite.js','--config','frontend/vite.config.ts']);

@@ -34,7 +34,7 @@ class Worktree:
         actually enforced."""
         candidate = self.resolve(relative_path)
         if self.allowed_globs:
-            rel = str(candidate.relative_to(self.path.resolve()))
+            rel = candidate.relative_to(self.path.resolve()).as_posix()  # globs use '/', on Windows too
             if not any(fnmatch.fnmatch(rel, pattern) for pattern in self.allowed_globs):
                 raise SandboxViolation(f"path is outside the assigned unit's allowlist: {relative_path}")
         return candidate

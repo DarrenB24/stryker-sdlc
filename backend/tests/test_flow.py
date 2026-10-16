@@ -352,3 +352,46 @@ def test_a_build_has_a_traceability_matrix_and_a_run_report(client, project):
     assert totals['totals']['agent_minutes'] == round(totals['totals']['calls'] * 0.5, 1)
     assert totals['totals']['parallel'] > 1  # half a minute per call, all within seconds of wall clock
     assert [t['repairs'] for t in totals['tasks']] == [0, 1, 0] and totals['totals']['repairs'] == 1
+
+
+def test_a_change_requested_after_the_build_is_built_into_the_same_app(client, project):
+    """Iterating on the built app without planning and building it all again: the change becomes a binding user
+    decision and one more factory task on top of the merged code."""
+    pid = project['id']
+    client.post(f'/api/projects/{pid}/grill', json={})
+    drain()
+    client.post(f'/api/projects/{pid}/grill/finish')
+    client.post(f'/api/projects/{pid}/stories', json={})
+    drain()
+    # Nothing is built yet, so there is nothing to change.
+    assert client.post(f'/api/projects/{pid}/code-factory/changes', json={'request': 'Show how many requests there are'}).status_code == 404
+    client.post(f'/api/projects/{pid}/build', json={})
+    drain()
+    first = subprocess.run(['git', 'rev-parse', 'factory-integration'], cwd=code_factory.repo_dir(pid), capture_output=True, text=True).stdout.strip()
+
+    r = client.post(f'/api/projects/{pid}/code-factory/changes', json={'request': 'Show how many requests there are, in total and by status.'})
+    assert r.status_code == 200, r.text
+    change = r.json()
+    assert change['task_id'].startswith('change-') and change['decision'].startswith('DEC-') and change['building']
+    decision = next(d for d in client.get(f'/api/projects/{pid}/context').json()['decisions'] if d['ref'] == change['decision'])
+    assert decision['status'] == 'decided' and decision['authority'] == 'user' and 'how many requests' in decision['statement']
+    drain()
+    status = client.get(f'/api/projects/{pid}/code-factory/status').json()
+    task = next(t for t in status['tasks'] if t['id'] == change['task_id'])
+    assert task['merged'] and task['backlog_text'].startswith('Change: Show how many requests there are'), task
+    assert sum(t['merged'] for t in status['tasks']) == 4  # the three features stayed merged; nothing was rebuilt
+    repo = code_factory.repo_dir(pid)
+    log = subprocess.run(['git', 'log', '--format=%s', f'{first}..factory-integration'], cwd=repo, capture_output=True, text=True).stdout.split('\n')
+    assert log[0] == f'factory: {change["task_id"]}' and len([l for l in log if l]) == 1  # one commit on top of the build
+    assert (repo / 'routes' / 'request_counts.js').exists() or subprocess.run(
+        ['git', 'cat-file', '-e', 'factory-integration:routes/request_counts.js'], cwd=repo).returncode == 0
+    # The change is traced to its decision, and a rebuild's planner would read it as a binding decision.
+    rows = [row for row in client.get(f'/api/projects/{pid}/trace').json()['rows'] if row.get('task') == change['task_id']]
+    assert rows and rows[0]['requirement'] == change['decision'] and rows[0]['status'] == 'merged' and rows[0]['tests']
+
+    # A change the scripted factory can't build comes back as a question rather than a guess.
+    other = client.post(f'/api/projects/{pid}/code-factory/changes', json={'request': 'Email the approver when a request is assigned.'}).json()
+    drain()
+    items = client.get(f'/api/projects/{pid}/code-factory/human-items').json()['items']
+    assert any(i['task_id'] == other['task_id'] and i['kind'] == 'change_request' for i in items)
+    assert client.post(f'/api/projects/{pid}/code-factory/changes', json={'request': 'fix'}).status_code == 409  # too short to act on

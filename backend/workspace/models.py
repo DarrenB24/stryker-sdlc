@@ -531,6 +531,11 @@ class GrillResult(Model):
     questions: list[GrillQuestion] = Field(default_factory=list)
     done: bool = False
 
+class ChangeRequestInput(Model):
+    """A change to the built app, in the user's words (code_factory.request_change)."""
+    request: str = Field(min_length=1, max_length=4000)
+
+
 class GrillInput(Model):
     restart: bool = False
 

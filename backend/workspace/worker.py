@@ -1,4 +1,4 @@
-import time, os, socket, threading, fcntl
+import time, os, socket, threading, sys
 from . import db, ai, service, changes, scheduler, orchestrator, verifiers, flow, contract
 from .models import URS
 
@@ -258,11 +258,21 @@ def recover():
         c.execute("UPDATE chat_messages SET status='failed',error='The worker stopped before this response completed. Retry from Setup & activity.' WHERE status='running'")
         for run_id in runs:orchestrator.refresh_run(c,run_id)
 
+def _lock_exclusively(file):
+    """One worker per data directory: an exclusive, non-blocking lock on worker.lock, held for the worker's life.
+    fcntl on macOS and Linux, msvcrt on Windows (which has no fcntl; the approach is from Danny Huang's shim)."""
+    if sys.platform=='win32':
+        import msvcrt
+        msvcrt.locking(file.fileno(),msvcrt.LK_NBLCK,1)
+    else:
+        import fcntl
+        fcntl.flock(file,fcntl.LOCK_EX|fcntl.LOCK_NB)
+
 def main():
     db.init();verifiers.load_plugins();scheduler.configure()
     lock=open(db.data_dir()/'worker.lock','w')
-    try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-    except BlockingIOError:raise SystemExit('A workspace worker is already running.')
+    try:_lock_exclusively(lock)
+    except (BlockingIOError,OSError):raise SystemExit('A workspace worker is already running.')
     recover()
     prefix=f'{socket.gethostname()}:{os.getpid()}'
     def heartbeat():
