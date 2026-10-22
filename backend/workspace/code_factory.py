@@ -352,9 +352,11 @@ def run(pid: str) -> dict:
         # (e.g. one task's Azure call timed out and, before the scheduler fix,
         # took the whole run down with it) - put it back to 'pending' and drop
         # its stale unit locks so it's picked up again instead of stuck forever.
+        # One a person held meanwhile stays out of the schedule instead (factory/recovery.back_to_queue).
+        from factory import recovery
         stuck = [r['id'] for r in fconn.execute("SELECT id FROM tasks WHERE status='running'")]
         for task_id in stuck:
-            fconn.execute("UPDATE tasks SET status='pending', phase='', updated_at=? WHERE id=?", (factory_db.now(), task_id))
+            recovery.back_to_queue(fconn, task_id)
             fconn.execute('DELETE FROM locks WHERE task_id=?', (task_id,))
 
     head = sync_repo_documents(root, head, documents)
@@ -657,17 +659,43 @@ def status(pid: str) -> dict:
     try:
         columns = {r['name'] for r in conn.execute('PRAGMA table_info(tasks)')}
         # phase: what a running task is doing (planning, building, waiting for a dependency to merge, fixing).
+        # The rest, for the controls: a database from before a column existed reads as its default.
+        optional = {'phase': "''", 'plan': "''", 'worktree': "''", 'hold_requested': '0', 'rerun': "''"}
         tasks = [dict(r) for r in conn.execute(
-            'SELECT id, backlog_text, status, retries' + (', phase' if 'phase' in columns else ", '' AS phase")
+            'SELECT id, backlog_text, status, retries, ' + ', '.join(c if c in columns else f'{default} AS {c}' for c, default in optional.items())
             + ' FROM tasks ORDER BY created_at')]
         merged = {r['task_id'] for r in conn.execute('SELECT task_id FROM merges')}
         latest = {}
         for r in conn.execute('SELECT task_id, findings FROM verdicts ORDER BY task_id, attempt'):
             latest[r['task_id']] = json.loads(r['findings'] or '[]')  # ascending attempt -> last wins
+        tables = {r['name'] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        provenance_columns = {r['name'] for r in conn.execute('PRAGMA table_info(provenance)')}
+        calls: dict = {}  # task -> role -> (calls, failed calls) in the task's latest attempt (task_runs, provenance)
+        if 'task_runs' in tables:
+            for r in conn.execute(
+                    'SELECT tr.task_id, p.agent_role, COUNT(*) AS n, ' + ("SUM(p.error!='')" if 'error' in provenance_columns else '0') +
+                    ' AS errors FROM task_runs tr JOIN provenance p ON p.run_id=tr.run_id WHERE tr.started_at='
+                    '(SELECT MAX(started_at) FROM task_runs WHERE task_id=tr.task_id) GROUP BY tr.task_id, p.agent_role'):
+                calls.setdefault(r['task_id'], {})[r['agent_role']] = (r['n'], r['errors'] or 0)
+        paused = _paused(conn)
     finally:
         conn.close()
+    from factory import task_worker
     for t in tasks:
         t['merged'] = t['id'] in merged
+        # Controls (hold_task, rerun_agent): a running task asked to stop at its next step, which agents can run
+        # again on their own now, and which one the next attempt runs.
+        t['holding'] = t['status'] == 'running' and bool(t.pop('hold_requested'))
+        t['reruns'] = reruns(t)
+        t['planned'] = bool(t.pop('plan'))
+        t.pop('worktree')
+        # Who works on it: the agents the current step names are working (factory/task_worker.phase_roles); one
+        # with a call in the latest attempt has done its part. A frozen plan is reused without calling the planner.
+        working = set(task_worker.phase_roles(t['phase'])) if t['status'] == 'running' and not t['merged'] else set()
+        done = calls.get(t['id'], {})
+        t['agents'] = [{'role': role, 'label': label, 'calls': done.get(role, (0, 0))[0], 'errors': done.get(role, (0, 0))[1],
+                        'state': 'working' if role in working else 'done' if role in done or (role == 'task_worker' and t['planned']) else 'idle'}
+                       for role, label in task_worker.ROLES.items()]
         # Why the latest attempt failed (blocking) and what a reviewer may still want to read
         # (advisory, never blocks - see factory/review_policy.py). Verdicts saved before
         # severity existed have none, and every finding blocked then.
@@ -676,7 +704,7 @@ def status(pid: str) -> dict:
                          for f in findings if f.get('severity', 'blocking') == 'blocking']
         t['advisory'] = [f"{f.get('criterion', '')}: {f.get('observed', '')}"[:300]
                          for f in findings if f.get('severity') == 'advisory']
-    return {'started': True, 'tasks': tasks, 'repo_path': str(repo_dir(pid))}
+    return {'started': True, 'tasks': tasks, 'repo_path': str(repo_dir(pid)), 'paused': paused}
 
 def list_human_items(pid: str) -> list[dict]:
     """Everything currently waiting on a person: an open change request (the
@@ -751,8 +779,10 @@ def retry_task(pid: str, task_id: str) -> dict:
         if row['status'] == 'pending':
             raise ValueError('This task is already queued to run.')
         conn.execute("UPDATE change_requests SET status='resolved' WHERE task_id=? AND status='open'", (task_id,))
-        # A manual retry plans the task afresh rather than reusing the frozen plan (tasks.plan).
-        conn.execute("UPDATE tasks SET status='pending', retries=0, plan='', updated_at=? WHERE id=?", (factory_db.now(), task_id))
+        # A manual retry plans the task afresh rather than reusing the frozen plan (tasks.plan), runs every agent and
+        # undoes a hold.
+        conn.execute("UPDATE tasks SET status='pending', retries=0, plan='', rerun='', hold_requested=0, updated_at=? WHERE id=?",
+                     (factory_db.now(), task_id))
         conn.execute('DELETE FROM locks WHERE task_id=?', (task_id,))
     return {'task_id': task_id, 'status': 'pending'}
 
@@ -774,9 +804,147 @@ def cancel_task(pid: str, task_id: str) -> dict:
         if row['status'] == 'merged':
             raise ValueError('This task already merged; it cannot be cancelled.')
         conn.execute("UPDATE change_requests SET status='resolved' WHERE task_id=? AND status='open'", (task_id,))
-        conn.execute("UPDATE tasks SET status='cancelled', updated_at=? WHERE id=?", (factory_db.now(), task_id))
+        conn.execute("UPDATE tasks SET status='cancelled', hold_requested=0, updated_at=? WHERE id=?", (factory_db.now(), task_id))
         conn.execute('DELETE FROM locks WHERE task_id=?', (task_id,))
     return {'task_id': task_id, 'status': 'cancelled'}
+
+# Controls on the Build page for one task and for the whole run. They write the project's factory database by path
+# (factory/db.connect), so a request never repoints FACTORY_DATA_DIR under a running factory job, and a running
+# scheduler picks the change up within seconds (factory/scheduler.POLL_SECONDS).
+
+def _factory(pid: str):
+    from factory import db as factory_db
+    path = factory_data_dir(pid) / 'factory.sqlite3'
+    if not path.exists():
+        raise LookupError('The Code Factory has not run for this project yet.')
+    factory_db.init(path)
+    return factory_db, factory_db.connect(path)
+
+def _task_row(conn, task_id: str):
+    row = conn.execute('SELECT t.*, EXISTS(SELECT 1 FROM merges m WHERE m.task_id=t.id) AS merged FROM tasks t WHERE t.id=?',
+                       (task_id,)).fetchone()
+    if not row:
+        raise LookupError('Task not found.')
+    return row
+
+# Why a task in this state can't be held, re-run or released.
+NOT_NOW = {'merged': 'This task already merged.',
+           'checked': 'This task passed its checks and is merging.',
+           'queued': 'This task passed its checks and waits for merges to resume.',
+           'change_request': 'This task waits for your answer: answer it, retry it or cancel it.',
+           'escalated': 'This task waits for you: retry it, re-run one of its agents, or cancel it.',
+           'merge_conflict': 'This task is being sent back after a merge conflict.',
+           'cancelled': 'This task was cancelled; retry it to bring it back.',
+           'held': 'This task is already held.'}
+
+def hold_task(pid: str, task_id: str) -> dict:
+    """Keep one task out of the schedule until a person releases it, without cancelling it. A queued task is held
+    at once. A running one can't be stopped in the middle of an agent's call, so it is asked to stop at its next
+    step (factory/task_worker.TaskHeld): the agent working now finishes its call, no other starts, the attempt's work
+    in progress is discarded without counting an attempt, and its frozen plan is kept. If the attempt ends first, the
+    task is held instead of going back to the queue; one that passed merges anyway, as there is nothing left to stop.
+    Its dependents wait for it (factory/graph.can_still_merge) rather than give up."""
+    factory_db, connection = _factory(pid)
+    with connection as conn:
+        row = _task_row(conn, task_id)
+        status = 'merged' if row['merged'] else row['status']
+        if status == 'running':
+            conn.execute('UPDATE tasks SET hold_requested=1, updated_at=? WHERE id=?', (factory_db.now(), task_id))
+            return {'task_id': task_id, 'status': 'running', 'holding': True}
+        if status not in ('pending', 'failed'):
+            raise ValueError(NOT_NOW.get(status, f'A task that is {status} cannot be held.'))
+        conn.execute("UPDATE tasks SET status='held', updated_at=? WHERE id=?", (factory_db.now(), task_id))
+    return {'task_id': task_id, 'status': 'held', 'holding': False}
+
+def release_task(pid: str, task_id: str) -> dict:
+    """Undo hold_task: a held task goes back to the queue and keeps its plan and retry count; for a running task
+    still on its way to its next step, the hold is called off and it carries on."""
+    factory_db, connection = _factory(pid)
+    with connection as conn:
+        row = _task_row(conn, task_id)
+        if row['status'] == 'running' and row['hold_requested']:
+            conn.execute('UPDATE tasks SET hold_requested=0, updated_at=? WHERE id=?', (factory_db.now(), task_id))
+            return {'task_id': task_id, 'status': 'running'}
+        if row['status'] != 'held':
+            raise ValueError('This task is not held.')
+        conn.execute("UPDATE tasks SET status='pending', hold_requested=0, updated_at=? WHERE id=?", (factory_db.now(), task_id))
+    return {'task_id': task_id, 'status': 'pending'}
+
+def set_paused(pid: str, paused: bool) -> dict:
+    """Pause the whole run: no task starts until it is resumed. Running tasks finish their attempt (hold one to stop
+    it sooner), and the run ends once none is left running; a task built ahead of a dependency that now can't start
+    is handed back to the queue (factory/scheduler.py). Resuming lets the queue start again; the caller starts a run
+    if none is going."""
+    factory_db, connection = _factory(pid)
+    with connection as conn:
+        conn.execute('UPDATE baseline SET run_paused=? WHERE id=1', (int(paused),))
+    return {'paused': paused}
+
+def is_paused(pid: str) -> bool:
+    path = factory_data_dir(pid) / 'factory.sqlite3'
+    if not path.exists():
+        return False
+    conn = sqlite3.connect(path)
+    try:
+        return _paused(conn)
+    finally:
+        conn.close()
+
+def _paused(conn) -> bool:
+    if 'run_paused' not in {r[1] for r in conn.execute('PRAGMA table_info(baseline)')}:
+        return False  # a database from before pausing existed
+    row = conn.execute('SELECT run_paused FROM baseline WHERE id=1').fetchone()
+    return bool(row and row[0])
+
+# The agent a person can run again on its own (rerun_agent): role -> tasks.rerun, as factory/task_worker.RERUNS
+# names it ('plan' drops the frozen plan instead).
+RERUN_MODES = {'task_worker': 'plan', 'implementer': 'code', 'test_author': 'tests', 'per_task_checker': 'check'}
+RERUNNABLE = ('pending', 'held', 'failed', 'escalated')
+
+def _has_kept_work(row) -> bool:
+    """A finished attempt left its worktree on disk, so its code and tests can be kept (a failed one always does)."""
+    return bool(row['plan'] and row['retries'] and row['worktree'] and (Path(row['worktree']) / '.git').exists())
+
+def reruns(row) -> list[str]:
+    """The agents this task can run again on their own now: only those the factory can actually do."""
+    if row['merged'] or row['status'] not in RERUNNABLE or not row['plan']:
+        return []
+    return ['task_worker'] + (['implementer', 'test_author', 'per_task_checker'] if _has_kept_work(row) else [])
+
+def rerun_agent(pid: str, task_id: str, role: str) -> dict:
+    """Run one agent of a task again, and put the task back in the queue (a held one too). The planner: the frozen
+    plan is dropped and the next attempt plans again, so the code and tests are written again for the new plan;
+    refused while a dependent is being built against the current plan, which would change under it. The
+    implementer, test author or checker: the next attempt keeps the last attempt's tests, code, or both, and only
+    that agent works on it, in repair rounds too (factory/task_worker.RERUNS). It counts as one more attempt, and the
+    retry count is kept: an escalated task that fails again comes back to you."""
+    if role not in RERUN_MODES:
+        raise ValueError(f'Unknown agent: {role}.')
+    factory_db, connection = _factory(pid)
+    with connection as conn:
+        row = _task_row(conn, task_id)
+        if role not in reruns(row):
+            status = 'merged' if row['merged'] else row['status']
+            if status == 'running':
+                raise ValueError('This task is running. Hold it first; once it has stopped, run one agent again.')
+            if status in RERUNNABLE:
+                raise ValueError('This task has not been planned yet: its first attempt runs every agent.' if not row['plan'] else
+                                 'The last attempt left no code and tests to keep (only a finished attempt does): re-plan or retry the task instead.')
+            raise ValueError(NOT_NOW.get(status, f'A task that is {status} cannot run one agent again.'))
+        mode = RERUN_MODES[role]
+        if mode == 'plan':
+            building = [r['id'] for r in conn.execute("SELECT t.id FROM deps d JOIN tasks t ON t.id=d.task_id "
+                                                      "WHERE d.depends_on_task_id=? AND t.status='running'", (task_id,))]
+            if building:
+                raise ValueError(f'{", ".join(building)} is being built against this task\'s current plan, which re-planning would '
+                                 'change under it. Hold it first, or wait for it to finish.')
+            conn.execute("UPDATE tasks SET status='pending', plan='', rerun='', hold_requested=0, updated_at=? WHERE id=?",
+                         (factory_db.now(), task_id))
+        else:
+            conn.execute("UPDATE tasks SET status='pending', rerun=?, hold_requested=0, updated_at=? WHERE id=?",
+                         (mode, factory_db.now(), task_id))
+        conn.execute('DELETE FROM locks WHERE task_id=?', (task_id,))
+    return {'task_id': task_id, 'status': 'pending', 'rerun': mode}
 
 def show_merged_code(repo_root: Path) -> dict:
     """Fast-forward the repo's own checked-out branch to the integration branch. Merges only

@@ -342,8 +342,10 @@ def _fix_drift(conn,pid,row,guidance):
     return task
 
 def _continue_factory(conn,pid):
+    """Start a factory run for a task that went back in the queue, unless one is going (it picks the task up) or the
+    user paused the run on the Build page (code_factory.set_paused)."""
     from . import code_factory
-    if not code_factory.readiness(conn,pid)['ready']:return ''
+    if not code_factory.readiness(conn,pid)['ready'] or code_factory.is_paused(pid):return ''
     try:return db.enqueue(conn,pid,'code_factory',{'pid':pid},dedup_key=f'code-factory:{pid}')
     except ValueError:return ''  # a run is already queued or running and picks the task up
 

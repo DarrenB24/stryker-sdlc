@@ -16,8 +16,10 @@ def dump(value): return json.dumps(value, ensure_ascii=False)
 def decode(value): return json.loads(value) if value else None
 
 @contextmanager
-def connect():
-    db = sqlite3.connect(data_dir() / 'factory.sqlite3', timeout=20)
+def connect(path=None):
+    """path: one project's database, for a web request (workspace/code_factory.py) that must not repoint the
+    process-wide FACTORY_DATA_DIR a running factory job relies on."""
+    db = sqlite3.connect(path or data_dir() / 'factory.sqlite3', timeout=20)
     db.row_factory = sqlite3.Row
     db.execute('PRAGMA foreign_keys=ON')
     db.execute('PRAGMA busy_timeout=20000')
@@ -29,11 +31,11 @@ def connect():
     finally:
         db.close()
 
-def init():
+def init(path=None):
     """Create the factory state store. Every component reads/writes here instead
     of keeping state in an agent's context, so any component can restart and
     resume from this store (per the build plan's Phase 0 requirement)."""
-    with connect() as db:
+    with connect(path) as db:
         db.execute('PRAGMA journal_mode=WAL')
         db.executescript('''
         CREATE TABLE IF NOT EXISTS tasks(
@@ -147,6 +149,9 @@ def init():
             db.execute("ALTER TABLE baseline ADD COLUMN pending_fix_task_id TEXT NOT NULL DEFAULT ''")
         if 'fix_attempts' not in baseline_columns:
             db.execute('ALTER TABLE baseline ADD COLUMN fix_attempts INTEGER NOT NULL DEFAULT 0')
+        # A person paused the run on the Build page: no task starts until they resume it (scheduler.run_ready_tasks).
+        if 'run_paused' not in baseline_columns:
+            db.execute('ALTER TABLE baseline ADD COLUMN run_paused INTEGER NOT NULL DEFAULT 0')
         finding_columns = {r['name'] for r in db.execute('PRAGMA table_info(findings)')}
         if 'severity' not in finding_columns:
             db.execute("ALTER TABLE findings ADD COLUMN severity TEXT NOT NULL DEFAULT 'blocking'")
@@ -165,6 +170,13 @@ def init():
         # What a running task is doing right now (planning, building, waiting for a dependency, fixing), for the UI.
         if 'phase' not in task_columns:
             db.execute("ALTER TABLE tasks ADD COLUMN phase TEXT NOT NULL DEFAULT ''")
+        # A person held the task while it ran: it stops before its next step and becomes 'held' (task_worker.TaskHeld).
+        if 'hold_requested' not in task_columns:
+            db.execute('ALTER TABLE tasks ADD COLUMN hold_requested INTEGER NOT NULL DEFAULT 0')
+        # Which one agent a person asked to run again (task_worker.RERUNS): the next attempt keeps the last attempt's
+        # code, tests or both and runs only that agent. Cleared when that attempt starts.
+        if 'rerun' not in task_columns:
+            db.execute("ALTER TABLE tasks ADD COLUMN rerun TEXT NOT NULL DEFAULT ''")
         provenance_columns = {r['name'] for r in db.execute('PRAGMA table_info(provenance)')}
         for column in ('prompt', 'system_hash', 'result', 'error'):
             if column not in provenance_columns:

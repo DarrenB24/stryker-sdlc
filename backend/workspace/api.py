@@ -386,6 +386,47 @@ def code_factory_cancel_task(pid: str, task_id: str):
         contract.closed_on_build(c, pid, task_id, 'cancel')
     return result
 
+@app.post('/api/projects/{pid}/code-factory/tasks/{task_id}/hold')
+def code_factory_hold_task(pid: str, task_id: str):
+    with db.connect() as c:
+        db.project(c, pid)
+    return code_factory.hold_task(pid, task_id)
+
+@app.post('/api/projects/{pid}/code-factory/tasks/{task_id}/release')
+def code_factory_release_task(pid: str, task_id: str):
+    with db.connect() as c:
+        db.project(c, pid)
+    result = code_factory.release_task(pid, task_id)
+    if result['status'] == 'pending':
+        with db.connect() as c:
+            contract._continue_factory(c, pid)
+    return result
+
+@app.post('/api/projects/{pid}/code-factory/tasks/{task_id}/agents/{role}/rerun')
+def code_factory_rerun_agent(pid: str, task_id: str, role: str):
+    """Run one agent of the task again (code_factory.rerun_agent); role is its factory role, e.g. test_author."""
+    with db.connect() as c:
+        db.project(c, pid)
+    result = code_factory.rerun_agent(pid, task_id, role)
+    with db.connect() as c:
+        contract._continue_factory(c, pid)
+    return result
+
+@app.post('/api/projects/{pid}/code-factory/pause')
+def code_factory_pause(pid: str):
+    with db.connect() as c:
+        db.project(c, pid)
+    return code_factory.set_paused(pid, True)
+
+@app.post('/api/projects/{pid}/code-factory/resume')
+def code_factory_resume(pid: str):
+    with db.connect() as c:
+        db.project(c, pid)
+    result = code_factory.set_paused(pid, False)
+    with db.connect() as c:
+        contract._continue_factory(c, pid)
+    return result
+
 @app.get('/api/projects/{pid}/code-factory/human-items')
 def code_factory_human_items(pid: str):
     with db.connect() as c:

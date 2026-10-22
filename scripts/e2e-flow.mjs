@@ -1,7 +1,7 @@
 // Browser journey through the guided flow on an isolated data directory: functional spec -> continue ->
 // grill-down rounds (answered by clicking options) -> user stories (one raises a question that loops back
 // to grill-down) -> edit a story -> build -> live preview, then uses the built app inside the preview -> builds a change
-// into it -> signs the contract -> a spec gap from the code comes back and revises the constraints.
+// into it (paused, held and released on the way) -> signs the contract -> a spec gap from the code comes back and revises the constraints.
 // Model calls are answered by scripts/fixture_worker.py and the Code Factory's agents by
 // scripts/fixture_factory.py, so nothing leaves the machine. Needs Node.js on PATH.
 import {python} from './py.mjs';
@@ -149,9 +149,22 @@ try{
   await shot('07-build-preview');
 
   // Iterate on the built app: a change typed on the Build page is built in as one more task, without re-planning.
+  // The run is paused first, so the change waits in the queue: it is held and released there, and builds on Resume.
+  step='pause the build';
+  await click('Pause');
+  await waitText('Paused: no task starts');
   step='request a change';
   await page.type('#change-request','Show how many requests there are, in total and by status.');
   await click('Build this change');
+  step='hold the queued change';
+  const hold='button[aria-label^="Hold Change:"]',release='button[aria-label^="Release Change:"]';
+  await page.waitForSelector(hold,{timeout:20000});await page.click(hold);
+  await waitText('Held: it will not start until you release it');
+  await shot('07a-held');
+  step='release and resume';
+  await page.click(release);
+  await page.waitForSelector(hold,{timeout:20000});
+  await click('Resume');
   await until('change merged',async()=>{const s=await api(`/projects/${pid}/code-factory/status`);if(s.job?.status==='failed')throw new Error('Change failed: '+s.job.error);
     const t=s.tasks.find(x=>x.id.startsWith('change-'));return !!t?.merged&&s.job?.status==='completed'&&s.tasks.filter(x=>x.merged).length===4},120000);
   await click('Restart on latest code');
