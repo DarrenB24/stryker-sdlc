@@ -1,0 +1,31 @@
+{
+  "description": "Drives the Scoops build our Code Factory made from the stryker_sdlc2-format impl spec (fixtures/scoops-reviews-darren/repo): its endpoints follow the spec's EP list; staff is the hard-coded staff@scoops.test; tags are a fixed list in code.",
+  "start": {
+    "cmd": ["node", "server.js"],
+    "env": {"PORT": "{port}", "HOST": "127.0.0.1", "DATA_FILE": "{tmp}/db.json"},
+    "ready": "GET /api/health"
+  },
+  "auth": {"cookie": "sid"},
+  "staff": {"email": "staff@scoops.test", "password": "Staff-pass-1", "displayName": "Staff", "name": "Staff"},
+  "id_field": "id",
+  "list_keys": ["flavors", "reviews", "items", "data"],
+  "fields": {"average_rating": "avgRating"},
+  "calls": {
+    "register":           {"route": "POST /api/auth/signup", "body": {"email": "{email}", "password": "{password}", "displayName": "{name}"}},
+    "login":              {"route": "POST /api/auth/signin", "body": {"email": "{email}", "password": "{password}"}},
+    "list_flavors":       {"route": "GET /api/flavors"},
+    "get_flavor":         {"route": "GET /api/flavors/{flavor_id}"},
+    "search_flavors":     {"route": "GET /api/flavors?q={query}"},
+    "filter_by_tag":      {"route": "GET /api/flavors?tags={tag}"},
+    "filter_min_rating":  {"route": "GET /api/flavors?minRating={min_rating}"},
+    "sort_by_rating":     {"route": "GET /api/flavors?sort=rating"},
+    "sort_by_popularity": {"route": "GET /api/flavors?sort=popularity"},
+    "create_flavor":      {"route": "POST /api/flavors", "body": {"name": "{name}", "description": "{description}", "tags": "{tags}"}},
+    "delete_flavor":      {"route": "DELETE /api/flavors/{flavor_id}"},
+    "list_reviews":       {"route": "GET /api/flavors/{flavor_id}"},
+    "create_review":      {"route": "POST /api/flavors/{flavor_id}/reviews", "body": {"rating": "{rating}", "text": "{text}"}},
+    "update_review":      {"route": "PATCH /api/reviews/{review_id}", "body": {"rating": "{rating}", "text": "{text}"}},
+    "delete_review":      {"route": "DELETE /api/reviews/{review_id}"},
+    "hide_review":        {"route": "POST /api/reviews/{review_id}/hide", "body": {"reason": "Breaks the guidelines"}}
+  }
+}

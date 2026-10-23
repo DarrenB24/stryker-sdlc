@@ -14,7 +14,8 @@ from .report import check, scope_hits
 
 SOURCE_SUFFIXES = {'.js', '.mjs', '.cjs', '.ts', '.py', '.html'}
 SKIP_DIRS = {'node_modules', '.git', 'data', 'worktrees'}
-ROUTE_RE = re.compile(r"""\b(?:router|app|server|api)\.(get|post|put|patch|delete)\(\s*['"`]([^'"`]+)['"`]""", re.I)
+# Server-side registrations only: a browser client's api.get('/api/...') call is not a route.
+ROUTE_RE = re.compile(r"""^(?!\s*//).*?\b(?:router|app|server)\.(get|post|put|patch|delete)\(\s*['"`]([^'"`$]+)['"`]""", re.I | re.M)
 ID_RE = re.compile(r'\b(?:TR|FR|UR|NFR|US|ST|TASK|AC|EP)-\d{3}\b')
 
 

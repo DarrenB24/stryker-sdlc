@@ -150,7 +150,7 @@
       },
       "NFR-002 rating bounded 1..5": {
         "requirement": "NFR-002",
-        "pattern": "rating[^;\\n]{0,40}(<|<=|>|>=)\\s*[15]\\b|\\b[15]\\s*(<|<=|>|>=)[^;\\n]{0,20}rating|(min|MIN)[_A-Z]*\\s*[:=]\\s*1\\b[^\\n]*\\n?[^\\n]*(max|MAX)[_A-Z]*\\s*[:=]\\s*5\\b"
+        "pattern": "rating[^;\\n]{0,40}(<|<=|>|>=)\\s*[15]\\b|\\b[15]\\s*(<|<=|>|>=)[^;\\n]{0,20}rating|(min|MIN)[_A-Z]*\\s*[:=]\\s*1\\b[^\\n]*\\n?[^\\n]*(max|MAX)[_A-Z]*\\s*[:=]\\s*5\\b|(>=?)\\s*1\\b[^\\n]{0,60}(<=?)\\s*5\\b"
       },
       "UR-004 password stored hashed and salted": {
         "requirement": "UR-004",
