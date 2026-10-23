@@ -162,6 +162,28 @@ author and checker, about 6 minutes each).
   not yet measured on a live build. `tasks.phase` shows each task's step on the
   Build page, including "waiting for … to merge".
 
+## Build page controls (Oct 22, 2026)
+
+From the team meeting: buttons that control each task and each agent in the factory.
+
+- **Hold / Release a task** (`workspace/code_factory.hold_task`). Status `held` is never scheduled, and its
+  dependents wait for it (`graph.can_still_merge`). A running task can't be stopped mid-call, so it gets
+  `tasks.hold_requested` and stops at its next step: `task_worker._set_phase` (and the scheduler's wait for a
+  dependency) raises `TaskHeld`, the attempt's worktrees are removed, no attempt is counted and the frozen plan is
+  kept. An attempt that ends first sends the task to `held` instead of back to `pending` (`recovery.back_to_queue`).
+- **Pause / Resume the run** (`baseline.run_paused`). Nothing starts while paused; running tasks finish and the run
+  ends. A requested change or a released task waits for Resume (`contract._continue_factory`). The scheduler reads
+  the database every few seconds (`scheduler.POLL_SECONDS`), so a release, retry or resume during a run starts
+  without waiting for a running task.
+- **One agent again** (`code_factory.rerun_agent`). The planner: drop `tasks.plan`. The implementer, test author or
+  checker: `tasks.rerun` makes the next attempt carry the last attempt's tests, code or both from its kept
+  worktree (`git apply --3way` onto what merged since) and only that agent writes, in repair rounds too
+  (`task_worker.RERUNS`). Offered only for a planned task whose last finished attempt is still on disk; with
+  nothing to carry the attempt runs every agent. Which agent is working comes from `tasks.phase`
+  (`task_worker.phase_roles`), and who ran in the latest attempt from `task_runs` + `provenance`.
+- **Status:** `test_factory_controls.py` (scripted agents) and the fixture flow test and browser journey cover them;
+  not yet used on a live build.
+
 ## Ported from DarrenB24/stryker_sdlc2 (Oct 9, 2026)
 
 Darren's rewrite (a separate repo) solved some of the same problems; these were brought over:

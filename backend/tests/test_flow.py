@@ -395,3 +395,53 @@ def test_a_change_requested_after_the_build_is_built_into_the_same_app(client, p
     items = client.get(f'/api/projects/{pid}/code-factory/human-items').json()['items']
     assert any(i['task_id'] == other['task_id'] and i['kind'] == 'change_request' for i in items)
     assert client.post(f'/api/projects/{pid}/code-factory/changes', json={'request': 'fix'}).status_code == 409  # too short to act on
+
+
+@needs_node
+def test_the_build_page_holds_a_task_pauses_the_run_and_lets_it_go_on(client, project, monkeypatch):
+    """The controls a person has over a running build (code_factory.hold_task, set_paused, rerun_agent), through the
+    API the Build page calls, while the fixture agents build the app."""
+    pid = project['id']
+    tasks = f'/api/projects/{pid}/code-factory/tasks'
+    from factory import provider
+    held, register = [], provider.register_backend
+    def hooked(name, backend):
+        class Hooked(backend):
+            async def run(self, cwd, task):
+                # While the first task is planned, hold the last one.
+                if self.system.startswith('You are a task worker planning') and not held:
+                    held.append(client.post(f'{tasks}/mf-TASK-003/hold').json())
+                return await super().run(cwd, task)
+        register(name, Hooked)
+    monkeypatch.setattr(provider, 'register_backend', hooked)
+    client.post(f'/api/projects/{pid}/grill', json={})
+    drain()
+    client.post(f'/api/projects/{pid}/grill/finish')
+    client.post(f'/api/projects/{pid}/stories', json={})
+    drain()
+    client.post(f'/api/projects/{pid}/build', json={})
+    drain()
+    # It had started alongside the first task, so it was asked to stop at its next step, and did, before planning.
+    assert held == [{'task_id': 'mf-TASK-003', 'status': 'running', 'holding': True}]
+    status = client.get(f'/api/projects/{pid}/code-factory/status').json()
+    assert status['job']['status'] == 'completed' and status['paused'] is False
+    by_id = {t['id']: t for t in status['tasks']}
+    assert by_id['mf-TASK-001']['merged'] and by_id['mf-TASK-002']['merged']
+    assert by_id['mf-TASK-003']['status'] == 'held' and not by_id['mf-TASK-003']['merged']
+    # Never planned, so no agent ran and none can be run again on its own; a merged task's agents all ran.
+    assert [a['state'] for a in by_id['mf-TASK-003']['agents']] == ['idle'] * 4 and by_id['mf-TASK-003']['reruns'] == []
+    assert [(a['label'], a['state']) for a in by_id['mf-TASK-001']['agents']] == [
+        ('Planner', 'done'), ('Implementer', 'done'), ('Test author', 'done'), ('Checker', 'done')]
+    assert client.post(f'{tasks}/mf-TASK-001/hold').status_code == 409
+    assert client.post(f'{tasks}/mf-TASK-001/agents/test_author/rerun').json()['detail'] == 'This task already merged.'
+
+    # Paused, a released task waits: no run starts until the run is resumed.
+    assert client.post(f'/api/projects/{pid}/code-factory/pause').json() == {'paused': True}
+    assert client.post(f'{tasks}/mf-TASK-003/release').json()['status'] == 'pending'
+    jobs = lambda: [j for j in client.get(f'/api/projects/{pid}/context').json()['jobs'] if j['kind'] in ('build', 'code_factory')]
+    assert len(jobs()) == 1
+    assert client.post(f'/api/projects/{pid}/code-factory/resume').json() == {'paused': False}
+    assert jobs()[0]['kind'] == 'code_factory' and jobs()[0]['status'] == 'queued'
+    drain()
+    status = client.get(f'/api/projects/{pid}/code-factory/status').json()
+    assert all(t['merged'] for t in status['tasks']) and status['job']['status'] == 'completed'

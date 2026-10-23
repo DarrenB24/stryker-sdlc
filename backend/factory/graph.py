@@ -62,7 +62,9 @@ def unsatisfied_deps(task_id: str, tasks: dict, edges, merged_ids: set, certifie
             if not (dep_id in tasks and (dep_id in certified_ids or (not wait_for_certification and dep_id in merged_ids)))]
 
 # A dependency in one of these states will still merge, unless it is pending behind a dependency of its own that won't.
-ACTIVE_STATUSES = {'pending', 'running', 'failed', 'checked', 'queued', 'merged'}
+# 'held': a person took it out of the schedule for now (workspace/code_factory.hold_task); it runs once released, so
+# its dependents wait for it rather than give up on it.
+ACTIVE_STATUSES = {'pending', 'held', 'running', 'failed', 'checked', 'queued', 'merged'}
 
 def can_still_merge(dep_id: str, tasks: dict, edges, merged_ids: set, certified_ids: set, config, _seen=None) -> bool:
     """False for a dependency that is escalated, cancelled, waiting on a human, stuck in a merge conflict or
@@ -70,7 +72,7 @@ def can_still_merge(dep_id: str, tasks: dict, edges, merged_ids: set, certified_
     task = tasks.get(dep_id)
     if not task or task['status'] not in ACTIVE_STATUSES:
         return False
-    if task['status'] != 'pending':
+    if task['status'] not in ('pending', 'held'):
         return True
     seen = (_seen or set()) | {dep_id}
     return all(d not in seen and can_still_merge(d, tasks, edges, merged_ids, certified_ids, config, seen)

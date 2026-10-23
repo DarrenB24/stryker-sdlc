@@ -2,6 +2,8 @@ import asyncio, subprocess, sys
 from pathlib import Path
 from . import db, graph, task_worker, merge_queue, integration, recovery, provider, verdict as verdict_module
 
+POLL_SECONDS = 5  # how soon a task released, retried or resumed on the Build page starts while others run
+
 def _load_state(conn):
     """One snapshot of everything readiness needs."""
     rows = conn.execute('SELECT id, status, units, safety_class, created_at, plan FROM tasks').fetchall()
@@ -73,6 +75,15 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
     cancelled, a merge conflict), or every running task is parked and nothing
     else can run, the parked task is handed back to pending without counting
     an attempt, and waits for its dependency the ordinary way.
+
+    Controls on the Build page (workspace/code_factory.py): while the run is
+    paused (baseline.run_paused) no task starts; running ones finish, and the
+    call returns once nothing runs. A task a person holds stops at its next
+    step (task_worker.TaskHeld) and is set to 'held', which is never
+    scheduled; a hold that arrives as an attempt ends sends the task to 'held'
+    wherever it would have gone back to 'pending'. The loop looks at the
+    database every few seconds, so a task released, retried or resumed
+    meanwhile starts without waiting for a running one to finish.
     """
     max_parallel = max_parallel or config.limit('max_parallel')
     contract_first = bool(config.data.get('contract_first'))
@@ -116,13 +127,16 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
             waiting.add(task_id)
             wake.set()
             try:
-                while state == 'waiting':
+                while state == 'waiting' and not task_worker.hold_requested(task_id):
                     async with progress:
                         try:
                             await asyncio.wait_for(progress.wait(), 5)
                         except asyncio.TimeoutError:
                             pass
                     state = deps_state(task_id)
+                if task_worker.hold_requested(task_id):
+                    # Held on the Build page while parked: it stops here, before it is verified (task_worker.TaskHeld).
+                    raise task_worker.TaskHeld(f'{task_id}: held while it waited for its dependencies')
                 if state == 'ready':
                     slot = asyncio.get_running_loop().create_future()
                     resumable.append((task_id, slot))
@@ -227,7 +241,14 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
                 # pending, no attempt counted; it runs once the dependency merges after all.
                 handed_back.add(task_id)
                 with db.connect() as conn:
-                    conn.execute("UPDATE tasks SET status='pending', phase='', updated_at=? WHERE id=?", (db.now(), task_id))
+                    recovery.back_to_queue(conn, task_id)
+                return None
+            except task_worker.TaskHeld:
+                # A person held it on the Build page: it stopped before its next step, and stays out of the
+                # schedule, with no attempt counted, until they release it.
+                with db.connect() as conn:
+                    conn.execute("UPDATE tasks SET status='held', phase='', hold_requested=0, updated_at=? WHERE id=?",
+                                 (db.now(), task_id))
                 return None
             except provider.UsageLimitReached as exc:
                 # The Claude plan's limit stopped the agents before they did the work: wait for it to reset
@@ -237,7 +258,7 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
                 print(f'{task_id}: {exc}; waiting {round(wait)}s for it to reset', file=sys.stderr)
                 await asyncio.sleep(wait)
                 with db.connect() as conn:
-                    conn.execute("UPDATE tasks SET status='pending', updated_at=? WHERE id=?", (db.now(), task_id))
+                    recovery.back_to_queue(conn, task_id)
                 return None
             except Exception as exc:
                 # An exception here (e.g. an Azure call exceeding its client timeout) must
@@ -312,8 +333,10 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
                 if not slot.done():
                     slot.set_result(True)
                 active += 1
-            ready = graph.ready_tasks(tasks, edges, merged_ids, certified_ids, set(running), config,
-                                      contract_first=contract_first, no_contract_first=handed_back)
+            # Paused on the Build page: nothing new starts. Parked tasks above still resume, as they already started.
+            paused = conn.execute('SELECT run_paused FROM baseline WHERE id=1').fetchone()['run_paused']
+            ready = set() if paused else graph.ready_tasks(tasks, edges, merged_ids, certified_ids, set(running), config,
+                                                           contract_first=contract_first, no_contract_first=handed_back)
             launchable = []
             for task_id in _prioritize(ready, edges, tasks):
                 if active + len(launchable) >= max_parallel:
@@ -341,7 +364,7 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
             await notify_progress()
 
         woken = asyncio.ensure_future(wake.wait())
-        done, _ = await asyncio.wait([*running.values(), woken], return_when=asyncio.FIRST_COMPLETED)
+        done, _ = await asyncio.wait([*running.values(), woken], timeout=POLL_SECONDS, return_when=asyncio.FIRST_COMPLETED)
         woken.cancel()
         for task_id in list(running):
             if running[task_id].done():

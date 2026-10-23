@@ -205,6 +205,12 @@ input[type=checkbox]{accent-color:#171717}
 .code-factory-tasks>li.green{border-color:#cfe7c8;background:#f3f9f1}
 .code-factory-tasks>li.amber{border-color:#f1dd8a;background:#fffbe9}
 .code-factory-tasks>li.red{border-color:#eec3bb;background:#fdf3f1}
+/* Each task's agents and the controls over them (factory-controls.tsx). */
+.factory-agents{margin-top:6px}.factory-agent-chips{display:flex;flex-wrap:wrap;gap:4px 6px}
+.factory-agent{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border:1px solid var(--line);border-radius:99px;background:#fff;font-size:11px;color:#8a8b85}
+.factory-agent .dot{width:6px!important;height:6px!important}.factory-agent.done{color:#4b7441;border-color:#cfe7c8}.factory-agent.working{color:#654f00;border-color:#f1dd8a;background:#fff8d9;font-weight:600}
+.factory-reruns ul{list-style:none;padding-left:0}.factory-reruns li{display:flex;align-items:baseline;gap:10px;font-size:12px;line-height:1.5}.factory-reruns li button{flex:none;min-width:128px}
+@media (max-width:720px){.factory-reruns li{flex-direction:column;gap:4px}}
 .human-items-modal{width:min(560px,100%)}
 .human-item{border:1px solid var(--line);border-radius:9px;padding:14px 16px;margin:14px 0}
 .human-item header{display:flex;align-items:center;gap:10px;margin-bottom:8px}

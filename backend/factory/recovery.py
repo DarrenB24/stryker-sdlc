@@ -10,8 +10,19 @@ def apply_retry_or_escalate(conn, task_id: str, config):
     """
     row = conn.execute('SELECT retries FROM tasks WHERE id=?', (task_id,)).fetchone()
     max_retries = config.limit('max_retries')
-    status = 'pending' if row['retries'] < max_retries and not repeated_failure(conn, task_id) else 'escalated'
-    conn.execute("UPDATE tasks SET status=?, updated_at=? WHERE id=?", (status, db.now(), task_id))
+    if row['retries'] < max_retries and not repeated_failure(conn, task_id):
+        return back_to_queue(conn, task_id)
+    # Escalated: it waits for a person anyway, so a hold asked for meanwhile has nothing left to do.
+    conn.execute("UPDATE tasks SET status='escalated', hold_requested=0, updated_at=? WHERE id=?", (db.now(), task_id))
+    return 'escalated'
+
+def back_to_queue(conn, task_id: str) -> str:
+    """An attempt that ended without a verdict that keeps it out (a failed check under the retry cap, a dependency
+    that stopped, a usage limit) puts the task back to 'pending' - or to 'held' when a person held it on the Build
+    page while the attempt ran (tasks.hold_requested): it then stays out of the schedule until they release it."""
+    row = conn.execute('SELECT hold_requested FROM tasks WHERE id=?', (task_id,)).fetchone()
+    status = 'held' if row and row['hold_requested'] else 'pending'
+    conn.execute("UPDATE tasks SET status=?, phase='', hold_requested=0, updated_at=? WHERE id=?", (status, db.now(), task_id))
     return status
 
 def repeated_failure(conn, task_id: str) -> bool:
