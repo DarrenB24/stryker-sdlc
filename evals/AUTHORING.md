@@ -1,0 +1,208 @@
+# Adding a rubric and an adapter for a new URS
+
+An evaluation needs two hand-written files:
+
+- **A rubric** (`evals/golden/<sample>.json`) says what a URS demands. Write it once per URS. It must not depend on
+  any one build: no route names and no field names.
+- **An adapter** (`evals/adapters/<build>.json`) says how one build exposes those demands: which route and body each
+  scenario action uses, how a session is held, who is staff. Write one per build you want to run the black-box
+  scenarios against. Without an adapter, every check except B7 still runs.
+
+Start from `golden/scoops-reviews.json` and `adapters/scoops-reviews-example.json`. Copy them, rename them, then work
+through the steps below. Budget about an hour for a rubric and ten minutes for an adapter.
+
+## 1. The rubric
+
+```json
+{
+  "sample": "calibration-tracker",
+  "description": "One line on which URS this scores.",
+  "requirements": { ... },
+  "out_of_scope": { ... },
+  "spec": {"shotgun_fraction": 0.75},
+  "code": {"capabilities": { ... }, "anchors": { ... }},
+  "probe": {"users": { ... }, "scenarios": [ ... ]}
+}
+```
+
+`sample` names the report folder (`evals/out/<sample>/`) and is shown in the Evals tab.
+
+### 1a. `requirements`: facets (chunk A, check A2)
+
+For every UR and NFR, break the requirement into **facets**: the separate things a spec has to say for that
+requirement to be fully specified. Each facet is a case-insensitive Python regex. It is matched against the title,
+description, acceptance criteria, expected result and rationale of the spec items that cite that requirement.
+
+```json
+"UR-003": {"facets": {
+  "search by name":           "\\bsearch",
+  "filter by tag":            "filter[^.]{0,60}\\btags?\\b|\\btags?\\b[^.]{0,60}filter",
+  "filter by minimum rating": "\\bmin(imum)?[ _-]?(average[ _-]?)?rating",
+  "sort by popularity":       "popular"}}
+```
+
+How to choose facets:
+
+- **One facet per noun or verb in the requirement that a build could get wrong or leave out.** "search, filter by
+  tag and minimum rating, and sort by rating or popularity" becomes five facets, not one.
+- **Always cover the numbers.** Every limit, range or time in a requirement or its measurable criteria
+  (`2000` characters, `1-5` stars, `2 seconds`) gets its own facet. These are the facets most often lost.
+- **Phrase a negative as what the spec must say**, e.g. "a hidden review no longer appears" becomes
+  `(no longer|not|never) (appear|shown|visible|returned|listed)|hidden from|exclud`.
+- **Accept the obvious synonyms** (`regist|sign[ -]?up|create (an )?account`), but keep the pattern narrow enough
+  that an unrelated sentence won't match it. Bound the gap between two words with `[^.]{0,60}` so the match stays
+  inside one sentence.
+- In JSON, double every backslash: `\\b`, `\\s`, `\\d`.
+- The requirement IDs must match the URS. The report lists any rubric ID that isn't in the URS under
+  `rubric_requirements_not_in_urs`.
+
+### 1b. `out_of_scope` (A7 and B6)
+
+Take these from the URS's "Out of scope" text. Each one maps a term to a regex. Watch for words with an in-scope
+meaning: "order" also matches "sort order", so the scoops rubric matches `place an order` / `order total` instead.
+
+```json
+"out_of_scope": {"payment": "\\bpay(ment|ments|ing)?\\b", "cart": "\\bcarts?\\b"}
+```
+
+### 1c. `spec.shotgun_fraction` (A5)
+
+An item that cites at least this fraction of the URs is flagged as a blanket trace. Leave it at 0.75 unless the URS
+has very few URs.
+
+### 1d. `code.capabilities` (B4)
+
+These are the routes a build must have. Each one is a regex over the route table, whose entries look like
+`"POST /api/flavors"` and `"GET /api/flavors/:id"`. Write the regex to accept the reasonable REST shapes, not one
+build's shape:
+
+```json
+"UR-004 create account": {"requirement": "UR-004",
+  "route": "^POST /api/(auth/)?(register|signup|sign-up|users|accounts|members)/?$"}
+```
+
+Path parameters can appear as `:id` or `{id}`, so match `(:\\w+|\\{\\w+\\})`. To see the route table a build
+produced, run with `--static-only` and look at `routes` under check B4 in `report.json`.
+
+The route table only reads registrations of the form `router|app|server|api.<method>('<path>'`. A build that
+registers routes another way, such as decorators in a Python build, needs `ROUTE_RE` in `code_checks.py` extended.
+
+### 1e. `code.anchors` (B5)
+
+These are regexes that must match somewhere in non-test source. Use them for measurable obligations that leave a
+literal in the code: limits, ranges, hashing, refusal status codes.
+
+```json
+"NFR-002 review text limited to 2000 chars": {"requirement": "NFR-002", "pattern": "\\b2000\\b|\\b2_000\\b"}
+```
+
+Every capability and anchor names its `requirement`. That is how the "By requirement" table attributes it.
+
+### 1f. `probe`: black-box scenarios (B7)
+
+**Users.** Give every non-staff user the scenarios need an email, a password and a name. The staff user comes from
+the adapter, because how staff are made is a build decision. A user named `member_c` is not signed in at startup,
+so a scenario can register it.
+
+**Scenarios** run in order against one server and share any IDs they save. Each scenario names the requirement it
+proves and a list of steps:
+
+```json
+{"id": "staff hides a review and visitors no longer see it", "requirement": "UR-008", "steps": [
+  {"as": "member_b", "call": "hide_review", "vars": {"review_id": "{review_1}"}, "expect": "4xx"},
+  {"as": "staff",    "call": "hide_review", "vars": {"review_id": "{review_1}"}, "expect": "2xx"},
+  {"as": "visitor",  "call": "list_reviews", "vars": {"flavor_id": "{flavor_1}"}, "expect": "2xx",
+   "check": {"excludes": "{review_1}"}}]}
+```
+
+| Step field | Meaning |
+|---|---|
+| `as` | `visitor` (no session), `staff`, or a user from `probe.users` |
+| `call` | An abstract action name. The adapter maps it to a route. Pick names that describe intent (`create_review`, not `post_reviews`). |
+| `vars` | Values for the adapter's route and body placeholders. `"{flavor_1}"` reads a saved value; `"{member_a.email}"` reads a user field; `"user": "member_c"` merges that user's fields in. A value that is exactly one placeholder keeps its type (numbers, lists). The built-in `{text_2001}` is a 2001-character string. |
+| `expect` | `"2xx"`, `"4xx"`, or an exact status such as `404` |
+| `save` | `{"flavor_1": "id"}` stores that field from the response (also found inside a one-level envelope such as `{"flavor": {...}}`) |
+| `check` | Any of the following: `contains` / `excludes` (an ID in the response list); `first` (the first ID in the list); `item` + `has_fields`; `field` + `equals`; `error_message: true` (a refusal must carry an `error` or `message`); `max_ms` |
+
+What makes a good scenario set:
+
+- **At least one scenario per Must requirement, and one per security NFR.** Test the refusal as well as the
+  success: another member editing a review, a member adding a flavor, a wrong password.
+- **Put the boundary values from the measurable criteria into steps**, e.g. ratings of 0 and 6 and 2001 characters.
+- **Keep each scenario small.** A failure stops its scenario, and later scenarios that need its saved IDs are
+  reported as `blocked`.
+- **Every `call` you use becomes a key every adapter must map.** Keep the list short and list it in the rubric's
+  `description` so adapter authors know what to fill in.
+
+### 1g. Check the rubric
+
+Run the rubric against an output you have judged by hand, and confirm that every failure is real and every pass is
+deserved:
+
+```bash
+python -m evals.run --fixture evals/fixtures/<example> --rubric evals/golden/<sample>.json --static-only
+```
+
+A facet that fails on a spec you know states it means the regex is too narrow. A facet that passes on everything is
+probably too broad: delete the sentence it should match from the spec JSON and run again.
+
+## 2. The adapter
+
+Read the build's route files, or the B4 `routes` list in a static-only report, then map every `call` the rubric's
+scenarios use:
+
+```json
+{
+  "description": "Which build this drives.",
+  "start": {"cmd": ["node", "server.js"],
+            "env": {"PORT": "{port}", "HOST": "127.0.0.1", "DATA_FILE": "{tmp}/db.json"},
+            "ready": "GET /api/health"},
+  "auth": {"cookie": "sessionId", "token": "sessionId"},
+  "staff": {"email": "admin@example.com", "password": "Staff-pass-1", "name": "Staff"},
+  "id_field": "id",
+  "list_keys": ["items", "flavors", "reviews", "data", "results"],
+  "calls": {
+    "register":      null,
+    "login":         {"route": "POST /api/auth/login", "body": {"email": "{email}", "password": "{password}"}},
+    "create_review": {"route": "POST /api/reviews", "body": {"flavor_id": "{flavor_id}", "rating": "{rating}", "text": "{text}"}},
+    "search_flavors": {"route": "GET /api/flavors?name={query}"}
+  }
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `start.cmd` / `env` | How to start the app in its temp copy. `{port}` is a free port and `{tmp}` a scratch directory: point the build's data file there so a run starts empty. |
+| `start.ready` | A request that answers once the server is up. Any status counts. |
+| `auth` | `cookie`: the cookie name to send the session in. `header` (+ `header_prefix`, e.g. `"Bearer "`): send it as a header instead. `token`: the response field that carries the session after login. If that field is absent, the evaluator reads the cookie from `Set-Cookie`. |
+| `staff` | A user the build treats as staff, e.g. an email in its staff allowlist. If the build has a sign-up route, the evaluator registers this user before signing in. |
+| `id_field` | The field that holds a record's ID |
+| `list_keys` | Envelope keys to look in when a list endpoint returns `{"items": [...]}` rather than a bare list |
+| `calls` | Maps each scenario action to `"METHOD /path?query"` plus an optional JSON `body`. Placeholders are filled from the step's `vars` and are URL-encoded in the path. **Map an action to `null` when the build lacks it.** Don't point it at a near-miss route: B7 should report the gap. |
+
+Then run it:
+
+```bash
+python -m evals.run --fixture <dir> --rubric evals/golden/<sample>.json --adapter evals/adapters/<build>.json
+```
+
+If a scenario fails, read its `detail` in `report.md`. It includes the status, and the response body for status
+failures. If the build is wrong, that is the finding. If the adapter is wrong (wrong query parameter or body field),
+fix the adapter. Never edit the rubric to fit one build.
+
+## 3. A fixture (optional, for a reproducible example)
+
+To pin an output so teammates and tests see the same thing, create `evals/fixtures/<name>/` with:
+
+- `urs.json` (the workspace's URS JSON) or `urs.md` (the stryker_sdlc2 Markdown layout)
+- `implementation_spec.json`: the spec stage's `draft` from the `artifacts` table
+- `repo/`: the built code without `.git`, `node_modules` or its data file. Include untracked files, because the
+  factory sometimes leaves UI modules uncommitted.
+- `SOURCE`: where it came from (project ID, stage, branch)
+
+Then add a test like those in `backend/tests/test_evals.py` that pins the gaps you expect the evaluation to find.
+
+## 4. Use it in the app
+
+The Evals tab lists every file in `evals/golden/` and `evals/adapters/`, so new files appear there without code
+changes. Choose the current project or a fixture, a rubric, and optionally an adapter, then run.

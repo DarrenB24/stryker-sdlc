@@ -65,3 +65,25 @@ def test_probe_runs_the_example_and_flags_missing_sign_up():
     assert _check(report['code']['checks'], 'B1')['status'] == 'pass'
     again = run.evaluate(URS, SPEC, FIXTURE / 'repo', RUBRIC, ADAPTER)
     assert again['code']['checks'] == report['code']['checks']
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setenv('SDLC_DATA_DIR', str(tmp_path))
+    from fastapi.testclient import TestClient
+    from workspace.api import app
+    with TestClient(app) as c:
+        yield c
+
+
+def test_api_lists_rubrics_and_scores_a_fixture(client):
+    opts = client.get('/api/evals/options').json()
+    assert 'scoops-reviews.json' in [r['file'] for r in opts['rubrics']]
+    assert 'scoops-reviews-example' in opts['fixtures']
+    assert client.get('/api/evals/last', params={'source': 'fixture', 'name': 'scoops-reviews-example'}).json() == {'report': None}
+    body = {'source': 'fixture', 'fixture': 'scoops-reviews-example', 'rubric': 'scoops-reviews.json', 'static_only': True}
+    report = client.post('/api/evals/run', json=body).json()['report']
+    assert report['spec']['score'] == 0.961 and report['by_requirement']['NFR-001']['spec'] == '0.00'
+    saved = client.get('/api/evals/last', params={'source': 'fixture', 'name': 'scoops-reviews-example'}).json()['report']
+    assert saved['spec'] == report['spec']
+    assert client.post('/api/evals/run', json={**body, 'rubric': '../pyproject.toml'}).status_code == 404

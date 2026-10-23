@@ -15,6 +15,11 @@ A fresh run in the workspace can be scored straight from the database (the repo 
 python -m evals.run --db data/workspace.sqlite3 --project <id> --rubric evals/golden/scoops-reviews.json --stage stories
 ```
 
+In the app, the **Evals** tab (under Build in the sidebar) runs the same evaluation on the current project or on a
+checked-in example and shows the report. It keeps the last report per source under `data/evals/`.
+
+To score another URS, write a rubric and an adapter: **[AUTHORING.md](AUTHORING.md)** walks through both.
+
 `--static-only` skips the build's tests and the running app. `--min-spec` / `--min-code` exit 1 below a score, for CI.
 The report goes to `evals/out/<sample>/report.{json,md}`.
 

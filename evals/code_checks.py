@@ -100,7 +100,7 @@ def scope_creep(repo: Path, spec, rubric, workdir: Path):
 
 
 def behaviour(repo: Path, spec, rubric, workdir: Path, adapter: dict | None = None):
-    if not adapter:
+    if not adapter or not shutil.which(adapter['start']['cmd'][0]):
         return check('B7', 'The running app does what the URS asks (black-box scenarios)', 0, 0, [], status='skipped')
     results = probe.run(workdir, rubric, adapter)
     failures = [f"{r['requirement']} {r['id']}: {r['detail']}" for r in results if r['status'] != 'pass']

@@ -48,17 +48,31 @@ def load_from_db(db: Path, project: str, stage: str | None = None) -> tuple[dict
     stage in SPEC_STAGES that has one, unless a stage is named; stale drafts count, since an evaluation
     usually runs after the user has moved on."""
     conn = sqlite3.connect(f'file:{db}?mode=ro', uri=True)
-    conn.row_factory = sqlite3.Row
+    try:
+        return load_from_conn(conn, project, stage)
+    except LookupError as e:
+        raise SystemExit(f'{e} in {db}')
+    finally:
+        conn.close()
+
+
+def spec_stages(conn, project: str) -> list[str]:
+    """The SPEC_STAGES this project has a draft for, in preference order."""
+    have = {r[0] for r in conn.execute('SELECT DISTINCT stage FROM artifacts WHERE project_id=?', (project,))}
+    return [s for s in SPEC_STAGES if s in have]
+
+
+def load_from_conn(conn, project: str, stage: str | None = None) -> tuple[dict, dict, str]:
     row = conn.execute('SELECT urs FROM projects WHERE id=?', (project,)).fetchone()
     if not row:
-        raise SystemExit(f'No project {project} in {db}')
-    urs = json.loads(row['urs'])
+        raise LookupError(f'No project {project}')
+    urs = json.loads(row[0])
     for name in ([stage] if stage else SPEC_STAGES):
         art = conn.execute('SELECT draft FROM artifacts WHERE project_id=? AND stage=? ORDER BY version DESC LIMIT 1',
                            (project, name)).fetchone()
         if art:
-            return urs, json.loads(art['draft']), name
-    raise SystemExit(f'Project {project} has no {stage or "/".join(SPEC_STAGES)} artifact')
+            return urs, json.loads(art[0]), name
+    raise LookupError(f'Project {project} has no {stage or "/".join(SPEC_STAGES)} artifact')
 
 
 def default_repo(db: Path, project: str) -> Path:
