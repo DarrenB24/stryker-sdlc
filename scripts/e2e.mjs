@@ -4,24 +4,26 @@
 // a clarification answer and refinement -> design -> backlog epics/stories/tasks -> implementation tasks ->
 // QA, documentation, support handoff -> a parallel delivery run -> JSON export. The Code Factory and
 // Word/PDF export are not covered: they need a real model and LibreOffice.
+import {python} from './py.mjs';
 import {spawn} from 'node:child_process';
-import {mkdir,mkdtemp,readdir} from 'node:fs/promises';
-import {homedir,tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {mkdir,mkdtemp} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {delimiter,join} from 'node:path';
 import puppeteer from 'puppeteer';
+import {port,browserExecutable} from './e2e-env.mjs';
 
+const apiPort=await port(8021,'SDLC_E2E_API_PORT'),webPort=await port(5190,'SDLC_E2E_WEB_PORT');
 const dataDir=await mkdtemp(join(tmpdir(),'sdlc-e2e-'));
-const env={...process.env,SDLC_FIXTURE_AI:'1',SDLC_DATA_DIR:dataDir,SDLC_API_PORT:'8021',SDLC_WEB_PORT:'5190',
-  PYTHONPATH:['backend',process.env.PYTHONPATH].filter(Boolean).join(':'),
+const env={...process.env,SDLC_FIXTURE_AI:'1',SDLC_DATA_DIR:dataDir,SDLC_API_PORT:apiPort,SDLC_WEB_PORT:webPort,
+  PYTHONPATH:['backend',process.env.PYTHONPATH].filter(Boolean).join(delimiter),
   AZURE_OPENAI_ENDPOINT:'https://fixture.invalid',AZURE_OPENAI_API_KEY:'fixture-only',AZURE_OPENAI_GPT_MODEL:'fixture',FIXTURE_DELAY:'0'};
 const children=[];
 function start(command,args){const child=spawn(command,args,{env,stdio:['ignore','pipe','pipe']});children.push(child);child.stderr.on('data',chunk=>{if(/Traceback|Error/.test(chunk))process.stderr.write(chunk)});return child;}
 function stop(){for(const child of children)child.kill('SIGTERM');}
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function waitFor(url){for(let i=0;i<120;i++){try{const response=await fetch(url);if(response.ok)return}catch{}await sleep(125)}throw new Error('Timed out waiting for '+url)}
-async function browserExecutable(){const root=join(homedir(),'.cache','puppeteer','chrome-headless-shell');const entries=await readdir(root,{recursive:true}).catch(()=>[]);const relative=entries.find(value=>value.endsWith('chrome-headless-shell-mac-arm64/chrome-headless-shell')||value.endsWith('chrome-headless-shell-linux64/chrome-headless-shell'));if(!relative)throw new Error('Run pnpm setup (or pnpm exec puppeteer browsers install chrome-headless-shell) to install the local headless browser.');return join(root,relative)}
 
-const API='http://127.0.0.1:8021/api';
+const API=`http://127.0.0.1:${apiPort}/api`;
 const api=async path=>(await fetch(API+path)).json();
 let page,pid,step='startup';
 
@@ -48,7 +50,8 @@ async function settleDialogs(){
   }
 }
 async function waitText(text,timeout=30000){step='wait for "'+text+'"';await page.waitForFunction(t=>document.body.innerText.includes(t),{timeout},text)}
-async function nav(label){await click(label);await sleep(600)}
+// The full SDLC pages sit in the collapsible "Full SDLC" sidebar group; open it when the page is not listed.
+async function nav(label){if(!await page.evaluate(l=>[...document.querySelectorAll('aside nav button')].some(b=>b.textContent.trim()===l),label))await click('Full SDLC');await click(label);await sleep(600)}
 async function until(label,check,timeout=30000){step=label;for(const end=Date.now()+timeout;Date.now()<end;await sleep(300))if(await check())return;throw new Error('Timed out: '+label)}
 const readiness=()=>api(`/projects/${pid}/readiness`);
 const accepted=async()=>{const runs=await api(`/projects/${pid}/code-factory/status`);return runs.gate};
@@ -56,17 +59,17 @@ const errors=[];
 // A screenshot of each stage, kept with the run's data so a failure (or a demo dry run) can be reviewed.
 const shot=async name=>{await mkdir(join(dataDir,'screens'),{recursive:true});await page.screenshot({path:join(dataDir,'screens',name+'.png'),fullPage:true})};
 
-start('.venv/bin/python',['-m','uvicorn','workspace.api:app','--host','127.0.0.1','--port','8021','--no-access-log']);
-start('.venv/bin/python',['scripts/fixture_worker.py']);
-start('node',['node_modules/vite/bin/vite.js','--config','frontend/vite.config.ts']);
+start(python,['-m','uvicorn','workspace.api:app','--host','127.0.0.1','--port',apiPort,'--no-access-log']);
+start(python,['scripts/fixture_worker.py']);
+start(process.execPath,['node_modules/vite/bin/vite.js','--config','frontend/vite.config.ts']);
 let browser;
 try{
   await waitFor(API+'/health');
-  await waitFor('http://127.0.0.1:5190/');
+  await waitFor(`http://127.0.0.1:${webPort}/`);
   browser=await puppeteer.launch({headless:true,executablePath:await browserExecutable(),defaultViewport:{width:1440,height:1000}});
   page=await browser.newPage();
   page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
-  await page.goto('http://127.0.0.1:5190/',{waitUntil:'networkidle0'});
+  await page.goto(`http://127.0.0.1:${webPort}/`,{waitUntil:'networkidle0'});
 
   // URS: demo project, generate a draft, accept it, approve.
   await click('Explore a fictional project');
@@ -119,8 +122,7 @@ try{
   await shot('04-backlog');
 
   // Implementation tasks, then the other deliverables.
-  for(const [menu,label] of [[null,'Implementation tasks'],['Other deliverables','Quality assurance'],['Other deliverables','Documentation'],['Other deliverables','Support handoff']]){
-    if(menu&&!await page.evaluate(l=>[...document.querySelectorAll('button')].some(b=>b.textContent.trim()===l&&b.offsetParent),label))await click(menu);
+  for(const label of ['Implementation tasks','Quality assurance','Documentation','Support handoff']){
     await nav(label);
     await click('Generate with AI');
     await waitText('Accept changes');
@@ -146,6 +148,7 @@ try{
 
   await shot('06-agent-runs');
   await nav('Overview');await shot('07-overview');
+
   if(errors.length)throw new Error('Browser errors: '+errors.join(' | '));
   console.log('Screenshots: '+join(dataDir,'screens'));
   console.log('Browser journey passed: URS → technical spec (decisions, lost step, clarification, refine) → design → backlog (epics, stories, tasks) → implementation tasks → QA → documentation → handoff → delivery run → JSON export.');

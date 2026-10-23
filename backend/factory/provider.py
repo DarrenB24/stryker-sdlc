@@ -1,4 +1,4 @@
-import asyncio, json, os, shutil
+import asyncio, json, os, re, shutil, sys
 from pathlib import Path
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -56,8 +56,10 @@ class DelegatingBackend(ABC):
       violation as a failure rather than trusting the backend's restraint.
       Callers (task_worker.py, test_author.py) apply this after every run.
     - Also weaker: per-turn provenance. There's one run, not a sequence of
-      logged turns, so the provenance log records one entry for the whole
-      call rather than a step-by-step trace.
+      logged turns, so the provenance log records one entry per CLI call
+      (its prompt, a hash of the system prompt, the trimmed reply, usage and
+      cost, and the error when it failed) rather than a step-by-step trace
+      of the tools the CLI used inside it.
 
     A role configured for a DelegatingBackend must be called with a `cwd`
     (agent.run_agent's cwd= parameter) — there's no such thing as a
@@ -69,6 +71,9 @@ class DelegatingBackend(ABC):
         # placeholder for provenance, not a real model identifier.
         self.model = model or 'cli-default'
         self.system = system
+        # Exact shell commands the role may run besides its file tools (agent.run_agent's commands=), such as the
+        # task's test command for the implementer. Empty: no shell at all.
+        self.commands: list[str] = []
 
     @abstractmethod
     async def run(self, cwd, task: str) -> str: ...
@@ -121,6 +126,84 @@ def claude_cli_path() -> str:
         return str(bundled[-1])
     raise RuntimeError('Claude Code CLI not found: install it, or set CLAUDE_CLI_PATH to its executable.')
 
+# Anthropic API credentials in the operator's environment would make the CLI bill the API instead of the signed-in
+# Claude account, without saying so: every Claude CLI child runs without them (provider routing settings such as
+# ANTHROPIC_BASE_URL are kept).
+CREDENTIAL_ENV = ('ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN')
+
+def claude_env(base: dict | None = None) -> dict:
+    return {k: v for k, v in (os.environ if base is None else base).items() if k not in CREDENTIAL_ENV}
+
+# Settings for a role that may run shell commands (the implementer's test command), passed with --settings: Claude
+# Code's sandbox runs every shell command with no network and writes confined to the worktree, and the deny rules
+# close what it leaves open (publishing, git internals, credentials). From DarrenB24/stryker_sdlc2's policy.py, which
+# verified them on CLI 2.1.289.
+SHELL_SETTINGS = {
+    'sandbox': {'enabled': True, 'autoAllowBashIfSandboxed': False, 'allowUnsandboxedCommands': False,
+                'network': {'allowedDomains': []}},
+    'permissions': {'deny': [
+        'Bash(git push:*)', 'Bash(git remote:*)', 'Bash(git config:*)', 'Bash(gh:*)', 'Bash(curl:*)', 'Bash(wget:*)',
+        'Bash(ssh:*)', 'Bash(scp:*)', 'Edit(.git/**)', 'Write(.git/**)', 'Read(~/.ssh/**)', 'Read(~/.aws/**)',
+        'Read(~/.config/gh/**)', 'Read(**/.env)', 'Read(**/.env.*)']},
+}
+
+def shell_settings(platform: str = sys.platform) -> dict:
+    """SHELL_SETTINGS for this machine. Claude Code's sandbox runs on macOS and Linux only, so on Windows the shell
+    keeps the allowlist and the deny rules but runs unsandboxed."""
+    if platform == 'win32':
+        return {'permissions': SHELL_SETTINGS['permissions']}
+    return SHELL_SETTINGS
+
+_LIMIT_WORDS = ('rate limit', 'usage limit', 'session limit', 'weekly limit', 'limit reached', 'hit your limit', 'overloaded')
+_NETWORK_WORDS = ("can't reach the api", 'enotfound', 'econnrefused', 'econnreset', 'etimedout', 'connection error',
+                  'network error', 'fetch failed')
+
+def cli_failure(stdout: str, stderr: str) -> tuple[str, str]:
+    """Why a 'claude -p --output-format json' run failed, and how: 'limit' (a rate or usage limit), 'network' (the
+    API could not be reached) or 'error'. A failed run still prints its JSON result, and its 'result' field holds the
+    message the CLI would show; the raw output is the fallback."""
+    try:
+        payload = json.loads(stdout or '{}')
+    except ValueError:
+        payload = {}
+    payload = payload if isinstance(payload, dict) else {}
+    message = str(payload.get('result') or '').strip() or (stderr or stdout or '').strip()[-1500:] or 'no output'
+    text = message.lower()
+    # Plan limits read like "You've hit your session limit · resets 8:10pm (America/Detroit)".
+    if (payload.get('api_error_status') in (429, 529) or any(word in text for word in _LIMIT_WORDS)
+            or ('limit' in text and re.search(r'\bresets\b', text))):
+        return message, 'limit'
+    if any(word in text for word in _NETWORK_WORDS):
+        return message, 'network'
+    return message, 'error'
+
+def cli_usage(stdout: str) -> dict:
+    """Tokens, cost, turns and duration from a 'claude -p --output-format json' result; empty when there is no result
+    to read."""
+    try:
+        payload = json.loads(stdout or '{}')
+    except ValueError:
+        return {}
+    if not isinstance(payload, dict) or not payload:
+        return {}
+    usage = payload.get('usage') or {}
+    return {'input_tokens': usage.get('input_tokens', 0)
+            + usage.get('cache_creation_input_tokens', 0) + usage.get('cache_read_input_tokens', 0),
+            'output_tokens': usage.get('output_tokens', 0),
+            'cost_usd': payload.get('total_cost_usd', 0), 'turns': payload.get('num_turns', 0),
+            'duration_ms': payload.get('duration_ms', 0)}
+
+class UsageLimitReached(RuntimeError):
+    """The Claude plan's usage limit stopped a call before it did any work; retry_after is the seconds until it
+    resets, when the CLI said (the scheduler waits for it instead of counting a failed attempt)."""
+    def __init__(self, message: str, retry_after: float | None = None):
+        super().__init__(message)
+        self.retry_after = retry_after
+
+def _raise_if_limited(message: str, kind: str):
+    if kind == 'limit':
+        raise UsageLimitReached(f'claude CLI: {message}', workspace_ai._reset_after(message))
+
 class ClaudeCLIBackend(DelegatingBackend):
     """Delegates a role to the Claude Code CLI in headless mode ('claude -p'), verified
     against CLI 2.1.287. The CLI runs its own tool loop with the role's worktree as cwd and
@@ -129,52 +212,109 @@ class ClaudeCLIBackend(DelegatingBackend):
     Each subclass fixes its tool set with --tools, which removes every other built-in tool
     rather than asking for restraint. Writes are auto-accepted inside cwd only
     (acceptEdits); in -p mode anything needing approval, including an edit outside cwd, is
-    denied. Bash is never offered, so a role can't reach outside its worktree through a
-    shell. User/project settings, hooks and MCP servers are not loaded, so this machine's
-    own Claude Code setup doesn't leak into factory runs. worktree.allowlist_violations()
-    and test_author.changed_test_files() still check the result on disk afterwards.
+    denied. Bash is offered only with `commands`, and then --allowedTools approves those
+    commands (the task's test command), as written or with arguments added. acceptEdits also
+    lets read-only and file commands such as `ls` run inside cwd, the same reach as the file
+    tools; checked live (CLI 2.1.275): reading or writing outside cwd, `curl` and
+    `python3 -c` were refused, so a role can't reach further through a shell than the test
+    command (which runs the task's own code, as the test gate does anyway). User/project settings,
+    hooks and MCP servers are not loaded, so this machine's own Claude Code setup doesn't
+    leak into factory runs. worktree.allowlist_violations() and
+    test_author.changed_test_files() still check the result on disk afterwards.
+
+    A role with no tools replaces Claude Code's own system prompt, which is written for a
+    coding agent with tools, with the role's: a much shorter prompt to pay for on every call,
+    and nothing that primes a pretend tool call. A role with tools keeps it, with the role's
+    appended and the per-machine sections (cwd, git status) moved out, so the same role's
+    system prompt is identical in every worktree and is served from the prompt cache.
     """
     tools = ''
     permission_mode = 'dontAsk'
     timeout_seconds = 900
+    # Roles that only read may be asked once more when their reply lacks the ```json block their instructions
+    # require (a role that edits files is never re-run). Claude in a no-tools role sometimes writes out a pretend
+    # tool call instead of its verdict, and one unusable reply should not fail a task or stop a build.
+    json_retry = False
+    NO_TOOLS = ('\n\nYou have no tools in this role: you cannot read files or run commands. Judge only from what this '
+                'prompt contains, and do not write out commands or tool calls.')
 
     def __init__(self, model: str | None, system: str):
         super().__init__(model, system)
         self.usage = {}
+        # One entry per 'claude -p' call, a failed one with its error: agent.run_agent records each in provenance.
+        self.calls: list[dict] = []
 
     async def run(self, cwd, task: str) -> str:
-        cmd = [claude_cli_path(), '-p', task, '--output-format', 'json',
-               '--append-system-prompt', self.system,
-               '--tools', self.tools, '--permission-mode', self.permission_mode,
-               '--setting-sources', '', '--strict-mcp-config', '--no-session-persistence']
-        if self.model:
-            cmd += ['--model', self.model]
+        reply, usage = await self._call(cwd, task)
+        if self.json_retry and '```json' in self.system and not re.search(r'```json\s*\{.*?\}\s*```', reply, re.DOTALL):
+            retry, more = await self._call(cwd, task + '\n\nYOUR PREVIOUS REPLY could not be used because it had no fenced '
+                                           '```json block:\n<<<\n' + reply[-2000:] + '\n>>>\nAnswer again: reply with ONLY '
+                                           'the fenced ```json code block your instructions ask for.')
+            reply, usage = retry, {k: usage.get(k, 0) + more.get(k, 0) for k in usage}
+        self.usage = usage
+        return reply
+
+    async def _call(self, cwd, task: str) -> tuple[str, dict]:
+        call = {'prompt': task, 'result': '', 'usage': {}, 'error': ''}
+        self.calls.append(call)
+        try:
+            call['result'], call['usage'] = await self._invoke(cwd, task, call)
+            return call['result'], call['usage']
+        except BaseException as exc:
+            call['error'] = f'{type(exc).__name__}: {exc}'
+            raise
+
+    def cli_args(self, task: str) -> list[str]:
+        tools, allowed = self.tools, []
+        if self.commands:
+            # Each command as written or with arguments added (a test file, a name filter): found live, the model
+            # runs `node --test hello.test.js` when it is given `node --test`. A compound command (`&&`, `;`) is
+            # checked part by part by the CLI, so nothing else rides along. They run in the sandbox.
+            tools = ','.join(t for t in (tools, 'Bash') if t)
+            allowed = ['--allowedTools', *(rule for c in self.commands for rule in (f'Bash({c})', f'Bash({c} *)')),
+                       '--settings', json.dumps(shell_settings())]
+        if tools:
+            prompt = ['--append-system-prompt', self.system, '--exclude-dynamic-system-prompt-sections']
+        else:
+            prompt = ['--system-prompt', self.system + self.NO_TOOLS]
+        # --disable-slash-commands: without it the operator's own skills load into the agent (found by
+        # DarrenB24/stryker_sdlc2, alongside the MCP leak --strict-mcp-config closes).
+        cmd = [claude_cli_path(), '-p', task, '--output-format', 'json', *prompt,
+               '--tools', tools, *allowed, '--permission-mode', self.permission_mode,
+               '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence']
+        return cmd + (['--model', self.model] if self.model and self.model != 'cli-default' else [])
+
+    async def _invoke(self, cwd, task: str, call: dict) -> tuple[str, dict]:
+        cmd = self.cli_args(task)
         proc = await asyncio.create_subprocess_exec(
-            *cmd, cwd=str(cwd), stdin=asyncio.subprocess.DEVNULL,
+            *cmd, cwd=str(cwd), stdin=asyncio.subprocess.DEVNULL, env=claude_env(),
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
         try:
             stdout, stderr = await asyncio.wait_for(proc.communicate(), self.timeout_seconds)
         except asyncio.TimeoutError:
             proc.kill()
             raise RuntimeError(f'claude CLI did not finish within {self.timeout_seconds}s')
+        stdout, stderr = stdout.decode(), stderr.decode()
+        # A failed or limited call still prints its result with the usage it spent, so that is kept before raising.
+        call['usage'] = cli_usage(stdout)
         if proc.returncode != 0:
-            raise RuntimeError(f"claude CLI exited {proc.returncode}: {(stderr or stdout).decode()[-2000:]}")
-        payload = json.loads(stdout.decode())
-        usage = payload.get('usage') or {}
-        self.usage = {'input_tokens': usage.get('input_tokens', 0)
-                      + usage.get('cache_creation_input_tokens', 0) + usage.get('cache_read_input_tokens', 0),
-                      'output_tokens': usage.get('output_tokens', 0),
-                      'cost_usd': payload.get('total_cost_usd', 0), 'turns': payload.get('num_turns', 0)}
+            message, kind = cli_failure(stdout, stderr)
+            _raise_if_limited(message, kind)
+            raise RuntimeError(f'claude CLI exited {proc.returncode}: {message}')
+        payload = json.loads(stdout)
         if payload.get('is_error'):
+            _raise_if_limited(*cli_failure(stdout, ''))
             raise RuntimeError(f"claude CLI reported an error: {str(payload.get('result'))[-2000:]}")
-        return payload.get('result') or ''
+        return payload.get('result') or '', call['usage']
 
 class ClaudeCLIReadOnly(ClaudeCLIBackend):
     """The change planner: reads the worktree, writes nothing."""
     tools = 'Read,Glob,Grep'
+    json_retry = True
 
 class ClaudeCLIWriter(ClaudeCLIBackend):
-    """The implementer: reads and edits files inside its worktree, no shell."""
+    """The implementer: reads and edits files inside its worktree; its only shell commands are the ones it is given
+    (the task's test command)."""
     tools = 'Read,Glob,Grep,Write,Edit'
     permission_mode = 'acceptEdits'
 
@@ -186,6 +326,7 @@ class ClaudeCLITestAuthor(ClaudeCLIBackend):
 class ClaudeCLIText(ClaudeCLIBackend):
     """Checkers and mappers: judge only what is in the prompt, with no tools at all."""
     tools = ''
+    json_retry = True
 
 CLAUDE_CLI_BACKENDS = {'claude-cli-readonly': ClaudeCLIReadOnly, 'claude-cli-writer': ClaudeCLIWriter,
                        'claude-cli-test-author': ClaudeCLITestAuthor, 'claude-cli-text': ClaudeCLIText}

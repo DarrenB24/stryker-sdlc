@@ -1,5 +1,5 @@
 import subprocess
-from . import db, worktree, gates as gates_module
+from . import db, worktree, merge_queue, gates as gates_module, verdict
 
 def apply_retry_or_escalate(conn, task_id: str, config):
     """Per-task failure (build plan): after MAX_RETRIES, escalate to a
@@ -10,9 +10,30 @@ def apply_retry_or_escalate(conn, task_id: str, config):
     """
     row = conn.execute('SELECT retries FROM tasks WHERE id=?', (task_id,)).fetchone()
     max_retries = config.limit('max_retries')
-    status = 'pending' if row['retries'] < max_retries else 'escalated'
-    conn.execute("UPDATE tasks SET status=?, updated_at=? WHERE id=?", (status, db.now(), task_id))
+    if row['retries'] < max_retries and not repeated_failure(conn, task_id):
+        return back_to_queue(conn, task_id)
+    # Escalated: it waits for a person anyway, so a hold asked for meanwhile has nothing left to do.
+    conn.execute("UPDATE tasks SET status='escalated', hold_requested=0, updated_at=? WHERE id=?", (db.now(), task_id))
+    return 'escalated'
+
+def back_to_queue(conn, task_id: str) -> str:
+    """An attempt that ended without a verdict that keeps it out (a failed check under the retry cap, a dependency
+    that stopped, a usage limit) puts the task back to 'pending' - or to 'held' when a person held it on the Build
+    page while the attempt ran (tasks.hold_requested): it then stays out of the schedule until they release it."""
+    row = conn.execute('SELECT hold_requested FROM tasks WHERE id=?', (task_id,)).fetchone()
+    status = 'held' if row and row['hold_requested'] else 'pending'
+    conn.execute("UPDATE tasks SET status=?, phase='', hold_requested=0, updated_at=? WHERE id=?", (status, db.now(), task_id))
     return status
+
+def repeated_failure(conn, task_id: str) -> bool:
+    """The last two attempts failed in exactly the same way (verdict.failure_signature): a third would too, so the
+    task goes to a human now instead of spending another attempt."""
+    rows = conn.execute("SELECT result, findings FROM verdicts WHERE task_id=? AND kind='task' ORDER BY created_at DESC, rowid DESC LIMIT 2",
+                        (task_id,)).fetchall()
+    if len(rows) < 2 or any(r['result'] != 'fail' for r in rows):
+        return False
+    first, second = (verdict.failure_signature(db.decode(r['findings']) or []) for r in rows)
+    return bool(first) and first == second
 
 def is_ancestor(repo_root, ancestor_commit: str, commit: str) -> bool:
     result = subprocess.run(['git', 'merge-base', '--is-ancestor', ancestor_commit, commit],
@@ -35,9 +56,14 @@ async def bisect_cohort(config, repo_root, cohort_merges: list[dict],
     while lo <= hi:
         mid = (lo + hi) // 2
         commit = cohort_merges[mid]['merge_commit']
+        command = test_command
+        if not command:
+            # Only the tests merged by this commit: a later task's test files don't exist here yet.
+            with db.connect() as conn:
+                command = merge_queue.merged_test_command(conn, cohort_merges[mid].get('queue_position'))
         wt = worktree.create(repo_root, f'bisect-{commit[:12]}', commit)
         try:
-            gate_results, _ = gates_module.run_gates(wt, commit, config, None, build_command, test_command)
+            gate_results, _ = gates_module.run_gates(wt, commit, config, None, build_command, command)
             ok = gates_module.gates_pass(gate_results)
         finally:
             worktree.remove(wt)

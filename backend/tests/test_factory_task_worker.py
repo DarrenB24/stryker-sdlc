@@ -1,4 +1,5 @@
 import asyncio, json, shlex, subprocess, sys
+from pathlib import Path
 import pytest
 from factory import db, config, task_worker, test_author, provenance, verdict as verdict_module
 from workspace import ai
@@ -25,6 +26,12 @@ def calc_repo(tmp_path, factory_env):
     return repo, head
 
 TEST_CMD = f'{shlex.quote(sys.executable)} -m pytest -q'
+
+def _one_pass():
+    """The default config with no repair rounds: for tests about what a single pass of the pipeline decides."""
+    cfg = config.load()
+    cfg.data['limits']['repair_rounds'] = 0
+    return cfg
 
 @pytest.fixture
 def calc_task(factory_env):
@@ -147,7 +154,7 @@ def test_a_deliberately_broken_change_fails_with_a_specific_finding(factory_env,
     })
     monkeypatch.setattr(ai, 'client', lambda: fake_client)
 
-    cfg = config.load()
+    cfg = _one_pass()
     result = asyncio.run(task_worker.run_task(db.uid(), cfg, calc_task, repo, head, test_command=TEST_CMD))
     with db.connect() as conn:
         task_row = conn.execute("SELECT * FROM tasks WHERE id=?", (calc_task,)).fetchone()
@@ -201,7 +208,7 @@ def test_seeded_defect_missing_from_implementation_is_caught_by_the_test_authors
     })
     monkeypatch.setattr(ai, 'client', lambda: fake_client)
 
-    cfg = config.load()
+    cfg = _one_pass()
     run_id = db.uid()
     result = asyncio.run(task_worker.run_task(run_id, cfg, calc_task, repo, head, test_command=TEST_CMD))
 
@@ -226,11 +233,11 @@ def test_an_out_of_scope_write_that_bypasses_the_tool_wrapper_is_still_caught(
     repo, head = calc_repo
     real_agent_run_agent = task_worker.agent.run_agent
 
-    async def run_agent_maybe_bypassing(run_id, role, cfg, system, task, tools_, max_turns=20, cwd=None):
+    async def run_agent_maybe_bypassing(run_id, role, cfg, system, task, tools_, max_turns=20, cwd=None, commands=None):
         if role == 'implementer':
             (cwd / 'rogue_outside_unit.py').write_text('planted directly on disk, not via write_file\n')
             return 'Done (via direct filesystem write).'
-        return await real_agent_run_agent(run_id, role, cfg, system, task, tools_, max_turns, cwd=cwd)
+        return await real_agent_run_agent(run_id, role, cfg, system, task, tools_, max_turns, cwd=cwd, commands=commands)
 
     fake_client = _fake_client({
         'plan': [_FakeResponse(output=[], output_text=PLAN_JSON)],
@@ -240,7 +247,7 @@ def test_an_out_of_scope_write_that_bypasses_the_tool_wrapper_is_still_caught(
     monkeypatch.setattr(ai, 'client', lambda: fake_client)
     monkeypatch.setattr(task_worker.agent, 'run_agent', run_agent_maybe_bypassing)
 
-    cfg = config.load()
+    cfg = _one_pass()
     result = asyncio.run(task_worker.run_task(db.uid(), cfg, calc_task, repo, head, test_command=TEST_CMD))
 
     assert result.result == 'fail'
@@ -266,7 +273,7 @@ def test_the_implementer_is_given_the_same_contract_as_the_test_author(factory_e
         return original(**kwargs)
     fake_client.responses.create = recording_create
     monkeypatch.setattr(ai, 'client', lambda: fake_client)
-    asyncio.run(task_worker.run_task(db.uid(), config.load(), calc_task, repo, head, test_command=TEST_CMD))
+    asyncio.run(task_worker.run_task(db.uid(), _one_pass(), calc_task, repo, head, test_command=TEST_CMD))
     contract = 'add(a, b) raises TypeError if a or b is not int/float.'
     assert contract in prompts['test_author']
     assert contract in prompts['implementer']
@@ -333,7 +340,7 @@ def test_the_planners_test_command_runs_the_tests_when_none_is_configured(
         'checker': [_FakeResponse(output=[], output_text=NO_FINDINGS_JSON)],
     }, seen))
 
-    result = asyncio.run(task_worker.run_task(db.uid(), config.load(), calc_task, repo, head))
+    result = asyncio.run(task_worker.run_task(db.uid(), _one_pass(), calc_task, repo, head))
 
     assert result.gates['tests'] == 'fail'
     assert result.result == 'fail'
@@ -371,7 +378,7 @@ def test_a_checker_finding_without_an_advisory_severity_still_fails_the_task(
         'checker': [_FakeResponse(output=[], output_text=unlabelled)],
     }))
 
-    result = asyncio.run(task_worker.run_task(db.uid(), config.load(), calc_task, repo, head, test_command=TEST_CMD))
+    result = asyncio.run(task_worker.run_task(db.uid(), _one_pass(), calc_task, repo, head, test_command=TEST_CMD))
 
     assert result.result == 'fail'
     assert [f.severity for f in result.findings] == ['blocking']
@@ -392,7 +399,7 @@ def test_tests_written_without_a_planned_command_still_run(factory_env, calc_rep
         'checker': [_FakeResponse(output=[], output_text=NO_FINDINGS_JSON)],
     }))
 
-    result = asyncio.run(task_worker.run_task(db.uid(), config.load(), calc_task, repo, head))
+    result = asyncio.run(task_worker.run_task(db.uid(), _one_pass(), calc_task, repo, head))
 
     assert result.gates['tests'] == 'fail'
     assert result.result == 'fail'
@@ -453,7 +460,7 @@ def test_a_missing_acceptance_criterion_fails_and_an_untested_one_is_advisory(
             'test_author': _default_test_author_turns(),
             'checker': [_checker_reply(criteria)],
         }))
-        return asyncio.run(task_worker.run_task(db.uid(), config.load(), calc_task, repo, head, test_command=TEST_CMD))
+        return asyncio.run(task_worker.run_task(db.uid(), _one_pass(), calc_task, repo, head, test_command=TEST_CMD))
 
     untested = run([{'criterion': 'Rejects non-numeric input', 'status': 'met', 'evidence': 'TypeError raised'},
                     {'criterion': 'Logs rejected input', 'status': 'untested', 'evidence': 'No test checks the log'}])
@@ -498,8 +505,200 @@ def test_strict_review_blocks_tests_that_pass_before_the_change(factory_env, cal
         'test_author': [_write_file_call('test_extra.py', ALREADY_PASSING_TEST), FINAL_MESSAGE],
         'checker': [_FakeResponse(output=[], output_text=NO_FINDINGS_JSON)],
     }))
-    cfg = config.load()
+    cfg = _one_pass()
     cfg.data['review_policy'] = {'mode': 'strict'}
     result = asyncio.run(task_worker.run_task(db.uid(), cfg, calc_task, repo, head, test_command=TEST_CMD))
     assert result.gates['tests_fail_before_change'] == 'fail'
     assert result.result == 'fail'
+
+
+# ── Repair rounds, the frozen plan, and building against a dependency's interface ──
+
+def _capturing_client(queues: dict, seen: dict):
+    """One fake client for the whole run (its queues advance across calls), recording each role's input and tools."""
+    inner = _fake_client(queues)
+    def responses_create(**kwargs):
+        for key, marker in MARKERS.items():
+            if marker in kwargs.get('instructions', ''):
+                seen.setdefault(key, []).append({'input': json.dumps(kwargs.get('input', ''), default=str),
+                                                 'tools': kwargs.get('tools', [])})
+        return inner.responses.create(**kwargs)
+    class Responses:
+        create = staticmethod(responses_create)
+    class Client:
+        responses = Responses()
+    client = Client()
+    return lambda: client
+
+def test_a_failing_test_is_fixed_in_a_repair_round_instead_of_a_new_attempt(factory_env, calc_repo, calc_task, monkeypatch):
+    """Found live (cereal2): one blind-test mismatch cost a whole new attempt, planner included. Now the implementer
+    gets the failure in the same worktree, with the test command as the one command it may run."""
+    repo, head = calc_repo
+    seen = {}
+    monkeypatch.setattr(ai, 'client', _capturing_client({
+        'plan': [_FakeResponse(output=[], output_text=PLAN_JSON)],
+        'implementer': [_write_file_call('calc.py', 'def add(a, b):\n    """Add."""\n    return a + b\n'), FINAL_MESSAGE,
+                        _write_file_call('calc.py', GOOD_FIX), FINAL_MESSAGE],
+        'test_author': _default_test_author_turns(),
+        'checker': [_FakeResponse(output=[], output_text=NO_FINDINGS_JSON)] * 2,
+    }, seen))
+    result = asyncio.run(task_worker.run_task(db.uid(), config.load(), calc_task, repo, head, test_command=TEST_CMD))
+    with db.connect() as conn:
+        task_row = conn.execute('SELECT * FROM tasks WHERE id=?', (calc_task,)).fetchone()
+    assert result.result == 'pass' and result.attempt == 1 and task_row['retries'] == 1
+    assert len(seen['plan']) == 1 and len(seen['test_author']) == 2  # planned once; the tests were not rewritten
+    repair = [c['input'] for c in seen['implementer'] if 'REPAIR ROUND 1' in c['input']]
+    assert repair and 'test_add_rejects_non_numeric_input' in repair[0]  # it sees which test failed and why
+    run_tools = [t for c in seen['implementer'] for t in c['tools'] if t['name'] == 'run_command']
+    assert run_tools and all(t['description'].startswith('Run one of these commands') and TEST_CMD in t['description']
+                             for t in run_tools)
+    assert task_row['plan'] and task_row['phase'] == ''
+
+def test_a_test_judged_wrong_goes_back_to_the_test_author_and_the_code_is_left_alone(
+        factory_env, calc_repo, calc_task, monkeypatch):
+    repo, head = calc_repo
+    wrong_test = ('from calc import add\nimport pytest\n\n'
+                  'def test_add_rejects_non_numeric_input():\n'
+                  '    with pytest.raises(TypeError, match="numbers only"):\n        add("a", "b")\n')
+    defect = ('```json\n{"criteria": [], "findings": [{"criterion": "Error message", "observed": "The test asserts '
+              'message text the contract does not state", "location": "test_extra.py", "kind": "test_defect", '
+              '"severity": "blocking"}]}\n```')
+    seen = {}
+    monkeypatch.setattr(ai, 'client', _capturing_client({
+        'plan': [_FakeResponse(output=[], output_text=PLAN_JSON)],
+        'implementer': [_write_file_call('calc.py', GOOD_FIX), FINAL_MESSAGE],  # a second call would run out
+        'test_author': [_write_file_call('test_extra.py', wrong_test), FINAL_MESSAGE, *_default_test_author_turns()],
+        'checker': [_FakeResponse(output=[], output_text=defect), _FakeResponse(output=[], output_text=NO_FINDINGS_JSON)],
+    }, seen))
+    result = asyncio.run(task_worker.run_task(db.uid(), config.load(), calc_task, repo, head, test_command=TEST_CMD))
+    assert result.result == 'pass' and result.attempt == 1
+    assert len(seen['implementer']) == 2  # its first pass only (two turns): every failure was the test's fault
+    rewrite = seen['test_author'][2]['input']
+    assert 'numbers only' in rewrite and 'message text the contract does not state' in rewrite  # its own file + why
+    assert 'requires numeric input' not in rewrite  # still blind to the code
+
+def test_an_implementers_edit_to_a_test_file_is_put_back(tmp_path):
+    from factory import worktree as worktree_module
+    wt = worktree_module.Worktree(repo_root=tmp_path, path=tmp_path, branch='x')
+    (tmp_path / 'tests').mkdir()
+    (tmp_path / 'tests' / 'a.test.js').write_text('assert.ok(true) // weakened\n')
+    task_worker._restore_tests(wt, {'tests/a.test.js': 'assert.equal(f(), 2)\n', 'tests/b.test.js': 'b\n'})
+    assert (tmp_path / 'tests' / 'a.test.js').read_text() == 'assert.equal(f(), 2)\n'
+    assert (tmp_path / 'tests' / 'b.test.js').read_text() == 'b\n'  # a deleted test comes back too
+
+def test_a_retry_reuses_the_frozen_plan_instead_of_planning_again(factory_env, calc_repo, calc_task, monkeypatch):
+    repo, head = calc_repo
+    monkeypatch.setattr(ai, 'client', _capturing_client({
+        'plan': [_FakeResponse(output=[], output_text=PLAN_JSON)],
+        'implementer': [_write_file_call('calc.py', 'def add(a, b):\n    return a - b\n'), FINAL_MESSAGE],
+        'test_author': _default_test_author_turns(),
+        'checker': [_FakeResponse(output=[], output_text=NO_FINDINGS_JSON)],
+    }, {}))
+    assert asyncio.run(task_worker.run_task(db.uid(), _one_pass(), calc_task, repo, head, test_command=TEST_CMD)).result == 'fail'
+    with db.connect() as conn:
+        frozen = conn.execute('SELECT plan FROM tasks WHERE id=?', (calc_task,)).fetchone()['plan']
+        conn.execute("UPDATE tasks SET status='pending' WHERE id=?", (calc_task,))
+    seen = {}
+    monkeypatch.setattr(ai, 'client', _capturing_client({
+        'plan': [],  # planning again would run out
+        'implementer': [_write_file_call('calc.py', GOOD_FIX), FINAL_MESSAGE],
+        'test_author': _default_test_author_turns(),
+        'checker': [_FakeResponse(output=[], output_text=NO_FINDINGS_JSON)],
+    }, seen))
+    result = asyncio.run(task_worker.run_task(db.uid(), _one_pass(), calc_task, repo, head, test_command=TEST_CMD))
+    assert result.result == 'pass' and result.attempt == 2 and 'plan' not in seen
+    assert 'add(a, b) raises TypeError' in seen['implementer'][0]['input']  # built against the same contract
+    with db.connect() as conn:
+        assert conn.execute('SELECT plan FROM tasks WHERE id=?', (calc_task,)).fetchone()['plan'] == frozen
+
+def _add_dependency(task_id, contract, status='running'):
+    plan = {'approach': 'Products API', 'files_to_change': ['products.py'], 'contracts': contract, 'test_command': '',
+            'needs_change_request': False, 'change_request_reason': ''}
+    with db.connect() as conn:
+        conn.execute("INSERT INTO tasks(id,backlog_text,req_ids,units,safety_class,status,retries,branch_base_commit,"
+                     "worktree,created_at,updated_at,plan) VALUES('dep-1','TASK: products catalog','[]','[]',NULL,?,0,'','',?,?,?)",
+                     (status, db.now(), db.now(), db.dump(plan)))
+        conn.execute("INSERT INTO deps(task_id, depends_on_task_id, source) VALUES(?, 'dep-1', 'task_manifest')", (task_id,))
+
+def test_a_dependents_roles_build_against_the_dependencys_frozen_interface(factory_env, calc_repo, calc_task, monkeypatch):
+    repo, head = calc_repo
+    _add_dependency(calc_task, 'list_products() returns [{"id": str, "name": str}] from products.py')
+    seen = {}
+    monkeypatch.setattr(ai, 'client', _capturing_client({
+        'plan': [_FakeResponse(output=[], output_text=PLAN_JSON)],
+        'implementer': [_write_file_call('calc.py', GOOD_FIX), FINAL_MESSAGE],
+        'test_author': _default_test_author_turns(),
+        'checker': [_FakeResponse(output=[], output_text=NO_FINDINGS_JSON)],
+    }, seen))
+    asyncio.run(task_worker.run_task(db.uid(), _one_pass(), calc_task, repo, head, test_command=TEST_CMD))
+    for role in ('plan', 'implementer', 'test_author', 'checker'):
+        text = seen[role][0]['input']
+        assert 'list_products() returns' in text and 'dep-1 (TASK: products catalog; being built at the same time' in text, role
+
+def _commit_on_side_branch(repo, name, content):
+    git = lambda *a: subprocess.run(['git', *a], cwd=repo, check=True, capture_output=True, text=True)
+    current = git('rev-parse', '--abbrev-ref', 'HEAD').stdout.strip()
+    git('switch', '-c', 'dependency-merged')
+    (repo / name).write_text(content)
+    git('add', name)
+    git('commit', '-m', 'dependency merged')
+    commit = git('rev-parse', 'HEAD').stdout.strip()
+    git('switch', current)
+    return commit
+
+def test_work_started_before_its_dependency_merged_moves_onto_the_merge_before_it_is_verified(
+        factory_env, calc_repo, calc_task, monkeypatch):
+    repo, head = calc_repo
+    merged = _commit_on_side_branch(repo, 'products.py', 'def list_products():\n    return []\n')
+    order = []
+    async def wait_for_deps():
+        order.append('wait')
+        return merged
+    monkeypatch.setattr(ai, 'client', _capturing_client({
+        'plan': [_FakeResponse(output=[], output_text=PLAN_JSON)],
+        'implementer': [_write_file_call('calc.py', GOOD_FIX), FINAL_MESSAGE],
+        'test_author': _default_test_author_turns(),
+        'checker': [_FakeResponse(output=[], output_text=NO_FINDINGS_JSON)],
+    }, {}))
+    result = asyncio.run(task_worker.run_task(db.uid(), config.load(), calc_task, repo, head, test_command=TEST_CMD,
+                                              on_planned=lambda: order.append('planned'), wait_for_deps=wait_for_deps))
+    assert result.result == 'pass' and order == ['planned', 'wait']
+    with db.connect() as conn:
+        row = conn.execute('SELECT worktree, branch_base_commit FROM tasks WHERE id=?', (calc_task,)).fetchone()
+    assert row['branch_base_commit'] == merged
+    wt = Path(row['worktree'])
+    assert (wt / 'products.py').exists()  # the dependency's code is in the checkout that was verified
+    changed = subprocess.run(['git', 'diff', '--cached', '--name-only', merged], cwd=wt, capture_output=True, text=True).stdout.split()
+    assert sorted(changed) == ['calc.py', 'test_extra.py']  # and the task's own change is all that sits on top of it
+
+def test_a_task_whose_dependency_can_no_longer_merge_hands_back_without_a_verdict(
+        factory_env, calc_repo, calc_task, monkeypatch):
+    repo, head = calc_repo
+    async def blocked():
+        return None
+    monkeypatch.setattr(ai, 'client', _capturing_client({
+        'plan': [_FakeResponse(output=[], output_text=PLAN_JSON)],
+        'implementer': [_write_file_call('calc.py', GOOD_FIX), FINAL_MESSAGE],
+        'test_author': _default_test_author_turns(),
+    }, {}))
+    with pytest.raises(task_worker.DependencyBlocked):
+        asyncio.run(task_worker.run_task(db.uid(), config.load(), calc_task, repo, head, test_command=TEST_CMD,
+                                         wait_for_deps=blocked))
+    worktrees = subprocess.run(['git', 'worktree', 'list'], cwd=repo, capture_output=True, text=True).stdout.splitlines()
+    assert len(worktrees) == 1  # both of its worktrees are gone
+    with db.connect() as conn:
+        assert not conn.execute('SELECT * FROM verdicts').fetchall()
+        assert conn.execute('SELECT plan FROM tasks WHERE id=?', (calc_task,)).fetchone()['plan']  # kept for next time
+
+def test_repairs_stop_once_a_round_changes_nothing(factory_env, calc_repo, calc_task, monkeypatch):
+    repo, head = calc_repo
+    seen = {}
+    monkeypatch.setattr(ai, 'client', _capturing_client({
+        'plan': [_FakeResponse(output=[], output_text=PLAN_JSON)],
+        # The repair round changes nothing; a second repair would run out of replies.
+        'implementer': [_write_file_call('calc.py', 'def add(a, b):\n    return a - b\n'), FINAL_MESSAGE, FINAL_MESSAGE],
+        'test_author': _default_test_author_turns(),
+        'checker': [_FakeResponse(output=[], output_text=NO_FINDINGS_JSON)] * 2,
+    }, seen))
+    result = asyncio.run(task_worker.run_task(db.uid(), config.load(), calc_task, repo, head, test_command=TEST_CMD))
+    assert result.result == 'fail' and len(seen['implementer']) == 3 and len(seen['checker']) == 2

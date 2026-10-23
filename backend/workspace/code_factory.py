@@ -14,9 +14,10 @@ Simplifications made to fit this into one working, honestly-scoped slice:
   dependency-mapper step is run, so those tasks have no ordering edges
   between them (fine for a first draft pass - real cross-task ordering is
   a later refinement, not needed to prove this pipeline out).
-- No build_command/test_command is wired up (nothing is installed, and the
-  stack is whatever the tasks build), so factory/gates.py's build/test gates
-  report 'not_configured' rather than actually compiling/running anything.
+- No build_command is wired up (nothing is installed). The test command is the
+  scaffold's whole suite when it has a known runner (suite_test_command);
+  otherwise each task's planner names its own, and merges and integration
+  checks re-run the merged tasks' commands together.
 
 Units ARE proposed and assigned (see run()) - an earlier version of this
 skipped that step to save time, and every single task came back
@@ -42,7 +43,7 @@ Two task sources, chosen per run by readiness() (prefers the manifest):
   original path: units.py/task_units.py (LLM-proposed architecture units)
   and deps.py (LLM-proposed ordering) still run for it, unchanged.
 """
-import json, os, sqlite3, subprocess
+import json, os, re, sqlite3, subprocess
 from pathlib import Path
 from . import db as workspace_db
 
@@ -55,8 +56,40 @@ def factory_data_dir(pid: str) -> Path:
 def _git(repo_root: Path, *args):
     return subprocess.run(['git', *args], cwd=repo_root, check=True, capture_output=True, text=True)
 
-def scaffold_and_commit(repo_root: Path, project_name: str) -> str:
-    """Create an EMPTY git repository - no stack, no files, just an initial
+SCAFFOLDS = {'node-web': workspace_db.ROOT / 'templates' / 'node-web'}
+
+def _copy_scaffold(template: Path, repo_root: Path, project_name: str):
+    """Copy a runnable starter app into the repo, naming it after the project. Its conventions are what
+    flow.NODE_WEB_CONTRACT tells the agents, so features land in files nothing else edits."""
+    slug = re.sub(r'[^a-z0-9]+', '-', project_name.lower()).strip('-') or 'app'
+    for source in template.rglob('*'):
+        if source.is_dir():
+            continue
+        relative = source.relative_to(template)
+        target = repo_root / ('.gitignore' if relative.as_posix() == 'gitignore' else relative)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        text = source.read_text().replace('__APP_SLUG__', slug).replace('__APP_TITLE__', project_name.replace('<', '').replace('>', ''))
+        target.write_text(text)
+    for folder in ('routes', 'public/features'):
+        (repo_root / folder).mkdir(parents=True, exist_ok=True)
+        (repo_root / folder / '.gitkeep').write_text('')
+
+# The whole suite for a scaffold whose test runner is known. It runs as each task's test gate, again after the
+# rebase in the merge queue and at every integration check, so one feature cannot break another unnoticed.
+SUITE_COMMANDS = {'node-web': 'node --test'}
+
+def suite_test_command(repo_root: Path, preset: str) -> str | None:
+    """The project's test suite command, or None (each task's planner then names its own) for a custom stack,
+    a repo without the scaffold, or a machine without the runtime."""
+    import shutil
+    command = SUITE_COMMANDS.get(preset)
+    if not command or not shutil.which(command.split()[0]) or not (repo_root / 'package.json').exists():
+        return None
+    return command
+
+def scaffold_and_commit(repo_root: Path, project_name: str, preset: str = 'custom') -> str:
+    """With a scaffold preset (the guided flow's default 'node-web' constraints), commit the runnable
+    starter app so tasks add features to something that already works. Otherwise create an EMPTY git repository - no stack, no files, just an initial
     empty commit so there is a HEAD for the factory's per-task worktrees to
     branch from. The tasks build everything (repo layout, config, README,
     .gitignore, source) from scratch, matching whatever the design/backlog
@@ -67,7 +100,12 @@ def scaffold_and_commit(repo_root: Path, project_name: str) -> str:
     _git(repo_root, 'config', 'user.name', 'Code Factory')
     # --allow-empty: a commit with an empty tree - worktrees need a HEAD, but the
     # working tree starts with nothing, so the first tasks genuinely create the project.
-    _git(repo_root, 'commit', '--allow-empty', '-m', 'Empty repository; tasks build the project from scratch')
+    if preset in SCAFFOLDS:
+        _copy_scaffold(SCAFFOLDS[preset], repo_root, project_name)
+        _git(repo_root, 'add', '-A')
+        _git(repo_root, 'commit', '-m', f'Scaffold: {preset} starter app; tasks add one feature slice each')
+    else:
+        _git(repo_root, 'commit', '--allow-empty', '-m', 'Empty repository; tasks build the project from scratch')
     return subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=repo_root, capture_output=True, text=True).stdout.strip()
 
 def readiness(conn, pid: str) -> dict:
@@ -81,8 +119,13 @@ def readiness(conn, pid: str) -> dict:
     design_ready = bool(design) and not design['stale']
     backlog_ready = bool(backlog_row) and not backlog_row['stale']
     tasks_ready = bool(tasks_row) and not tasks_row['stale']
-    return {'ready': design_ready and (tasks_ready or backlog_ready),
-            'design_ready': design_ready, 'backlog_ready': backlog_ready, 'tasks_ready': tasks_ready}
+    # Saved constraints are the guided flow's architecture spec, so they stand in for an accepted Design.
+    constraints_ready = bool(workspace_db.project(conn, pid).get('constraints'))
+    return {'ready': (design_ready or constraints_ready) and (tasks_ready or backlog_ready),
+            'design_ready': design_ready, 'constraints_ready': constraints_ready, 'backlog_ready': backlog_ready, 'tasks_ready': tasks_ready}
+
+NOT_READY = ('Approve the Design or save the Constraints, and approve the user stories (Backlog) or the '
+             'Implementation tasks, before starting the code factory.')
 
 def _latest_accepted_code_artifact_id(conn, pid: str):
     row = conn.execute(
@@ -182,13 +225,26 @@ def _binding_decisions(conn, pid: str, limit: int = 4000) -> str:
 def project_context(conn, pid: str) -> str:
     """Shared by every factory role, so independently working agents start
     from the same stack, design and decisions instead of each picking its own."""
+    from . import flow
     parts = ['PROJECT CONTEXT', _environment()]
+    constraints = flow.constraints_of(workspace_db.project(conn, pid))
+    if constraints:
+        if flow.constraints_text(constraints):
+            parts.append('Constraints / architecture spec (settled; build within them):\n' + flow.constraints_text(constraints))
+        if flow.scaffold_contract(constraints):
+            parts.append(flow.scaffold_contract(constraints))
+    parts.append('Build real, working behaviour: the UI calls the API and shows what it returns, forms validate and '
+                 'report errors, actions update the view in place. No placeholder screens or hard-coded sample data.')
     design = _design_summary(conn, pid)
     if design:
         parts.append('Accepted design (summary; the architecture every task builds into):\n' + design)
     decisions = _binding_decisions(conn, pid)
     if decisions:
         parts.append('Binding decisions (follow these; do not re-decide them):\n' + decisions)
+    from . import contract
+    agreed = contract.factory_context(conn, pid)
+    if agreed:
+        parts.append(agreed)
     return '\n\n'.join(parts)
 
 def _scope_to_glob(path: str) -> str:
@@ -265,8 +321,13 @@ def run(pid: str) -> dict:
         p = workspace_db.project(conn, pid)
         gate = readiness(conn, pid)
         if not gate['ready']:
-            raise ValueError('Design must be approved, and either the Implementation tasks manifest or the Backlog must be approved (and not stale), before starting the code factory.')
+            raise ValueError(NOT_READY)
         shared_context = project_context(conn, pid)
+        from . import flow
+        saved = flow.constraints_of(p)
+        preset = saved.preset if saved else 'custom'
+        from . import contract
+        documents = contract.repo_documents(conn, pid)
         if gate['tasks_ready']:
             manifest_tasks, manifest_edges, manifest_units, manifest_task_units = _load_manifest_tasks(conn, pid)
             tasks = manifest_tasks
@@ -280,7 +341,7 @@ def run(pid: str) -> dict:
     if (root / '.git').exists():
         head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=root, capture_output=True, text=True).stdout.strip()
     else:
-        head = scaffold_and_commit(root, p['system_name'])
+        head = scaffold_and_commit(root, p['system_name'], preset)
 
     os.environ['FACTORY_DATA_DIR'] = str(factory_data_dir(pid))
     factory_db.init()
@@ -291,10 +352,14 @@ def run(pid: str) -> dict:
         # (e.g. one task's Azure call timed out and, before the scheduler fix,
         # took the whole run down with it) - put it back to 'pending' and drop
         # its stale unit locks so it's picked up again instead of stuck forever.
+        # One a person held meanwhile stays out of the schedule instead (factory/recovery.back_to_queue).
+        from factory import recovery
         stuck = [r['id'] for r in fconn.execute("SELECT id FROM tasks WHERE status='running'")]
         for task_id in stuck:
-            fconn.execute("UPDATE tasks SET status='pending', updated_at=? WHERE id=?", (factory_db.now(), task_id))
+            recovery.back_to_queue(fconn, task_id)
             fconn.execute('DELETE FROM locks WHERE task_id=?', (task_id,))
+
+    head = sync_repo_documents(root, head, documents)
 
     cfg_data = json.loads(factory_config.DEFAULT_PATH.read_text())
     cfg_data['target_repo'] = {'kind': 'local_path', 'path': str(root)}
@@ -313,6 +378,24 @@ def run(pid: str) -> dict:
         from factory.provider import CLAUDE_CLI_ROLE_PROVIDERS
         for name, role in cfg_data['roles'].items():
             role.update(provider=CLAUDE_CLI_ROLE_PROVIDERS[name], model=os.getenv('SDLC_FACTORY_MODEL', '').strip() or None)
+    elif os.getenv('SDLC_FACTORY_BACKEND', '').strip() == 'fixture':
+        # Offline demo and browser journey: scripted agents that write scripts/fixture_app's real feature slices.
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('fixture_factory', workspace_db.ROOT / 'scripts' / 'fixture_factory.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        name = module.register()
+        for role in cfg_data['roles'].values():
+            role.update(provider=name, model=None)
+    suite = suite_test_command(root, preset)
+    if suite:
+        shared_context += (f'\n\nThe whole test suite (`{suite}`) runs after every task, again when it merges and at each '
+                           'integration check: a change that breaks another feature\'s tests does not merge.')
+    else:
+        # No suite to run (a custom stack): the merge queue and integration checks re-run every merged task's own
+        # test command instead (factory/merge_queue.merged_test_command).
+        shared_context += ('\n\nEach task\'s test command runs again, together with every earlier task\'s, when it merges '
+                           'and at each integration check: a change that breaks another feature\'s tests does not merge.')
     cfg_data['project_context'] = shared_context
     cfg = factory_config.Config(cfg_data, factory_config.DEFAULT_PATH)
 
@@ -320,9 +403,247 @@ def run(pid: str) -> dict:
         _prepare_from_manifest(tasks, manifest_edges, manifest_units, manifest_task_units)
     else:
         asyncio.run(_prepare(cfg, root, head, tasks))
-    results = asyncio.run(scheduler.run_ready_tasks(cfg, root, head, build_command=None, test_command=None, max_parallel=2))
+    results = asyncio.run(scheduler.run_ready_tasks(cfg, root, head, build_command=None, test_command=suite, max_parallel=2))
     show_merged_code(root)
     return {task_id: verdict.result for task_id, verdict in results.items()}
+
+CONTRACT_AUTHOR = ['-c', 'user.name=Code Factory', '-c', 'user.email=code-factory@stryker.local']
+
+def sync_repo_documents(root: Path, head: str, documents: dict) -> str:
+    """Commit the contract's Markdown (docs/CONTRACT.md, docs/ARCHITECTURE.md) into the repository the
+    agents build in, so every agent, and anyone who opens the repo, reads the same spec. No task's write
+    scope covers these paths, so an agent cannot change the contract; it raises a change request instead.
+
+    Tasks branch from the integration head once one exists, so the documents are committed there without
+    touching the checked-out branch (show_merged_code fast-forwards it later). Before anything has merged
+    they are committed on the checked-out branch, and the new HEAD is returned for the tasks to start from."""
+    from factory import db as factory_db
+    if not documents:
+        return head
+    with factory_db.connect() as fconn:
+        row = fconn.execute('SELECT integration_head FROM baseline WHERE id=1').fetchone()
+    base = (row['integration_head'] if row else '') or ''
+    if not base:
+        changed = []
+        for path, content in documents.items():
+            target = root / path
+            if not target.exists() or target.read_text() != content:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(content)
+                changed.append(path)
+        if not changed:
+            return head
+        _git(root, 'add', '--', *changed)
+        _git(root, *CONTRACT_AUTHOR, 'commit', '-m', 'contract: update ' + ', '.join(changed), '--', *changed)
+        return _git(root, 'rev-parse', 'HEAD').stdout.strip()
+    # A private index builds the commit with plumbing, so no working tree is touched.
+    env = {**os.environ, 'GIT_INDEX_FILE': str(root / '.git' / 'contract-index')}
+    run = lambda *args, **kw: subprocess.run(['git', *args], cwd=root, env=env, check=True, capture_output=True, text=True, **kw).stdout.strip()
+    try:
+        run('read-tree', base)
+        changed = []
+        for path, content in documents.items():
+            blob = run('hash-object', '-w', '--stdin', input=content)
+            current = subprocess.run(['git', 'rev-parse', '--verify', '--quiet', f'{base}:{path}'], cwd=root, capture_output=True, text=True).stdout.strip()
+            if current != blob:
+                run('update-index', '--add', '--cacheinfo', f'100644,{blob},{path}')
+                changed.append(path)
+        if not changed:
+            return head
+        commit = run(*CONTRACT_AUTHOR, 'commit-tree', run('write-tree'), '-p', base, '-m', 'contract: update ' + ', '.join(changed))
+        run('update-ref', 'refs/heads/factory-integration', commit, base)
+        with factory_db.connect() as fconn:
+            fconn.execute('UPDATE baseline SET integration_head=? WHERE id=1', (commit,))
+    finally:
+        Path(env['GIT_INDEX_FILE']).unlink(missing_ok=True)
+    return head
+
+def _declared_dependencies(root: Path, commit: str, manifest: str) -> set[str]:
+    """Dependency names a manifest declares at a commit; empty when the file is absent or unreadable."""
+    shown = subprocess.run(['git', 'show', f'{commit}:{manifest}'], cwd=root, capture_output=True, text=True)
+    if shown.returncode != 0:
+        return set()
+    body = shown.stdout
+    try:
+        if manifest == 'package.json':
+            data = json.loads(body)
+            return {name for key in ('dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies') for name in (data.get(key) or {})}
+        if manifest == 'requirements.txt':
+            return {re.split(r'[<>=!~\[;@ ]', line.strip(), maxsplit=1)[0].lower() for line in body.splitlines()
+                    if line.strip() and not line.strip().startswith(('#', '-'))}
+        if manifest == 'go.mod':
+            names, block = set(), False
+            for line in body.splitlines():
+                line = line.split('//')[0].strip()
+                if line.startswith('require ('):
+                    block = True
+                elif block and line == ')':
+                    block = False
+                elif block and line or line.startswith('require '):
+                    names.add(line.removeprefix('require ').split()[0])
+            return names
+        import tomllib
+        data = tomllib.loads(body)
+        if manifest == 'pyproject.toml':
+            project = data.get('project') or {}
+            specs = list(project.get('dependencies') or []) + [d for group in (project.get('optional-dependencies') or {}).values() for d in group]
+            return {re.split(r'[<>=!~\[;@ ]', spec.strip(), maxsplit=1)[0].lower() for spec in specs if spec.strip()}
+        if manifest == 'Pipfile':
+            return {name.lower() for key in ('packages', 'dev-packages') for name in (data.get(key) or {})}
+        if manifest == 'Cargo.toml':
+            return {name for key in ('dependencies', 'dev-dependencies', 'build-dependencies') for name in (data.get(key) or {})}
+    except (ValueError, TypeError):
+        return set()
+    return set()
+
+def added_dependencies(pid: str) -> list[dict]:
+    """As built: the dependencies the merged code declares that its starting point (the scaffold, or the empty
+    first commit) did not, each with the factory task whose commit added it. Read-only on the repository."""
+    from factory.gates import DEPENDENCY_MANIFESTS
+    root = repo_dir(pid)
+    if not (root / '.git').exists():
+        return []
+    has_integration = subprocess.run(['git', 'rev-parse', '--verify', '--quiet', 'factory-integration'], cwd=root, capture_output=True).returncode == 0
+    head = 'factory-integration' if has_integration else 'HEAD'
+    base = subprocess.run(['git', 'rev-list', '--max-parents=0', head], cwd=root, capture_output=True, text=True).stdout.split()
+    if not base:
+        return []
+    added = []
+    for manifest in DEPENDENCY_MANIFESTS:
+        new = sorted(_declared_dependencies(root, head, manifest) - _declared_dependencies(root, base[0], manifest))
+        if not new:
+            continue
+        commits = subprocess.run(['git', 'log', '--reverse', '--format=%H %s', f'{base[0]}..{head}', '--', manifest],
+                                 cwd=root, capture_output=True, text=True).stdout.splitlines()
+        for name in new:
+            task = ''
+            for line in commits:
+                commit, _, subject = line.partition(' ')
+                if name in _declared_dependencies(root, commit, manifest):
+                    task = subject.removeprefix('factory: ').strip() if subject.startswith('factory: ') else ''
+                    break
+            added.append({'manifest': manifest, 'name': name, 'task_id': task})
+    return added
+
+def add_fix_task(pid: str, title: str, instruction: str) -> str:
+    """Queue a factory task that brings the merged code back in line with the spec (an as-built drift the user
+    kept the spec for). It may change any file except the contract documents under docs/. Writes the factory
+    database directly, as answer_task does; the next factory run picks the task up."""
+    root = repo_dir(pid)
+    path = factory_data_dir(pid) / 'factory.sqlite3'
+    if not path.exists() or not (root / '.git').exists():
+        raise LookupError('The code factory has not built this project yet.')
+    globs = _repo_globs(root)
+    task_id = 'drift-' + workspace_db.uid()[:8]
+    unit_id = 'drift:' + task_id
+    stamp = workspace_db.now()
+    conn = sqlite3.connect(path)
+    try:
+        with conn:
+            conn.execute("INSERT INTO units(id, name, description, file_globs, safety_class, status, source, created_at) "
+                         "VALUES(?,?,?,?,NULL,'pending_human_approval','as_built_drift',?)",
+                         (unit_id, 'Whole repository except docs/', 'Scope of a fix for drift from the contract', json.dumps(globs), stamp))
+            conn.execute("INSERT INTO tasks(id, backlog_text, req_ids, units, safety_class, status, retries, branch_base_commit, worktree, created_at, updated_at) "
+                         "VALUES(?,?,'[]',?,NULL,'pending',0,'','',?,?)",
+                         (task_id, title + '\n' + instruction, json.dumps([unit_id]), stamp, stamp))
+    finally:
+        conn.close()
+    return task_id
+
+def _repo_globs(root: Path) -> list[str]:
+    """Every top-level entry of the merged code except the contract documents under docs/."""
+    entries = subprocess.run(['git', 'ls-tree', '--name-only', 'factory-integration' if subprocess.run(
+        ['git', 'rev-parse', '--verify', '--quiet', 'factory-integration'], cwd=root, capture_output=True).returncode == 0 else 'HEAD'],
+        cwd=root, capture_output=True, text=True).stdout.split()
+    return [name + '/**' if (root / name).is_dir() else name for name in entries if name not in ('docs', '.gitignore')] + ['.gitignore']
+
+# On the Node scaffold a change may touch any feature's route, UI module and tests, never the shared infrastructure.
+SCAFFOLD_FEATURE_GLOBS = ['routes/**', 'public/features/**', 'tests/**']
+CHANGE_UNIT = 'change:app'
+
+def request_change(conn, pid: str, request: str) -> dict:
+    """A change to the built app, in the user's words, built into it as one more factory task instead of planning and
+    building everything again (Re-plan & rebuild starts over from a fresh scaffold). It is the user's decision, so it is
+    recorded in the decision register first: the stories, the build plan and every agent read binding decisions, so a
+    later story rewrite or re-plan keeps the change. Every change task shares one unit, so two changes never edit the
+    same files at the same time. Writes the factory database directly, as add_fix_task does; the factory job that runs
+    next, or the one already running, picks the task up."""
+    from . import ontology, flow
+    request = request.strip()
+    if len(request) < 8:
+        raise ValueError('Describe the change in a sentence: what should the app do differently?')
+    root = repo_dir(pid)
+    path = factory_data_dir(pid) / 'factory.sqlite3'
+    if not path.exists() or not (root / '.git').exists():
+        raise LookupError('Build the app first: a change is built into the code the factory has merged.')
+    title = ' '.join(request.split('\n', 1)[0].split())[:90]
+    words = '_'.join(re.findall(r'[a-z0-9]+', title.lower())[:6]) or 'change'
+    decision = ontology.create(conn, pid, {
+        'key': ontology.normalize_key(f'scope.change_{words}_{workspace_db.uid()[:4]}', 'scope'), 'concern': 'scope',
+        'question': 'Change requested after the build', 'statement': request, 'authority': 'user', 'impact': 'medium',
+        'rationale': 'Requested on the Build page after the app was built.'}, 'user', 'decided')
+    c = flow.constraints_of(workspace_db.project(conn, pid))
+    scaffold = bool(c and c.preset == 'node-web' and (root / 'server.js').exists())
+    globs = SCAFFOLD_FEATURE_GLOBS if scaffold else _repo_globs(root)
+    task_id = 'change-' + workspace_db.uid()[:8]
+    text = (f'Change: {title}\n{request}\n\nAcceptance criteria:\n'
+            '- The app does what the change asks, and a test shows it.\n'
+            '- Everything that worked before still works: the whole test suite passes.\n\n'
+            f'This changes the app the earlier tasks built; read their code first and change it in place '
+            f'({decision["ref"]} records the change).')
+    stamp = workspace_db.now()
+    fconn = sqlite3.connect(path)
+    try:
+        with fconn:
+            fconn.execute("INSERT INTO units(id, name, description, file_globs, safety_class, status, source, created_at) "
+                          "VALUES(?,?,?,?,NULL,'pending_human_approval','change_request',?) "
+                          'ON CONFLICT(id) DO UPDATE SET file_globs=excluded.file_globs',
+                          (CHANGE_UNIT, 'Changes to the built app', 'Scope of a change requested after the build',
+                           json.dumps(globs), stamp))
+            fconn.execute("INSERT INTO tasks(id, backlog_text, req_ids, units, safety_class, status, retries, branch_base_commit, worktree, created_at, updated_at) "
+                          "VALUES(?,?,?,?,NULL,'pending',0,'','',?,?)",
+                          (task_id, text, json.dumps([decision['ref']]), json.dumps([CHANGE_UNIT]), stamp, stamp))
+    finally:
+        fconn.close()
+    from . import contract
+    job = contract._continue_factory(conn, pid)
+    # No new job: one is already queued or running, and its scheduler picks up the new pending task.
+    running = bool(job) or bool(conn.execute("SELECT 1 FROM jobs WHERE project_id=? AND dedup_key=? AND status IN ('queued','running')",
+                                             (pid, f'code-factory:{pid}')).fetchone())
+    return {'task_id': task_id, 'decision': decision['ref'], 'job_id': job, 'building': running}
+
+def answer_task(pid: str, task_id: str, answer: str) -> bool:
+    """resolve_human_item for the workspace's own callers (an answer from a change proposal): writes the
+    factory database directly instead of setting FACTORY_DATA_DIR, which a running factory job relies on.
+    False when the task is no longer waiting for an answer."""
+    path = factory_data_dir(pid) / 'factory.sqlite3'
+    if not path.exists():
+        return False
+    conn = sqlite3.connect(path)
+    conn.row_factory = sqlite3.Row
+    try:
+        with conn:
+            row = conn.execute('SELECT status FROM tasks WHERE id=?', (task_id,)).fetchone()
+            if not row or row['status'] not in ('change_request', 'escalated'):
+                return False
+            conn.execute("UPDATE change_requests SET status='resolved' WHERE task_id=? AND status='open'", (task_id,))
+            conn.execute("UPDATE tasks SET status='pending', retries=0, human_note=?, updated_at=? WHERE id=?",
+                         (answer, workspace_db.now(), task_id))
+            # The answer can change the plan, so the task is planned again. A database from before plans were
+            # saved has no plan column (factory/db.py adds it on the next run).
+            if 'plan' in {r['name'] for r in conn.execute('PRAGMA table_info(tasks)')}:
+                conn.execute("UPDATE tasks SET plan='' WHERE id=?", (task_id,))
+    finally:
+        conn.close()
+    return True
+
+def archive_run(pid: str):
+    """Set the previous run's repo and factory database aside when a new task plan replaces it, so the
+    next run starts from a fresh scaffold instead of mixing old and new task IDs. Kept, not deleted."""
+    base = workspace_db.data_dir() / 'code-factory' / pid
+    if base.exists():
+        from datetime import datetime
+        base.rename(base.parent / f"{pid}-previous-{datetime.now().strftime('%Y%m%d-%H%M%S')}")
 
 def status(pid: str) -> dict:
     """Read-only status for polling - reads the sqlite file directly rather
@@ -336,16 +657,45 @@ def status(pid: str) -> dict:
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     try:
+        columns = {r['name'] for r in conn.execute('PRAGMA table_info(tasks)')}
+        # phase: what a running task is doing (planning, building, waiting for a dependency to merge, fixing).
+        # The rest, for the controls: a database from before a column existed reads as its default.
+        optional = {'phase': "''", 'plan': "''", 'worktree': "''", 'hold_requested': '0', 'rerun': "''"}
         tasks = [dict(r) for r in conn.execute(
-            'SELECT id, backlog_text, status, retries FROM tasks ORDER BY created_at')]
+            'SELECT id, backlog_text, status, retries, ' + ', '.join(c if c in columns else f'{default} AS {c}' for c, default in optional.items())
+            + ' FROM tasks ORDER BY created_at')]
         merged = {r['task_id'] for r in conn.execute('SELECT task_id FROM merges')}
         latest = {}
         for r in conn.execute('SELECT task_id, findings FROM verdicts ORDER BY task_id, attempt'):
             latest[r['task_id']] = json.loads(r['findings'] or '[]')  # ascending attempt -> last wins
+        tables = {r['name'] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        provenance_columns = {r['name'] for r in conn.execute('PRAGMA table_info(provenance)')}
+        calls: dict = {}  # task -> role -> (calls, failed calls) in the task's latest attempt (task_runs, provenance)
+        if 'task_runs' in tables:
+            for r in conn.execute(
+                    'SELECT tr.task_id, p.agent_role, COUNT(*) AS n, ' + ("SUM(p.error!='')" if 'error' in provenance_columns else '0') +
+                    ' AS errors FROM task_runs tr JOIN provenance p ON p.run_id=tr.run_id WHERE tr.started_at='
+                    '(SELECT MAX(started_at) FROM task_runs WHERE task_id=tr.task_id) GROUP BY tr.task_id, p.agent_role'):
+                calls.setdefault(r['task_id'], {})[r['agent_role']] = (r['n'], r['errors'] or 0)
+        paused = _paused(conn)
     finally:
         conn.close()
+    from factory import task_worker
     for t in tasks:
         t['merged'] = t['id'] in merged
+        # Controls (hold_task, rerun_agent): a running task asked to stop at its next step, which agents can run
+        # again on their own now, and which one the next attempt runs.
+        t['holding'] = t['status'] == 'running' and bool(t.pop('hold_requested'))
+        t['reruns'] = reruns(t)
+        t['planned'] = bool(t.pop('plan'))
+        t.pop('worktree')
+        # Who works on it: the agents the current step names are working (factory/task_worker.phase_roles); one
+        # with a call in the latest attempt has done its part. A frozen plan is reused without calling the planner.
+        working = set(task_worker.phase_roles(t['phase'])) if t['status'] == 'running' and not t['merged'] else set()
+        done = calls.get(t['id'], {})
+        t['agents'] = [{'role': role, 'label': label, 'calls': done.get(role, (0, 0))[0], 'errors': done.get(role, (0, 0))[1],
+                        'state': 'working' if role in working else 'done' if role in done or (role == 'task_worker' and t['planned']) else 'idle'}
+                       for role, label in task_worker.ROLES.items()]
         # Why the latest attempt failed (blocking) and what a reviewer may still want to read
         # (advisory, never blocks - see factory/review_policy.py). Verdicts saved before
         # severity existed have none, and every finding blocked then.
@@ -354,7 +704,7 @@ def status(pid: str) -> dict:
                          for f in findings if f.get('severity', 'blocking') == 'blocking']
         t['advisory'] = [f"{f.get('criterion', '')}: {f.get('observed', '')}"[:300]
                          for f in findings if f.get('severity') == 'advisory']
-    return {'started': True, 'tasks': tasks, 'repo_path': str(repo_dir(pid))}
+    return {'started': True, 'tasks': tasks, 'repo_path': str(repo_dir(pid)), 'paused': paused}
 
 def list_human_items(pid: str) -> list[dict]:
     """Everything currently waiting on a person: an open change request (the
@@ -372,15 +722,15 @@ def list_human_items(pid: str) -> list[dict]:
                 "SELECT cr.id as cr_id, cr.task_id, cr.reason, t.backlog_text FROM change_requests cr "
                 "JOIN tasks t ON t.id=cr.task_id WHERE cr.status='open' ORDER BY cr.created_at"):
             items.append({'kind': 'change_request', 'task_id': r['task_id'],
-                          'title': r['backlog_text'].split('\n')[0], 'reason': r['reason']})
-        for r in conn.execute("SELECT id, backlog_text FROM tasks WHERE status='escalated' ORDER BY updated_at"):
+                          'title': r['backlog_text'].split('\n')[0], 'reason': r['reason'], 'ref': r['cr_id']})
+        for r in conn.execute("SELECT id, backlog_text, updated_at FROM tasks WHERE status='escalated' ORDER BY updated_at"):
             latest = conn.execute('SELECT findings FROM verdicts WHERE task_id=? ORDER BY attempt DESC LIMIT 1',
                                    (r['id'],)).fetchone()
             findings = json.loads(latest['findings']) if latest and latest['findings'] else []
             reason = ' · '.join(f"{f.get('criterion', '')}: {f.get('observed', '')}" for f in findings
                                 if f.get('severity', 'blocking') == 'blocking')[:600]
             items.append({'kind': 'escalated', 'task_id': r['id'], 'title': r['backlog_text'].split('\n')[0],
-                          'reason': reason or 'Exceeded the retry cap; no findings were recorded.'})
+                          'reason': reason or 'Exceeded the retry cap; no findings were recorded.', 'ref': r['updated_at']})
     finally:
         conn.close()
     return items
@@ -403,7 +753,8 @@ def resolve_human_item(pid: str, task_id: str, answer: str) -> dict:
         if row['status'] not in ('change_request', 'escalated'):
             raise ValueError('This task is not currently waiting on a human answer.')
         conn.execute("UPDATE change_requests SET status='resolved' WHERE task_id=? AND status='open'", (task_id,))
-        conn.execute("UPDATE tasks SET status='pending', retries=0, human_note=?, updated_at=? WHERE id=?",
+        # The answer can change the plan, so the task is planned again (tasks.plan).
+        conn.execute("UPDATE tasks SET status='pending', retries=0, human_note=?, plan='', updated_at=? WHERE id=?",
                      (answer, factory_db.now(), task_id))
     return {'task_id': task_id, 'status': 'pending'}
 
@@ -428,7 +779,10 @@ def retry_task(pid: str, task_id: str) -> dict:
         if row['status'] == 'pending':
             raise ValueError('This task is already queued to run.')
         conn.execute("UPDATE change_requests SET status='resolved' WHERE task_id=? AND status='open'", (task_id,))
-        conn.execute("UPDATE tasks SET status='pending', retries=0, updated_at=? WHERE id=?", (factory_db.now(), task_id))
+        # A manual retry plans the task afresh rather than reusing the frozen plan (tasks.plan), runs every agent and
+        # undoes a hold.
+        conn.execute("UPDATE tasks SET status='pending', retries=0, plan='', rerun='', hold_requested=0, updated_at=? WHERE id=?",
+                     (factory_db.now(), task_id))
         conn.execute('DELETE FROM locks WHERE task_id=?', (task_id,))
     return {'task_id': task_id, 'status': 'pending'}
 
@@ -450,9 +804,147 @@ def cancel_task(pid: str, task_id: str) -> dict:
         if row['status'] == 'merged':
             raise ValueError('This task already merged; it cannot be cancelled.')
         conn.execute("UPDATE change_requests SET status='resolved' WHERE task_id=? AND status='open'", (task_id,))
-        conn.execute("UPDATE tasks SET status='cancelled', updated_at=? WHERE id=?", (factory_db.now(), task_id))
+        conn.execute("UPDATE tasks SET status='cancelled', hold_requested=0, updated_at=? WHERE id=?", (factory_db.now(), task_id))
         conn.execute('DELETE FROM locks WHERE task_id=?', (task_id,))
     return {'task_id': task_id, 'status': 'cancelled'}
+
+# Controls on the Build page for one task and for the whole run. They write the project's factory database by path
+# (factory/db.connect), so a request never repoints FACTORY_DATA_DIR under a running factory job, and a running
+# scheduler picks the change up within seconds (factory/scheduler.POLL_SECONDS).
+
+def _factory(pid: str):
+    from factory import db as factory_db
+    path = factory_data_dir(pid) / 'factory.sqlite3'
+    if not path.exists():
+        raise LookupError('The Code Factory has not run for this project yet.')
+    factory_db.init(path)
+    return factory_db, factory_db.connect(path)
+
+def _task_row(conn, task_id: str):
+    row = conn.execute('SELECT t.*, EXISTS(SELECT 1 FROM merges m WHERE m.task_id=t.id) AS merged FROM tasks t WHERE t.id=?',
+                       (task_id,)).fetchone()
+    if not row:
+        raise LookupError('Task not found.')
+    return row
+
+# Why a task in this state can't be held, re-run or released.
+NOT_NOW = {'merged': 'This task already merged.',
+           'checked': 'This task passed its checks and is merging.',
+           'queued': 'This task passed its checks and waits for merges to resume.',
+           'change_request': 'This task waits for your answer: answer it, retry it or cancel it.',
+           'escalated': 'This task waits for you: retry it, re-run one of its agents, or cancel it.',
+           'merge_conflict': 'This task is being sent back after a merge conflict.',
+           'cancelled': 'This task was cancelled; retry it to bring it back.',
+           'held': 'This task is already held.'}
+
+def hold_task(pid: str, task_id: str) -> dict:
+    """Keep one task out of the schedule until a person releases it, without cancelling it. A queued task is held
+    at once. A running one can't be stopped in the middle of an agent's call, so it is asked to stop at its next
+    step (factory/task_worker.TaskHeld): the agent working now finishes its call, no other starts, the attempt's work
+    in progress is discarded without counting an attempt, and its frozen plan is kept. If the attempt ends first, the
+    task is held instead of going back to the queue; one that passed merges anyway, as there is nothing left to stop.
+    Its dependents wait for it (factory/graph.can_still_merge) rather than give up."""
+    factory_db, connection = _factory(pid)
+    with connection as conn:
+        row = _task_row(conn, task_id)
+        status = 'merged' if row['merged'] else row['status']
+        if status == 'running':
+            conn.execute('UPDATE tasks SET hold_requested=1, updated_at=? WHERE id=?', (factory_db.now(), task_id))
+            return {'task_id': task_id, 'status': 'running', 'holding': True}
+        if status not in ('pending', 'failed'):
+            raise ValueError(NOT_NOW.get(status, f'A task that is {status} cannot be held.'))
+        conn.execute("UPDATE tasks SET status='held', updated_at=? WHERE id=?", (factory_db.now(), task_id))
+    return {'task_id': task_id, 'status': 'held', 'holding': False}
+
+def release_task(pid: str, task_id: str) -> dict:
+    """Undo hold_task: a held task goes back to the queue and keeps its plan and retry count; for a running task
+    still on its way to its next step, the hold is called off and it carries on."""
+    factory_db, connection = _factory(pid)
+    with connection as conn:
+        row = _task_row(conn, task_id)
+        if row['status'] == 'running' and row['hold_requested']:
+            conn.execute('UPDATE tasks SET hold_requested=0, updated_at=? WHERE id=?', (factory_db.now(), task_id))
+            return {'task_id': task_id, 'status': 'running'}
+        if row['status'] != 'held':
+            raise ValueError('This task is not held.')
+        conn.execute("UPDATE tasks SET status='pending', hold_requested=0, updated_at=? WHERE id=?", (factory_db.now(), task_id))
+    return {'task_id': task_id, 'status': 'pending'}
+
+def set_paused(pid: str, paused: bool) -> dict:
+    """Pause the whole run: no task starts until it is resumed. Running tasks finish their attempt (hold one to stop
+    it sooner), and the run ends once none is left running; a task built ahead of a dependency that now can't start
+    is handed back to the queue (factory/scheduler.py). Resuming lets the queue start again; the caller starts a run
+    if none is going."""
+    factory_db, connection = _factory(pid)
+    with connection as conn:
+        conn.execute('UPDATE baseline SET run_paused=? WHERE id=1', (int(paused),))
+    return {'paused': paused}
+
+def is_paused(pid: str) -> bool:
+    path = factory_data_dir(pid) / 'factory.sqlite3'
+    if not path.exists():
+        return False
+    conn = sqlite3.connect(path)
+    try:
+        return _paused(conn)
+    finally:
+        conn.close()
+
+def _paused(conn) -> bool:
+    if 'run_paused' not in {r[1] for r in conn.execute('PRAGMA table_info(baseline)')}:
+        return False  # a database from before pausing existed
+    row = conn.execute('SELECT run_paused FROM baseline WHERE id=1').fetchone()
+    return bool(row and row[0])
+
+# The agent a person can run again on its own (rerun_agent): role -> tasks.rerun, as factory/task_worker.RERUNS
+# names it ('plan' drops the frozen plan instead).
+RERUN_MODES = {'task_worker': 'plan', 'implementer': 'code', 'test_author': 'tests', 'per_task_checker': 'check'}
+RERUNNABLE = ('pending', 'held', 'failed', 'escalated')
+
+def _has_kept_work(row) -> bool:
+    """A finished attempt left its worktree on disk, so its code and tests can be kept (a failed one always does)."""
+    return bool(row['plan'] and row['retries'] and row['worktree'] and (Path(row['worktree']) / '.git').exists())
+
+def reruns(row) -> list[str]:
+    """The agents this task can run again on their own now: only those the factory can actually do."""
+    if row['merged'] or row['status'] not in RERUNNABLE or not row['plan']:
+        return []
+    return ['task_worker'] + (['implementer', 'test_author', 'per_task_checker'] if _has_kept_work(row) else [])
+
+def rerun_agent(pid: str, task_id: str, role: str) -> dict:
+    """Run one agent of a task again, and put the task back in the queue (a held one too). The planner: the frozen
+    plan is dropped and the next attempt plans again, so the code and tests are written again for the new plan;
+    refused while a dependent is being built against the current plan, which would change under it. The
+    implementer, test author or checker: the next attempt keeps the last attempt's tests, code, or both, and only
+    that agent works on it, in repair rounds too (factory/task_worker.RERUNS). It counts as one more attempt, and the
+    retry count is kept: an escalated task that fails again comes back to you."""
+    if role not in RERUN_MODES:
+        raise ValueError(f'Unknown agent: {role}.')
+    factory_db, connection = _factory(pid)
+    with connection as conn:
+        row = _task_row(conn, task_id)
+        if role not in reruns(row):
+            status = 'merged' if row['merged'] else row['status']
+            if status == 'running':
+                raise ValueError('This task is running. Hold it first; once it has stopped, run one agent again.')
+            if status in RERUNNABLE:
+                raise ValueError('This task has not been planned yet: its first attempt runs every agent.' if not row['plan'] else
+                                 'The last attempt left no code and tests to keep (only a finished attempt does): re-plan or retry the task instead.')
+            raise ValueError(NOT_NOW.get(status, f'A task that is {status} cannot run one agent again.'))
+        mode = RERUN_MODES[role]
+        if mode == 'plan':
+            building = [r['id'] for r in conn.execute("SELECT t.id FROM deps d JOIN tasks t ON t.id=d.task_id "
+                                                      "WHERE d.depends_on_task_id=? AND t.status='running'", (task_id,))]
+            if building:
+                raise ValueError(f'{", ".join(building)} is being built against this task\'s current plan, which re-planning would '
+                                 'change under it. Hold it first, or wait for it to finish.')
+            conn.execute("UPDATE tasks SET status='pending', plan='', rerun='', hold_requested=0, updated_at=? WHERE id=?",
+                         (factory_db.now(), task_id))
+        else:
+            conn.execute("UPDATE tasks SET status='pending', rerun=?, hold_requested=0, updated_at=? WHERE id=?",
+                         (mode, factory_db.now(), task_id))
+        conn.execute('DELETE FROM locks WHERE task_id=?', (task_id,))
+    return {'task_id': task_id, 'status': 'pending', 'rerun': mode}
 
 def show_merged_code(repo_root: Path) -> dict:
     """Fast-forward the repo's own checked-out branch to the integration branch. Merges only

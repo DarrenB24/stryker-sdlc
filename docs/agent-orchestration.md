@@ -288,12 +288,12 @@ In the demo:
   back; only run tasks do.
 - **Keys.** Decision keys depend on agents reusing them. A key vocabulary per concern, with embeddings
   for near-duplicates, would reduce missed conflicts.
+- **Decision envelopes.** The signed contract now serves as one. While it is signed and current,
+  `ontology.apply_arbitration` asks `contract.autonomy`: the agents settle reversible, non-GxP choices
+  that leave scope, architecture and technology alone, and everything else goes to the user. See
+  [iterative-contract.md](iterative-contract.md#5-contract-optional).
 - **Not yet built:**
   - suspect links (a fingerprint per TR, and marking downstream items when a parent changes);
-  - pre-authorized decision envelopes;
   - a machine-checkable confirmation per decision;
   - offline paired A/B evaluation;
   - a fresh-context LLM reviewer per level.
-- **Stale e2e journey.** `scripts/e2e.mjs` already predated this work and was stale: it clicks
-  "Generate first draft" and a "Requirements" navigation item, neither of which exists in the current UI.
-  The fixture worker now also serves the agent kinds, so it can be extended once the journey is updated.

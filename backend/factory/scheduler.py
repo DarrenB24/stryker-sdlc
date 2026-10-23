@@ -1,10 +1,13 @@
-import asyncio, subprocess
-from . import db, graph, task_worker, merge_queue, integration, recovery, verdict as verdict_module
+import asyncio, subprocess, sys
+from pathlib import Path
+from . import db, graph, task_worker, merge_queue, integration, recovery, provider, verdict as verdict_module
+
+POLL_SECONDS = 5  # how soon a task released, retried or resumed on the Build page starts while others run
 
 def _load_state(conn):
     """One snapshot of everything readiness needs."""
-    rows = conn.execute('SELECT id, status, units, safety_class, created_at FROM tasks').fetchall()
-    tasks = {r['id']: {'status': r['status'], 'units': db.decode(r['units']) or [],
+    rows = conn.execute('SELECT id, status, units, safety_class, created_at, plan FROM tasks').fetchall()
+    tasks = {r['id']: {'status': r['status'], 'units': db.decode(r['units']) or [], 'planned': bool(r['plan']),
                         'safety_class': r['safety_class'], 'created_at': r['created_at']} for r in rows}
     edges = [(r['task_id'], r['depends_on_task_id'])
              for r in conn.execute('SELECT task_id, depends_on_task_id FROM deps')]
@@ -34,6 +37,18 @@ def _try_acquire_locks(conn, task_id: str, unit_ids: list) -> bool:
         conn.execute('INSERT INTO locks(unit_id, task_id, acquired_at) VALUES(?,?,?)', (uid, task_id, now))
     return True
 
+def _commit_message(task_id: str, config) -> str:
+    """The merged commit's message: the subject other code reads ('factory: <task>', see
+    workspace/code_factory.added_dependencies), the task's title, and provenance trailers, so `git log` and `git blame`
+    lead from a line of code back to the task, its attempt, its requirements and the model that wrote it."""
+    with db.connect() as conn:
+        row = conn.execute('SELECT backlog_text, req_ids, retries FROM tasks WHERE id=?', (task_id,)).fetchone()
+    implementer = config.role('implementer')
+    trailers = [f'Task: {task_id}', f'Attempt: {row["retries"]}',
+                f'Requirements: {", ".join(db.decode(row["req_ids"]) or []) or "-"}',
+                f'Implementer: {implementer["provider"]}' + (f' ({implementer["model"]})' if implementer.get('model') else '')]
+    return f'factory: {task_id}\n\n{row["backlog_text"].split(chr(10), 1)[0][:200]}\n\n' + '\n'.join(trailers)
+
 def _release_locks(task_id: str):
     with db.connect() as conn:
         conn.execute('DELETE FROM locks WHERE task_id=?', (task_id,))
@@ -47,37 +62,140 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
     committed and fed straight into the serialized merge queue, which is
     what lets a Class A dependent become ready later in this same call, once
     its dependency's merges row actually exists.
+
+    Contract first (config 'contract_first'): a dependent starts as soon as its
+    dependency's plan has frozen the interface it builds on, not when the
+    dependency merges (graph.ready_tasks). It plans, writes its code and its
+    tests at the same time as the dependency, then parks in wait_for_deps
+    until the dependency merges, and only then moves onto the merge and is
+    verified. A parked task gives its slot back: max_parallel counts the tasks
+    doing agent work, so the dependency, or any other task, can always run.
+    A parked task whose dependencies merged takes the next free slot before
+    anything new starts. If the dependency can no longer merge (escalated,
+    cancelled, a merge conflict), or every running task is parked and nothing
+    else can run, the parked task is handed back to pending without counting
+    an attempt, and waits for its dependency the ordinary way.
+
+    Controls on the Build page (workspace/code_factory.py): while the run is
+    paused (baseline.run_paused) no task starts; running ones finish, and the
+    call returns once nothing runs. A task a person holds stops at its next
+    step (task_worker.TaskHeld) and is set to 'held', which is never
+    scheduled; a hold that arrives as an attempt ends sends the task to 'held'
+    wherever it would have gone back to 'pending'. The loop looks at the
+    database every few seconds, so a task released, retried or resumed
+    meanwhile starts without waiting for a running one to finish.
     """
     max_parallel = max_parallel or config.limit('max_parallel')
+    contract_first = bool(config.data.get('contract_first'))
     results: dict = {}
     running: dict[str, asyncio.Task] = {}
     merge_lock = asyncio.Lock()
     integration_lock = asyncio.Lock()
+    waiting: set[str] = set()                      # parked until their dependencies merge; they hold no slot
+    resumable: list[tuple[str, asyncio.Future]] = []  # parked tasks whose dependencies merged, waiting for a slot
+    early: set[str] = set()                        # started before their dependencies merged
+    handed_back: set[str] = set()                  # not started early again in this run
+    released: set[str] = set()                     # parked tasks told to give up (nothing else could run)
+    wake = asyncio.Event()                         # something the main loop should look at: a plan froze, a task parked
+    progress = asyncio.Condition()                 # a merge or a task's end: parked tasks look at their dependencies
+
+    async def notify_progress():
+        async with progress:
+            progress.notify_all()
+
+    def deps_state(task_id: str) -> str:
+        if task_id in released:
+            return 'blocked'
+        with db.connect() as conn:
+            tasks, edges, merged_ids, certified_ids = _load_state(conn)
+        return graph.dependency_state(task_id, tasks, edges, merged_ids, certified_ids, config)
+
+    async def wait_for_deps(task_id: str, start_commit: str) -> str | None:
+        """task_worker.run_task's hook, awaited once the code and tests are written: the commit to verify on
+        (where the dependencies merged), or None when one of them never will."""
+        if task_id not in early:
+            return start_commit
+        state = deps_state(task_id)
+        if state == 'waiting':
+            with db.connect() as conn:
+                titles = [r['backlog_text'].split('\n', 1)[0] for r in conn.execute(
+                    'SELECT t.backlog_text, t.status FROM deps d JOIN tasks t ON t.id=d.depends_on_task_id '
+                    "WHERE d.task_id=? AND t.status!='merged'", (task_id,))]
+                conn.execute('UPDATE tasks SET phase=? WHERE id=?', (
+                    'Built against the agreed interface; waiting for ' + (', '.join(titles) or 'its dependencies')
+                    + ' to merge', task_id))
+            waiting.add(task_id)
+            wake.set()
+            try:
+                while state == 'waiting' and not task_worker.hold_requested(task_id):
+                    async with progress:
+                        try:
+                            await asyncio.wait_for(progress.wait(), 5)
+                        except asyncio.TimeoutError:
+                            pass
+                    state = deps_state(task_id)
+                if task_worker.hold_requested(task_id):
+                    # Held on the Build page while parked: it stops here, before it is verified (task_worker.TaskHeld).
+                    raise task_worker.TaskHeld(f'{task_id}: held while it waited for its dependencies')
+                if state == 'ready':
+                    slot = asyncio.get_running_loop().create_future()
+                    resumable.append((task_id, slot))
+                    wake.set()
+                    await slot
+            finally:
+                waiting.discard(task_id)
+                resumable[:] = [(t, f) for t, f in resumable if t != task_id]
+        if state == 'blocked':
+            return None
+        return merge_queue._current_integration_head(base_commit)
 
     async def attempt_merge(task_id: str, wt_path: str):
         with db.connect() as conn:
             _, pending_fix_task_id = recovery.merges_are_paused(conn)
-        merge_queue.commit_worktree(wt_path, task_id)
+        merge_queue.commit_worktree(wt_path, task_id, _commit_message(task_id, config))
         outcome = await merge_queue.merge_task(merge_lock, repo_root, task_id, wt_path, base_commit, test_command)
         if outcome['status'] == 'merged':
             subprocess.run(['git', 'worktree', 'remove', '--force', wt_path],
                            cwd=repo_root, capture_output=True, text=True)
-            if task_id == pending_fix_task_id:
-                # Checked immediately, not batched into the normal
-                # cohort-size accounting — see integration.check_task_now.
-                await integration.check_task_now(integration_lock, db.uid(), config, repo_root, task_id,
-                                                 build_command, test_command)
-            else:
-                # "Trigger: when a cohort's last task merges, pin that merge
-                # commit as the snapshot." Cheap to call after every merge —
-                # it's a no-op unless a full cohort has actually just closed.
-                await integration.maybe_run_check(integration_lock, db.uid(), config, repo_root,
-                                                   build_command, test_command)
-        # a rebase conflict or failed re-test leaves the worktree in place and
-        # the task at status='merge_conflict' -- there's no automatic retry
-        # for that path (unlike a per-task failure): a merge-time conflict
-        # usually means the plan itself is stale against a moved integration
-        # head, which re-running the same attempt wouldn't fix.
+            # Its commit is on the integration branch now; worktree.create named the branch after the directory.
+            # A failed attempt's branch is kept with its worktree for inspection.
+            subprocess.run(['git', 'branch', '-D', f'factory/{Path(wt_path).name}'],
+                           cwd=repo_root, capture_output=True, text=True)
+            try:
+                if task_id == pending_fix_task_id:
+                    # Checked immediately, not batched into the normal
+                    # cohort-size accounting — see integration.check_task_now.
+                    await integration.check_task_now(integration_lock, db.uid(), config, repo_root, task_id,
+                                                     build_command, test_command)
+                else:
+                    # "Trigger: when a cohort's last task merges, pin that merge
+                    # commit as the snapshot." Cheap to call after every merge —
+                    # it's a no-op unless a full cohort has actually just closed.
+                    await integration.maybe_run_check(integration_lock, db.uid(), config, repo_root,
+                                                       build_command, test_command)
+            except Exception as exc:
+                # Like a task's own pipeline error (launch() below), a checker that fails here (an
+                # unusable reply, a timeout) must not crash the whole run and strand every in-flight
+                # task. The merge stands but stays uncertified: the next merge's check or the next
+                # run's startup sweep checks it again, and its dependents wait until one passes.
+                print(f'Integration check after merging {task_id} failed and will be retried: '
+                      f'{type(exc).__name__}: {exc}'[:2000], file=sys.stderr)
+        else:
+            # A rebase conflict or a failed re-test with the latest merged code is a failed attempt, not a dead
+            # end (DarrenB24/stryker_sdlc2 hands it back to the implementer too): the next attempt starts from
+            # the integration head as it is now, with the conflict or the test output as findings. The worktree
+            # is kept for inspection, like any failed attempt's; past the retry cap the task is escalated.
+            finding = ({'criterion': 'The change must apply on top of the latest merged code',
+                        'observed': 'Rebasing onto the merged work of other tasks conflicted:\n' + outcome.get('detail', '')[-1500:]}
+                       if outcome['status'] == 'rebase_conflict' else
+                       {'criterion': 'All tests must pass together with the latest merged code',
+                        'observed': 'After rebasing onto the merged work of other tasks, the tests failed:\n'
+                                    + outcome.get('detail', '')[-1500:]})
+            with db.connect() as conn:
+                attempt = conn.execute('SELECT retries FROM tasks WHERE id=?', (task_id,)).fetchone()['retries']
+                verdict_module.save(conn, verdict_module.Verdict(task_id=task_id, attempt=attempt, result='fail',
+                                                                 findings=[verdict_module.Finding(**finding)]))
+                recovery.apply_retry_or_escalate(conn, task_id, config)
 
     async def drain_queued():
         """A task that passed while merges were paused sits at 'queued' —
@@ -94,18 +212,54 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
                     return
                 wt_path = conn.execute('SELECT worktree FROM tasks WHERE id=?', (task_id,)).fetchone()['worktree']
             await attempt_merge(task_id, wt_path)
+            await notify_progress()
 
     async def launch(task_id: str):
+        try:
+            return await run_one(task_id)
+        finally:
+            await notify_progress()
+
+    async def run_one(task_id: str):
         run_id = db.uid()
+        with db.connect() as conn:
+            # Which task this run's provenance rows belong to, for the run report (workspace/trace.py).
+            conn.execute('INSERT INTO task_runs(run_id, task_id, started_at) VALUES(?,?,?)', (run_id, task_id, db.now()))
         try:
             try:
                 # Start from the integration head as it stands now, not the run's original
-                # base commit: a task only becomes ready once its dependencies have merged, and
-                # their code has to be in its checkout. Starting every task from the original
-                # (often empty) commit meant a dependent never saw the code it builds on.
+                # base commit: a task becomes ready once its dependencies have merged (or, started
+                # early, it moves onto their merge before it is verified), and their code has to
+                # be in its checkout. Starting every task from the original (often empty) commit
+                # meant a dependent never saw the code it builds on.
                 start_commit = merge_queue._current_integration_head(base_commit)
                 verdict = await task_worker.run_task(run_id, config, task_id, repo_root, start_commit,
-                                                      build_command, test_command)
+                                                      build_command, test_command, on_planned=wake.set,
+                                                      wait_for_deps=lambda: wait_for_deps(task_id, start_commit))
+            except task_worker.DependencyBlocked:
+                # Started against a dependency's interface, but the dependency won't merge: back to
+                # pending, no attempt counted; it runs once the dependency merges after all.
+                handed_back.add(task_id)
+                with db.connect() as conn:
+                    recovery.back_to_queue(conn, task_id)
+                return None
+            except task_worker.TaskHeld:
+                # A person held it on the Build page: it stopped before its next step, and stays out of the
+                # schedule, with no attempt counted, until they release it.
+                with db.connect() as conn:
+                    conn.execute("UPDATE tasks SET status='held', phase='', hold_requested=0, updated_at=? WHERE id=?",
+                                 (db.now(), task_id))
+                return None
+            except provider.UsageLimitReached as exc:
+                # The Claude plan's limit stopped the agents before they did the work: wait for it to reset
+                # (up to 6h; 15 min when the CLI gave no time), then put the task back without counting an
+                # attempt. Other tasks that hit the same limit wait the same way, so the run resumes on its own.
+                wait = min(exc.retry_after or 900, 6 * 3600)
+                print(f'{task_id}: {exc}; waiting {round(wait)}s for it to reset', file=sys.stderr)
+                await asyncio.sleep(wait)
+                with db.connect() as conn:
+                    recovery.back_to_queue(conn, task_id)
+                return None
             except Exception as exc:
                 # An exception here (e.g. an Azure call exceeding its client timeout) must
                 # be handled as a per-task failure like any other, not left to propagate:
@@ -119,7 +273,7 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
                     verdict = verdict_module.Verdict(
                         task_id=task_id, attempt=attempt, result='fail',
                         findings=[verdict_module.Finding(
-                            criterion='The agent pipeline must complete without an unhandled error',
+                            criterion=verdict_module.PIPELINE_ERROR,
                             observed=f'{type(exc).__name__}: {exc}', kind='gap')])
                     verdict_module.save(conn, verdict)
                     conn.execute("UPDATE tasks SET status='failed', retries=?, updated_at=? WHERE id=?",
@@ -155,25 +309,46 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
     # invocation that never got their cohort integration check — nothing re-merges them, so without
     # this their dependents would never see them as certified and the run would stall immediately.
     # Certify everything already merged-but-unchecked before the main loop. (A no-op on a fresh run.)
-    while await integration.maybe_run_check(integration_lock, db.uid(), config, repo_root,
-                                            build_command, test_command):
-        pass
+    try:
+        while await integration.maybe_run_check(integration_lock, db.uid(), config, repo_root,
+                                                build_command, test_command):
+            pass
+    except Exception as exc:
+        # Same as after a merge: an unusable checker reply leaves those merges uncertified (their
+        # dependents wait) instead of failing the run before any task starts.
+        print(f'Integration check of earlier merges failed and will be retried: {type(exc).__name__}: {exc}'[:2000],
+              file=sys.stderr)
 
     while True:
+        wake.clear()
         await drain_queued()
 
         with db.connect() as conn:
             tasks, edges, merged_ids, certified_ids = _load_state(conn)
-            running_ids = set(running)
-            ready = graph.ready_tasks(tasks, edges, merged_ids, certified_ids, running_ids, config)
+            # Slots count the tasks doing agent work; a parked task holds none.
+            active = len(running) - len(waiting)
+            while resumable and active < max_parallel:
+                task_id, slot = resumable.pop(0)
+                waiting.discard(task_id)
+                if not slot.done():
+                    slot.set_result(True)
+                active += 1
+            # Paused on the Build page: nothing new starts. Parked tasks above still resume, as they already started.
+            paused = conn.execute('SELECT run_paused FROM baseline WHERE id=1').fetchone()['run_paused']
+            ready = set() if paused else graph.ready_tasks(tasks, edges, merged_ids, certified_ids, set(running), config,
+                                                           contract_first=contract_first, no_contract_first=handed_back)
             launchable = []
             for task_id in _prioritize(ready, edges, tasks):
-                if len(running) + len(launchable) >= max_parallel:
+                if active + len(launchable) >= max_parallel:
                     break
                 if _try_acquire_locks(conn, task_id, tasks[task_id]['units']):
                     launchable.append(task_id)
 
         for task_id in launchable:
+            if graph.unsatisfied_deps(task_id, tasks, edges, merged_ids, certified_ids, config):
+                early.add(task_id)
+            else:
+                early.discard(task_id)
             with db.connect() as conn:
                 conn.execute("UPDATE tasks SET status='running', updated_at=? WHERE id=?", (db.now(), task_id))
             running[task_id] = asyncio.ensure_future(launch(task_id))
@@ -181,9 +356,21 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
         if not running:
             break
 
-        done, _ = await asyncio.wait(running.values(), return_when=asyncio.FIRST_COMPLETED)
+        if (not launchable and not resumable and set(running) <= waiting
+                and all(deps_state(task_id) == 'waiting' for task_id in waiting)):
+            # Every running task is parked on a dependency that can't run (for example one pending behind a
+            # lock): nothing would ever wake them. Hand them back so the dependencies can go first.
+            released.update(waiting)
+            await notify_progress()
+
+        woken = asyncio.ensure_future(wake.wait())
+        done, _ = await asyncio.wait([*running.values(), woken], timeout=POLL_SECONDS, return_when=asyncio.FIRST_COMPLETED)
+        woken.cancel()
         for task_id in list(running):
-            if running[task_id] in done:
-                results[task_id] = running.pop(task_id).result()
+            if running[task_id].done():
+                verdict = running.pop(task_id).result()
+                released.discard(task_id)
+                if verdict is not None:  # None: it waited out a usage limit, or was handed back, and is pending again
+                    results[task_id] = verdict
 
     return results

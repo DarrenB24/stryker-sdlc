@@ -1,0 +1,69 @@
+{
+  "system_name": "Operations Request Hub",
+  "system_version": "1.0",
+  "work_id": "BENCH-001",
+  "author": "Benchmark baseline",
+  "purpose_and_scope": "Staff submit operational requests, operations managers route each request to an approver, and approvers approve or reject it. Every request keeps a history of who did what and when. Out of scope: sign-in, email or other notifications, attachments, and deleting requests.",
+  "basic_business_process_description": "A requester submits a request. An operations manager assigns it to an approver and may reassign it until it is decided. The approver approves it, or rejects it with a reason. Anyone can see each request's status and history, and how many requests are in each status.",
+  "process_steps": [
+    "Requester submits a request",
+    "Operations manager assigns or reassigns an approver",
+    "Approver approves or rejects the request",
+    "Anyone checks a request's status and history, and the counts by status"
+  ],
+  "standards": [],
+  "standards_not_applicable_reason": "Benchmark application with fictional, non-regulated data.",
+  "user_requirements": [
+    {
+      "id": "UR-001",
+      "description": "The system shall let a requester submit a request with a title, their name, a priority (low, medium or high) and an optional description, and save it with the status submitted.",
+      "acceptance_criteria": "Submitting a title, a name and a priority lists the request with status submitted. A request without a title or a name, or with any other priority, is refused with a message and nothing is saved."
+    },
+    {
+      "id": "UR-002",
+      "description": "The system shall list requests newest first, filter them by status and search them by title.",
+      "acceptance_criteria": "With several requests, the newest is listed first, filtering by a status shows only requests with that status, and searching for a word shows only requests whose title contains it."
+    },
+    {
+      "id": "UR-003",
+      "description": "The system shall let an operations manager maintain the list of approvers.",
+      "acceptance_criteria": "Adding an approver lists them. Adding a name that is already an approver, ignoring case, is refused."
+    },
+    {
+      "id": "UR-004",
+      "description": "The system shall let an operations manager assign an approver to a request, and reassign it to another approver until the request is decided.",
+      "acceptance_criteria": "Assigning an approver sets the request's status to assigned and records the approver. Reassigning changes the approver. Assigning someone who is not an approver, or reassigning an approved or rejected request, is refused."
+    },
+    {
+      "id": "UR-005",
+      "description": "The system shall show each approver the queue of requests assigned to them and let them approve or reject each one; a rejection needs a reason.",
+      "acceptance_criteria": "An approver's queue lists only undecided requests assigned to them. Approving sets the status to approved and removes the request from the queue. Rejecting without a reason is refused. Deciding a request assigned to someone else is refused."
+    },
+    {
+      "id": "UR-006",
+      "description": "The system shall keep a history for every request that records each action, who took it and when.",
+      "acceptance_criteria": "After a request is submitted, assigned and decided, its history lists those three events in that order, each with a timestamp and the name of the person who acted."
+    },
+    {
+      "id": "UR-007",
+      "description": "The system shall show how many requests there are in total and in each status.",
+      "acceptance_criteria": "After requests are submitted, assigned and decided, the counts show the total and the number in each of the statuses submitted, assigned, approved and rejected."
+    }
+  ],
+  "non_functional_requirements": [
+    {
+      "id": "NFR-001",
+      "category": "Data integrity",
+      "description": "The system shall validate every input on the server and answer invalid input with a clear error, without changing any data.",
+      "measurable_criteria": "Invalid input gets HTTP 400 with a JSON body {\"error\": message}; an unknown request gets 404; the data is unchanged afterwards.",
+      "acceptance_criteria": "Send invalid input to each endpoint that changes data and confirm a 400 with an error message, a 404 for an unknown request, and no change to the stored requests."
+    },
+    {
+      "id": "NFR-002",
+      "category": "Performance",
+      "description": "The system shall list requests promptly.",
+      "measurable_criteria": "With 200 requests stored, listing them responds within 1 second on a developer laptop.",
+      "acceptance_criteria": "Submit 200 requests, then time one list request: it completes within 1 second."
+    }
+  ]
+}

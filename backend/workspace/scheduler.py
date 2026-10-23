@@ -23,7 +23,7 @@ STATES=('blocked','queued','running','waiting','completed','failed','interrupted
 OPEN={'blocked','queued','running','waiting'}
 # Kinds that call the text deployment. A 429 pauses all of them because they share its quota;
 # transcription uses its own deployment and keeps running.
-MODEL_KINDS=('draft','review','questions','stage','chat','chat_urs','chat_edit','chat_stage','analyst','run_stage','critic','validate_ai')
+MODEL_KINDS=('draft','review','questions','stage','chat','chat_urs','chat_edit','chat_stage','analyst','run_stage','critic','validate_ai','grill','stories','build','triage_change','constraints_edit')
 POLICY=None
 PAUSED_UNTIL=''
 
@@ -93,8 +93,9 @@ def finish(conn,job_id,status,output=None,error='',progress='',usage=None):
     conn.execute('UPDATE jobs SET status=?,progress=?,result=?,error=?,lease_expires_at=?,finished_at=?,updated_at=?,usage=COALESCE(?,usage) WHERE id=?',(status,label,db.dump(output or {}),error,'',stamp if status!='waiting' else '',stamp,db.dump(usage) if usage is not None else None,job_id))
     promote(conn)
 
-def defer(conn,job,seconds,reason):
-    conn.execute("UPDATE jobs SET status='queued',progress=?,not_before=?,deferrals=deferrals+1,worker_id='',lease_expires_at='',started_at='',updated_at=? WHERE id=?",(reason,later(seconds),db.now(),job['id']))
+def defer(conn,job,seconds,reason,count=True):
+    """Queue the task again after seconds; count=False (waiting for a usage limit to reset) keeps its automatic retries."""
+    conn.execute("UPDATE jobs SET status='queued',progress=?,not_before=?,deferrals=deferrals+?,worker_id='',lease_expires_at='',started_at='',updated_at=? WHERE id=?",(reason,later(seconds),int(count),db.now(),job['id']))
 
 def backoff(job,retry_after=None):
     """Seconds before retrying a rate-limited task: the server's hint, else full-jitter exponential backoff."""

@@ -5,14 +5,20 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "dev:claude": "node scripts/dev.mjs --claude",
+    "dev:azure": "node scripts/dev.mjs --azure",
+    "check:claude": "node scripts/py.mjs scripts/check_claude.py",
     "build": "tsc -p frontend/tsconfig.json && vite build --config frontend/vite.config.ts",
-    "test": ".venv/bin/python -m pytest backend/tests -q",
+    "test": "node scripts/py.mjs -m pytest backend/tests -q",
     "test:e2e": "node scripts/e2e.mjs",
-    "types": ".venv/bin/python scripts/schema.py && openapi-typescript data/openapi.json -o frontend/src/schema.d.ts",
+    "test:e2e:flow": "node scripts/e2e-flow.mjs",
+    "types": "node scripts/py.mjs scripts/schema.py && openapi-typescript data/openapi.json -o frontend/src/schema.d.ts",
     "setup": "bash scripts/setup.sh"
   },
   "dependencies": {
+    "dompurify": "3.4.14",
     "lucide-react": "^0.468.0",
+    "marked": "16.4.2",
     "mermaid": "^11.12.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1"

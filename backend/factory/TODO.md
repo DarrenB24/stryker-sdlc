@@ -4,6 +4,14 @@ Tracked here rather than only in commit messages/chat, so anyone picking this
 up later (including a future session) doesn't have to reconstruct it. Update
 this file whenever a phase closes out a gap or opens a new one.
 
+**About "the build plan" (Oct 7, 2026).** The plan cited below and in
+`config.py`'s errors (Phases 0–9, safety classes, cohorts, the replay
+benchmark, "Open decisions needed before Phase 1", "Rigor by safety class")
+is the one the factory was first built from on Sep 24, 2026. It was never
+committed and is in no branch, so those references can't be followed.
+`docs/factory/IMPLEMENTATION_PLAN.md` is a different plan (Darren's P0–P15:
+Docker sandbox, model proxy, MCP) and has none of those sections.
+
 ## Temporary relaxation — make this strict again before trusting the output
 
 - **The task planner is currently allowed to guess.** `task_worker.py`'s
@@ -69,7 +77,7 @@ Covered by `test_a_dependent_task_starts_from_the_code_its_dependency_merged`.
 
 ## Fixed: the generated tests were never run
 
-The Code Factory passes no `test_command`, so the `tests` gate was always
+The Code Factory passed no `test_command`, so the `tests` gate was always
 `not_configured` and the checker predicted test failures by reading the diff.
 In a live 16-task Azure run (Oct 1, 2026) that alone escalated the foundation
 task after 3 attempts with no real defect. Now:
@@ -112,6 +120,106 @@ their first attempts with tests actually executed. Two things remain:
   as `run_command`. Neither is contained beyond the worktree's working
   directory.
 
+Since Oct 6, on the Node web app preset, `workspace/code_factory.py`'s
+`suite_test_command()` makes the whole suite (`node --test`) every task's
+`test_command`. It overrides the planner's command and also runs at merge and
+at each integration check, so a change that breaks another feature's tests
+doesn't merge. A custom stack still uses the planner's per-task command.
+
+## Contract first and repair rounds (Oct 9, 2026)
+
+Found live on cereal2 (Oct 8): Orders depended on Catalog, so nothing ran in
+parallel, and Catalog's two failed attempts were each one blind-test mismatch
+in a UI render helper that cost a whole new attempt (planner, implementer, test
+author and checker, about 6 minutes each).
+
+- **The plan is frozen** (`tasks.plan`). A retry reuses it instead of planning
+  again; a human answer or a manual retry clears it
+  (`workspace/code_factory.py`).
+- **Contract first** (`configs/default.json` → `contract_first`). A dependent
+  becomes ready once its dependency's plan is frozen (`graph.ready_tasks`), not
+  when the dependency merges. The planner, implementer, test author and checker
+  get the dependency's contract (`task_worker._dependency_interfaces`). After
+  writing its code and tests the task parks in `wait_for_deps` until the
+  dependency merges, then moves its work onto that merge (`task_worker._advance`)
+  and only then is verified. A parked task holds no slot, so `max_parallel`
+  counts agent work only. Not when the two share a unit. If the dependency can
+  no longer merge, or every running task is parked and nothing else can run, the
+  parked task goes back to pending without counting an attempt
+  (`DependencyBlocked`) and waits the ordinary way.
+- **Repair rounds** (`limits.repair_rounds`, 2). When the gates or the checker
+  block, the checker's routing decides who fixes it, in the same attempt: a code
+  fault goes back to the implementer in its worktree with the failures and the
+  test output, and a `test_defect` goes back to the blind test author with its own
+  previous files. The implementer may run the test command (`agent.run_agent`'s
+  `commands=`); its edits to test files are put back. Writes outside the unit
+  end the repairs. Only after the last round does the attempt fail.
+- **Rendered output is pinned in the contract.** The planner states the exact
+  pieces a render helper's output contains, the test author asserts only those
+  as substrings, and the checker treats an assertion on unpinned markup as a
+  test defect.
+- **Status:** unit and scheduler tests and both fixture browser journeys pass;
+  not yet measured on a live build. `tasks.phase` shows each task's step on the
+  Build page, including "waiting for … to merge".
+
+## Build page controls (Oct 22, 2026)
+
+From the team meeting: buttons that control each task and each agent in the factory.
+
+- **Hold / Release a task** (`workspace/code_factory.hold_task`). Status `held` is never scheduled, and its
+  dependents wait for it (`graph.can_still_merge`). A running task can't be stopped mid-call, so it gets
+  `tasks.hold_requested` and stops at its next step: `task_worker._set_phase` (and the scheduler's wait for a
+  dependency) raises `TaskHeld`, the attempt's worktrees are removed, no attempt is counted and the frozen plan is
+  kept. An attempt that ends first sends the task to `held` instead of back to `pending` (`recovery.back_to_queue`).
+- **Pause / Resume the run** (`baseline.run_paused`). Nothing starts while paused; running tasks finish and the run
+  ends. A requested change or a released task waits for Resume (`contract._continue_factory`). The scheduler reads
+  the database every few seconds (`scheduler.POLL_SECONDS`), so a release, retry or resume during a run starts
+  without waiting for a running task.
+- **One agent again** (`code_factory.rerun_agent`). The planner: drop `tasks.plan`. The implementer, test author or
+  checker: `tasks.rerun` makes the next attempt carry the last attempt's tests, code or both from its kept
+  worktree (`git apply --3way` onto what merged since) and only that agent writes, in repair rounds too
+  (`task_worker.RERUNS`). Offered only for a planned task whose last finished attempt is still on disk; with
+  nothing to carry the attempt runs every agent. Which agent is working comes from `tasks.phase`
+  (`task_worker.phase_roles`), and who ran in the latest attempt from `task_runs` + `provenance`.
+- **Status:** `test_factory_controls.py` (scripted agents) and the fixture flow test and browser journey cover them;
+  not yet used on a live build.
+
+## Ported from DarrenB24/stryker_sdlc2 (Oct 9, 2026)
+
+Darren's rewrite (a separate repo) solved some of the same problems; these were brought over:
+
+- **Sandboxed test runs.** The implementer's test command runs with `--settings` enabling Claude Code's sandbox
+  (`provider.SHELL_SETTINGS`: no network, writes only in the worktree) plus deny rules for publishing, git internals
+  and credentials. Checked live on CLI 2.1.275: a test that called `fetch` got ENOTFOUND, a write outside the
+  worktree got EPERM, a write inside worked. The factory's own gates (`gates._run`, the merge re-test) still run
+  on the host unsandboxed; they now run without Anthropic API credentials in their environment.
+- **Isolation flags.** Every CLI call adds `--disable-slash-commands` (without it the operator's skills load into
+  the agent) and runs without `ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN` (`provider.claude_env`), so it bills the
+  signed-in Claude account. `ai.claude_login` checks the sign-in the same way.
+- **Diff-based gates** (`gates.weakened_tests`, `placeholders`, `secrets`, `protected_changes`): a deleted, removed,
+  skipped or weakened test (a moved file is compared with where it was), an unimplemented placeholder (`throw new
+  Error('not implemented')`, a Python stub), a TODO/FIXME comment (advisory under functional review), a committed
+  secret, and changes to `docs/CONTRACT.md`, `docs/ARCHITECTURE.md`, `CLAUDE.md`, `.claude/` or CI. A weakened test
+  file the test author wrote goes back to it; one it didn't goes to the implementer.
+- **Merge failures retry.** A rebase conflict or a failed re-test with the latest merged code is saved as a failed
+  attempt with the output as its finding (`scheduler.attempt_merge`), not left at `merge_conflict` for a human.
+- **The same failure twice stops early** (`verdict.failure_signature`, numbers blanked): a repair round that changes
+  nothing ends the repairs, and two attempts in a row failing the same way escalate instead of a third attempt
+  (`recovery.repeated_failure`). A pipeline crash (timeout, unreachable API) never counts as the same failure.
+- **Commit trailers** on every merged task: `Task:`, `Attempt:`, `Requirements:`, `Implementer:`.
+- **Grill-down: Accept all recommended** in one click per round.
+- **Traceability matrix and run report** (`workspace/trace.py`; `TRACE.md`, `trace.csv`, `RUN-REPORT.md` on the
+  Build page): requirement → story → task → merged commit → the test files it added → the checker's verdict, with
+  gaps; per task, attempts, repair rounds, merge retries, agent calls and tokens (`task_runs` ties each run's
+  provenance to its task); for the build, wall clock, agent time (the CLI's `duration_ms`) and the average number of
+  agents at work; "Needs a look" lists merged tasks with advisory findings. A story's task is the one its
+  Given/When/Then lines were copied into, else one citing the same requirement; there are no per-criterion test tags
+  yet, so tests are traced per task, not per acceptance criterion.
+
+Not brought over, as a separate product rather than an improvement to this one: the existing-repo path (profiling,
+GitHub PRs), screenshots for the reviewer, AC-tagged tests, risk tiers, the impl-spec compiler.
+Angelina's `impl-spec-consistency` branch there fixes IDs in that repo's impl spec, which this app doesn't have.
+
 ## Blocked on a human/QA decision — do not default these
 
 - **Safety class approval.** Every unit `units.py` proposes lands with
@@ -135,12 +243,22 @@ their first attempts with tests actually executed. Two things remain:
   depends on how long the eventual target repo's full test suite takes to
   run. Treat the default as a placeholder to revisit once there's a real
   suite to time, not a considered number.
+  - **The app doesn't use the 5.** `workspace/code_factory.py`'s `run()` sets
+    `cohort_size` to 1 on every Code Factory run (`scripts/factory_cereal2.py`
+    does the same). Its units are never classified (safety class approval,
+    above), so every dependent waits for its dependency to be *certified*,
+    and certification only runs when a cohort closes. With 5, a dependency
+    chain stalls: the second task can't start until the first is certified,
+    and nothing is certified until 5 tasks have merged. So the size can't be
+    tuned on its own; it's tied to the safety class decision above.
+  - **`cohort_close_policy` is read nowhere.** `integration.next_cohort()`
+    only closes a cohort by count.
 
-## Swapping in a CLI agent (Claude Code, Codex CLI, ...) instead of the API
+## Claude Code CLI backends (the default under `pnpm dev`)
 
-Added Sep 25, 2026, on request, so the factory can later use a CLI coding
-agent for some or all roles instead of the raw Azure API. `provider.py` now
-defines two backend interfaces instead of one:
+Added Sep 25, 2026, on request, so the factory can use a CLI coding agent
+for some or all roles instead of the raw Azure API. `provider.py` defines two
+backend interfaces instead of one:
 
 - `ToolCallingBackend` — a raw model API (AzureBackend is the only one
   implemented). `agent.py` owns the tool loop itself: it executes each call
@@ -154,16 +272,76 @@ defines two backend interfaces instead of one:
 `provider` resolves to (checked in this session by
 `test_role_modules_never_choose_the_backend_kind_themselves`) — no role
 module (`units.py`, `task_worker.py`, `test_author.py`, `checker.py`, ...)
-imports either interface or knows which kind ran. Swapping a role to a CLI
-agent later is: implement a `DelegatingBackend` subclass, register it via
+imports either interface or knows which kind ran. Swapping a role to another
+CLI agent is: implement a `DelegatingBackend` subclass, register it via
 `provider.register_backend(name, cls)`, and change that role's `"provider"`
-in `configs/default.json`. `provider.ClaudeCLIBackend` is a **reference
-template only** — plausible headless-mode flags (`-p`, `--output-format
-json`, `--permission-mode bypassPermissions`, `--allowedTools`), not
-registered in `BACKENDS` by default, and never actually invoked (spawning a
-real nested CLI agent from in here wasn't appropriate to test). Verify its
-exact flags/output shape against the installed CLI version before opting a
-role into it. A Codex CLI equivalent doesn't exist yet at all.
+in `configs/default.json`. A Codex CLI equivalent doesn't exist yet at all.
+
+**Claude Code is now real, registered and the app's default** (Oct 7, 2026;
+it replaced the Sep 25 reference template, which was never run).
+`scripts/dev.mjs` starts the app with `SDLC_FACTORY_BACKEND=claude-cli`
+whenever `.env` has no Azure key (`pnpm dev:claude` forces it, `pnpm
+dev:azure` forces Azure), and `workspace/code_factory.py`'s `run()` then
+points every role at its CLI backend from
+`provider.CLAUDE_CLI_ROLE_PROVIDERS`, with `SDLC_FACTORY_MODEL` as the model
+(`sonnet` under `pnpm dev`). `configs/default.json` still names `"azure"`
+for every role; that is what runs when the app is on Azure.
+
+- **One backend per kind of role**, each with a fixed `--tools` set (it
+  removes every other built-in tool rather than asking for restraint):
+  - `claude-cli-readonly` (`architecture_mapper`, `task_worker`'s planner):
+    `Read,Glob,Grep`, `--permission-mode dontAsk`.
+  - `claude-cli-writer` (`implementer`): `Read,Glob,Grep,Write,Edit`,
+    `acceptEdits`, plus `Bash` limited by `--allowedTools` to the task's test
+    command(s), as written or with arguments added (since Oct 9; see
+    "Contract first and repair rounds" below).
+  - `claude-cli-test-author` (`test_author`): `Write` only, `acceptEdits`.
+    It can create files but has no tool that reads one.
+  - `claude-cli-text` (`task_unit_assigner`, `dependency_mapper`,
+    `per_task_checker`, `integration_checker`): no tools, `dontAsk`, plus a
+    system line telling it so. It runs in an empty scratch directory.
+- **Isolation flags.** Each call is `claude -p <task> --output-format json
+  <system prompt> --tools <set> --permission-mode <mode> --setting-sources ''
+  --strict-mcp-config --no-session-persistence` (plus `--model`), with the
+  worktree as cwd and stdin closed. Only the implementer gets Bash, and only
+  for its test command; checked live on Oct 9 (CLI 2.1.275), `acceptEdits`
+  still let `ls` run inside cwd but refused reading or writing outside it,
+  `curl` and `python3 -c`. `acceptEdits` accepts writes inside cwd only; in
+  `-p` mode anything needing approval, including an edit outside cwd, is
+  denied. This machine's own settings, hooks and MCP servers are not loaded.
+  900 s timeout per call.
+- **System prompts (since Oct 9).** A no-tools role (checkers, mappers) gets
+  `--system-prompt <role prompt>`, which replaces Claude Code's own coding-agent
+  prompt: far fewer input tokens per call, and nothing priming the pretend tool
+  calls described below. A role with tools keeps Claude Code's prompt with
+  `--append-system-prompt <role prompt> --exclude-dynamic-system-prompt-sections`,
+  so the per-worktree sections move into the first message and the same role's
+  system prompt is identical, and cached, across worktrees. All roles stay on
+  `SDLC_FACTORY_MODEL`; a cheaper checker model was considered and left out, since
+  the checker now also routes repair rounds.
+- **CLI version.** The flags were verified against Claude Code 2.1.287 on
+  Oct 1 (Rohit: a live write outside the worktree was denied; cereal2 merged
+  4 of 4 tasks on Sonnet in the app), and ran unchanged in the app's
+  end-to-end run on a Claude plan on Oct 6 (a 4-task build). Check them
+  again after a CLI upgrade. The executable is `CLAUDE_CLI_PATH`, else `claude` on PATH, else
+  the copy bundled with the VS Code extension.
+- **The JSON re-ask is a deliberate exception** to never re-running a call
+  that completed. The read-only and no-tools roles (`json_retry = True`)
+  are asked once more when their reply lacks the fenced JSON block their
+  instructions require: on Oct 6 a no-tools checker wrote out a pretend
+  `find` command instead of its verdict. That is a second paid call, and
+  provenance records it as its own row. A role that edits
+  files (implementer, test author) is never re-run.
+- **A usage limit waits instead of failing.** When the CLI reports a rate
+  or plan limit (`provider.cli_failure()`: HTTP 429/529, or "You've hit your
+  session limit · resets 8:10pm"), the backend raises `UsageLimitReached`
+  with the seconds until the reset. `scheduler.launch()` sleeps that long
+  (15 min when the CLI gave no time, at most 6 h), holding the task's run
+  slot, then puts the task back to `pending` without counting an attempt,
+  so a run on a Claude plan resumes on its own. A limit hit by the
+  integration checker isn't waited out: that merge stays uncertified (its
+  dependents wait) until the next merge's check or the next run's startup
+  sweep.
 
 What changes about the safety guarantees when a role moves to a
 `DelegatingBackend`, and what doesn't:
@@ -187,27 +365,28 @@ What changes about the safety guarantees when a role moves to a
   entirely) in `test_an_out_of_scope_write_that_bypasses_the_tool_wrapper_is_still_caught`.
 - **Weaker, not backed up yet:** per-turn provenance. A delegating run logs
   one entry for the whole call, not a step-by-step trace — there's no
-  per-turn boundary to log. Token/cost accounting from the CLI's own JSON
-  output also isn't parsed into provenance yet.
-- A role calling a `DelegatingBackend` must be given a `cwd`
-  (`agent.run_agent(..., cwd=worktree_path)`); the read-only planner step,
-  the implementer, and the test author all pass one today. The pure-text
-  roles (`task_unit_assigner`, `dependency_mapper`, `per_task_checker`,
-  `integration_checker`) don't have a natural worktree and would need a
-  scratch directory if ever pointed at a delegating backend — not built,
-  since none of them need file access today.
+  per-turn boundary to log. Each CLI call gets one entry with its prompt, the
+  system prompt's hash, the reply (trimmed), the CLI's own token, cost and
+  turn counts, and a failed call's error.
+- A role on a `DelegatingBackend` works in the `cwd` it's given
+  (`agent.run_agent(..., cwd=worktree_path)`); the architecture mapper, the
+  read-only planner step, the implementer, and the test author all pass
+  one. The pure-text roles (`task_unit_assigner`, `dependency_mapper`,
+  `per_task_checker`, `integration_checker`) pass none, so `run_agent()`
+  runs them in an empty scratch directory with nothing to read.
 
 ## Known, accepted gap
 
 - **"Different model/vendor" independence is not real yet.** The build plan
   wants the checker (and ideally the test author) on a different model than
   the implementer — same idea as a second reviewer who doesn't share the
-  first reviewer's blind spots. Everything currently points at the same
-  Azure OpenAI deployment (`configs/default.json` → every role's `provider:
-  "azure"`). The provider adapter (`provider.py`) is shaped so a second
-  vendor is an addition, not a rewrite, but until one is actually approved
-  and wired in, don't describe this factory's verification as fully
-  independent — it isn't, on this specific axis.
+  first reviewer's blind spots. Every role currently runs on the same model:
+  the same Azure OpenAI deployment (`configs/default.json` → every role's
+  `provider: "azure"`), or, on a Claude login, the same Claude model through
+  the CLI (`SDLC_FACTORY_MODEL`). The provider adapter (`provider.py`) is
+  shaped so a second vendor is an addition, not a rewrite, but until one is
+  actually approved and wired in, don't describe this factory's
+  verification as fully independent — it isn't, on this specific axis.
 - **GitHub-link target repo was deferred, not built.** `config.py`'s
   `target_repo_path()` only supports `kind: "local_path"` and raises for
   anything else. If a GitHub-link target is ever wanted, that's new code, not

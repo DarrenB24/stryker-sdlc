@@ -24,10 +24,14 @@ export type Gate=components['schemas']['ReadinessGate'];
 export type GateFix=components['schemas']['GateFixView'];
 export type Plan=components['schemas']['PlanView'];
 export type Experiment=components['schemas']['ExperimentView'];
-export type Health={ai_provider:string;ai_configured:boolean;configuration_error:string;text_model:string;transcription_configured:boolean;pdf_ready:boolean;worker_running:boolean};
+export type ContractState=components['schemas']['ContractStateView'];
+export type ChangeProposal=components['schemas']['ChangeProposalView'];
+export type Health={ai_provider:string;ai_configured:boolean;configuration_error:string;ai_account?:string;ai_state?:'signed_in'|'signed_out'|'missing'|'error'|'checking';ai_billing?:'plan'|'api'|'';factory_backend?:string;text_model:string;transcription_configured:boolean;pdf_ready:boolean;worker_running:boolean};
 export async function api<T>(path:string,method='GET',body?:unknown):Promise<T>{
  const form=body instanceof FormData;
  const r=await fetch('/api'+path,{method,headers:body&&!form?{'Content-Type':'application/json'}:undefined,body:body?(form?body:JSON.stringify(body)):undefined});
  if(!r.ok){let e;try{e=await r.json()}catch{e={detail:r.statusText}}throw new Error(typeof e.detail==='string'?e.detail:JSON.stringify(e.detail))}
  return r.json();
 }
+export type Constraints=components['schemas']['Constraints'];
+export type ConstraintsView=components['schemas']['ConstraintsView'];

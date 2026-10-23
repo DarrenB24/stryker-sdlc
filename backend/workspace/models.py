@@ -191,6 +191,79 @@ VERIFICATION_METHODS = ('test','inspection','analysis','demonstration')
 DECISION_KINDS = ('existence','ban','property','executive')
 DECISION_STATUSES = ('idea','tentative','decided','approved','challenged','rejected','superseded','obsolesced')
 RELATION_TYPES = ('constrains','forbids','enables','subsumes','conflicts_with','overrides','supersedes','comprises','alternative_to','related_to','traces_to','does_not_comply_with')
+
+# Technology-neutral on purpose: the design stage owns tables, endpoints, frameworks and products,
+# and turns this model into them. These types are what the model may say about a value.
+FIELD_TYPES = ('string','text','integer','decimal','boolean','date','datetime','duration','enum','reference','file')
+CARDINALITIES = ('one_to_one','one_to_many','many_to_many')
+OPERATION_KINDS = ('query','command','event')
+
+class EntityField(Model):
+    name: str
+    type: Literal[FIELD_TYPES] = 'string'
+    required: bool = False
+    unique: bool = False
+    description: str = ''
+    enum_values: list[str] = Field(default_factory=list)
+    references: str = ''  # entity name when type is 'reference'
+    concern: Literal[CONCERNS] = 'data'
+    # In an analyst's output: its own TR refs or existing TR-### IDs. After the merge: TR IDs.
+    technical_requirement_ids: list[str] = Field(default_factory=list)
+
+class Entity(Model):
+    name: str
+    description: str = ''
+    fields: list[EntityField] = Field(default_factory=list)
+    concern: Literal[CONCERNS] = 'data'
+    technical_requirement_ids: list[str] = Field(default_factory=list)
+
+class Relationship(Model):
+    # one_to_many: one from_entity record relates to many to_entity records.
+    from_entity: str
+    to_entity: str
+    cardinality: Literal[CARDINALITIES]
+    required: bool = False
+    description: str = ''
+    concern: Literal[CONCERNS] = 'data'
+    technical_requirement_ids: list[str] = Field(default_factory=list)
+
+class OperationParam(Model):
+    name: str
+    type: Literal[FIELD_TYPES] = 'string'
+    entity: str = ''
+    required: bool = True
+    many: bool = False
+    description: str = ''
+
+class OperationError(Model):
+    condition: str
+    response: str
+
+class Operation(Model):
+    name: str
+    kind: Literal[OPERATION_KINDS] = 'query'
+    actor: str = ''  # a users_roles role, or the external system for integration operations
+    description: str = ''
+    inputs: list[OperationParam] = Field(default_factory=list)
+    outputs: list[OperationParam] = Field(default_factory=list)
+    errors: list[OperationError] = Field(default_factory=list)
+    entities: list[str] = Field(default_factory=list)
+    concern: Literal[CONCERNS] = 'process'
+    technical_requirement_ids: list[str] = Field(default_factory=list)
+
+class ScreenAction(Model):
+    label: str
+    operation: str = ''
+
+class Screen(Model):
+    name: str
+    purpose: str = ''
+    actor: str = ''
+    shows: list[str] = Field(default_factory=list)  # Entity or Entity.field
+    actions: list[ScreenAction] = Field(default_factory=list)
+    concern: Literal[CONCERNS] = 'process'
+    technical_requirement_ids: list[str] = Field(default_factory=list)
+
 class StageItem(Model):
     id: str
     title: str
@@ -210,7 +283,7 @@ class StageItem(Model):
     write_scope: list[str] = Field(default_factory=list)
     checks: list[str] = Field(default_factory=list)
 
-class StageDraft(Model):
+class StageDocument(Model):
     title: str
     summary: str
     sections: list[Definition] = Field(default_factory=list)
@@ -219,6 +292,13 @@ class StageDraft(Model):
     open_issues: list[str] = Field(default_factory=list)
     diagram: str = ''
     terraform: str = ''
+
+class StageDraft(StageDocument):
+    # The technical specification's logical model; integrate_techspec merges it from the analysts.
+    data_model: list[Entity] = Field(default_factory=list)
+    relationships: list[Relationship] = Field(default_factory=list)
+    operations: list[Operation] = Field(default_factory=list)
+    screens: list[Screen] = Field(default_factory=list)
 
 class StageEdit(Model):
     base_version: int
@@ -253,6 +333,7 @@ class ClarificationQuestion(Model):
 
 class TechnicalRequirement(Model):
     id: str = ''
+    ref: str = ''  # local handle that model elements cite before TR IDs exist
     title: str
     statement: str
     parent_ids: list[str] = Field(default_factory=list)
@@ -269,9 +350,15 @@ class TechnicalAnalysis(Model):
     decisions: list[DecisionProposal] = Field(default_factory=list)
     questions: list[ClarificationQuestion] = Field(default_factory=list)
     assumptions: list[str] = Field(default_factory=list)
+    data_model: list[Entity] = Field(default_factory=list)
+    relationships: list[Relationship] = Field(default_factory=list)
+    operations: list[Operation] = Field(default_factory=list)
+    screens: list[Screen] = Field(default_factory=list)
 
 class StageResult(Model):
-    draft: StageDraft
+    # Run-stage agents (design, backlog, QA, ...) never write the techspec structures, and leaving them out
+    # keeps this schema within Azure's strict structured-output limit of 100 properties.
+    draft: StageDocument
     proposed_decisions: list[DecisionProposal] = Field(default_factory=list)
     applied_decisions: list[str] = Field(default_factory=list)
 
@@ -404,6 +491,99 @@ class JobView(Model):
     created_at: str
     dedup_key: str = ''
 
+class Constraints(Model):
+    """The constraints / architecture spec of the guided flow: settled choices that grill-down must not
+    re-ask, that user stories respect and that every coding agent builds within. preset 'node-web'
+    also starts the Code Factory from the runnable templates/node-web scaffold."""
+    preset: Literal['node-web','custom'] = 'node-web'
+    stack: str = ''
+    frontend: str = ''
+    data_storage: str = ''
+    auth: str = ''
+    deployment: str = ''
+    compliance: str = ''
+    coding_standards: str = ''
+    other: str = ''
+    # The architecture diagram: Markdown with a ```mermaid flowchart of the components, data stores and integrations.
+    architecture: str = ''
+
+class FlowState(Model):
+    model_config = ConfigDict(extra='ignore')
+    grill_round: int = 0
+    grill_done: bool = False
+    # What the latest grill-down pass was asked from, so the page can offer to grill again after either changes.
+    grill_urs_revision: int = 0
+    grill_constraints_hash: str = ''
+    grill_answered_at: str = ''  # the last grill-down answer, so stories written before it can be updated
+    constraints_saved_at: str = ''  # so the Stories and Build pages can say the constraints changed after them
+    grill_stale: bool = False  # set by flow.flow_view for the page, not stored
+
+class GrillQuestion(Question):
+    # Topics of answered questions this one builds on: its prerequisites in the design tree (the grill-me skill's frontier).
+    depends_on: list[str] = Field(default_factory=list)
+
+class StoriesDraft(StageDraft):
+    # What the story writer could not settle goes back to grill-down as questions with options and a recommended answer.
+    questions: list[Question] = Field(default_factory=list)
+
+class GrillResult(Model):
+    summary: str = ''
+    questions: list[GrillQuestion] = Field(default_factory=list)
+    done: bool = False
+
+class ChangeRequestInput(Model):
+    """A change to the built app, in the user's words (code_factory.request_change)."""
+    request: str = Field(min_length=1, max_length=4000)
+
+
+class GrillInput(Model):
+    restart: bool = False
+
+class StoriesInput(Model):
+    instruction: str = Field('', max_length=4000)
+
+class BuildInput(Model):
+    replan: bool = False
+
+# Evaluation of a build (evaluation.py): black-box requirement tests and the rubric scorecard.
+class RequirementTest(Model):
+    requirement_id: str
+    code: str  # a complete node:test file that reads the running app's address from process.env.BASE_URL
+
+class NotTestable(Model):
+    requirement_id: str
+    reason: str
+
+class RequirementTests(Model):
+    tests: list[RequirementTest] = Field(default_factory=list)
+    not_testable: list[NotTestable] = Field(default_factory=list)
+
+class CriterionScore(Model):
+    id: str
+    score: int  # 0-5 on the rubric's scale; clamped by evaluation.score_side, not by the schema
+    evidence: str = ''
+    improvement: str = ''
+
+class ScorecardResult(Model):
+    criteria: list[CriterionScore] = Field(default_factory=list)
+    summary: str = ''
+
+class BenchmarkInput(Model):
+    """The fixed input every prototype is benchmarked on (benchmark/README.md): a functional spec in the URS's own
+    shape, optionally the API the build must serve, and how to run the steps that need a person."""
+    label: str = Field('', max_length=200)
+    spec: URS
+    api_contract: str = Field('', max_length=40000)
+    preset: Literal['node-web','custom'] = 'node-web'
+    grill: Literal['recommended','skip'] = 'recommended'  # answer every grill-down question with its recommended option
+    evaluate: bool = True  # run the requirement tests and the scorecard after the build
+
+class ConstraintsView(Model):
+    constraints: Constraints | None
+    effective: Constraints
+    presets: dict[str, Constraints]
+    hash: str = ''  # of the saved constraints: PUT /constraints?base_hash= refuses to overwrite a newer save
+
 class ProjectView(Model):
     model_config = ConfigDict(extra="ignore")
     id: str
@@ -414,6 +594,8 @@ class ProjectView(Model):
     created_at: str
     updated_at: str
     urs_approved_revision: int = 0
+    constraints: Constraints | None = None
+    flow: FlowState = Field(default_factory=FlowState)
 
 class RecordView(Model):
     model_config = ConfigDict(extra='ignore')
@@ -444,6 +626,7 @@ class QuestionView(RecordView):
     impact: str = ''
     targets: list[str] = Field(default_factory=list)
     origin: str = ''
+    depends_on: list[str] = Field(default_factory=list)
 
 class ChatMessageView(RecordView):
     role: Literal['user','assistant']
@@ -484,6 +667,7 @@ class ArtifactView(RecordView):
     status: str
     stale: bool
     reviewed: bool = True
+    created_at: str = ''  # the guided flow compares it with when the constraints or grill-down answers last changed
 
 class RevisionSummary(Model):
     revision: int
@@ -628,6 +812,74 @@ class ExperimentView(Model):
     created_at: str
     results: dict = Field(default_factory=dict)
 
+# The contract over the guided flow (contract.py, docs/iterative-contract.md): what the flow agreed is signed; agents
+# then use their own judgment inside it, and anything that would change it comes back as a change proposal.
+SPEC_TARGETS = ('urs','stories','constraints','techspec','design','code')
+
+class ChangeTriage(Model):
+    """Whether feedback from the code can be settled inside the signed contract or changes it."""
+    classification: Literal['inside_contract','contract_change']
+    reasoning: str
+    answer: str
+    target_doc: Literal[SPEC_TARGETS] = 'urs'
+    target_ids: list[str] = Field(default_factory=list)
+    proposed_change: str = ''
+
+class ContractSignInput(Model):
+    note: str = Field(min_length=1, max_length=2000)
+
+class ContractView(Model):
+    model_config = ConfigDict(extra='ignore', json_schema_serialization_defaults_required=True)
+    id: str
+    version: int
+    urs_revision: int
+    constraints_version: int
+    content: str
+    hash: str
+    note: str
+    status: str
+    signed_at: str
+
+class ContractChangeView(Model):
+    model_config = ConfigDict(extra='forbid', json_schema_serialization_defaults_required=True)
+    section: str
+    removed: list[str] = Field(default_factory=list)
+    added: list[str] = Field(default_factory=list)
+
+class ContractStateView(Model):
+    model_config = ConfigDict(extra='forbid', json_schema_serialization_defaults_required=True)
+    contract: ContractView | None = None
+    # Signed, and nothing it covers changed since: only then do agents decide on their own inside it.
+    current: bool = False
+    drift: list[str] = Field(default_factory=list)
+    blockers: list[str] = Field(default_factory=list)
+    # When out of date: what signing again would change, section by section.
+    changes: list[ContractChangeView] = Field(default_factory=list)
+
+class ChangeProposalView(Model):
+    model_config = ConfigDict(extra='ignore', json_schema_serialization_defaults_required=True)
+    id: str
+    source: str
+    source_ref: str
+    title: str
+    detail: str
+    target_doc: str = ''
+    target_ids: list[str] = Field(default_factory=list)
+    classification: str = ''
+    reasoning: str = ''
+    proposed_change: str = ''
+    answer: str = ''
+    status: str
+    resolution: str = ''
+    created_at: str
+    resolved_at: str = ''
+
+class ChangeResolveInput(Model):
+    # accept: update the spec (URS, stories, constraints or a stage) and tell the code how to proceed;
+    # keep_spec: the code must follow the contract as written; answer: guidance only, no spec change.
+    action: Literal['accept','keep_spec','answer']
+    note: str = Field(default='', max_length=4000)
+
 class ContextView(Model):
     sources: list[SourceView]
     evidence: list[EvidenceView]
@@ -642,3 +894,8 @@ class ContextView(Model):
     decisions: list[DecisionView] = Field(default_factory=list)
     runs: list[RunView] = Field(default_factory=list)
     readiness: ReadinessView | None = None
+    # Guided flow state, polled with the rest of the context so the flow pages stay current.
+    flow: FlowState = Field(default_factory=FlowState)
+    constraints: Constraints | None = None
+    contract: ContractStateView | None = None
+    change_proposals: list[ChangeProposalView] = Field(default_factory=list)

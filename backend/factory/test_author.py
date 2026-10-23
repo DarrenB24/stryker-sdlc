@@ -12,6 +12,11 @@ SYSTEM = (
     "detail is genuinely not in the contract, assert the OBSERVABLE BEHAVIOR generically rather than a "
     "specific invented identifier: do not assert exact error message text, constraint names or "
     "formatting the contract does not state. Do not assume implementation internals beyond the contract. "
+    "For rendered output (an HTML string, formatted text), assert only the pieces the contract says the output "
+    "contains, as substrings (includes() or a regular expression), never whole markup, element or attribute order, "
+    "or whitespace. Where the contract lists interfaces of tasks this one depends on, set up test data through "
+    "exactly those interfaces. Never remove, skip or weaken a test another task wrote: put yours in your own "
+    "test file, or only add to an existing one. "
     "Your tests are executed afterwards with the stated test command against the implementer's code, in "
     "the stated environment with nothing installed: write them for that runner (for `node --test`, use "
     "node:test and node:assert; for `python3 -m unittest`, use unittest), put them where that command "
@@ -53,7 +58,8 @@ def _test_author_tools(wt) -> dict:
 async def write_tests(run_id: str, config, repo_root, base_commit: str, task_id: str,
                        task_row, contracts_text: str = '', module_hint: str = '',
                        allowed_globs=None, test_command: str = '',
-                       prior_test_defects=None) -> worktree.Worktree:
+                       prior_test_defects=None, wt: worktree.Worktree | None = None,
+                       previous_tests: dict | None = None) -> worktree.Worktree:
     """Runs in its OWN worktree, checked out from base_commit — before any
     implementer diff exists. There is nothing to read, not just a rule not
     to read it. Caller is responsible for removing this worktree once its
@@ -64,10 +70,16 @@ async def write_tests(run_id: str, config, repo_root, base_commit: str, task_id:
     facts like which module to import. Without this the test author has to
     guess a plausible-sounding module name, which just produces tests that
     fail to even collect against the real file.
+
+    A repair round (task_worker's repair loop) passes the same worktree back
+    with previous_tests, the files this author wrote there: they are its own
+    work, not the implementation, so showing them keeps it blind while it
+    rewrites the tests the checker judged wrong.
     """
-    wt = worktree.create(repo_root, f'{task_id}-tests', base_commit, allowed_globs=allowed_globs)
+    wt = wt or worktree.create(repo_root, f'{task_id}-tests', base_commit, allowed_globs=allowed_globs)
     registry = _test_author_tools(wt)
     shared = config.project_context
+    current = ''.join(f"=== {path} ===\n{content}\n" for path, content in (previous_tests or {}).items())
     prompt = ((f"{shared}\n\n" if shared else '') +
               f"Task (verbatim):\n{task_row['backlog_text']}\n\n"
               f"Requirement IDs: {', '.join(db.decode(task_row['req_ids']) or []) or 'none'}\n\n"
@@ -77,7 +89,9 @@ async def write_tests(run_id: str, config, repo_root, base_commit: str, task_id:
               + (("This is a retry. Your previous tests were judged wrong in these ways; fix them and keep "
                   "the rest of the coverage:\n" + '\n'.join(f"- {d}" for d in prior_test_defects) + "\n\n")
                  if prior_test_defects else '')
-              + "Write tests for this requirement.")
+              + (("Your current test files (you wrote these; rewrite in full each file you change):\n" + current + "\n")
+                 if current else '')
+              + ("Fix the tests." if current else "Write tests for this requirement."))
     await agent.run_agent(run_id, 'test_author', config, SYSTEM, prompt, registry, max_turns=20, cwd=wt.path)
     return wt
 

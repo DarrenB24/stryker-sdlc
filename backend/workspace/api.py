@@ -8,7 +8,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from pypdf import PdfReader
 from docx import Document
 from PIL import Image
-from . import db, service, ai, changes, word_roundtrip, stage_word_roundtrip, exporter, code_factory, ontology, orchestrator, scheduler, verifiers, experiments
+from . import db, service, ai, changes, word_roundtrip, stage_word_roundtrip, exporter, code_factory, ontology, orchestrator, scheduler, verifiers, experiments, flow, preview, contract, contract_api
 from .models import *
 
 @asynccontextmanager
@@ -17,6 +17,9 @@ async def lifespan(app):
 
 app=FastAPI(title='Local SDLC Workspace',version='0.1.0',lifespan=lifespan)
 app.add_middleware(TrustedHostMiddleware,allowed_hosts=['127.0.0.1','localhost','testserver'])
+app.include_router(contract_api.router)
+from . import markdown_api;app.include_router(markdown_api.router)
+from . import evaluation_api;app.include_router(evaluation_api.router)
 
 @app.middleware('http')
 async def local_origin(request:Request,call_next):
@@ -45,6 +48,10 @@ def health():
     key=bool(os.getenv('AZURE_OPENAI_API_KEY','').strip())
     deployment=ai.text_deployment()
     transcription=os.getenv('AZURE_OPENAI_TRANSCRIPTION_DEPLOYMENT','').strip()
+    if ai.backend()=='claude-cli':
+        # Every workspace model call goes through the Claude Code CLI (ai.claude_structured); transcription stays on Azure.
+        login=ai.claude_login()
+        return {'status':'ok','ai_provider':'Claude Code CLI','ai_configured':login['ok'],'configuration_error':login['error'],'ai_account':login['method'],'ai_state':login['state'],'ai_billing':login['billing'],'factory_backend':os.getenv('SDLC_FACTORY_BACKEND','').strip() or 'azure','text_model':os.getenv('SDLC_AI_MODEL','').strip() or 'Claude CLI default','transcription_configured':bool(endpoint and key and transcription),'pdf_ready':bool(soffice()),'worker_running':heartbeat.exists() and time.time()-heartbeat.stat().st_mtime<15}
     return {'status':'ok','ai_provider':'Azure OpenAI','ai_configured':bool(endpoint and key and deployment),'configuration_error':configuration_error,'text_model':deployment or 'Azure deployment needed','transcription_configured':bool(endpoint and key and transcription),'pdf_ready':bool(soffice()),'worker_running':heartbeat.exists() and time.time()-heartbeat.stat().st_mtime<15}
 
 @app.get('/api/projects',response_model=list[ProjectView])
@@ -86,11 +93,13 @@ def get_context(pid:str):
         for message in messages:
             message['citations']=db.decode(message['citations']);message['context']=db.decode(message.get('context')) if message.get('context') else {}
         return {'sources':sources,'evidence':rows('evidence'),'questions':question_rows(c,pid),'findings':service.all_findings(c,pid),'waived_findings':service.all_findings(c,pid,waived=True),'proposals':proposals,'artifacts':artifacts,'jobs':[db.job_view(r) for r in c.execute('SELECT * FROM jobs WHERE project_id=? ORDER BY created_at DESC LIMIT 30',(pid,))],'revisions':[dict(r) for r in c.execute('SELECT revision,rationale,created_at FROM revisions WHERE project_id=? ORDER BY revision DESC',(pid,))],'chat_messages':messages,
-                'decisions':ontology.list_decisions(c,pid),'runs':orchestrator.list_runs(c,pid),'readiness':orchestrator.readiness(c,pid)}
+                'decisions':ontology.list_decisions(c,pid),'runs':orchestrator.list_runs(c,pid),'readiness':orchestrator.readiness(c,pid),
+                'flow':flow.flow_view(p),'constraints':p.get('constraints'),
+                'contract':contract.state(c,pid),'change_proposals':contract.change_proposals(c,pid)}
 
 def question_rows(c,pid):
-    questions=[dict(r) for r in c.execute('SELECT * FROM questions WHERE project_id=?',(pid,))]
-    for q in questions:q['options']=db.decode(q.get('options')) or [];q['targets']=db.decode(q.get('targets')) or []
+    questions=[dict(r) for r in c.execute('SELECT * FROM questions WHERE project_id=? ORDER BY rowid',(pid,))]
+    for q in questions:q['options']=db.decode(q.get('options')) or [];q['targets']=db.decode(q.get('targets')) or [];q['depends_on']=db.decode(q.get('depends_on')) or []
     return questions
 
 @app.get('/api/projects/{pid}/revisions/{revision}',response_model=URS)
@@ -214,6 +223,15 @@ def answer(pid:str,value:AnswerInput):
         # A clarification answer is a user decision, so waiting agent runs can continue on it.
         decision=ontology.decide_from_answer(c,pid,dict(q),value.answer,value.status)
         drafting=busy=False
+        if q['origin']==flow.ORIGIN:
+            # Grill-down answers steer stories and code through the decision register; they are not a URS
+            # edit, so no revision bump (that would mark the user stories stale mid-flow). The last
+            # answer of a round starts the next round.
+            # Changing an earlier answer updates its decision; only answering an open question can finish a round.
+            next_round=flow.after_answer(c,pid,dict(q)) if q['status']=='open' else ''
+            flow.set_flow(c,pid,grill_answered_at=db.now())
+            orchestrator.release_gates(c,pid)
+            return {'status':value.status,'decision':decision['ref'] if decision else '','drafting':False,'redraft_busy':False,'next_round':bool(next_round)}
         # A plain URS discovery question (origin='') has no run/gate to continue - fold the answer
         # back into another draft automatically. Orchestrator-sourced questions (techspec/review/
         # tester) are unaffected: those continue via decide_from_answer + release_gates.
@@ -326,7 +344,7 @@ def code_factory_status(pid: str):
     with db.connect() as c:
         db.project(c, pid)
         gate = code_factory.readiness(c, pid)
-        job = c.execute("SELECT * FROM jobs WHERE project_id=? AND kind='code_factory' ORDER BY created_at DESC LIMIT 1", (pid,)).fetchone()
+        job = c.execute("SELECT * FROM jobs WHERE project_id=? AND kind IN ('code_factory','build') ORDER BY created_at DESC LIMIT 1", (pid,)).fetchone()
     result = code_factory.status(pid)
     result['gate'] = gate
     result['job'] = db.job_view(job) if job else None
@@ -337,8 +355,15 @@ def code_factory_start(pid: str):
     with db.connect() as c:
         db.project(c, pid)
         if not code_factory.readiness(c, pid)['ready']:
-            raise ValueError('Design must be approved, and either the Implementation tasks manifest or the Backlog must be approved (and not stale), before starting the code factory.')
+            raise ValueError(code_factory.NOT_READY)
         return {'id': db.enqueue(c, pid, 'code_factory', {'pid': pid}, dedup_key=f'code-factory:{pid}')}
+
+@app.post('/api/projects/{pid}/code-factory/changes')
+def code_factory_change(pid:str,value:ChangeRequestInput):
+    """A change to the built app, built in as one more factory task (code_factory.request_change)."""
+    with db.connect() as c:
+        db.project(c,pid)
+        return code_factory.request_change(c,pid,value.request)
 
 @app.post('/api/projects/{pid}/code-factory/tasks/{task_id}/retry')
 def code_factory_retry_task(pid: str, task_id: str):
@@ -357,7 +382,51 @@ def code_factory_cancel_task(pid: str, task_id: str):
     # No re-enqueue here, unlike retry/resolve: a cancelled task is dropped, not re-run.
     with db.connect() as c:
         db.project(c, pid)
-    return code_factory.cancel_task(pid, task_id)
+    result = code_factory.cancel_task(pid, task_id)
+    with db.connect() as c:
+        contract.closed_on_build(c, pid, task_id, 'cancel')
+    return result
+
+@app.post('/api/projects/{pid}/code-factory/tasks/{task_id}/hold')
+def code_factory_hold_task(pid: str, task_id: str):
+    with db.connect() as c:
+        db.project(c, pid)
+    return code_factory.hold_task(pid, task_id)
+
+@app.post('/api/projects/{pid}/code-factory/tasks/{task_id}/release')
+def code_factory_release_task(pid: str, task_id: str):
+    with db.connect() as c:
+        db.project(c, pid)
+    result = code_factory.release_task(pid, task_id)
+    if result['status'] == 'pending':
+        with db.connect() as c:
+            contract._continue_factory(c, pid)
+    return result
+
+@app.post('/api/projects/{pid}/code-factory/tasks/{task_id}/agents/{role}/rerun')
+def code_factory_rerun_agent(pid: str, task_id: str, role: str):
+    """Run one agent of the task again (code_factory.rerun_agent); role is its factory role, e.g. test_author."""
+    with db.connect() as c:
+        db.project(c, pid)
+    result = code_factory.rerun_agent(pid, task_id, role)
+    with db.connect() as c:
+        contract._continue_factory(c, pid)
+    return result
+
+@app.post('/api/projects/{pid}/code-factory/pause')
+def code_factory_pause(pid: str):
+    with db.connect() as c:
+        db.project(c, pid)
+    return code_factory.set_paused(pid, True)
+
+@app.post('/api/projects/{pid}/code-factory/resume')
+def code_factory_resume(pid: str):
+    with db.connect() as c:
+        db.project(c, pid)
+    result = code_factory.set_paused(pid, False)
+    with db.connect() as c:
+        contract._continue_factory(c, pid)
+    return result
 
 @app.get('/api/projects/{pid}/code-factory/human-items')
 def code_factory_human_items(pid: str):
@@ -371,11 +440,79 @@ def code_factory_resolve_human_item(pid: str, task_id: str, value: HumanAnswerIn
         db.project(c, pid)
     result = code_factory.resolve_human_item(pid, task_id, value.answer)
     with db.connect() as c:
+        contract.closed_on_build(c, pid, task_id, 'answer', value.answer)
         try:
             db.enqueue(c, pid, 'code_factory', {'pid': pid}, dedup_key=f'code-factory:{pid}')
         except ValueError:
             pass  # a run is already queued/running - the resolved task will be picked up by it
     return result
+
+# Guided flow: functional spec -> grill-down <-> user stories <-> build, fed by the constraints (flow.py).
+@app.get('/api/projects/{pid}/constraints',response_model=ConstraintsView)
+def get_constraints(pid:str):
+    with db.connect() as c:
+        p=db.project(c,pid)
+    return {'constraints':flow.constraints_of(p),'effective':flow.effective_constraints(p),'presets':flow.PRESETS,'hash':flow.constraints_hash(flow.constraints_of(p))}
+
+@app.put('/api/projects/{pid}/constraints',response_model=ProjectView)
+def put_constraints(pid:str,value:Constraints,base_hash:str|None=None):
+    """base_hash is the hash the page loaded: a save never silently reverts constraints changed meanwhile, for
+    example by an accepted change from the code."""
+    with db.connect() as c:
+        if base_hash is not None and base_hash!=flow.constraints_hash(flow.constraints_of(db.project(c,pid))):
+            raise ValueError('The constraints changed since you opened them, for example by an accepted change from the code. Reload to see them before saving.')
+        return flow.save_constraints(c,pid,value)
+
+@app.post('/api/projects/{pid}/grill')
+def grill(pid:str,value:GrillInput):
+    with db.connect() as c:
+        p=db.project(c,pid)
+        if not flow.constraints_of(p):flow.save_constraints(c,pid,flow.PRESETS['node-web'])
+        return {'id':flow.start_grill(c,pid,value.restart)}
+
+@app.post('/api/projects/{pid}/grill/finish')
+def grill_finish(pid:str):
+    with db.connect() as c:return flow.finish_grill(c,pid).model_dump()
+
+@app.post('/api/projects/{pid}/grill/accept-recommended')
+def grill_accept_recommended(pid:str):
+    """Answer the round's open questions with their recommended options in one click."""
+    with db.connect() as c:
+        db.project(c,pid)
+        result=flow.accept_recommended(c,pid)
+        orchestrator.release_gates(c,pid)
+        return result
+
+@app.post('/api/projects/{pid}/stories')
+def stories(pid:str,value:StoriesInput):
+    with db.connect() as c:
+        p=db.project(c,pid)
+        if not flow.constraints_of(p):flow.save_constraints(c,pid,flow.PRESETS['node-web'])
+        return {'id':flow.start_stories(c,pid,value.instruction)}
+
+@app.post('/api/projects/{pid}/build')
+def build(pid:str,value:BuildInput):
+    with db.connect() as c:
+        p=db.project(c,pid)
+        if not flow.accepted_stories(c,pid):raise ValueError('Generate the user stories first; the build is planned from them.')
+        if not flow.constraints_of(p):flow.save_constraints(c,pid,flow.PRESETS['node-web'])
+        return {'id':db.enqueue(c,pid,'build',{'pid':pid,'replan':value.replan},dedup_key=f'code-factory:{pid}')}
+
+@app.get('/api/projects/{pid}/code-factory/preview')
+def preview_status(pid:str):
+    with db.connect() as c:db.project(c,pid)
+    return preview.status(pid)
+
+@app.post('/api/projects/{pid}/code-factory/preview')
+def preview_start(pid:str):
+    with db.connect() as c:db.project(c,pid)
+    try:return preview.start(pid)
+    except RuntimeError as exc:raise HTTPException(409,str(exc))
+
+@app.delete('/api/projects/{pid}/code-factory/preview')
+def preview_stop(pid:str):
+    with db.connect() as c:db.project(c,pid)
+    return preview.stop(pid)
 
 @app.post('/api/projects/{pid}/code-factory/open-vscode')
 def code_factory_open_vscode(pid: str):
@@ -438,6 +575,7 @@ def apply_proposal_changes(pid:str,proposal_id:str):
         saved=db.save_revision(c,pid,row['base_revision'],urs,'Applied selected AI changes')
         service.carry_findings(c,pid,row['base_revision'],db.decode(base['urs']),saved,proposal_id)
         c.execute("UPDATE proposals SET status='accepted' WHERE id=?",(proposal_id,))
+        contract.urs_proposal_decided(c,pid,proposal_id,True)
         return {'revision':saved['revision']}
 
 @app.post('/api/projects/{pid}/proposals/{proposal_id}/decision')
@@ -451,6 +589,7 @@ def decide(pid:str,proposal_id:str,value:DecisionInput):
             saved=db.save_revision(c,pid,row['base_revision'],db.decode(row['urs']),'Accepted AI proposal')
             service.carry_findings(c,pid,row['base_revision'],base,saved,proposal_id)
         c.execute('UPDATE proposals SET status=? WHERE id=?',('accepted' if value.action=='accept' else 'rejected',proposal_id))
+        contract.urs_proposal_decided(c,pid,proposal_id,value.action=='accept')
     return {'status':value.action}
 
 @app.put('/api/projects/{pid}/artifacts/{aid}')

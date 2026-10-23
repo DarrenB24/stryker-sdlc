@@ -1,9 +1,12 @@
-import time, os, socket, threading, fcntl
-from . import db, ai, service, changes, scheduler, orchestrator, verifiers
+import time, os, socket, threading, sys
+from . import db, ai, service, changes, scheduler, orchestrator, verifiers, flow, contract, evaluation, benchmark
 from .models import URS
 
-PROGRESS={'chat_urs':'Preparing the first draft','chat_edit':'Preparing targeted edits','chat':'Answering from project context','chat_stage':'Drafting the selected deliverable','validate_ai':'Testing the Azure deployment','transcribe':'Transcribing interview audio','transcribe_prompt':'Transcribing draft instructions',
- 'analyst':'Deriving technical requirements','run_stage':'Drafting in parallel','critic':'Reviewing the specification','integrate_techspec':'Merging technical requirements','integrate_review':'Ranking review findings','gate':'Checking the level','code_factory':'Running the code factory'}
+PROGRESS={'chat_urs':'Preparing the first draft','chat_edit':'Preparing targeted edits','chat':'Answering from project context','chat_stage':'Drafting the selected deliverable','validate_ai':'Testing the AI connection','transcribe':'Transcribing interview audio','transcribe_prompt':'Transcribing draft instructions',
+ 'analyst':'Deriving technical requirements','run_stage':'Drafting in parallel','critic':'Reviewing the specification','integrate_techspec':'Merging technical requirements','integrate_review':'Ranking review findings','gate':'Checking the level','code_factory':'Running the code factory',
+ 'grill':'Preparing the next grill-down round','stories':'Writing user stories','build':'Planning the build from the user stories',
+ 'triage_change':'Checking feedback from the code against the contract','constraints_edit':'Revising the constraints from feedback from the code',
+ 'requirement_tests':'Writing the requirement tests and running them against the built app','scorecard':'Scoring the UI and the backend against the rubric'}
 
 QUESTION_BUDGET=10
 
@@ -11,7 +14,7 @@ def result_questions(conn,pid,result):
     """Keeps at most QUESTION_BUDGET open discovery questions per project at once - the model can
     propose more than that in one round, but the rest wait for a later round once some are answered,
     rather than dumping an unbounded wall of questions on the user all at once."""
-    budget=QUESTION_BUDGET-conn.execute("SELECT COUNT(*) FROM questions WHERE project_id=? AND status='open'",(pid,)).fetchone()[0]
+    budget=QUESTION_BUDGET-conn.execute("SELECT COUNT(*) FROM questions WHERE project_id=? AND status='open' AND origin=''",(pid,)).fetchone()[0]
     for q in result.get('questions',[]):
         if budget<=0:break
         # Previously answered/deferred topics remain closed unless the user reopens them; a topic
@@ -118,6 +121,8 @@ def _store_generation(c,job,payload,result):
         result['citations']=[citation for citation in result.get('citations',[]) if citation in valid]
         stale=current['revision']!=payload['base_revision']
         output={'message_id':complete_chat(c,pid,payload,result['answer'],'answer','',result.get('citations',[]),stale),'stale':stale}
+    elif kind=='grill':output=flow.store_grill(c,pid,payload,result)
+    elif kind=='stories':output=flow.store_stories(c,pid,payload,result)
     else:output={'findings':len(result.get('findings',[])),'questions':len(result.get('questions',[]))}
     if kind in ['review','draft','questions','chat_urs','chat_edit'] and current['revision']==payload['base_revision']:
         if kind in ['review','draft']:c.execute('DELETE FROM findings WHERE project_id=? AND revision=?',(pid,current['revision']))
@@ -139,14 +144,19 @@ def _task(job,payload,generator):
     """Do the slow part of a job (model call, conversion) outside any transaction and return its write step."""
     kind=job['kind'];pid=job['project_id']
     if kind in orchestrator.RUN_KINDS:return orchestrator.run_task(kind,job,payload,generator)
+    if kind in contract.KINDS:return contract.run_task(kind,job,payload,generator)
+    if kind in evaluation.KINDS:return evaluation.run_task(kind,job,payload,generator)
     if kind=='export':
         from . import exporter
         output=exporter.export_stage(pid,job['id'],payload) if payload.get('artifact_id') else exporter.export_urs(pid,job['id'],payload)
         return lambda c:output
+    if kind=='build':return _build(job,payload,generator)
     if kind=='code_factory':
         from . import code_factory
         output={'results':code_factory.run(pid)}
-        return lambda c:output
+        # What the run left for a person comes back as change proposals against the specs (the back-arrows).
+        items=code_factory.list_human_items(pid);added=code_factory.added_dependencies(pid)
+        return lambda c:{**output,'change_proposals':contract.file_factory_items(c,pid,items),'drift':contract.file_drift(c,pid,added)}
     if kind=='validate_ai':
         output=ai.validate_text_connection();return lambda c:output
     if kind in ['transcribe','transcribe_prompt']:
@@ -158,6 +168,29 @@ def _task(job,payload,generator):
     result=generator(kind,payload)
     return lambda c:_store_generation(c,job,payload,result)
 
+def _build(job,payload,generator):
+    """The guided flow's one-click build: plan tasks from the accepted user stories and constraints
+    (reusing a plan already made from those same stories unless replan is set), accept the plan, then
+    run the Code Factory on it. A new plan starts the factory over from a fresh repository."""
+    from . import code_factory
+    pid=job['project_id']
+    def progress(text):
+        with db.connect() as c:c.execute('UPDATE jobs SET progress=?,updated_at=? WHERE id=?',(text,db.now(),job['id']))
+    with db.connect() as c:
+        inputs=None if flow.current_build_tasks(c,pid) and not payload.get('replan') else flow.build_inputs(c,pid)
+    if inputs:
+        draft=generator('build_tasks',inputs)
+        with db.connect() as c:flow.store_build_tasks(c,pid,inputs,draft)
+        code_factory.archive_run(pid)
+        # Feedback from the archived run points at task IDs the new plan reuses for other work.
+        with db.connect() as c:contract.supersede_run(c,pid)
+    progress('Coding agents are building and checking each task')
+    output={'results':code_factory.run(pid),'planned':bool(inputs)}
+    # What the run left for a person, and what it built that the constraints do not allow, come back as change
+    # proposals against the specs (the back-arrows).
+    items=code_factory.list_human_items(pid);added=code_factory.added_dependencies(pid)
+    return lambda c:{**output,'change_proposals':contract.file_factory_items(c,pid,items),'drift':contract.file_drift(c,pid,added)}
+
 def _claimed(c,job):
     c.execute('UPDATE jobs SET progress=? WHERE id=?',(PROGRESS.get(job['kind'],'Working'),job['id']))
     if job['kind'].startswith('chat'):
@@ -168,6 +201,8 @@ def _usage(calls):
 
 def _mark_failed(c,job,payload,error,calls=()):
     scheduler.finish(c,job['id'],'failed',{},error=error[:2000],usage=_usage(list(calls)) if calls else None)
+    contract.job_finished(c,job['project_id'],job,'failed',error=error)
+    benchmark.job_finished(c,job['project_id'],job,'failed',error=error)
     if job['kind'].startswith('chat'):
         c.execute("UPDATE chat_messages SET status='failed',error=? WHERE id=?",(error[:2000],payload['message_id']))
 
@@ -190,18 +225,27 @@ def process_one(generator=None,worker_id='worker'):
             output=write(c)
             status=output.pop('_status','completed') if isinstance(output,dict) else 'completed'
             scheduler.finish(c,job['id'],status,output,usage=_usage(calls))
+            # A change proposal applying through this job moves on (contract.job_finished).
+            contract.job_finished(c,job['project_id'],job,status,output if isinstance(output,dict) else {})
+            # A benchmark moves on to its next step (benchmark.job_finished).
+            benchmark.job_finished(c,job['project_id'],job,status,output if isinstance(output,dict) else {})
             orchestrator.refresh_run(c,job.get('run_id'))
     except ai.RateLimited as exc:
-        wait=scheduler.backoff(job,exc.retry_after)
+        # A usage limit with a known reset waits for it (up to a day) without using up the automatic retries;
+        # other model tasks pause until then too, since they would hit the same limit.
+        wait=min(float(exc.retry_after),86400.0) if exc.until_reset else scheduler.backoff(job,exc.retry_after)
         scheduler.pause(wait)
         with db.connect() as c:
             c.execute('BEGIN IMMEDIATE')
             if not scheduler.owns(c,job):return True
-            if calls or job.get('deferrals',0)>=scheduler.MAX_DEFERRALS:
+            if calls or (not exc.until_reset and job.get('deferrals',0)>=scheduler.MAX_DEFERRALS):
                 # A model call that already completed is never repeated automatically.
-                _mark_failed(c,job,payload,'Azure OpenAI rate limits interrupted this task after a model call completed. Retry explicitly.' if calls else 'Azure OpenAI rate limits persisted after several automatic retries. Retry later.',calls)
+                _mark_failed(c,job,payload,f'{exc} This interrupted the task after a model call completed, so it is not repeated automatically. Retry explicitly.' if calls else f'{exc} This persisted after several automatic retries. Retry later.',calls)
             else:
-                scheduler.defer(c,job,wait,f'Rate limited by Azure OpenAI; retrying in {round(wait)}s')
+                if exc.until_reset:
+                    at=time.strftime('%H:%M',time.localtime(time.time()+wait))
+                    scheduler.defer(c,job,wait,f'{exc} Waiting for it to reset; runs again at {at}.',count=False)
+                else:scheduler.defer(c,job,wait,f'{exc} Retrying in {round(wait)}s.')
                 if job['kind'].startswith('chat'):c.execute("UPDATE chat_messages SET status='queued' WHERE id=?",(payload['message_id'],))
             orchestrator.refresh_run(c,job.get('run_id'))
     except Exception as exc:
@@ -215,15 +259,28 @@ def process_one(generator=None,worker_id='worker'):
 def recover():
     with db.connect() as c:
         runs=[r['run_id'] for r in c.execute("SELECT DISTINCT run_id FROM jobs WHERE status='running' AND run_id!=''")]
+        stopped=[dict(r) for r in c.execute("SELECT * FROM jobs WHERE status='running'")]
         c.execute("UPDATE jobs SET status='interrupted',progress='Worker stopped before completion',error='Review and retry explicitly; the earlier request may have incurred API usage.' WHERE status='running'")
         c.execute("UPDATE chat_messages SET status='failed',error='The worker stopped before this response completed. Retry from Setup & activity.' WHERE status='running'")
         for run_id in runs:orchestrator.refresh_run(c,run_id)
+        # A benchmark whose step was cut off ends there: its timings would no longer mean anything.
+        for job in stopped:benchmark.job_finished(c,job['project_id'],job,'interrupted',error='The worker stopped before this step completed.')
+
+def _lock_exclusively(file):
+    """One worker per data directory: an exclusive, non-blocking lock on worker.lock, held for the worker's life.
+    fcntl on macOS and Linux, msvcrt on Windows (which has no fcntl; the approach is from Danny Huang's shim)."""
+    if sys.platform=='win32':
+        import msvcrt
+        msvcrt.locking(file.fileno(),msvcrt.LK_NBLCK,1)
+    else:
+        import fcntl
+        fcntl.flock(file,fcntl.LOCK_EX|fcntl.LOCK_NB)
 
 def main():
     db.init();verifiers.load_plugins();scheduler.configure()
     lock=open(db.data_dir()/'worker.lock','w')
-    try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-    except BlockingIOError:raise SystemExit('A workspace worker is already running.')
+    try:_lock_exclusively(lock)
+    except (BlockingIOError,OSError):raise SystemExit('A workspace worker is already running.')
     recover()
     prefix=f'{socket.gethostname()}:{os.getpid()}'
     def heartbeat():
