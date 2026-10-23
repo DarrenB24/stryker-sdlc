@@ -31,6 +31,6 @@
     "create_review":      {"route": "POST /api/reviews", "body": {"flavorId": "{flavor_id}", "rating": "{rating}", "text": "{text}"}},
     "update_review":      {"route": "PUT /api/reviews/{review_id}", "body": {"rating": "{rating}", "text": "{text}"}},
     "delete_review":      {"route": "DELETE /api/reviews/{review_id}"},
-    "hide_review":        null
+    "hide_review":        {"route": "POST /api/moderation/reviews/{review_id}/hide", "body": {"reason": "Breaks the guidelines"}}
   }
 }
