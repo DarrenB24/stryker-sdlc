@@ -1,7 +1,9 @@
 // A small Express-style router on node:http, so the app needs no npm packages.
 //   router.get('/api/items/:id', (req, res) => res.json(store.collection('items').get(req.params.id)))
-// req: { method, path, params, query, body }   body is the parsed JSON request body (or {}).
-// res: { status(code), json(body), send(text, type), error(code, message) }   error() sends {error}.
+// req: { method, path, params, query, body, headers, cookies }   body is the parsed JSON request body (or {});
+//      headers are lower-cased; cookies are parsed from the Cookie header.
+// res: { status(code), json(body), send(text, type), error(code, message), header(name, value) }   error() sends {error};
+//      header('Set-Cookie', ...) may be called more than once.
 // A handler may be async. A thrown HttpError(code, message) becomes that response; anything else is a 500.
 
 export class HttpError extends Error {
@@ -57,9 +59,15 @@ export function createRouter() {
 
 // Runs one request through the router and returns { status, headers, body } - used by the HTTP
 // server and by app.inject() in tests, so both exercise exactly the same code path.
-export async function dispatch(router, { method, path, query = {}, body = {} }) {
+export async function dispatch(router, { method, path, query = {}, body = {}, headers = {} }) {
   const response = { status: 200, headers: { 'content-type': 'application/json; charset=utf-8' }, body: null, sent: false };
   const res = {
+    header(name, value) {
+      const key = String(name).toLowerCase();
+      if (key === 'set-cookie') response.headers[key] = [...[].concat(response.headers[key] || []), value];
+      else response.headers[key] = String(value);
+      return res;
+    },
     status(code) { response.status = code; return res; },
     json(value) { response.body = value === undefined ? null : value; response.sent = true; return res; },
     send(text, type = 'text/plain; charset=utf-8') { response.headers['content-type'] = type; response.body = String(text); response.sent = true; return res; },
@@ -71,7 +79,8 @@ export async function dispatch(router, { method, path, query = {}, body = {} }) 
     if (allowed.length) return { status: 405, headers: response.headers, body: { error: `Method ${method} not allowed. Use ${allowed.join(', ')}.` } };
     return { status: 404, headers: response.headers, body: { error: `No route for ${method} ${path}` } };
   }
-  const req = { method, path, params: found.params, query, body: body ?? {} };
+  const lower = Object.fromEntries(Object.entries(headers || {}).map(([k, v]) => [k.toLowerCase(), v]));
+  const req = { method, path, params: found.params, query, body: body ?? {}, headers: lower, cookies: parseCookies(lower.cookie) };
   try {
     const returned = await found.route.handler(req, res);
     if (!response.sent && returned !== undefined) res.json(returned);
@@ -82,6 +91,16 @@ export async function dispatch(router, { method, path, query = {}, body = {} }) 
     return { status: 500, headers: response.headers, body: { error: 'Internal server error' } };
   }
   return { status: response.status, headers: response.headers, body: response.body };
+}
+
+// { name: value } from a Cookie header ("a=1; b=2").
+export function parseCookies(header = '') {
+  const cookies = {};
+  for (const part of String(header || '').split(';')) {
+    const at = part.indexOf('=');
+    if (at > 0) cookies[part.slice(0, at).trim()] = decodeURIComponent(part.slice(at + 1).trim());
+  }
+  return cookies;
 }
 
 // Throws HttpError(400) unless every named field is present (not undefined, null or blank text).

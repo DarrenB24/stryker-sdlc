@@ -37,9 +37,10 @@ export async function createApp({ store = createStore() } = {}) {
     if (typeof mod.default !== 'function') throw new Error(`routes/${name} must default-export register(router, store)`);
     await mod.default(router, store);
   }
-  const inject = (method, path, body = {}) => {
+  // app.inject(method, path, body, headers) -> { status, headers, body }; pass { cookie: 'sid=...' } to act as a signed-in user.
+  const inject = (method, path, body = {}, headers = {}) => {
     const url = new URL(path, 'http://app.local');
-    return dispatch(router, { method, path: url.pathname, query: Object.fromEntries(url.searchParams), body });
+    return dispatch(router, { method, path: url.pathname, query: Object.fromEntries(url.searchParams), body, headers });
   };
   return { router, store, inject };
 }
@@ -96,7 +97,7 @@ export async function start({ port = Number(process.env.PORT) || 3000, host = pr
       res.end(JSON.stringify({ error: err.message }));
       return;
     }
-    const result = await dispatch(app.router, { method: req.method, path: url.pathname, query: Object.fromEntries(url.searchParams), body });
+    const result = await dispatch(app.router, { method: req.method, path: url.pathname, query: Object.fromEntries(url.searchParams), body, headers: req.headers });
     res.writeHead(result.status, result.headers);
     res.end(result.body === null || result.status === 204 ? '' : typeof result.body === 'string' ? result.body : JSON.stringify(result.body));
   });

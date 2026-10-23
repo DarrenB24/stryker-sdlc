@@ -36,3 +36,12 @@ test('html escapes interpolated values and nests its own results', () => {
   const items = ['<a>', 'b'].map(text => html`<li>${text}</li>`);
   assert.equal(html`<ul>${items}</ul>`, '<ul><li>&lt;a&gt;</li><li>b</li></ul>');
 });
+
+test('routes read request headers and cookies and can set response headers', async () => {
+  const { createRouter, dispatch } = await import('../lib/router.js');
+  const router = createRouter();
+  router.post('/api/echo', (req, res) => { res.header('Set-Cookie', 'sid=abc; HttpOnly').header('Set-Cookie', 'theme=dark'); return { sid: req.cookies.sid, agent: req.headers['user-agent'] }; });
+  const result = await dispatch(router, { method: 'POST', path: '/api/echo', headers: { Cookie: 'sid=old%20one', 'User-Agent': 'test' } });
+  assert.deepEqual(result.body, { sid: 'old one', agent: 'test' });
+  assert.deepEqual(result.headers['set-cookie'], ['sid=abc; HttpOnly', 'theme=dark']);
+});
