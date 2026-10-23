@@ -66,3 +66,26 @@ def test_a_record_whose_process_id_was_reused_is_dropped_without_touching_that_p
     assert not record.exists() and preview._process_started(os.getpid())  # we are still alive
     preview.stop(built)
     assert preview._process_started(os.getpid())
+
+def test_two_restarts_at_once_leave_one_running_preview(built):
+    """The page restarts the preview when a build finishes, and the user can click Restart at the same moment. Two
+    starts at once used to stop each other's server while it was still starting, and both said the app did not start."""
+    import threading
+    root = code_factory.repo_dir(built)
+    (root / 'server.js').write_text("import http from 'node:http';\nsetTimeout(() => http.createServer((req, res) => res.end('ok'))"
+                                    ".listen(Number(process.env.PORT), '127.0.0.1'), 1000);\n")
+    results, errors = [], []
+    def start():
+        try:
+            results.append(preview.start(built))
+        except RuntimeError as exc:
+            errors.append(str(exc))
+    first = threading.Thread(target=start)
+    first.start()
+    time.sleep(.4)  # the first server is still starting
+    second = threading.Thread(target=start)
+    second.start()
+    first.join(); second.join()
+    assert not errors and len(results) == 2 and all(r['running'] for r in results), (errors, results)
+    final = preview.status(built)
+    assert final['running'] and final['port'] == results[-1]['port'] and not _port_free(final['port'])

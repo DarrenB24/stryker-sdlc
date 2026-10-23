@@ -17,6 +17,7 @@ from . import code_factory
 
 _lock = threading.Lock()
 _running: dict[str, dict] = {}
+_starting: dict[str, threading.Lock] = {}
 LOG_LIMIT = 4000
 
 
@@ -142,7 +143,21 @@ def stop(pid: str) -> dict:
     return {'running': False}
 
 
+def _start_lock(pid: str) -> threading.Lock:
+    with _lock:
+        return _starting.setdefault(pid, threading.Lock())
+
+
 def start(pid: str) -> dict:
+    """Start the preview on the latest merged code, stopping one already running. One start runs at a time per project:
+    the Build page restarts the preview when a build finishes, and the user can click Restart at the same moment. Two
+    at once stopped each other's server while it was still starting, and both said the app did not start; now the
+    second waits, then restarts it."""
+    with _start_lock(pid):
+        return _start(pid)
+
+
+def _start(pid: str) -> dict:
     root = code_factory.repo_dir(pid)
     if not (root / '.git').exists():
         raise LookupError('Nothing has been built yet.')
