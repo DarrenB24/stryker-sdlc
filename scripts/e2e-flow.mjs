@@ -1,12 +1,11 @@
-// Browser journey through the guided flow on an isolated data directory: functional spec -> continue ->
-// grill-down rounds (answered by clicking options) -> user stories (one raises a question that loops back
-// to grill-down) -> edit a story -> build -> live preview, then uses the built app inside the preview -> builds a change
-// into it -> signs the contract -> a spec gap from the code comes back and revises the constraints.
+// Browser journey through the guided flow on an isolated data directory: upload the URS -> constraints -> one
+// grill-down pass (answered by clicking options) -> functional spec (one question loops back to grill-down) -> edit a
+// functional requirement -> build -> live preview, then uses the built app inside the preview -> builds a change into it.
 // Model calls are answered by scripts/fixture_worker.py and the Code Factory's agents by
 // scripts/fixture_factory.py, so nothing leaves the machine. Needs Node.js on PATH.
 import {python} from './py.mjs';
 import {spawn} from 'node:child_process';
-import {mkdir,mkdtemp} from 'node:fs/promises';
+import {mkdir,mkdtemp,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {delimiter,join} from 'node:path';
 import puppeteer from 'puppeteer';
@@ -40,11 +39,8 @@ const context=()=>api(`/projects/${pid}/context`);
 const grillOpen=async()=>(await context()).questions.filter(q=>q.origin==='grill'&&q.status==='open');
 const errors=[];
 const shot=async name=>{await mkdir(join(dataDir,'screens'),{recursive:true});await page.screenshot({path:join(dataDir,'screens',name+'.png'),fullPage:true})};
-// URS discovery questions still pop up while drafting the spec; this journey answers them later.
-async function dismissPopup(){if(await page.$('[role=dialog]'))await click('Answer the rest later',{root:'[role=dialog]'}).catch(()=>{})}
 const grillSettled=async()=>{const c=await context();return c.flow.grill_done&&!c.questions.some(q=>q.origin==='grill'&&q.status==='open')&&!c.jobs.some(j=>j.kind==='grill'&&['queued','running'].includes(j.status))};
-// Answers grill questions from the grill page - the recommended option, or typed text - until the AI has
-// nothing left to ask. Later rounds start on their own after the last answer of a round.
+// Answers the open grill questions from the grill page, first card first: the recommended option, or typed text.
 async function answerGrill(){
   for(let i=0;i<20;i++){
     await until('next grill question or completion',async()=>(await grillOpen()).length>0||await grillSettled());
@@ -53,10 +49,10 @@ async function answerGrill(){
     const q=open[0];step='answer grill question: '+q.question;
     await page.waitForFunction(t=>document.querySelector('.grill-current h3')?.textContent===t,{timeout:20000},q.question);
     if(q.options.length)await click(q.recommended||q.options[0].label,{root:'.grill-current'});
-    else{await page.type('.grill-current textarea','Yes, by email when it is approved or rejected.');await click('Answer',{root:'.grill-current'})}
+    else{await page.type('.grill-current input','Yes, by email when it is approved or rejected.');await click('Answer',{root:'.grill-current'})}
     await until('answer recorded',async()=>!(await grillOpen()).some(x=>x.id===q.id));
   }
-  throw new Error('Grill-down did not converge');
+  throw new Error('Grill-down questions did not run out');
 }
 
 start(python,['-m','uvicorn','workspace.api:app','--host','127.0.0.1','--port',apiPort,'--no-access-log']);
@@ -71,55 +67,56 @@ try{
   page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
   await page.goto(`http://127.0.0.1:${webPort}/`,{waitUntil:'networkidle0'});
 
-  // 1. Functional spec: one prompt, then a single "Continue" saves, approves and starts grill-down.
+  // 1. URS: upload-only. The uploaded document becomes the approved revision, imported as written.
   await click('Explore a fictional project');
-  await page.waitForSelector('#draft-prompt');
+  await until('demo project',async()=>(await api('/projects')).length>0);
   pid=(await api('/projects'))[0].id;
-  await page.type('#draft-prompt','Operations request hub: requesters submit requests, operations managers assign and reassign approvers, approvers approve or reject, and everyone can see the status.');
-  await click('Generate draft & continue');
-  await waitText('Accept changes');
-  await dismissPopup();
-  await shot('01-functional-spec');
-  await click('Continue to grill-down');
-  await until('URS approved and first grill round queued',async()=>{const p=await project();return p.urs_approved_revision===p.revision&&p.flow.grill_round===1});
-  await dismissPopup();
+  await click('URS',{root:'aside nav'});
+  const ursFile=join(dataDir,'request-hub-urs.md');
+  await writeFile(ursFile,['---','system_name: Operations Request Hub','---','## 2. Purpose and Scope','One place to submit, route and decide operations requests.',
+    '## 5. User Requirements','| UR ID | Requirement Description | Priority |','|---|---|---|',
+    '| UR-001 | The system shall let a requester submit a request with a title and their name. | Must |',
+    '| UR-002 | The system shall let an operations manager assign or reassign an approver. | Must |',
+    '| UR-003 | The system shall let the assigned approver approve or reject a request. | Must |',
+    '## 6. Non-Functional Requirements','| NFR ID | Category | Description | Measurable Criteria |','|---|---|---|---|',
+    '| NFR-001 | Performance | Pages load quickly. | Within 2 seconds under normal use. |',''].join('\n'));
+  step='upload the URS';
+  await (await page.waitForSelector('.urs-upload input[type=file]')).uploadFile(ursFile);
+  await waitText('3 user and 1 non-functional requirements, imported as written');
+  await shot('01-urs');
 
-  // 2. Grill-down: rounds continue on their own until the AI has nothing left to ask.
-  await until('first grill questions',async()=>(await grillOpen()).length>0);
-  await page.waitForSelector('.grill-round-head');
-  await shot('02-grill-round-1');
+  // 2. Constraints are module files; the defaults are preselected. Saving starts the grill-down.
+  await click('Constraints',{root:'.flow-stepper'});
+  await waitText('What is already decided');
+  await shot('02-constraints');
+  await click('Save & start grill-down');
+
+  // 3. Grill-down: one pass, every question shown together, answered by clicking.
+  await until('grill questions',async()=>(await grillOpen()).length>0);
+  await shot('03-grill');
   await answerGrill();
-  if((await project()).flow.grill_round<2)throw new Error('Expected a second grill round to start on its own');
-  await waitText('Grill-down complete');
-  await shot('03-grill-complete');
+  await waitText('Every question is settled');
 
-  // 3. User stories: written and accepted with no approval click; an open issue loops back to grill-down.
-  await click('Write user stories');
-  await waitText('USER STORIES · VERSION 1');
+  // 4. Functional spec: written and accepted with no approval click; its open question loops back to grill-down.
+  await click('Write the functional spec');
+  await waitText('FUNCTIONAL SPEC · VERSION 1');
   await waitText('waiting in grill-down');
-  await shot('04-stories-v1');
+  await shot('04-spec-v1');
   await click('Answer now');
   await answerGrill();
-  await waitText('Grill-down complete');
-  await click('Update user stories');
-  await waitText('USER STORIES · VERSION 2');
-  step='edit a story';
-  await page.click('.story-card [aria-label="Edit story"]');
+  await click('Update the functional spec');
+  await waitText('FUNCTIONAL SPEC · VERSION 2');
+  step='edit a functional requirement';
+  await page.click('.story-card [aria-label="Edit functional requirement"]');
   await page.waitForSelector('.story-card.editing textarea');
   const textareas=await page.$$('.story-card.editing textarea');
   await textareas[2].click({clickCount:1});await page.keyboard.press('End');await page.keyboard.type('\nGiven the form, when I pick a due date, then it is shown on the request');
   await click('Save',{root:'.story-card.editing'});
-  await waitText('Story saved.');
-  await until('edited stories accepted',async()=>{const a=(await context()).artifacts.find(x=>x.stage==='backlog');return a.version===3&&a.status==='accepted'&&!a.stale});
-  await shot('05-stories');
-
-  // 4. Constraints were applied by default; the page shows them and can change them.
-  await click('Constraints',{root:'.flow-stepper'});
-  await waitText('What is already decided');
-  await shot('06-constraints');
+  await waitText('Functional requirement saved.');
+  await until('edited spec accepted',async()=>{const a=(await context()).artifacts.find(x=>x.stage==='backlog');return a.version===3&&a.status==='accepted'&&!a.stale});
+  await shot('05-spec');
 
   // 5. Build: one click plans tasks, coding agents build them, and the app starts in the live preview.
-  await click('User stories',{root:'.flow-stepper'});
   await click('Build it');
   await until('build completed',async()=>{const s=await api(`/projects/${pid}/code-factory/status`);if(s.job?.status==='failed')throw new Error('Build failed: '+s.job.error);return s.job?.status==='completed'},180000);
   const status=await api(`/projects/${pid}/code-factory/status`);
@@ -160,29 +157,9 @@ try{
   await waitText('4 of 4 tasks merged',10000);
   await shot('07b-change');
 
-  // Contract: sign what the flow agreed, then a spec gap from the tester that would change the stack comes back
-  // as a change proposal; accepting it revises the constraints and leaves the contract out of date.
-  step='contract';
-  await click('Contract',{root:'aside nav'});
-  await page.waitForSelector('.sign-row input');await page.type('.sign-row input','Product owner, browser journey');
-  await click('Sign contract');
-  await waitText('Contract v1 is in force');
-  await shot('08-contract');
-  step='code feedback';
-  const code=(await context()).artifacts.find(a=>a.stage==='code'&&a.status==='accepted');
-  await fetch(`${API}/projects/${pid}/artifacts/${code.id}/verdicts`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({verifier:'browser-journey',status:'fail',message:'Requests must survive restarts on two servers, which needs a database the agreed stack does not include.',target:code.draft.items[0].id,category:'spec_gap'})});
-  await page.evaluate(()=>[...document.querySelectorAll('[role=tab]')].find(t=>t.textContent.startsWith('Code feedback')).click());
-  await waitText('Needs you',30000);
-  await click('Accept: update the constraints');
-  await until('constraints revised from the code',async()=>(await project()).constraints?.other?.includes('Change from the code'));
-  await page.evaluate(()=>[...document.querySelectorAll('[role=tab]')].find(t=>t.textContent.startsWith('Contract')).click());
-  await waitText('Contract v1 is out of date',30000);
-  await waitText('What signing again changes in the contract');
-  await shot('09-code-feedback');
-
   if(errors.length)throw new Error('Browser errors: '+errors.join(' | '));
   console.log('Screenshots: '+join(dataDir,'screens'));
-  console.log('Guided flow journey passed: spec → grill-down (2 rounds + a question from the stories) → user stories (edited) → build (3 tasks merged) → live preview used end to end → a change built into the app → contract signed → a spec gap from the code revised the constraints.');
+  console.log('Guided flow journey passed: URS uploaded → constraints → grill-down (one pass + a question from the spec) → functional spec (edited) → build (3 tasks merged) → live preview used end to end → a change built into the app.');
 }catch(e){
   if(page)await page.screenshot({path:join(dataDir,'e2e-flow-failure.png'),fullPage:true}).catch(()=>{});
   console.error(`Guided flow journey failed at: ${step}\n${e.message}\nScreenshot: ${join(dataDir,'e2e-flow-failure.png')}`);

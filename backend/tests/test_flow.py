@@ -98,6 +98,17 @@ def test_the_urs_is_imported_verbatim_from_an_upload(client, project):
     assert bad.status_code == 409 and 'No UR-###' in bad.json()['detail']
 
 
+def test_the_urs_md_download_imports_back_unchanged(client, project):
+    pid = project['id']
+    before = client.get(f'/api/projects/{pid}').json()['urs']
+    text = client.get(f'/api/projects/{pid}/urs.md').text
+    after = client.post(f'/api/projects/{pid}/urs/import', files={'file': ('URS.md', text.encode(), 'text/markdown')}).json()['urs']
+    keys = ('id', 'description', 'category', 'measurable_criteria', 'acceptance_criteria')
+    for kind in ('user_requirements', 'non_functional_requirements'):
+        assert [{k: r[k] for k in keys} for r in after[kind]] == [{k: r[k] for k in keys} for r in before[kind]]
+    assert after['purpose_and_scope'] == before['purpose_and_scope'] and after['process_steps'] == before['process_steps']
+
+
 def test_a_word_style_urs_keeps_its_acceptance_and_measurable_criteria():
     from workspace import urs_import
     parsed = urs_import.parse('System name: Shop\n1. Purpose and Scope\nSell ice cream.\n5. User Requirements\n'
@@ -174,7 +185,8 @@ def test_the_functional_spec_is_accepted_numbered_and_open_issues_return_to_gril
     assert spec['draft']['data_model'][0]['name'] == 'Request' and spec['draft']['operations'] and spec['draft']['screens']
     issue = grill_questions(client, pid)
     assert len(issue) == 1 and issue[0]['targets'] == ['functional_spec'] and issue[0]['rationale'] == 'Raised while writing the functional spec.'
-    assert not client.get(f'/api/projects/{pid}').json()['flow']['grill_done']
+    answer_all(client, pid)
+    assert client.get(f'/api/projects/{pid}').json()['flow']['grill_done'] and not grill_questions(client, pid)
     gate = client.get(f'/api/projects/{pid}/code-factory/status').json()['gate']
     assert gate['ready'] and gate['constraints_ready']
     md = client.get(f'/api/projects/{pid}/functional-spec.md').text

@@ -246,9 +246,8 @@ def store_functional_spec(conn, pid: str, payload: dict, draft: dict) -> dict:
     questions = [{**q, 'rationale': q.get('rationale') or 'Raised while writing the functional spec.'} for q in asked] or \
         [{'topic': 'scope.' + _slug(issue), 'question': issue, 'rationale': 'Raised while writing the functional spec.', 'impact': 'medium'}
          for issue in draft.get('open_issues', []) if issue.strip()]
+    # An open question keeps the grill-down step unfinished by itself; answering it finishes it again.
     added = add_questions(conn, pid, questions, MAX_GRILL_QUESTIONS, targets=['functional_spec'])
-    if added:
-        set_flow(conn, pid, grill_done=False)
     return {'artifact_id': aid, 'stale': stale, 'questions': added}
 
 

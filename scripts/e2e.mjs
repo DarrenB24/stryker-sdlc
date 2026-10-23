@@ -1,12 +1,12 @@
 // Browser journey through the whole pipeline on an isolated data directory, with every model call answered
 // by scripts/fixture_worker.py (placeholder Azure settings only enable the AI buttons; nothing leaves the
-// machine). Walks: demo project -> URS draft and approval -> technical spec with decisions, a lost-step fix,
+// machine). Walks: demo project -> URS upload (its own URS.md, imported back) -> technical spec with decisions, a lost-step fix,
 // a clarification answer and refinement -> design -> backlog epics/stories/tasks -> implementation tasks ->
 // QA, documentation, support handoff -> a parallel delivery run -> JSON export. The Code Factory and
 // Word/PDF export are not covered: they need a real model and LibreOffice.
 import {python} from './py.mjs';
 import {spawn} from 'node:child_process';
-import {mkdir,mkdtemp} from 'node:fs/promises';
+import {mkdir,mkdtemp,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {delimiter,join} from 'node:path';
 import puppeteer from 'puppeteer';
@@ -71,15 +71,16 @@ try{
   page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
   await page.goto(`http://127.0.0.1:${webPort}/`,{waitUntil:'networkidle0'});
 
-  // URS: demo project, generate a draft, accept it, approve.
+  // URS: upload-only. The demo project's own URS.md is uploaded back and becomes the approved revision.
   await click('Explore a fictional project');
-  await page.waitForSelector('#draft-prompt');
+  await until('demo project',async()=>(await api('/projects')).length>0);
   pid=(await api('/projects'))[0].id;
-  await page.type('#draft-prompt','Create a URS for the operations request hub: requesters submit requests, operations managers assign and reassign approvers, and the status page loads within 2 seconds.');
-  await click('Generate draft & continue');
-  await click('Accept changes',{timeout:30000});
-  await click('Approve');
-  await until('URS approved',async()=>{const p=await api('/projects/'+pid);return p.urs_approved_revision===p.revision});
+  await nav('URS');
+  const ursFile=join(dataDir,'URS.md');
+  await writeFile(ursFile,await (await fetch(`${API}/projects/${pid}/urs.md`)).text());
+  step='upload the URS';
+  await (await page.waitForSelector('.urs-upload input[type=file]')).uploadFile(ursFile);
+  await until('URS approved',async()=>{const p=await api('/projects/'+pid);return p.urs_approved_revision===p.revision&&p.revision>1});
   await shot('01-urs');
 
   // Technical spec: generate, settle the decisions, fix the lost step, answer the question, refine, approve.

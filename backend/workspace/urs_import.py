@@ -77,12 +77,17 @@ def parse(text: str) -> dict:
         if cells:
             rid = REQ_ID.match(first.replace(' ', ''))
             if rid and rid.group(1).upper() == 'UR':
+                # | UR ID | Description | Priority | or, as URS.md writes it, | ID | Requirement | Acceptance criteria |
                 current = _req('UR', rid.group(2), cells[1] if len(cells) > 1 else '')
+                if len(cells) > 2 and not re.fullmatch(r'(must|should|could|won\'t|high|medium|low|-)?', cells[2], re.I):
+                    current['acceptance_criteria'] = cells[2]
                 out['ur'].append(current)
             elif rid:
-                # | NFR ID | Category | Description | Measurable criteria |
+                # | NFR ID | Category | Description | Measurable criteria | (Acceptance criteria, in URS.md) |
                 category, description, measurable = (cells + ['', '', ''])[1:4] if len(cells) >= 4 else ('', (cells + [''])[1], '')
                 current = _req('NFR', rid.group(2), description, category, measurable)
+                if len(cells) > 4 and cells[4] != '-':
+                    current['acceptance_criteria'] = cells[4]
                 out['nfr'].append(current)
             elif section == 'def' and len(cells) >= 2 and first.lower() not in ('term', ''):
                 out['def'].append({'term': first, 'acronym': cells[1] if len(cells) > 2 else '', 'definition': cells[-1]})

@@ -4,148 +4,6 @@
  */
 
 export interface paths {
-    "/api/projects/{pid}/contract": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Contract */
-        get: operations["get_contract_api_projects__pid__contract_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{pid}/contract.md": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Contract Markdown */
-        get: operations["contract_markdown_api_projects__pid__contract_md_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{pid}/constraints.md": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Constraints Markdown */
-        get: operations["constraints_markdown_api_projects__pid__constraints_md_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{pid}/contract/sign": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Sign */
-        post: operations["sign_api_projects__pid__contract_sign_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{pid}/grill/update-urs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Grill Update Urs
-         * @description The grill-down to functional spec arrow: the URS assistant proposes the edits the answers settle, for review.
-         */
-        post: operations["grill_update_urs_api_projects__pid__grill_update_urs_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{pid}/change-proposals": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Change Proposals */
-        get: operations["change_proposals_api_projects__pid__change_proposals_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{pid}/change-proposals/sync": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Sync Change Proposals
-         * @description File what the code factory is waiting on now, for items raised before a run filed them.
-         */
-        post: operations["sync_change_proposals_api_projects__pid__change_proposals_sync_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/projects/{pid}/change-proposals/{cid}/resolve": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Resolve Change */
-        post: operations["resolve_change_api_projects__pid__change_proposals__cid__resolve_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/projects/{pid}/urs.md": {
         parameters: {
             query?: never;
@@ -163,15 +21,117 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{pid}/stories.md": {
+    "/api/projects/{pid}/functional-spec.md": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Stories Md */
-        get: operations["stories_md_api_projects__pid__stories_md_get"];
+        /** Functional Spec Md */
+        get: operations["functional_spec_md_api_projects__pid__functional_spec_md_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/trace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Trace Json */
+        get: operations["trace_json_api_projects__pid__trace_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/trace.md": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Trace Md */
+        get: operations["trace_md_api_projects__pid__trace_md_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/trace.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Trace Csv */
+        get: operations["trace_csv_api_projects__pid__trace_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/run-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Run Report Json */
+        get: operations["run_report_json_api_projects__pid__run_report_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/run-report.md": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Run Report Md */
+        get: operations["run_report_md_api_projects__pid__run_report_md_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/constraints.md": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Constraints Md */
+        get: operations["constraints_md_api_projects__pid__constraints_md_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -328,6 +288,27 @@ export interface paths {
         put?: never;
         /** Upload */
         post: operations["upload_api_projects__pid__sources_upload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/urs/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Urs
+         * @description The URS is upload-only: the uploaded document becomes the next approved URS revision, imported verbatim
+         *     (urs_import.py), and is kept as a source so the grill-down can quote it.
+         */
+        post: operations["import_urs_api_projects__pid__urs_import_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -541,6 +522,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{pid}/code-factory/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Code Factory Change
+         * @description A change to the built app, built in as one more factory task (code_factory.request_change).
+         */
+        post: operations["code_factory_change_api_projects__pid__code_factory_changes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{pid}/code-factory/tasks/{task_id}/retry": {
         parameters: {
             query?: never;
@@ -620,8 +621,7 @@ export interface paths {
         get: operations["get_constraints_api_projects__pid__constraints_get"];
         /**
          * Put Constraints
-         * @description base_hash is the hash the page loaded: a save never silently reverts constraints changed meanwhile, for
-         *     example by an accepted change from the code.
+         * @description base_hash is the hash the page loaded: a save never silently reverts constraints changed meanwhile.
          */
         put: operations["put_constraints_api_projects__pid__constraints_put"];
         post?: never;
@@ -665,7 +665,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/projects/{pid}/stories": {
+    "/api/projects/{pid}/grill/accept-recommended": {
         parameters: {
             query?: never;
             header?: never;
@@ -674,8 +674,32 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Stories */
-        post: operations["stories_api_projects__pid__stories_post"];
+        /**
+         * Grill Accept Recommended
+         * @description Answer the open questions with their recommended options in one click.
+         */
+        post: operations["grill_accept_recommended_api_projects__pid__grill_accept_recommended_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/functional-spec": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Functional Spec
+         * @description Write (or rewrite) the functional spec from the URS, the constraints and the grill-down answers. Open
+         *     grill-down questions take their recommended answer first.
+         */
+        post: operations["functional_spec_api_projects__pid__functional_spec_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1560,6 +1584,11 @@ export interface components {
             /** File */
             file: string;
         };
+        /** Body_import_urs_api_projects__pid__urs_import_post */
+        Body_import_urs_api_projects__pid__urs_import_post: {
+            /** File */
+            file: string;
+        };
         /** Body_recording_api_projects__pid__recordings_post */
         Body_recording_api_projects__pid__recordings_post: {
             /** File */
@@ -1578,72 +1607,13 @@ export interface components {
              */
             replan: boolean;
         };
-        /** ChangeProposalView */
-        ChangeProposalView: {
-            /** Id */
-            id: string;
-            /** Source */
-            source: string;
-            /** Source Ref */
-            source_ref: string;
-            /** Title */
-            title: string;
-            /** Detail */
-            detail: string;
-            /**
-             * Target Doc
-             * @default
-             */
-            target_doc: string;
-            /** Target Ids */
-            target_ids: string[];
-            /**
-             * Classification
-             * @default
-             */
-            classification: string;
-            /**
-             * Reasoning
-             * @default
-             */
-            reasoning: string;
-            /**
-             * Proposed Change
-             * @default
-             */
-            proposed_change: string;
-            /**
-             * Answer
-             * @default
-             */
-            answer: string;
-            /** Status */
-            status: string;
-            /**
-             * Resolution
-             * @default
-             */
-            resolution: string;
-            /** Created At */
-            created_at: string;
-            /**
-             * Resolved At
-             * @default
-             */
-            resolved_at: string;
-        };
-        /** ChangeResolveInput */
-        ChangeResolveInput: {
-            /**
-             * Action
-             * @enum {string}
-             */
-            action: "accept" | "keep_spec" | "answer";
-            /**
-             * Note
-             * @default
-             */
-            note: string;
+        /**
+         * ChangeRequestInput
+         * @description A change to the built app, in the user's words (code_factory.request_change).
+         */
+        ChangeRequestInput: {
+            /** Request */
+            request: string;
         };
         /** ChatContext */
         ChatContext: {
@@ -1707,11 +1677,39 @@ export interface components {
             target: string;
             context?: components["schemas"]["ChatContext"];
         };
+        /** ConstraintModule */
+        ConstraintModule: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /**
+             * Summary
+             * @default
+             */
+            summary: string;
+            /**
+             * Scaffold
+             * @default
+             */
+            scaffold: string;
+            /**
+             * Text
+             * @default
+             */
+            text: string;
+            /**
+             * Path
+             * @default
+             */
+            path: string;
+        };
         /**
          * Constraints
          * @description The constraints / architecture spec of the guided flow: settled choices that grill-down must not
-         *     re-ask, that user stories respect and that every coding agent builds within. preset 'node-web'
-         *     also starts the Code Factory from the runnable templates/node-web scaffold.
+         *     re-ask, that the functional spec respects and that every coding agent builds within. Composed from the module
+         *     files a project selected (constraints.py); preset 'node-web' also starts the Code Factory from the runnable
+         *     templates/node-web scaffold.
          */
         Constraints: {
             /**
@@ -1720,6 +1718,10 @@ export interface components {
              * @enum {string}
              */
             preset: "node-web" | "custom";
+            /** Modules */
+            modules?: {
+                [key: string]: string;
+            };
             /**
              * Stack
              * @default
@@ -1766,14 +1768,32 @@ export interface components {
              */
             architecture: string;
         };
+        /** ConstraintsSelection */
+        ConstraintsSelection: {
+            /** Modules */
+            modules?: {
+                [key: string]: string;
+            };
+        };
         /** ConstraintsView */
         ConstraintsView: {
-            constraints: components["schemas"]["Constraints"] | null;
-            effective: components["schemas"]["Constraints"];
-            /** Presets */
-            presets: {
-                [key: string]: components["schemas"]["Constraints"];
+            /** Selection */
+            selection: {
+                [key: string]: string;
             };
+            /** Saved */
+            saved: boolean;
+            effective: components["schemas"]["Constraints"];
+            /** Catalog */
+            catalog: {
+                [key: string]: components["schemas"]["ConstraintModule"][];
+            };
+            /** Slots */
+            slots: string[];
+            /** Optional */
+            optional: string[];
+            /** Folder */
+            folder: string;
             /**
              * Hash
              * @default
@@ -1809,59 +1829,6 @@ export interface components {
             readiness?: components["schemas"]["ReadinessView"] | null;
             flow?: components["schemas"]["FlowState"];
             constraints?: components["schemas"]["Constraints"] | null;
-            contract?: components["schemas"]["ContractStateView"] | null;
-            /** Change Proposals */
-            change_proposals?: components["schemas"]["ChangeProposalView"][];
-        };
-        /** ContractChangeView */
-        ContractChangeView: {
-            /** Section */
-            section: string;
-            /** Removed */
-            removed: string[];
-            /** Added */
-            added: string[];
-        };
-        /** ContractSignInput */
-        ContractSignInput: {
-            /** Note */
-            note: string;
-        };
-        /** ContractStateView */
-        ContractStateView: {
-            contract: components["schemas"]["ContractView"] | null;
-            /**
-             * Current
-             * @default false
-             */
-            current: boolean;
-            /** Drift */
-            drift: string[];
-            /** Blockers */
-            blockers: string[];
-            /** Changes */
-            changes: components["schemas"]["ContractChangeView"][];
-        };
-        /** ContractView */
-        ContractView: {
-            /** Id */
-            id: string;
-            /** Version */
-            version: number;
-            /** Urs Revision */
-            urs_revision: number;
-            /** Constraints Version */
-            constraints_version: number;
-            /** Content */
-            content: string;
-            /** Hash */
-            hash: string;
-            /** Note */
-            note: string;
-            /** Status */
-            status: string;
-            /** Signed At */
-            signed_at: string;
         };
         /** DecisionAction */
         DecisionAction: {
@@ -2358,6 +2325,14 @@ export interface components {
              */
             grill_stale: boolean;
         };
+        /** FunctionalSpecInput */
+        FunctionalSpecInput: {
+            /**
+             * Instruction
+             * @default
+             */
+            instruction: string;
+        };
         /** GateFixView */
         GateFixView: {
             /**
@@ -2379,14 +2354,6 @@ export interface components {
         GateRelease: {
             /** Note */
             note: string;
-        };
-        /** GrillInput */
-        GrillInput: {
-            /**
-             * Restart
-             * @default false
-             */
-            restart: boolean;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -3095,14 +3062,6 @@ export interface components {
             /** Evidence Ids */
             evidence_ids?: string[];
         };
-        /** StoriesInput */
-        StoriesInput: {
-            /**
-             * Instruction
-             * @default
-             */
-            instruction: string;
-        };
         /** TaskView */
         TaskView: {
             /** Id */
@@ -3351,265 +3310,6 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    get_contract_api_projects__pid__contract_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                pid: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ContractStateView"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    contract_markdown_api_projects__pid__contract_md_get: {
-        parameters: {
-            query?: {
-                draft?: boolean;
-            };
-            header?: never;
-            path: {
-                pid: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": string;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    constraints_markdown_api_projects__pid__constraints_md_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                pid: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/plain": string;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    sign_api_projects__pid__contract_sign_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                pid: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ContractSignInput"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ContractView"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    grill_update_urs_api_projects__pid__grill_update_urs_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                pid: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    change_proposals_api_projects__pid__change_proposals_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                pid: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ChangeProposalView"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    sync_change_proposals_api_projects__pid__change_proposals_sync_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                pid: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    resolve_change_api_projects__pid__change_proposals__cid__resolve_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                pid: string;
-                cid: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ChangeResolveInput"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     urs_md_api_projects__pid__urs_md_get: {
         parameters: {
             query?: never;
@@ -3641,7 +3341,193 @@ export interface operations {
             };
         };
     };
-    stories_md_api_projects__pid__stories_md_get: {
+    functional_spec_md_api_projects__pid__functional_spec_md_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/markdown": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trace_json_api_projects__pid__trace_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trace_md_api_projects__pid__trace_md_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/markdown": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trace_csv_api_projects__pid__trace_csv_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_report_json_api_projects__pid__run_report_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_report_md_api_projects__pid__run_report_md_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/markdown": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    constraints_md_api_projects__pid__constraints_md_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -3951,6 +3837,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_urs_api_projects__pid__urs_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_import_urs_api_projects__pid__urs_import_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectView"];
                 };
             };
             /** @description Validation Error */
@@ -4372,6 +4293,41 @@ export interface operations {
             };
         };
     };
+    code_factory_change_api_projects__pid__code_factory_changes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeRequestInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     code_factory_retry_task_api_projects__pid__code_factory_tasks__task_id__retry_post: {
         parameters: {
             query?: never;
@@ -4547,7 +4503,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Constraints"];
+                "application/json": components["schemas"]["ConstraintsSelection"];
             };
         };
         responses: {
@@ -4557,7 +4513,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ProjectView"];
+                    "application/json": components["schemas"]["ConstraintsView"];
                 };
             };
             /** @description Validation Error */
@@ -4580,11 +4536,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GrillInput"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -4637,7 +4589,38 @@ export interface operations {
             };
         };
     };
-    stories_api_projects__pid__stories_post: {
+    grill_accept_recommended_api_projects__pid__grill_accept_recommended_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    functional_spec_api_projects__pid__functional_spec_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -4648,7 +4631,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["StoriesInput"];
+                "application/json": components["schemas"]["FunctionalSpecInput"];
             };
         };
         responses: {

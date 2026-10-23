@@ -1,7 +1,7 @@
 import React,{useEffect} from 'react';
-import {Compass,Settings2,FolderPlus,Sparkles,ShieldCheck,MessageSquare,ListChecks,Handshake,Code2,Cpu,Scale,Network,Check,AlertTriangle,ArrowRight,ChevronRight,RefreshCw,FileText,Download,Plus,BookOpen} from 'lucide-react';
+import {Compass,Settings2,FolderPlus,ShieldCheck,MessageSquare,ListChecks,Upload,Code2,Cpu,Scale,Network,Check,AlertTriangle,ArrowRight,ChevronRight,RefreshCw,FileText,Download,Plus,BookOpen} from 'lucide-react';
 
-// The "How to use" tab: a start-to-finish walkthrough of the pipeline, Agree (Functional spec to Contract), the
+// The "How to use" tab: a start-to-finish walkthrough of the pipeline, Agree (URS to functional spec), the
 // optional Specify stage (Full SDLC) and Build, in the order a project moves through the sidebar. Opens
 // automatically on a browser's first visit (see GUIDE_SEEN_KEY) and stays in the sidebar.
 export const GUIDE_SEEN_KEY='sdlc-guide-seen';
@@ -10,39 +10,35 @@ export const guideSeen=()=>{try{return !!localStorage.getItem(GUIDE_SEEN_KEY)}ca
 type Step={id:string;tab:string;title:string;icon:React.ComponentType<{size?:number}>;why:string;how:React.ReactNode[];done:string;go?:string;needsProject?:boolean;optional?:boolean;stage?:string};
 const steps:Step[]=[
  {id:'setup',tab:'Setup & activity',title:'Check the AI connection',icon:Settings2,go:'settings',
-  why:'Drafting, grill-down, stories and the Code Factory all call an AI. It runs on your Claude login unless Azure OpenAI is set up. Without either you can still edit, upload and export by hand.',
+  why:'The grill-down, the functional spec and the Code Factory all call an AI. It runs on your Claude login unless Azure OpenAI is set up. Without either you can still edit, upload and export by hand.',
   how:[<>Open <strong>Setup & activity</strong> at the bottom of the sidebar and confirm the AI provider shows as ready.</>,<>On a Claude login, run <code>claude auth login</code> once if the app says you are not signed in.</>,<>Just looking around? Run <code>node scripts/demo.mjs</code> instead of <code>pnpm dev</code> and open http://127.0.0.1:5180. Every AI step then returns offline example output, so you can try the whole flow.</>,<>Come back here any time a task fails or seems stuck: it lists every background job and its error.</>],
   done:'The AI provider shows as ready.'},
  {id:'project',tab:'Current project',title:'Create or pick a project',icon:FolderPlus,
   why:'Everything (sources, specs, decisions, code) belongs to one project. Switching projects swaps the whole workspace.',
   how:[<>Use <strong>New project</strong> under the project picker and fill in the system name, version, work ID and author.</>,<>Or open the fictional demo project to look around with sample content already filled in.</>,<><strong>Overview</strong> always names your next step.</>],
   done:'A project is selected in the sidebar.'},
- {id:'sources',stage:'1 · AGREE',tab:'Functional spec',title:'Draft the functional spec (URS)',icon:Sparkles,go:'sources',needsProject:true,
-  why:'The URS lists what the system must do, as numbered requirements (UR-###, NFR-###). Everything after it is built from it.',
-  how:[<>Describe the system in the drafting box. Attach files, paste notes or a transcript, or dictate.</>,<>Generate the first draft. It opens next to a chat with the URS agent.</>,<>Ask the agent for changes, or edit any section yourself. <strong>Structured editor</strong> edits one requirement at a time.</>,<>Press <strong>Continue to grill-down</strong>. That saves and approves the spec and starts the questions.</>],
-  done:'Functional spec has a check mark.'},
- {id:'constraints',stage:'1 · AGREE',tab:'Constraints',title:'Set the constraints and architecture',icon:ShieldCheck,go:'constraints',needsProject:true,
-  why:'The choices every agent must build within: stack, frontend, storage, auth, deployment, compliance and coding standards, plus an architecture diagram.',
-  how:[<>Keep the recommended <strong>Node web app</strong> preset, or pick <strong>Custom stack</strong> and fill in your own choices.</>,<>Describe the architecture with a Mermaid diagram. It previews as you type.</>,<>Skipping this page applies the Node web app preset automatically.</>],
+ {id:'sources',stage:'1 · AGREE',tab:'URS',title:'Upload the URS',icon:Upload,go:'sources',needsProject:true,
+  why:'The URS is the customer\'s approved list of what the system must do, as numbered requirements (UR-###, NFR-###). It is the input, not something drafted here, and everything after it traces back to its IDs.',
+  how:[<>Drop the URS on the page as Word, PDF, Markdown or text. Requirements can be lines ("UR-001. The system shall …") or a table.</>,<>It is imported exactly as written, keeping its numbering. Check the requirements table it shows.</>,<>To change it, upload a new version. Earlier grill-down answers stay; the functional spec is marked out of date.</>],
+  done:'URS has a check mark.'},
+ {id:'constraints',stage:'1 · AGREE',tab:'Constraints',title:'Pick the constraints',icon:ShieldCheck,go:'constraints',needsProject:true,
+  why:'The choices every agent must build within: stack, frontend, storage, auth, deployment, compliance, coding standards and architecture. Each option is a Markdown file in the constraints/ folder, so a team can add or edit them without touching the app.',
+  how:[<>Pick one module per slot. The defaults build a runnable Node web app.</>,<>To add an option, add a file to <code>constraints/&lt;slot&gt;/</code>. Editing a file updates every project that picked it, and marks its grill-down out of date.</>,<>Skipping this page uses the default modules.</>],
   done:'Constraints has a check mark.'},
  {id:'grill',stage:'1 · AGREE',tab:'Grill-down',title:'Answer the grill-down questions',icon:MessageSquare,go:'grill',needsProject:true,
-  why:'The AI asks about anything the spec leaves open, so agents don\'t guess. Each answer becomes a binding decision.',
-  how:[<>Each round asks up to 5 questions, highest impact first, each with a recommended answer.</>,<>Answer each one, or press <strong>Accept all recommended</strong> for the whole round.</>,<>Answering the last question starts the next round, up to 3 rounds. <strong>That's enough</strong> stops early.</>,<><strong>Update the functional spec</strong> writes your answers back into the URS for you to review.</>],
+  why:'The AI interviews you about the URS: every ambiguity or missing decision that would make two engineers build different things. Each answer becomes a binding decision.',
+  how:[<>Press <strong>Question me</strong>. Up to a dozen questions appear together, each with a recommended answer.</>,<>Click an option, type your own answer, or press <strong>Accept all recommended</strong>.</>,<><strong>Ask more questions</strong> runs another pass; nothing is asked twice.</>,<><strong>Write the functional spec</strong> when you are done. Questions you left open take their recommended answer.</>],
   done:'Grill-down has a check mark.'},
- {id:'stories',stage:'1 · AGREE',tab:'User stories',title:'Review the user stories',icon:ListChecks,go:'stories',needsProject:true,
-  why:'Epics and stories with Given/When/Then acceptance criteria, written from the spec, the constraints and your answers. The build is planned from them.',
-  how:[<>Stories are accepted as they are written. Edit, add or delete any of them in place.</>,<>Or ask the AI to rewrite the set.</>,<>Download them as <Download size={12}/> <code>STORIES.md</code>.</>],
-  done:'User stories has a check mark.'},
- {id:'contract',stage:'1 · AGREE',tab:'Contract',title:'Sign the contract (optional)',icon:Handshake,go:'contract',needsProject:true,optional:true,
-  why:'Signing bundles the spec, constraints, answers and stories. While it is current, agents make reversible choices inside it on their own and only changes to it reach you.',
-  how:[<>Review <code>CONTRACT.md</code> and sign it.</>,<>Feedback from the code (change requests, spec gaps, a dependency the constraints don't allow) comes back here. Accept it to update the spec, or send the code back to the contract.</>,<>If something it covers changes, the page shows what changed. Signing again records those changes.</>],
-  done:'Contract has a check mark.'},
+ {id:'spec',stage:'1 · AGREE',tab:'Functional spec',title:'Review the functional spec',icon:ListChecks,go:'spec',needsProject:true,
+  why:'What the system will do to meet the URS: features and functional requirements (FR-###) with Given/When/Then acceptance criteria, each traced to its URs, plus the data model, API operations and screens. The build is planned from it.',
+  how:[<>The spec is accepted as it is written. Edit, add or delete any functional requirement in place.</>,<>Or ask the AI to rewrite it. Questions it could not settle go back to the grill-down.</>,<>Download it as <Download size={12}/> <code>FUNCTIONAL_SPEC.md</code>. The build commits it to the repository too.</>],
+  done:'Functional spec has a check mark.'},
  {id:'factory',stage:'3 · BUILD',tab:'Build',title:'Build the prototype',icon:Code2,go:'factory',needsProject:true,
-  why:'Parallel coding agents build tasks planned from your stories. Each task is planned, implemented, tested by a blind test author, checked and merged.',
+  why:'Parallel coding agents build tasks planned from your functional spec. Each task is planned, implemented, tested by a blind test author, checked and merged.',
   how:[<>Press the build button. Tasks that don't touch the same files run at the same time.</>,<>If a task raises a question, answer it to unblock it. A task that fails the same way twice comes to you.</>,<>Use <strong>Live preview</strong> to try the merged app, and <strong>Request a change</strong> to add one more task.</>,<>Download <code>TRACE.md</code> and <code>RUN-REPORT.md</code> to see each requirement traced to its code and tests.</>],
   done:'The build has finished.'},
 ];
-// Stage 2 · Specify: the controlled documents. Optional for a prototype; Build plans from the stories without them.
+// Stage 2 · Specify: the controlled documents. Optional for a prototype; Build plans from the functional spec without them.
 const specify:Step[]=[
  {id:'techspec',stage:'2 · SPECIFY',tab:'Full SDLC',title:'Write the technical spec and controlled documents',icon:Cpu,go:'techspec',needsProject:true,optional:true,
   why:'Four analysts turn the approved URS into technical requirements (TR-###). Design, Backlog, QA, Implementation tasks, Documentation and Support handoff follow, each traced to the requirements.',
@@ -73,7 +69,7 @@ export function GuidePage({hasProject,aiReady,done,busy,onGo,onNewProject,onDemo
   <footer>{s.done&&<small><Check size={12}/>Done when: {s.done}</small>}{action(s)}</footer></article>};
  return <main className="page-main guide-page">
   <section className="panel guide-hero"><span className="eyebrow"><Compass size={13}/> HOW TO USE THIS WORKSPACE</span><h1>From a first conversation to a running prototype</h1>
-   <p>Three stages, top to bottom in the sidebar. <strong>Agree</strong> settles what will be built: the functional spec, constraints, grill-down answers and stories. <strong>Specify</strong> (optional, under Full SDLC) writes the technical spec and controlled documents. <strong>Build</strong> turns it into tested code, every feature traced to a requirement. What the build can't settle comes back to you as a question or a change proposal.</p>
+   <p>Three stages, top to bottom in the sidebar. <strong>Agree</strong> settles what will be built: the uploaded URS, the constraints, your grill-down answers and the functional spec they produce. <strong>Specify</strong> (optional, under Full SDLC) writes the technical spec and controlled documents. <strong>Build</strong> turns it into tested code, every feature traced to a requirement. What the build can't settle comes back to you as a question on the Build page.</p>
    <div className="guide-flow" aria-label="Workflow overview">{steps.map((s,i)=><React.Fragment key={s.id}>{i>0&&<ChevronRight size={14} aria-hidden="true"/>}<button className={(status(s)?'complete ':'')+(next?.id===s.id?'next':'')} onClick={()=>jump(s.id)}>{status(s)?<Check size={12}/>:<span>{i+1}</span>}{s.tab}</button></React.Fragment>)}</div>
    {next&&<div className="guide-next"><ArrowRight size={16}/><span><strong>Next: {next.title}.</strong> {next.why}</span>{action(next)}</div>}
   </section>
@@ -93,7 +89,7 @@ export function GuidePage({hasProject,aiReady,done,busy,onGo,onNewProject,onDemo
   {anytime.map(s=>card(s))}
   <section className="panel guide-tips"><h2>Good to know</h2><ul>
    <li>You steer by answering and editing in place. Nothing on the main path waits for an approval click.</li>
-   <li>Changing the spec, constraints or stories marks later work stale. Earlier versions are always kept.</li>
+   <li>A new URS, other constraints or an edited functional spec marks later work stale. Earlier versions are always kept.</li>
    <li>Every drafting box has <strong>Try an example</strong> prompts. Pick one to fill the box, or leave the box empty and the first example is sent.</li>
    <li>This guide stays in the sidebar under <strong>How to use</strong>.</li>
   </ul></section>
