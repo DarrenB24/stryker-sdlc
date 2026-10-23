@@ -108,3 +108,18 @@ def test_a_stryker_sdlc2_impl_spec_is_scored_by_its_stories_and_nfr_approach():
     assert 'POST /api/reviews' in items[0]['description'] and items[0]['acceptance_criteria'].startswith('AC-001.1: Given a member')
     checks = spec_checks.run(loaders.requirements_from_urs(URS), loaders.normalize_spec(spec), RUBRIC)
     assert _check(checks, 'A3')['score'] == 1 and _check(checks, 'A6')['score'] == 1
+
+
+def test_a_stryker_sdlc2_impl_spec_becomes_a_buildable_functional_spec_without_losing_its_sections():
+    import importlib.util
+    module = importlib.util.spec_from_file_location('import_impl_spec', ROOT / 'scripts' / 'import_impl_spec.py')
+    importer = importlib.util.module_from_spec(module); module.loader.exec_module(importer)
+    from workspace.models import StageDraft
+    impl = json.loads((ROOT / 'evals' / 'fixtures' / 'scoops-reviews-darren' / 'impl-spec.json').read_text())
+    draft = StageDraft.model_validate(importer.to_stage_draft(impl))
+    assert [i.id for i in draft.items] == [s['id'] for s in impl['stories']]
+    assert all(i.title.startswith('US: ') and 'AC-' in i.acceptance_criteria for i in draft.items)
+    terms = {s.term for s in draft.sections}
+    assert {'API endpoints', 'Entities', 'Permissions', 'Screens', 'NFR approach'} <= terms
+    endpoints = next(s.definition for s in draft.sections if s.term == 'API endpoints')
+    assert all(e['path'] in endpoints for e in impl['endpoints'])

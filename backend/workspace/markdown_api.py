@@ -45,6 +45,8 @@ def functional_spec_markdown(conn,pid,placeholder=False):
     draft=db.decode(row['draft']);cell=specdocs.cell
     lines+=[f'Version {row["version"]}'+(', out of date: the URS or the constraints changed after it was written.' if row['stale'] else ', accepted.' if row['status']=='accepted' else ', not accepted yet.'),'']
     if (draft.get('summary') or '').strip():lines+=[draft['summary'].strip(),'']
+    for section in draft.get('sections') or []:
+        if (section.get('definition') or '').strip():lines+=[f"## {section['term']}",'',section['definition'].strip(),'']
     for item in draft.get('items',[]):
         prefix=re.match(r'\s*(FEATURE|FR|EPIC|US|TASK)\s*:\s*',item['title'],re.I);kind=prefix.group(1).upper() if prefix else 'FR'
         title=item['title'][prefix.end() if prefix else 0:].strip();head=f'{item["id"]}: {title}' if item.get('id') else title
