@@ -18,6 +18,7 @@ async def lifespan(app):
 app=FastAPI(title='Local SDLC Workspace',version='0.1.0',lifespan=lifespan)
 app.add_middleware(TrustedHostMiddleware,allowed_hosts=['127.0.0.1','localhost','testserver'])
 from . import markdown_api;app.include_router(markdown_api.router)
+from . import evals_api;app.include_router(evals_api.router)
 
 @app.middleware('http')
 async def local_origin(request:Request,call_next):

@@ -1,0 +1,67 @@
+import React,{useState,useEffect} from 'react';
+import {Gauge,Play,RefreshCw,Check,X,Ban} from 'lucide-react';
+import {api} from './api';
+import type {AgentProps} from './agents';
+
+// Deterministic scoring of a pipeline output against a URS rubric (evals/, backend/workspace/evals_api.py).
+// Chunk A scores the URS -> implementation spec; chunk B scores the spec -> built code. Rubrics and adapters are
+// the JSON files under evals/golden and evals/adapters; evals/AUTHORING.md explains how to add one.
+type Check={id:string;name:string;score:number;passed:number;total:number;status:'pass'|'fail'|'skipped';failures:string[];scenarios?:{id:string;requirement:string;status:string;detail:string}[]};
+type Chunk={score:number;checks:Check[]};
+type Report={sample:string;inputs:{spec:string;repo:string};spec:Chunk;code?:Chunk;by_requirement:{[id:string]:{spec?:string;static?:string;behaviour?:string}};rubric_requirements_not_in_urs:string[];settings?:{rubric:string;adapter:string;static_only:boolean}};
+type Options={rubrics:{file:string;sample:string;description:string;requirements:string[]}[];adapters:{file:string;description:string}[];fixtures:string[];stages:string[];repo:boolean};
+type Source='project'|'fixture';
+
+const tone=(score:number)=>score>=0.9?'green':score>=0.7?'amber':'red';
+const pct=(score:number)=>Math.round(score*100)+'%';
+
+function ChunkPanel({title,intro,chunk}:{title:string;intro:string;chunk?:Chunk}){
+ if(!chunk)return <section className="panel"><h2>{title}</h2><p className="muted">No build to score: the project has no Code Factory repo yet.</p></section>;
+ return <section className="panel eval-chunk">
+  <div className="section-intro"><div><h2>{title}</h2><p className="muted">{intro}</p></div><span className={'eval-score '+tone(chunk.score)}>{pct(chunk.score)}</span></div>
+  {chunk.checks.map(c=><details key={c.id} className="eval-check" open={c.status==='fail'&&c.failures.length<=6}>
+   <summary><span className="req-id">{c.id}</span><span className="eval-check-name">{c.name}</span>
+    {c.status==='skipped'?<span className="badge">Skipped</span>:<span className={'badge '+tone(c.score)}>{c.passed}/{c.total}</span>}</summary>
+   {c.scenarios?<ul className="eval-scenarios">{c.scenarios.map(s=><li key={s.id} className={s.status}>
+     {s.status==='pass'?<Check size={13}/>:s.status==='blocked'?<Ban size={13}/>:<X size={13}/>}<span className="req-id">{s.requirement}</span>{s.id}{s.detail&&<small>{s.detail}</small>}</li>)}</ul>
+   :c.failures.length?<ul className="eval-failures">{c.failures.map(f=><li key={f}>{f}</li>)}</ul>
+   :<p className="muted">{c.status==='skipped'?'Not run: choose an adapter and leave "Static checks only" off to run it.':'Nothing missing.'}</p>}
+  </details>)}
+ </section>;
+}
+
+export function EvalsPage({busy,act,toast,projectId}:AgentProps&{projectId:string}){
+ const [opts,setOpts]=useState<Options|null>(null),[source,setSource]=useState<Source>('project'),[fixture,setFixture]=useState(''),[rubric,setRubric]=useState(''),[adapter,setAdapter]=useState(''),[stage,setStage]=useState(''),[staticOnly,setStaticOnly]=useState(false),[report,setReport]=useState<Report|null>(null),[running,setRunning]=useState(false);
+ const name=source==='project'?projectId:fixture;
+ useEffect(()=>{let live=true;api<Options>('/evals/options?project_id='+encodeURIComponent(projectId)).then(o=>{if(!live)return;setOpts(o);setRubric(r=>r||o.rubrics[0]?.file||'');setFixture(f=>f||o.fixtures[0]||'');if(!o.stages.length&&o.fixtures.length)setSource('fixture')}).catch(()=>{});return()=>{live=false}},[projectId]);
+ useEffect(()=>{if(!name)return;let live=true;setReport(null);api<{report:Report|null}>(`/evals/last?source=${source}&name=${encodeURIComponent(name)}`).then(r=>{if(!live||!r.report)return;setReport(r.report);const s=r.report.settings;if(s){setRubric(s.rubric);setAdapter(s.adapter);setStaticOnly(s.static_only)}}).catch(()=>{});return()=>{live=false}},[source,name]);
+ const run=()=>act(async()=>{setRunning(true);try{const r=await api<{report:Report}>('/evals/run','POST',{source,project_id:projectId,fixture,rubric,adapter,stage,static_only:staticOnly});setReport(r.report);toast(`Scored: spec ${pct(r.report.spec.score)}${r.report.code?', code '+pct(r.report.code.score):''}.`)}finally{setRunning(false)}});
+ if(!opts)return <main className="page-main"><section className="panel"><p className="muted">Loading rubrics…</p></section></main>;
+ const chosen=opts.rubrics.find(r=>r.file===rubric);
+ const canRun=!!rubric&&(source==='fixture'?!!fixture:opts.stages.length>0);
+ return <main className="page-main">
+  <section className="panel eval-launcher"><div className="section-intro"><div><span className="eyebrow">DETERMINISTIC SCORING</span><h2>Score this output against its URS</h2>
+   <p>Every check is a regex, a set comparison, a test run or an HTTP status, so the same output always gets the same score. To add a rubric or an adapter for another URS, follow <code>evals/AUTHORING.md</code>; new files appear here without code changes.</p></div></div>
+   <div className="segmented"><button className={source==='project'?'active':''} onClick={()=>setSource('project')}>This project</button><button className={source==='fixture'?'active':''} disabled={!opts.fixtures.length} onClick={()=>setSource('fixture')}>Checked-in example</button></div>
+   <div className="eval-fields">
+    {source==='project'?<label className="field"><span>Spec stage</span><select value={stage} onChange={e=>setStage(e.target.value)} disabled={!opts.stages.length}>
+      {opts.stages.length?<><option value="">Newest ({opts.stages[0]})</option>{opts.stages.map(s=><option key={s} value={s}>{s}</option>)}</>:<option value="">No spec drafted yet</option>}</select>
+      <small>{opts.repo?'Build found in the Code Factory.':'No build yet: only chunk A will run.'}</small></label>
+    :<label className="field"><span>Example</span><select value={fixture} onChange={e=>setFixture(e.target.value)}>{opts.fixtures.map(f=><option key={f}>{f}</option>)}</select></label>}
+    <label className="field"><span>Rubric (what the URS demands)</span><select value={rubric} onChange={e=>setRubric(e.target.value)}>{opts.rubrics.map(r=><option key={r.file} value={r.file}>{r.sample}</option>)}</select>
+     {chosen&&<small>{chosen.requirements.length} requirements · {chosen.description}</small>}</label>
+    <label className="field"><span>Adapter (how this build is driven)</span><select value={adapter} onChange={e=>setAdapter(e.target.value)}><option value="">None: skip black-box scenarios</option>{opts.adapters.map(a=><option key={a.file} value={a.file}>{a.file.replace(/\.json$/,'')}</option>)}</select></label>
+   </div>
+   <label className="check"><input type="checkbox" checked={staticOnly} onChange={e=>setStaticOnly(e.target.checked)}/>Static checks only (don't run the build's tests or start the app)</label>
+   <div className="actions"><button className="primary" disabled={busy||!canRun} onClick={run}>{running?<><RefreshCw size={14} className="spin"/>Scoring…</>:<><Play size={14}/>Run evaluation</>}</button></div>
+  </section>
+  {!report?<section className="panel"><div className="empty-inline"><Gauge size={26}/><p>No evaluation yet for this {source==='project'?'project':'example'}. Choose a rubric and run one.</p></div></section>:<>
+   {report.rubric_requirements_not_in_urs.length>0&&<p className="notice">This rubric names {report.rubric_requirements_not_in_urs.join(', ')}, which the URS does not have. Check that the rubric matches this URS.</p>}
+   <ChunkPanel title="A · URS → implementation spec" intro={'Spec: '+report.inputs.spec} chunk={report.spec}/>
+   <ChunkPanel title="B · Implementation spec → code" intro={'Code: '+report.inputs.repo} chunk={report.code}/>
+   <section className="panel"><h2>By requirement</h2><p className="muted">Spec: share of the rubric's facets the traced items state. Code: required routes and source anchors found; black-box scenarios passed.</p>
+    <table className="experiment-table eval-table"><thead><tr><th>Requirement</th><th>Spec facets</th><th>Routes + anchors</th><th>Behaviour</th></tr></thead>
+     <tbody>{Object.entries(report.by_requirement).map(([id,row])=><tr key={id}><td><span className="req-id">{id}</span></td><td>{row.spec??'–'}</td><td>{row.static??'–'}</td><td>{row.behaviour??'–'}</td></tr>)}</tbody></table>
+   </section></>}
+ </main>;
+}

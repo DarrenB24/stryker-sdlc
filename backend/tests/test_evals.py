@@ -1,0 +1,97 @@
+import copy, json, shutil, sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from evals import loaders, run, spec_checks  # noqa: E402
+
+FIXTURE = ROOT / 'evals' / 'fixtures' / 'scoops-reviews-example'
+RUBRIC = json.loads((ROOT / 'evals' / 'golden' / 'scoops-reviews.json').read_text())
+ADAPTER = json.loads((ROOT / 'evals' / 'adapters' / 'scoops-reviews-example.json').read_text())
+URS = json.loads((FIXTURE / 'urs.json').read_text())
+SPEC = json.loads((FIXTURE / 'implementation_spec.json').read_text())
+
+
+def _check(checks, cid):
+    return next(c for c in checks if c['id'] == cid)
+
+
+def test_spec_chunk_finds_the_known_gaps_in_the_example():
+    checks = spec_checks.run(loaders.requirements_from_urs(URS), SPEC, RUBRIC)
+    assert _check(checks, 'A1')['failures'] == ['NFR-001 is not cited by any spec item']
+    assert _check(checks, 'A2')['per_requirement']['NFR-001'] == 0
+    assert [f.split()[0] for f in _check(checks, 'A5')['failures']] == ['TR-032', 'TR-033', 'TR-034', 'TR-035', 'TR-040', 'TR-042']
+    assert _check(checks, 'A3')['score'] == 1
+
+
+def test_dropping_a_requirement_from_the_spec_is_caught():
+    spec = copy.deepcopy(SPEC)
+    for it in spec['items']:
+        it['requirement_ids'] = [r for r in it['requirement_ids'] if r != 'UR-003']
+    checks = spec_checks.run(loaders.requirements_from_urs(URS), spec, RUBRIC)
+    assert 'UR-003 is not cited by any spec item' in _check(checks, 'A1')['failures']
+    assert _check(checks, 'A2')['per_requirement']['UR-003'] == 0
+
+
+def test_static_report_is_deterministic():
+    a = run.evaluate(URS, SPEC, FIXTURE / 'repo', RUBRIC, None, execute=False)
+    b = run.evaluate(URS, SPEC, FIXTURE / 'repo', RUBRIC, None, execute=False)
+    assert a == b
+    b4 = _check(a['code']['checks'], 'B4')
+    assert b4['missing_names'] == ['UR-004 create account']
+    assert _check(a['code']['checks'], 'B5')['missing_names'] == ['UR-004 password stored hashed and salted']
+
+
+def test_markdown_urs_parses_the_requirement_tables():
+    urs = loaders.parse_urs_markdown(
+        '| UR ID | Requirement Description | Priority |\n|---|---|---|\n'
+        '| UR-001 | Browse flavors. | Must |\n'
+        '| NFR-002 | Security | Review text is limited. | Over 2000 characters is rejected. |\n')
+    reqs = loaders.requirements_from_urs(urs)
+    assert [(r['id'], r['kind']) for r in reqs] == [('UR-001', 'UR'), ('NFR-002', 'NFR')]
+    assert '2000' in reqs[1]['text']
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='needs Node 22+')
+def test_probe_runs_the_example_and_flags_missing_sign_up():
+    report = run.evaluate(URS, SPEC, FIXTURE / 'repo', RUBRIC, ADAPTER)
+    b7 = _check(report['code']['checks'], 'B7')
+    status = {s['id']: s['status'] for s in b7['scenarios']}
+    assert status['member can create an account'] == 'blocked'
+    assert status['wrong password is refused at sign-in'] == 'fail'
+    assert status['staff hides a review and visitors no longer see it'] == 'pass'
+    assert _check(report['code']['checks'], 'B1')['status'] == 'pass'
+    again = run.evaluate(URS, SPEC, FIXTURE / 'repo', RUBRIC, ADAPTER)
+    assert again['code']['checks'] == report['code']['checks']
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setenv('SDLC_DATA_DIR', str(tmp_path))
+    from fastapi.testclient import TestClient
+    from workspace.api import app
+    with TestClient(app) as c:
+        yield c
+
+
+def test_api_lists_rubrics_and_scores_a_fixture(client):
+    opts = client.get('/api/evals/options').json()
+    assert 'scoops-reviews.json' in [r['file'] for r in opts['rubrics']]
+    assert 'scoops-reviews-example' in opts['fixtures']
+    assert client.get('/api/evals/last', params={'source': 'fixture', 'name': 'scoops-reviews-example'}).json() == {'report': None}
+    body = {'source': 'fixture', 'fixture': 'scoops-reviews-example', 'rubric': 'scoops-reviews.json', 'static_only': True}
+    report = client.post('/api/evals/run', json=body).json()['report']
+    assert report['spec']['score'] == 0.961 and report['by_requirement']['NFR-001']['spec'] == '0.00'
+    saved = client.get('/api/evals/last', params={'source': 'fixture', 'name': 'scoops-reviews-example'}).json()['report']
+    assert saved['spec'] == report['spec']
+    assert client.post('/api/evals/run', json={**body, 'rubric': '../pyproject.toml'}).status_code == 404
+
+
+def test_feature_headings_are_not_scored_as_requirements():
+    spec = {'items': [{'id': 'FEAT-01', 'title': 'FEATURE: Reviews', 'requirement_ids': []},
+                      {'id': 'FR-001', 'title': 'FR: Members rate a flavor from 1 to 5', 'requirement_ids': ['UR-005'],
+                       'acceptance_criteria': 'Given a member, when they rate 6, then it is refused', 'verification_method': 'test'}]}
+    checks = spec_checks.run(loaders.requirements_from_urs(URS), spec, RUBRIC)
+    assert _check(checks, 'A4')['total'] == 1 and _check(checks, 'A4')['failures'] == []

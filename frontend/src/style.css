@@ -515,3 +515,13 @@ input[type=checkbox]{accent-color:#171717}
 .spec-model{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}.spec-model summary{cursor:pointer;font-weight:600;font-size:13px}.spec-model table{width:100%;margin-top:10px}
 .spec-entities{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin-top:10px}.spec-entities article{border:1px solid var(--line);border-radius:8px;padding:10px 12px}.spec-entities small{display:block}.spec-entities ul{margin:6px 0 0;padding-left:16px}.spec-entities li{font-size:12px;line-height:1.6}
 @media (max-width:760px){.constraint-slot{grid-template-columns:1fr}.urs-table{display:block;overflow-x:auto}}
+/* Evals tab (evals.tsx) */
+.eval-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:10px}.eval-fields .field small{display:block;margin-top:4px;color:#7a7b75;font-size:12px}
+.eval-chunk .section-intro{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.eval-score{font-size:28px;font-weight:700;padding:4px 12px;border-radius:8px;background:#efefeb}.eval-score.green{background:#e8f1e4;color:#355f2f}.eval-score.amber{background:#fff1aa;color:#654f00}.eval-score.red{background:#fbe4e1;color:#8a2c20}
+.eval-check{border-top:1px solid #ecece8;padding:8px 0}.eval-check summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none}.eval-check summary::-webkit-details-marker{display:none}.eval-check-name{flex:1}
+.eval-failures,.eval-scenarios{margin:8px 0 4px 0;padding-left:20px;font-size:13px;color:#4a4b46}.eval-failures li{margin:3px 0}
+.eval-scenarios{list-style:none;padding-left:4px}.eval-scenarios li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:5px 0}.eval-scenarios li small{flex-basis:100%;margin-left:21px;color:#8a2c20;word-break:break-word}
+.eval-scenarios li.pass svg{color:#355f2f}.eval-scenarios li.fail svg{color:#8a2c20}.eval-scenarios li.blocked svg{color:#9a7a00}
+.eval-table{width:100%}.eval-table td,.eval-table th{text-align:left}
+@media (max-width:640px){.eval-chunk .section-intro{flex-direction:column}}
