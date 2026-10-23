@@ -135,6 +135,7 @@ def run_tests(folder: Path, base_url: str) -> dict[str, dict]:
     {file name: {passed, failed, ok, output}}. ok needs at least one passing test and no failing one."""
     from factory.provider import claude_env
     node, results = _node(), {}
+    folder = Path(folder).resolve()  # node runs inside folder, so a relative path would point nowhere
     for path in sorted([*folder.glob('*.test.mjs'), *folder.glob('*.test.js')]):
         try:
             proc = subprocess.run([node, '--test', '--test-reporter=tap', str(path)], cwd=folder, capture_output=True, text=True,

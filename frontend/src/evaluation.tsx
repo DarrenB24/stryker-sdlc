@@ -13,7 +13,7 @@ type Side={title:string;score:number|null;summary:string;criteria:Criterion[]};
 type Card={generated_at:string;commit:string;rubric_version:string;score:number|null;sides:{backend:Side;ui:Side}};
 type Step={kind:string;label:string;status:string;detail:string;seconds:number|null;wait_seconds:number|null;work_seconds:number|null;share:number|null;phases:{label:string;seconds:number|null}[]};
 type BenchTask={task:string;title:string;outcome:string;seconds:number|null;attempts:number;repairs:number;calls:number;requirements:string[]};
-export type Benchmark={id:string;project_id:string;label:string;spec_hash:string;status:string;error:string;time_to_implementation_seconds:number|null;total_seconds:number|null;steps:Step[];tasks:BenchTask[]};
+export type Benchmark={id:string;project_id:string;label:string;spec_hash:string;status:string;error:string;created_at:string;time_to_implementation_seconds:number|null;total_seconds:number|null;steps:Step[];tasks:BenchTask[]};
 type Evaluation={requirement_tests:{job:Job;result:Tests|null};scorecard:{job:Job;result:Card|null};benchmark:Benchmark|null;built:boolean};
 
 const active=(job:Job)=>!!job&&['queued','running'].includes(job.status);
@@ -91,7 +91,7 @@ function BenchmarkTimeline({benchmark:b}:{benchmark:Benchmark}){
   <header><Timer size={16}/><strong>Benchmark: {b.label}</strong><span className={'badge '+(b.status==='completed'?'green':b.status==='failed'?'red':'amber')}>{b.status==='running'?'Running on its own':b.status}</span>
    <a className="button" href={'/api/benchmarks/'+b.id+'/report.md'} download="BENCHMARK.md"><Download size={13}/>BENCHMARK.md</a></header>
   {b.error&&<p className="evaluation-error"><AlertTriangle size={13}/>{b.error}</p>}
-  <div className="evaluation-headline"><strong>{duration(total)}</strong><span>{total==null?'until the last task merges (still building)':'from the spec going in to the last task merging'} · input {b.spec_hash}{b.total_seconds!=null&&b.total_seconds!==total?' · '+duration(b.total_seconds)+' with the evaluation':''}</span></div>
+  <div className="evaluation-headline"><strong>{duration(total??(b.status==='running'?(Date.now()-Date.parse(b.created_at))/1000:null))}</strong><span>{total!=null?'from the spec going in to the last task merging':b.status==='running'?'so far; the last task has not merged yet':'no task merged'} · input {b.spec_hash}{b.status!=='running'&&b.total_seconds!=null&&b.total_seconds!==total?' · '+duration(b.total_seconds)+' with the evaluation':''}</span></div>
   {total!=null&&<div className="benchmark-bar" role="img" aria-label="Share of the time to implementation by step">{implemented.map((s,i)=><span key={i} className={'step-'+s.kind} style={{width:(s.share||0)*100+'%'}} title={s.label+': '+duration(s.seconds)}/>)}</div>}
   <table className="benchmark-steps"><thead><tr><th>Step</th><th>Took</th><th>Waiting</th><th>Working</th><th>Result</th></tr></thead><tbody>
    {b.steps.map((s,i)=><React.Fragment key={i}><tr className={s.status}><td><span className={'swatch step-'+s.kind}/>{s.label}</td><td>{s.status==='running'?<RefreshCw size={12} className="spin"/>:duration(s.seconds)}</td><td>{duration(s.wait_seconds)}</td><td>{duration(s.work_seconds)}</td><td>{s.status==='failed'?'Failed':s.detail}</td></tr>

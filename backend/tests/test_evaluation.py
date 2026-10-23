@@ -125,3 +125,14 @@ def test_scores_are_weighted_means_of_the_criteria_the_judge_scored():
     assert side['score'] == 100 and side['unscored'] == ['c']
     assert evaluation.score_side(rules, {'criteria': []})['score'] is None
     assert evaluation.score_side(rules, {'criteria': [{'id': 'a', 'score': 2}, {'id': 'b', 'score': 4}, {'id': 'c', 'score': 3}]})['score'] == 56
+
+
+@needs_node
+def test_a_test_folder_given_as_a_relative_path_runs(tmp_path, monkeypatch):
+    """scripts/requirement_tests.py --tests takes a folder relative to where it is run; node runs inside that folder."""
+    folder = tmp_path / 'tests' / 'acceptance'
+    folder.mkdir(parents=True)
+    (folder / 'UR-001.test.mjs').write_text("import { test } from 'node:test';\ntest('runs', () => {});\n")
+    monkeypatch.chdir(tmp_path)
+    results = evaluation.run_tests(Path('tests/acceptance'), 'http://127.0.0.1:9/')
+    assert results['UR-001.test.mjs']['ok'], results

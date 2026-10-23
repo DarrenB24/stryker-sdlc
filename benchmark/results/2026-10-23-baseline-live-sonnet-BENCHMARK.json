@@ -1,0 +1,275 @@
+{
+  "id": "208d95c34ff841999047967d90bf5e9d",
+  "project_id": "f2c88d930d02452583e420df6a1f1e1f",
+  "label": "Baseline live (Sonnet)",
+  "spec_hash": "5cb86feddcd36bde",
+  "options": {
+    "grill": "recommended",
+    "evaluate": true,
+    "preset": "node-web",
+    "fixed_api": true,
+    "stories_rewritten": true
+  },
+  "status": "completed",
+  "error": "",
+  "created_at": "2026-10-23T13:45:48.066887+00:00",
+  "updated_at": "2026-10-23T14:41:03.084656+00:00",
+  "time_to_implementation_seconds": 2995.6,
+  "total_seconds": 3315.0,
+  "steps": [
+    {
+      "kind": "spec",
+      "label": "Functional spec",
+      "job_id": "",
+      "queued_at": "2026-10-23T13:45:48.066887+00:00",
+      "started_at": "2026-10-23T13:45:48.066887+00:00",
+      "ended_at": "2026-10-23T13:45:48.066887+00:00",
+      "status": "done",
+      "detail": "9 requirements, approved, with a fixed API",
+      "seconds": 0.0,
+      "wait_seconds": 0.0,
+      "work_seconds": 0.0,
+      "phases": [],
+      "share": 0.0
+    },
+    {
+      "kind": "grill",
+      "label": "Grill-down round 1",
+      "job_id": "81ad158fb5a74f52a3724534060ead93",
+      "queued_at": "2026-10-23T13:45:48.068743+00:00",
+      "started_at": "2026-10-23T13:45:48.527548+00:00",
+      "ended_at": "2026-10-23T13:48:35.775741+00:00",
+      "status": "done",
+      "detail": "3 questions",
+      "seconds": 167.7,
+      "wait_seconds": 0.5,
+      "work_seconds": 167.2,
+      "phases": [],
+      "share": 0.056
+    },
+    {
+      "kind": "grill",
+      "label": "Grill-down round 2",
+      "job_id": "4d10e31a76ec4f17a9f1181a00277eec",
+      "queued_at": "2026-10-23T13:48:35.780372+00:00",
+      "started_at": "2026-10-23T13:48:35.783256+00:00",
+      "ended_at": "2026-10-23T13:49:53.772093+00:00",
+      "status": "done",
+      "detail": "4 questions",
+      "seconds": 78.0,
+      "wait_seconds": 0.0,
+      "work_seconds": 78.0,
+      "phases": [],
+      "share": 0.026
+    },
+    {
+      "kind": "grill",
+      "label": "Grill-down round 3",
+      "job_id": "acde2991a6e9402e96187302d8c88d77",
+      "queued_at": "2026-10-23T13:49:53.775996+00:00",
+      "started_at": "2026-10-23T13:49:53.779239+00:00",
+      "ended_at": "2026-10-23T13:51:25.331631+00:00",
+      "status": "done",
+      "detail": "4 questions",
+      "seconds": 91.6,
+      "wait_seconds": 0.0,
+      "work_seconds": 91.6,
+      "phases": [],
+      "share": 0.031
+    },
+    {
+      "kind": "stories",
+      "label": "User stories",
+      "job_id": "91507db1c462443ebd2e65e9f413cb06",
+      "queued_at": "2026-10-23T13:51:25.339129+00:00",
+      "started_at": "2026-10-23T13:51:25.342607+00:00",
+      "ended_at": "2026-10-23T13:53:40.762960+00:00",
+      "status": "done",
+      "detail": "10 stories, 2 questions back to grill-down",
+      "seconds": 135.4,
+      "wait_seconds": 0.0,
+      "work_seconds": 135.4,
+      "phases": [],
+      "share": 0.045
+    },
+    {
+      "kind": "stories",
+      "label": "User stories (rewritten with the answers)",
+      "job_id": "5046e4485afe446ba93054246fcbf10c",
+      "queued_at": "2026-10-23T13:53:40.767948+00:00",
+      "started_at": "2026-10-23T13:53:40.771192+00:00",
+      "ended_at": "2026-10-23T13:55:41.916677+00:00",
+      "status": "done",
+      "detail": "10 stories, 1 question back to grill-down",
+      "seconds": 121.1,
+      "wait_seconds": 0.0,
+      "work_seconds": 121.1,
+      "phases": [],
+      "share": 0.04
+    },
+    {
+      "kind": "build",
+      "label": "Build: plan and code",
+      "job_id": "233f6fa4737945c091e7a0ce54118747",
+      "queued_at": "2026-10-23T13:55:41.917096+00:00",
+      "started_at": "2026-10-23T13:55:41.919189+00:00",
+      "ended_at": "2026-10-23T14:35:43.653761+00:00",
+      "status": "done",
+      "detail": "4 of 4 tasks merged",
+      "seconds": 2401.7,
+      "wait_seconds": 0.0,
+      "work_seconds": 2401.7,
+      "phases": [
+        {
+          "label": "Plan the tasks",
+          "seconds": 426.7
+        },
+        {
+          "label": "Code, test, check and merge",
+          "seconds": 1975.1
+        }
+      ],
+      "share": 0.802
+    },
+    {
+      "kind": "requirement_tests",
+      "label": "Requirement tests",
+      "job_id": "edbf89886b43498088fefa60eddd6935",
+      "queued_at": "2026-10-23T14:35:43.661680+00:00",
+      "started_at": "2026-10-23T14:35:43.662824+00:00",
+      "ended_at": "2026-10-23T14:38:36.007392+00:00",
+      "status": "done",
+      "detail": "9 of 9 requirements hit, 0 missed, 0 not tested",
+      "seconds": 172.3,
+      "wait_seconds": 0.0,
+      "work_seconds": 172.3,
+      "phases": [],
+      "share": null
+    },
+    {
+      "kind": "scorecard",
+      "label": "Scorecard",
+      "job_id": "3be754caf73944db921f0e28f657703f",
+      "queued_at": "2026-10-23T14:38:36.015590+00:00",
+      "started_at": "2026-10-23T14:38:36.017127+00:00",
+      "ended_at": "2026-10-23T14:41:03.084597+00:00",
+      "status": "done",
+      "detail": "Backend 90/100, UI 77/100",
+      "seconds": 147.1,
+      "wait_seconds": 0.0,
+      "work_seconds": 147.1,
+      "phases": [],
+      "share": null
+    }
+  ],
+  "tasks": [
+    {
+      "task": "TASK-001",
+      "title": "Submit feature: create requests",
+      "outcome": "merged",
+      "attempts": 2,
+      "merge_retries": 0,
+      "calls": 9,
+      "input_tokens": 1184532,
+      "output_tokens": 55515,
+      "agent_seconds": 553.9689999999999,
+      "repairs": 0,
+      "requirements": [
+        "UR-001",
+        "UR-006",
+        "NFR-001"
+      ],
+      "started_at": "2026-10-23T14:02:48.828087+00:00",
+      "merged_at": "2026-10-23T14:11:32.836664+00:00",
+      "seconds": 524.0
+    },
+    {
+      "task": "TASK-002",
+      "title": "Browse feature: list, search, detail and counts",
+      "outcome": "merged",
+      "attempts": 1,
+      "merge_retries": 0,
+      "calls": 6,
+      "input_tokens": 910189,
+      "output_tokens": 39381,
+      "agent_seconds": 415.463,
+      "repairs": 1,
+      "requirements": [
+        "UR-002",
+        "UR-006",
+        "UR-007",
+        "NFR-001",
+        "NFR-002"
+      ],
+      "started_at": "2026-10-23T14:11:37.609279+00:00",
+      "merged_at": "2026-10-23T14:18:21.069335+00:00",
+      "seconds": 403.5
+    },
+    {
+      "task": "TASK-003",
+      "title": "Assign feature: approver registry and assignment",
+      "outcome": "merged",
+      "attempts": 2,
+      "merge_retries": 0,
+      "calls": 9,
+      "input_tokens": 1411870,
+      "output_tokens": 76359,
+      "agent_seconds": 775.928,
+      "repairs": 0,
+      "requirements": [
+        "UR-003",
+        "UR-004",
+        "UR-006",
+        "NFR-001"
+      ],
+      "started_at": "2026-10-23T14:02:48.782908+00:00",
+      "merged_at": "2026-10-23T14:14:42.761000+00:00",
+      "seconds": 714.0
+    },
+    {
+      "task": "TASK-004",
+      "title": "Approve feature: approver queue and decisions",
+      "outcome": "merged",
+      "attempts": 2,
+      "merge_retries": 0,
+      "calls": 11,
+      "input_tokens": 2183668,
+      "output_tokens": 124875,
+      "agent_seconds": 1280.5780000000002,
+      "repairs": 0,
+      "requirements": [
+        "UR-005",
+        "UR-006",
+        "NFR-001"
+      ],
+      "started_at": "2026-10-23T14:14:47.530786+00:00",
+      "merged_at": "2026-10-23T14:35:37.088576+00:00",
+      "seconds": 1249.6
+    }
+  ],
+  "outcome": {
+    "requirements": 9,
+    "questions_asked": 14,
+    "questions_answered": 13,
+    "questions_deferred": 1,
+    "stories": 10,
+    "tasks": 4,
+    "tasks_merged": 4,
+    "requirements_hit": 9,
+    "requirements_missed": 0,
+    "requirements_not_tested": 0,
+    "hit_rate": 1.0,
+    "ui_score": 77,
+    "backend_score": 90,
+    "spec_model": {
+      "calls": 9,
+      "input_tokens": 327762,
+      "output_tokens": 139811
+    },
+    "factory_model": {
+      "calls": 39,
+      "input_tokens": 5700263,
+      "output_tokens": 297295
+    }
+  }
+}
