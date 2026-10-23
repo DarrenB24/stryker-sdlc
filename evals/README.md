@@ -62,3 +62,17 @@ The report goes to `evals/out/<sample>/report.{json,md}`.
 URS, its implementation spec (43 TRs) and the generated Node repo. Its known gaps, which the tests in
 `backend/tests/test_evals.py` pin: NFR-001 (2 s pages) is never traced; five architecture TRs cite every UR; there
 is no sign-up route and sign-in takes no password, so UR-004 fails in code even though the spec states it.
+
+## Comparing spec formats
+
+Chunk A can score a spec in either format against the same rubric:
+
+- **Our functional spec** (`implementation_spec.json`, a StageDocument): FEATURE / FR items with Given/When/Then
+  criteria. FEATURE headings are not scored; FR items are.
+- **DarrenB24/stryker_sdlc2's ImplSpec** (`impl-spec.json`): `loaders.normalize_spec` scores each story (US-###) as an
+  item, with its `traces_to`, its AC-### criteria and the endpoints that serve it, and each `nfr_approach` entry as
+  an item for its NFR. Screens, entities and permissions cite stories, not requirements, so they are not scored.
+
+`scripts/darren_implspec.py` generates an ImplSpec from one of our projects with Darren's own prompts and
+schemas (from a stryker_sdlc2 checkout), from the same URS, grill-down answers and constraints, so the two formats
+start from identical inputs. The Evals tab lists every fixture, and shows the scored spec under each report.

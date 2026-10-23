@@ -525,3 +525,4 @@ input[type=checkbox]{accent-color:#171717}
 .eval-scenarios li.pass svg{color:#355f2f}.eval-scenarios li.fail svg{color:#8a2c20}.eval-scenarios li.blocked svg{color:#9a7a00}
 .eval-table{width:100%}.eval-table td,.eval-table th{text-align:left}
 @media (max-width:640px){.eval-chunk .section-intro{flex-direction:column}}
+.eval-spec summary{cursor:pointer;list-style:none}.eval-spec summary h2{display:inline}.eval-spec table{margin-top:12px}.eval-spec td{vertical-align:top;font-size:12px}.eval-spec-desc{display:block;margin-top:4px;color:#626e65;font-size:11.5px;line-height:1.5}

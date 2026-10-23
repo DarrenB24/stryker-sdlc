@@ -75,7 +75,7 @@ def run(value: EvalRunInput):
             raise HTTPException(404, f'No fixture named {value.fixture}')
         folder = EVALS / 'fixtures' / value.fixture
         urs = loaders.load_urs(next(p for p in (folder / 'urs.json', folder / 'urs.md') if p.exists()))
-        spec = json.loads((folder / 'implementation_spec.json').read_text())
+        spec = json.loads(loaders.spec_file(folder).read_text())
         repo, name, label = folder / 'repo', value.fixture, f'fixture {value.fixture}'
     report = evals_run.evaluate(urs, spec, repo if repo.exists() else None, rubric, adapter, execute=not value.static_only,
                                 inputs={'spec': label, 'repo': str(repo) if repo.exists() else 'none'})

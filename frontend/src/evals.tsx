@@ -8,7 +8,8 @@ import type {AgentProps} from './agents';
 // the JSON files under evals/golden and evals/adapters; evals/AUTHORING.md explains how to add one.
 type Check={id:string;name:string;score:number;passed:number;total:number;status:'pass'|'fail'|'skipped';failures:string[];scenarios?:{id:string;requirement:string;status:string;detail:string}[]};
 type Chunk={score:number;checks:Check[]};
-type Report={sample:string;inputs:{spec:string;repo:string};spec:Chunk;code?:Chunk;by_requirement:{[id:string]:{spec?:string;static?:string;behaviour?:string}};rubric_requirements_not_in_urs:string[];settings?:{rubric:string;adapter:string;static_only:boolean}};
+type SpecItem={id:string;title:string;requirement_ids:string[];description:string;acceptance_criteria:string};
+type Report={sample:string;inputs:{spec:string;repo:string};spec:Chunk;spec_items?:SpecItem[];code?:Chunk;by_requirement:{[id:string]:{spec?:string;static?:string;behaviour?:string}};rubric_requirements_not_in_urs:string[];settings?:{rubric:string;adapter:string;static_only:boolean}};
 type Options={rubrics:{file:string;sample:string;description:string;requirements:string[]}[];adapters:{file:string;description:string}[];fixtures:string[];stages:string[];repo:boolean};
 type Source='project'|'fixture';
 
@@ -58,6 +59,9 @@ export function EvalsPage({busy,act,toast,projectId}:AgentProps&{projectId:strin
   {!report?<section className="panel"><div className="empty-inline"><Gauge size={26}/><p>No evaluation yet for this {source==='project'?'project':'example'}. Choose a rubric and run one.</p></div></section>:<>
    {report.rubric_requirements_not_in_urs.length>0&&<p className="notice">This rubric names {report.rubric_requirements_not_in_urs.join(', ')}, which the URS does not have. Check that the rubric matches this URS.</p>}
    <ChunkPanel title="A · URS → implementation spec" intro={'Spec: '+report.inputs.spec} chunk={report.spec}/>
+   {!!report.spec_items?.length&&<section className="panel"><details className="eval-spec"><summary><h2>The spec that was scored · {report.spec_items.length} items</h2></summary>
+    <table className="experiment-table eval-table"><thead><tr><th>ID</th><th>Item</th><th>Traces to</th><th>Acceptance criteria</th></tr></thead>
+     <tbody>{report.spec_items.map(it=><tr key={it.id}><td><span className="req-id">{it.id}</span></td><td><strong>{it.title.replace(/^(FEATURE|FR|EPIC|US):\s*/,'')}</strong>{it.description&&<small className="eval-spec-desc">{it.description}</small>}</td><td>{(it.requirement_ids||[]).join(', ')||'–'}</td><td className="prewrap">{it.acceptance_criteria||'–'}</td></tr>)}</tbody></table></details></section>}
    <ChunkPanel title="B · Implementation spec → code" intro={'Code: '+report.inputs.repo} chunk={report.code}/>
    <section className="panel"><h2>By requirement</h2><p className="muted">Spec: share of the rubric's facets the traced items state. Code: required routes and source anchors found; black-box scenarios passed.</p>
     <table className="experiment-table eval-table"><thead><tr><th>Requirement</th><th>Spec facets</th><th>Routes + anchors</th><th>Behaviour</th></tr></thead>

@@ -95,3 +95,16 @@ def test_feature_headings_are_not_scored_as_requirements():
                        'acceptance_criteria': 'Given a member, when they rate 6, then it is refused', 'verification_method': 'test'}]}
     checks = spec_checks.run(loaders.requirements_from_urs(URS), spec, RUBRIC)
     assert _check(checks, 'A4')['total'] == 1 and _check(checks, 'A4')['failures'] == []
+
+
+def test_a_stryker_sdlc2_impl_spec_is_scored_by_its_stories_and_nfr_approach():
+    spec = {'overview': 'Scoops.', 'stories': [{'id': 'US-001', 'title': 'Rate a flavor', 'as_a': 'member', 'i_want': 'to rate a flavor 1-5',
+            'so_that': 'others know', 'traces_to': ['UR-005'], 'depends_on': [], 'acceptance_criteria': [
+            {'id': 'AC-001.1', 'given': 'a member', 'when': 'they rate 6', 'then': 'it is refused', 'test_level': 'integration'}]}],
+            'endpoints': [{'id': 'EP-001', 'method': 'POST', 'path': '/api/reviews', 'summary': 'Create one review per flavor', 'stories': ['US-001']}],
+            'nfr_approach': [{'nfr_id': 'NFR-002', 'approach': 'Reject text over 2000 characters', 'verification': 'API test'}]}
+    items = loaders.normalize_spec(spec)['items']
+    assert [i['id'] for i in items] == ['US-001', 'APPROACH-NFR-002']
+    assert 'POST /api/reviews' in items[0]['description'] and items[0]['acceptance_criteria'].startswith('AC-001.1: Given a member')
+    checks = spec_checks.run(loaders.requirements_from_urs(URS), loaders.normalize_spec(spec), RUBRIC)
+    assert _check(checks, 'A3')['score'] == 1 and _check(checks, 'A6')['score'] == 1

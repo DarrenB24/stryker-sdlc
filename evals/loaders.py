@@ -77,3 +77,43 @@ def load_from_conn(conn, project: str, stage: str | None = None) -> tuple[dict, 
 
 def default_repo(db: Path, project: str) -> Path:
     return db.parent / 'code-factory' / project / 'repo'
+
+
+def is_impl_spec(spec: dict) -> bool:
+    """DarrenB24/stryker_sdlc2's ImplSpec (stories with acceptance criteria, endpoints, nfr_approach), not a StageDocument."""
+    return 'stories' in spec and 'items' not in spec
+
+
+def normalize_spec(spec: dict) -> dict:
+    """Any supported spec format as a StageDocument-shaped {'items': [...]} the checks read.
+
+    stryker_sdlc2's ImplSpec maps as: each story is an item (id US-###, its title and as_a / i_want / so_that,
+    traces_to as requirement_ids, its Given/When/Then criteria as acceptance_criteria, verified by test), with the
+    method, path and summary of every endpoint that lists the story appended to its text, since the spec ties
+    them to it. Each nfr_approach entry is an item for its NFR (approach as description, verification as
+    criteria). Screens, entities and permissions are left out: they cite stories, not requirements."""
+    if not is_impl_spec(spec):
+        return spec
+    endpoints = {}
+    for ep in spec.get('endpoints') or []:
+        for sid in ep.get('stories') or []:
+            endpoints.setdefault(sid, []).append(f"{ep.get('method', '')} {ep.get('path', '')}: {ep.get('summary', '')}")
+    items = []
+    for st in spec.get('stories') or []:
+        acs = [f"{ac.get('id', '')}: Given {ac.get('given', '')}, when {ac.get('when', '')}, then {ac.get('then', '')}"
+               for ac in st.get('acceptance_criteria') or []]
+        items.append({'id': st['id'], 'title': st.get('title', ''),
+                      'description': ' '.join(filter(None, [f"As a {st.get('as_a', '')}, I want {st.get('i_want', '')} so that {st.get('so_that', '')}.",
+                                                            *endpoints.get(st['id'], [])])),
+                      'requirement_ids': st.get('traces_to') or [], 'acceptance_criteria': '\n'.join(acs),
+                      'verification_method': 'test', 'depends_on': st.get('depends_on') or []})
+    for n in spec.get('nfr_approach') or []:
+        items.append({'id': 'APPROACH-' + n['nfr_id'], 'title': f"Approach for {n['nfr_id']}", 'description': n.get('approach', ''),
+                      'requirement_ids': [n['nfr_id']], 'acceptance_criteria': n.get('verification', ''), 'verification_method': 'test'})
+    return {'title': 'Implementation spec (stryker_sdlc2 format)', 'summary': spec.get('overview', ''), 'items': items}
+
+
+def spec_file(folder: Path) -> Path:
+    """A fixture's spec: implementation_spec.json (a StageDocument) or impl-spec.json (stryker_sdlc2's ImplSpec)."""
+    return next((p for p in (folder / 'implementation_spec.json', folder / 'impl-spec.json') if p.exists()), folder / 'implementation_spec.json')
+

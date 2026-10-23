@@ -1,0 +1,528 @@
+{
+  "stories": [
+    {
+      "id": "US-001",
+      "title": "Member sign-up and sign-in",
+      "as_a": "visitor",
+      "i_want": "to create an account with an email, password and display name, and sign in",
+      "so_that": "my reviews are attributed to me as a member",
+      "priority": "Must",
+      "size": "M",
+      "depends_on": [],
+      "traces_to": [
+        "UR-004"
+      ],
+      "change_kind": "new",
+      "touches": [],
+      "creates_entities": [
+        "ENT-Member"
+      ],
+      "uses_entities": [],
+      "tags": [
+        "auth",
+        "ui"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-001.1",
+          "given": "a visitor is on the sign-up page",
+          "when": "they submit a valid email, a password of at least 8 characters, and a unique display name of 2-30 characters",
+          "then": "an account is created with a scrypt-hashed password, a session cookie is set, and they are treated as a signed-in member",
+          "test_level": "integration"
+        },
+        {
+          "id": "AC-001.2",
+          "given": "a visitor fills in the sign-up form",
+          "when": "they submit a password shorter than 8 characters",
+          "then": "the API returns 400 with {error} and no account is created",
+          "test_level": "unit"
+        },
+        {
+          "id": "AC-001.3",
+          "given": "an email is already registered",
+          "when": "a visitor submits sign-up with that email",
+          "then": "the API returns 400 with a clear 'email already in use' error and no account is created",
+          "test_level": "integration"
+        },
+        {
+          "id": "AC-001.4",
+          "given": "a display name is already taken by another member",
+          "when": "a visitor submits sign-up with that display name",
+          "then": "the API returns 400 with a clear 'display name already in use' error and no account is created",
+          "test_level": "integration"
+        },
+        {
+          "id": "AC-001.5",
+          "given": "a visitor fills in the sign-up form",
+          "when": "they submit a display name shorter than 2 or longer than 30 characters",
+          "then": "the API returns 400 with a clear error and no account is created",
+          "test_level": "unit"
+        },
+        {
+          "id": "AC-001.6",
+          "given": "a registered member",
+          "when": "they sign in with the correct email and password",
+          "then": "a session cookie is set and they are treated as signed-in",
+          "test_level": "integration"
+        },
+        {
+          "id": "AC-001.7",
+          "given": "a registered member",
+          "when": "they sign in with an incorrect password",
+          "then": "the API returns 401 with a generic 'invalid credentials' error and no session is created",
+          "test_level": "integration"
+        },
+        {
+          "id": "AC-001.8",
+          "given": "a signed-in member",
+          "when": "they sign out",
+          "then": "their session is invalidated and subsequent requests that require sign-in are rejected",
+          "test_level": "integration"
+        }
+      ]
+    },
+    {
+      "id": "US-002",
+      "title": "Staff manage the flavor catalog",
+      "as_a": "staff member",
+      "i_want": "to add, edit and archive flavors in the catalog",
+      "so_that": "the catalog stays accurate and up to date",
+      "priority": "Must",
+      "size": "M",
+      "depends_on": [
+        "US-001"
+      ],
+      "traces_to": [
+        "UR-007"
+      ],
+      "change_kind": "new",
+      "touches": [],
+      "creates_entities": [
+        "ENT-Flavor"
+      ],
+      "uses_entities": [],
+      "tags": [
+        "ui",
+        "permissions",
+        "delete",
+        "retire"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-002.1",
+          "given": "a signed-in staff member",
+          "when": "they submit a new flavor with a name, description and one or more tags from the fixed tag list",
+          "then": "the flavor is created with status 'active' and appears in the catalog",
+          "test_level": "integration"
+        },
+        {
+          "id": "AC-002.2",
+          "given": "a signed-in staff member",
+          "when": "they edit an existing flavor's name, description or tags",
+          "then": "the changes are saved and reflected in the catalog",
+          "test_level": "integration"
+        },
+        {
+          "id": "AC-002.3",
+          "given": "a signed-in staff member",
+          "when": "they remove an existing flavor",
+          "then": "the flavor's status becomes 'archived' (soft delete), it no longer appears in the visitor catalog, and its record and any existing reviews are retained",
+          "test_level": "integration"
+        },
+        {
+          "id": "AC-002.4",
+          "given": "a signed-in member who is not staff",
+          "when": "they attempt to add, edit or remove a flavor",
+          "then": "the API returns 403 and no change is made",
+          "test_level": "integration"
+        },
+        {
+          "id": "AC-002.5",
+          "given": "a visitor who is not signed in",
+          "when": "they attempt to add, edit or remove a flavor",
+          "then": "the API returns 401 and no change is made",
+          "test_level": "integration"
+        },
+        {
+          "id": "AC-002.6",
+          "given": "a signed-in staff member",
+          "when": "they submit a flavor with a tag not in the fixed tag list",
+          "then": "the API returns 400 with a clear error and no flavor is created",
+          "test_level": "unit"
+        },
+        {
+          "id": "AC-002.7",
+          "given": "a signed-in staff member",
+          "when": "they submit a flavor without a name",
+          "then": "the API returns 400 with a clear error and no flavor is created",
+          "test_level": "unit"
+        }
+      ]
+    },
+    {
+      "id": "US-003",
+      "title": "Visitor browses the flavor catalog",
+      "as_a": "visitor",
+      "i_want": "to browse the full list of active flavors showing name, description and tags",
+      "so_that": "I can discover flavors I might like",
+      "priority": "Must",
+      "size": "S",
+      "depends_on": [
+        "US-002"
+      ],
+      "traces_to": [
+        "UR-001"
+      ],
+      "change_kind": "new",
+      "touches": [],
+      "creates_entities": [],
+      "uses_entities": [
+        "ENT-Flavor"
+      ],
+      "tags": [
+        "ui"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-003.1",
+          "given": "one or more active flavors exist",
+          "when": "a visitor opens the catalog page",
+          "then": "all active flavors are listed, each showing its name, description and tags, as a single full list with no pagination",
+          "test_level": "integration"
+        },
+        {
+          "id": "AC-003.2",
+          "given": "a flavor has been archived by staff",
+          "when": "a visitor opens the catalog page",
+          "then": "the archived flavor does not appear in the list",
+          "test_level": "integration"
+        },
+        {
+          "id": "AC-003.3",
+          "given": "no active flavors exist",
+          "when": "a visitor opens the catalog page",
+          "then": "the page shows an empty-state message and no error",
+          "test_level": "unit"
+        }
+      ]
+    },
+    {
+      "id": "US-004",
+      "title": "Visitor views flavor detail with rating and reviews",
+      "as_a": "visitor",
+      "i_want": "to open a flavor and see its details, average star rating and the list of reviews",
+      "so_that": "I can decide if I want to try it",
+      "priority": "Must",
+      "size": "M",
+      "depends_on": [
+        "US-003"
+      ],
+      "traces_to": [
+        "UR-002"
+      ],
+      "change_kind": "new",
+      "touches": [],
+      "creates_entities": [
+        "ENT-Review"
+      ],
+      "uses_entities": [
+        "ENT-Flavor"
+      ],
+      "tags": [
+        "ui"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-004.1",
+          "given": "a flavor with no reviews",
+          "when": "a visitor opens its detail page",
+          "then": "the average rating is shown as 'unrated' and the review list is empty",
+          "test_level": "unit"
+        },
+        {
+          "id": "AC-004.2",
+          "given": "a flavor with one or more visible reviews",
+          "when": "a visitor opens its detail page",
+          "then": "the page shows the flavor's name, description and tags, the average star rating computed from visible reviews, and the list of visible reviews each showing the reviewer's display name, star rating and text",
+          "test_level": "integration"
+        },
+        {
+          "id": "AC-004.3",
+          "given": "a flavor has a review that staff have hidden or removed",
+          "when": "a visitor opens its detail page",
+          "then": "that review does not appear in the review list and is excluded from the average rating and review count",
+          "test_level": "integration"
+        },
+        {
+          "id": "AC-004.4",
+          "given": "a flavor id that does not exist or belongs to an archived flavor",
+          "when": "a visitor requests its detail page",
+          "then": "the API returns 404",
+          "test_level": "integration"
+        }
+      ]
+    },
+    {
+      "id": "US-005",
+      "title": "Visitor searches, filters and sorts the catalog",
+      "as_a": "visitor",
+      "i_want": "to search flavors by name, filter by tag and minimum rating, and sort by rating or popularity",
+      "so_that": "I can quickly find flavors that match my preferences",
+      "priority": "Should",
+      "size": "M",
+      "depends_on": [
+        "US-003",
+        "US-004"
+      ],
+      "traces_to": [
+        "UR-003"
+      ],
+      "change_kind": "new",
+      "touches": [],
+      "creates_entities": [],
+      "uses_entities": [
+        "ENT-Flavor",
+        "ENT-Review"
+      ],
+      "tags": [
+        "ui"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-005.1",
+          "given": "active flavors with different names",
+          "when": "a visitor searches by a name substring",
+          "then": "only active flavors whose name contains the substring, matched case-insensitively, are returned",
+          "test_level": "unit"
+        },
+        {
+          "id": "AC-005.2",
+          "given": "active flavors tagged with different tags",
+          "when": "a visitor filters by more than one selected tag",
+          "then": "flavors matching any of the selected tags are returned",
+          "test_level": "unit"
+        },
+        {
+          "id": "AC-005.3",
+          "given": "active flavors with different average ratings, including some with zero reviews",
+          "when": "a visitor filters by a minimum average rating",
+          "then": "only flavors with an average rating at or above the threshold are returned, and unrated flavors are excluded from the results",
+          "test_level": "unit"
+        },
+        {
+          "id": "AC-005.4",
+          "given": "active flavors with different average ratings",
+          "when": "a visitor sorts the results by rating",
+          "then": "results are ordered by average rating descending",
+          "test_level": "unit"
+        },
+        {
+          "id": "AC-005.5",
+          "given": "active flavors with different visible review counts",
+          "when": "a visitor sorts the results by popularity",
+          "then": "results are ordered by visible review count descending",
+          "test_level": "unit"
+        }
+      ]
+    },
+    {
+      "id": "US-006",
+      "title": "Member writes a review",
+      "as_a": "signed-in member",
+      "i_want": "to leave a star rating and optional text review on a flavor I haven't yet reviewed",
+      "so_that": "I can share my experience with other visitors",
+      "priority": "Must",
+      "size": "M",
+      "depends_on": [
+        "US-001",
+        "US-004"
+      ],
+      "traces_to": [
+        "UR-005",
+        "NFR-002"
+      ],
+      "change_kind": "new",
+      "touches": [],
+      "creates_entities": [],
+      "uses_entities": [
+        "ENT-Review",
+        "ENT-Flavor",
+        "ENT-Member"
+      ],
+      "tags": [
+        "ui",
+        "permissions"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-006.1",
+          "given": "a signed-in member has not yet reviewed a flavor",
+          "when": "they submit a rating of 1-5 and optional text of up to 2000 characters",
+          "then": "a review is created with status 'visible' and the flavor's average rating and review count are updated",
+          "test_level": "integration"
+        },
+        {
+          "id": "AC-006.2",
+          "given": "a signed-in member submits a review",
+          "when": "the rating is outside the 1-5 range",
+          "then": "the API returns 400 with a clear error and no review is created",
+          "test_level": "unit"
+        },
+        {
+          "id": "AC-006.3",
+          "given": "a signed-in member submits a review",
+          "when": "the review text is over 2000 characters",
+          "then": "the API returns 400 with a clear error and no review is created",
+          "test_level": "unit"
+        },
+        {
+          "id": "AC-006.4",
+          "given": "a signed-in member already has a visible or hidden review on a flavor",
+          "when": "they attempt to submit another review on the same flavor",
+          "then": "the API returns 400 with a clear 'already reviewed' error and no review is created",
+          "test_level": "integration"
+        },
+        {
+          "id": "AC-006.5",
+          "given": "a signed-in member's prior review on a flavor was removed by staff",
+          "when": "they submit a new review on that same flavor",
+          "then": "the new review is created with status 'visible'",
+          "test_level": "integration"
+        },
+        {
+          "id": "AC-006.6",
+          "given": "a visitor who is not signed in",
+          "when": "they attempt to submit a review",
+          "then": "the API returns 401 and no review is created",
+          "test_level": "unit"
+        }
+      ]
+    },
+    {
+      "id": "US-007",
+      "title": "Member edits or deletes their own review",
+      "as_a": "signed-in member",
+      "i_want": "to edit or delete my own review",
+      "so_that": "I can correct or withdraw my feedback",
+      "priority": "Must",
+      "size": "M",
+      "depends_on": [
+        "US-006"
+      ],
+      "traces_to": [
+        "UR-006",
+        "NFR-003"
+      ],
+      "change_kind": "new",
+      "touches": [],
+      "creates_entities": [],
+      "uses_entities": [
+        "ENT-Review"
+      ],
+      "tags": [
+        "ui",
+        "permissions"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-007.1",
+          "given": "a member viewing their own visible review",
+          "when": "they edit the rating and/or text",
+          "then": "the review is updated and the flavor's average rating is recalculated",
+          "test_level": "integration"
+        },
+        {
+          "id": "AC-007.2",
+          "given": "a member viewing their own visible review",
+          "when": "they delete it",
+          "then": "the review is removed and no longer counted in the flavor's average rating or review count",
+          "test_level": "integration"
+        },
+        {
+          "id": "AC-007.3",
+          "given": "a member viewing a flavor's review list that includes another member's review",
+          "when": "the page renders",
+          "then": "no edit or delete controls are shown for that other member's review",
+          "test_level": "unit"
+        },
+        {
+          "id": "AC-007.4",
+          "given": "a signed-in member who is neither the review's author nor staff",
+          "when": "they attempt to edit or delete that review via the API",
+          "then": "the API returns 403 and no change is made",
+          "test_level": "integration"
+        },
+        {
+          "id": "AC-007.5",
+          "given": "a member's own review is currently hidden by staff",
+          "when": "they attempt to edit or delete it",
+          "then": "the API returns 403 with a clear 'locked while hidden' error and no change is made",
+          "test_level": "integration"
+        }
+      ]
+    },
+    {
+      "id": "US-008",
+      "title": "Staff moderates reviews",
+      "as_a": "staff member",
+      "i_want": "to hide, unhide or remove reviews that break guidelines",
+      "so_that": "inappropriate content is no longer visible to visitors",
+      "priority": "Must",
+      "size": "M",
+      "depends_on": [
+        "US-006"
+      ],
+      "traces_to": [
+        "UR-008"
+      ],
+      "change_kind": "new",
+      "touches": [],
+      "creates_entities": [],
+      "uses_entities": [
+        "ENT-Review"
+      ],
+      "tags": [
+        "ui",
+        "permissions",
+        "delete"
+      ],
+      "acceptance_criteria": [
+        {
+          "id": "AC-008.1",
+          "given": "a signed-in staff member",
+          "when": "they hide a visible review, optionally with a reason",
+          "then": "the review's status becomes 'hidden', it no longer appears to visitors, and it is excluded from the flavor's average rating and review count",
+          "test_level": "integration"
+        },
+        {
+          "id": "AC-008.2",
+          "given": "a signed-in staff member",
+          "when": "they unhide a previously hidden review",
+          "then": "its status returns to 'visible', it reappears to visitors, and it is included again in the average rating and review count",
+          "test_level": "integration"
+        },
+        {
+          "id": "AC-008.3",
+          "given": "a signed-in staff member",
+          "when": "they remove a visible or hidden review, optionally with a reason",
+          "then": "the review's status becomes 'removed' permanently, it no longer appears to visitors, and it is excluded from the average rating and review count",
+          "test_level": "integration"
+        },
+        {
+          "id": "AC-008.4",
+          "given": "a review that has already been removed",
+          "when": "staff attempt to unhide or hide it again",
+          "then": "the API returns 400 with a clear error, since removal is permanent",
+          "test_level": "unit"
+        },
+        {
+          "id": "AC-008.5",
+          "given": "a signed-in member who is not staff",
+          "when": "they attempt to hide, unhide or remove any review",
+          "then": "the API returns 403 and no change is made",
+          "test_level": "integration"
+        }
+      ]
+    }
+  ]
+}

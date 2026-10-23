@@ -15,7 +15,7 @@ from .report import check, scope_hits
 SOURCE_SUFFIXES = {'.js', '.mjs', '.cjs', '.ts', '.py', '.html'}
 SKIP_DIRS = {'node_modules', '.git', 'data', 'worktrees'}
 ROUTE_RE = re.compile(r"""\b(?:router|app|server|api)\.(get|post|put|patch|delete)\(\s*['"`]([^'"`]+)['"`]""", re.I)
-ID_RE = re.compile(r'\b(?:TR|FR|UR|NFR|US|ST|TASK)-\d{3}\b')
+ID_RE = re.compile(r'\b(?:TR|FR|UR|NFR|US|ST|TASK|AC|EP)-\d{3}\b')
 
 
 def source_files(repo: Path) -> list[Path]:

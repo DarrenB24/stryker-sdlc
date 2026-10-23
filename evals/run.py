@@ -54,10 +54,14 @@ def by_requirement(rubric, spec_result, code_result) -> dict:
 def evaluate(urs: dict, spec: dict, repo: Path | None, rubric: dict, adapter: dict | None, execute: bool = True,
              inputs: dict | None = None) -> dict:
     reqs = loaders.requirements_from_urs(urs)
+    spec = loaders.normalize_spec(spec)
     unknown = sorted(set(rubric['requirements']) - {r['id'] for r in reqs})
     spec_result = spec_checks.run(reqs, spec, rubric)
     report = {'sample': rubric['sample'], 'inputs': inputs or {}, 'rubric_requirements_not_in_urs': unknown,
-              'spec': {'score': chunk_score(spec_result), 'checks': spec_result}}
+              'spec': {'score': chunk_score(spec_result), 'checks': spec_result},
+              # What was scored, so a reader can see the spec next to its score.
+              'spec_items': [{k: it.get(k, '') for k in ('id', 'title', 'requirement_ids', 'description', 'acceptance_criteria')}
+                             for it in spec.get('items') or []]}
     code_result = None
     if repo:
         code_result = code_checks.run(repo, spec, rubric, adapter, execute=execute)
@@ -69,7 +73,7 @@ def evaluate(urs: dict, spec: dict, repo: Path | None, rubric: dict, adapter: di
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--rubric', required=True, type=Path)
-    ap.add_argument('--fixture', type=Path, help='directory with urs.json (or urs.md), implementation_spec.json and repo/')
+    ap.add_argument('--fixture', type=Path, help='directory with urs.json (or urs.md), implementation_spec.json (or impl-spec.json) and repo/')
     ap.add_argument('--db', type=Path)
     ap.add_argument('--project')
     ap.add_argument('--stage', help='spec stage to read from the db (default: newest of %s)' % ', '.join(loaders.SPEC_STAGES))
@@ -91,7 +95,7 @@ def main(argv=None):
     elif a.fixture:
         urs_path = next(p for p in (a.fixture / 'urs.json', a.fixture / 'urs.md') if p.exists())
         urs = loaders.load_urs(urs_path)
-        spec = json.loads((a.spec or a.fixture / 'implementation_spec.json').read_text())
+        spec = json.loads((a.spec or loaders.spec_file(a.fixture)).read_text())
         repo = a.repo or a.fixture / 'repo'
     else:
         if not (a.urs and a.spec):
@@ -101,7 +105,7 @@ def main(argv=None):
         urs = loaders.load_urs(a.urs)
     repo = repo if repo and repo.exists() else None
     adapter = json.loads(a.adapter.read_text()) if a.adapter else None
-    inputs = {'spec': str(a.spec or (a.fixture / 'implementation_spec.json' if a.fixture else f'{a.db}:{a.project}:{stage}')),
+    inputs = {'spec': str(a.spec or (loaders.spec_file(a.fixture) if a.fixture else f'{a.db}:{a.project}:{stage}')),
               'repo': str(repo) if repo else 'none'}
 
     report = evaluate(urs, spec, repo, rubric, adapter, execute=not a.static_only, inputs=inputs)
