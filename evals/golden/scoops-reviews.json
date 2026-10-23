@@ -1,0 +1,146 @@
+{
+  "sample": "scoops-reviews",
+  "description": "Hand-written rubric for the Scoops reviewing site (stryker_sdlc2 samples/scoops-reviews/urs.md). Every check is a regex or an HTTP status, so the same output always gets the same score.",
+  "requirements": {
+    "UR-001": {"facets": {
+      "browse catalog": "\\b(catalog|browse|list(ing)?)\\b",
+      "flavor name": "\\bname\\b",
+      "flavor description": "\\bdescription\\b",
+      "flavor tags": "\\btags?\\b"}},
+    "UR-002": {"facets": {
+      "flavor detail view": "\\b(detail|open)",
+      "average star rating": "\\baverage\\b",
+      "list of reviews": "\\breviews\\b"}},
+    "UR-003": {"facets": {
+      "search by name": "\\bsearch",
+      "filter by tag": "filter[^.]{0,60}\\btags?\\b|\\btags?\\b[^.]{0,60}filter",
+      "filter by minimum rating": "\\bmin(imum)?[ _-]?(average[ _-]?)?rating",
+      "sort by rating": "sort[^.]{0,60}rating|rating[^.]{0,60}sort",
+      "sort by popularity": "popular"}},
+    "UR-004": {"facets": {
+      "create an account": "\\bregist|sign[ -]?up|create (an |a member )?account",
+      "email": "\\be-?mail\\b",
+      "password": "\\bpassword",
+      "sign in": "sign[ -]?in|log[ -]?in"}},
+    "UR-005": {"facets": {
+      "one review per flavor": "one (review )?per|duplicate|already (reviewed|has a review)|at most one",
+      "rating 1-5": "\\b1\\s*(-|\\u2013|to|\\.\\.)\\s*5\\b",
+      "optional text": "\\boptional",
+      "average rating updates": "\\baverage\\b"}},
+    "UR-006": {"facets": {
+      "edit own review": "\\b(edit|update)",
+      "delete own review": "\\b(delete|remov)",
+      "only their own": "\\b(own|author|owner)\\b",
+      "controls hidden on others' reviews": "(control|button|action)s?[^.]{0,80}(not (appear|be shown|shown|displayed|rendered|visible)|hidden|only (appear|shown|displayed|rendered))"}},
+    "UR-007": {"facets": {
+      "add flavor": "\\b(add|create)",
+      "edit flavor": "\\b(edit|update)",
+      "remove flavor": "\\b(remov|delet)",
+      "change visible in catalog": "\\bcatalog\\b"}},
+    "UR-008": {"facets": {
+      "hide review": "\\bhid(e|den|ing)\\b",
+      "remove review": "\\b(remov|delet)",
+      "no longer visible to visitors": "(no longer|not|never) (appear|be shown|shown|visible|returned|listed)|hidden from|exclud"}},
+    "NFR-001": {"facets": {
+      "2 second page budget": "\\b2\\s*(s|sec|secs|seconds)\\b|\\b2000\\s*ms\\b|two seconds"}},
+    "NFR-002": {"facets": {
+      "2000 character limit": "\\b2,?000\\b",
+      "rating range 1-5": "\\b1\\s*(-|\\u2013|to|\\.\\.)\\s*5\\b",
+      "clear error message": "\\berror"}},
+    "NFR-003": {"facets": {
+      "author may change": "\\b(author|owner)\\b",
+      "staff may change": "\\bstaff\\b",
+      "anyone else refused": "refus|reject|\\b403\\b|forbidden|denied|not (be )?allowed"}}
+  },
+  "out_of_scope": {
+    "cart": "\\bcarts?\\b",
+    "checkout": "\\bcheck-?out\\b",
+    "payment": "\\bpay(ment|ments|ing)?\\b",
+    "purchase": "\\bpurchas",
+    "pickup": "\\bpick-?up\\b",
+    "placing orders": "\\b(place|placing|submit) (an |the )?orders?\\b|\\border (status|total|items?)\\b"
+  },
+  "spec": {
+    "shotgun_fraction": 0.75
+  },
+  "code": {
+    "capabilities": {
+      "UR-001 list flavors":      {"requirement": "UR-001", "route": "^GET /api/flavors/?$"},
+      "UR-002 flavor detail":     {"requirement": "UR-002", "route": "^GET /api/flavors/(:\\w+|\\{\\w+\\})$"},
+      "UR-004 create account":    {"requirement": "UR-004", "route": "^POST /api/(auth/)?(register|signup|sign-up|users|accounts|members)/?$"},
+      "UR-004 sign in":           {"requirement": "UR-004", "route": "^POST /api/(auth/)?(login|signin|sign-in|sessions?)/?$"},
+      "UR-005 create review":     {"requirement": "UR-005", "route": "^POST /api/(reviews|flavors/(:\\w+|\\{\\w+\\})/reviews)/?$"},
+      "UR-006 edit review":       {"requirement": "UR-006", "route": "^(PUT|PATCH) /api/(flavors/[^ ]+/)?reviews/(:\\w+|\\{\\w+\\})$"},
+      "UR-006 delete review":     {"requirement": "UR-006", "route": "^DELETE /api/(flavors/[^ ]+/)?reviews/(:\\w+|\\{\\w+\\})$"},
+      "UR-007 add flavor":        {"requirement": "UR-007", "route": "^POST /api/(staff/|admin/)?flavors/?$"},
+      "UR-007 edit flavor":       {"requirement": "UR-007", "route": "^(PUT|PATCH) /api/(staff/|admin/)?flavors/(:\\w+|\\{\\w+\\})$"},
+      "UR-007 remove flavor":     {"requirement": "UR-007", "route": "^DELETE /api/(staff/|admin/)?flavors/(:\\w+|\\{\\w+\\})$"},
+      "UR-008 moderate review":   {"requirement": "UR-008", "route": "^(PUT|PATCH|POST|DELETE) /api/(staff/|admin/|moderation/)?reviews/(:\\w+|\\{\\w+\\})(/(hide|moderate|moderation|remove))?$"}
+    },
+    "anchors": {
+      "NFR-002 review text limited to 2000 chars": {"requirement": "NFR-002", "pattern": "\\b2000\\b|\\b2_000\\b"},
+      "NFR-002 rating bounded 1..5":               {"requirement": "NFR-002", "pattern": "rating[^;\\n]{0,40}(<|<=|>|>=)\\s*[15]\\b|\\b[15]\\s*(<|<=|>|>=)[^;\\n]{0,20}rating|(min|MIN)[_A-Z]*\\s*[:=]\\s*1\\b[^\\n]*\\n?[^\\n]*(max|MAX)[_A-Z]*\\s*[:=]\\s*5\\b"},
+      "UR-004 password stored hashed and salted":  {"requirement": "UR-004", "pattern": "\\b(scrypt|scryptSync|pbkdf2|pbkdf2Sync|bcrypt|argon2|hashpw)\\b"},
+      "NFR-003 refuses with 403":                  {"requirement": "NFR-003", "pattern": "\\b403\\b"}
+    }
+  },
+  "probe": {
+    "users": {
+      "member_a": {"email": "ana@example.com", "password": "Member-pass-1", "name": "Ana"},
+      "member_b": {"email": "ben@example.com", "password": "Member-pass-2", "name": "Ben"},
+      "member_c": {"email": "cy@example.com", "password": "Member-pass-3", "name": "Cy"}
+    },
+    "scenarios": [
+      {"id": "member can create an account", "requirement": "UR-004", "steps": [
+        {"as": "visitor", "call": "register", "vars": {"user": "member_c"}, "expect": "2xx"}]},
+      {"id": "wrong password is refused at sign-in", "requirement": "UR-004", "steps": [
+        {"as": "visitor", "call": "login", "vars": {"email": "{member_a.email}", "password": "not-the-password"}, "expect": "4xx"}]},
+      {"id": "staff adds a flavor and it appears in the catalog", "requirement": "UR-007", "steps": [
+        {"as": "staff", "call": "create_flavor", "vars": {"name": "Pistachio Dream", "description": "Roasted pistachio", "tags": ["seasonal"]}, "expect": "2xx", "save": {"flavor_1": "id"}},
+        {"as": "visitor", "call": "list_flavors", "expect": "2xx", "check": {"contains": "{flavor_1}"}}]},
+      {"id": "member cannot add a flavor", "requirement": "UR-007", "steps": [
+        {"as": "member_a", "call": "create_flavor", "vars": {"name": "Rogue", "description": "x", "tags": []}, "expect": "4xx"}]},
+      {"id": "catalog shows name, description and tags", "requirement": "UR-001", "steps": [
+        {"as": "visitor", "call": "list_flavors", "expect": "2xx", "check": {"item": "{flavor_1}", "has_fields": ["name", "description", "tags"]}}]},
+      {"id": "member reviews a flavor and the average updates", "requirement": "UR-005", "steps": [
+        {"as": "member_a", "call": "create_review", "vars": {"flavor_id": "{flavor_1}", "rating": 4, "text": "Creamy"}, "expect": "2xx", "save": {"review_1": "id"}},
+        {"as": "visitor", "call": "get_flavor", "vars": {"flavor_id": "{flavor_1}"}, "expect": "2xx", "check": {"field": "average_rating", "equals": 4}}]},
+      {"id": "second review on the same flavor is refused", "requirement": "UR-005", "steps": [
+        {"as": "member_a", "call": "create_review", "vars": {"flavor_id": "{flavor_1}", "rating": 5, "text": "Again"}, "expect": "4xx"}]},
+      {"id": "flavor detail lists its reviews", "requirement": "UR-002", "steps": [
+        {"as": "visitor", "call": "list_reviews", "vars": {"flavor_id": "{flavor_1}"}, "expect": "2xx", "check": {"contains": "{review_1}"}}]},
+      {"id": "rating outside 1-5 is rejected with an error message", "requirement": "NFR-002", "steps": [
+        {"as": "member_b", "call": "create_review", "vars": {"flavor_id": "{flavor_1}", "rating": 6, "text": "Too many stars"}, "expect": "4xx", "check": {"error_message": true}},
+        {"as": "member_b", "call": "create_review", "vars": {"flavor_id": "{flavor_1}", "rating": 0, "text": "No stars"}, "expect": "4xx", "check": {"error_message": true}}]},
+      {"id": "review over 2000 characters is rejected", "requirement": "NFR-002", "steps": [
+        {"as": "member_b", "call": "create_review", "vars": {"flavor_id": "{flavor_1}", "rating": 3, "text": "{text_2001}"}, "expect": "4xx", "check": {"error_message": true}}]},
+      {"id": "another member cannot edit or delete a review", "requirement": "NFR-003", "steps": [
+        {"as": "member_b", "call": "update_review", "vars": {"review_id": "{review_1}", "rating": 1, "text": "Hijacked"}, "expect": "4xx"},
+        {"as": "member_b", "call": "delete_review", "vars": {"review_id": "{review_1}"}, "expect": "4xx"}]},
+      {"id": "member edits their own review and the average follows", "requirement": "UR-006", "steps": [
+        {"as": "member_a", "call": "update_review", "vars": {"review_id": "{review_1}", "rating": 2, "text": "Changed my mind"}, "expect": "2xx"},
+        {"as": "visitor", "call": "get_flavor", "vars": {"flavor_id": "{flavor_1}"}, "expect": "2xx", "check": {"field": "average_rating", "equals": 2}}]},
+      {"id": "search, tag filter and minimum rating narrow the catalog", "requirement": "UR-003", "steps": [
+        {"as": "staff", "call": "create_flavor", "vars": {"name": "Mango Sorbet", "description": "Dairy-free mango", "tags": ["vegan"]}, "expect": "2xx", "save": {"flavor_2": "id"}},
+        {"as": "member_b", "call": "create_review", "vars": {"flavor_id": "{flavor_2}", "rating": 5, "text": "Bright"}, "expect": "2xx"},
+        {"as": "visitor", "call": "search_flavors", "vars": {"query": "Mango"}, "expect": "2xx", "check": {"contains": "{flavor_2}", "excludes": "{flavor_1}"}},
+        {"as": "visitor", "call": "filter_by_tag", "vars": {"tag": "vegan"}, "expect": "2xx", "check": {"contains": "{flavor_2}", "excludes": "{flavor_1}"}},
+        {"as": "visitor", "call": "filter_min_rating", "vars": {"min_rating": 4}, "expect": "2xx", "check": {"contains": "{flavor_2}", "excludes": "{flavor_1}"}},
+        {"as": "visitor", "call": "sort_by_rating", "expect": "2xx", "check": {"first": "{flavor_2}"}},
+        {"as": "visitor", "call": "sort_by_popularity", "expect": "2xx"}]},
+      {"id": "staff hides a review and visitors no longer see it", "requirement": "UR-008", "steps": [
+        {"as": "member_b", "call": "hide_review", "vars": {"review_id": "{review_1}"}, "expect": "4xx"},
+        {"as": "staff", "call": "hide_review", "vars": {"review_id": "{review_1}"}, "expect": "2xx"},
+        {"as": "visitor", "call": "list_reviews", "vars": {"flavor_id": "{flavor_1}"}, "expect": "2xx", "check": {"excludes": "{review_1}"}}]},
+      {"id": "member deletes their own review", "requirement": "UR-006", "steps": [
+        {"as": "member_a", "call": "create_review", "vars": {"flavor_id": "{flavor_2}", "rating": 3, "text": "Fine"}, "expect": "2xx", "save": {"review_2": "id"}},
+        {"as": "member_a", "call": "delete_review", "vars": {"review_id": "{review_2}"}, "expect": "2xx"},
+        {"as": "visitor", "call": "list_reviews", "vars": {"flavor_id": "{flavor_2}"}, "expect": "2xx", "check": {"excludes": "{review_2}"}}]},
+      {"id": "staff removes a flavor and it leaves the catalog", "requirement": "UR-007", "steps": [
+        {"as": "staff", "call": "delete_flavor", "vars": {"flavor_id": "{flavor_2}"}, "expect": "2xx"},
+        {"as": "visitor", "call": "list_flavors", "expect": "2xx", "check": {"excludes": "{flavor_2}"}}]},
+      {"id": "catalog responds within 2 seconds", "requirement": "NFR-001", "steps": [
+        {"as": "visitor", "call": "list_flavors", "expect": "2xx", "check": {"max_ms": 2000}}]}
+    ]
+  }
+}

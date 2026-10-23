@@ -1,0 +1,14 @@
+{
+  "name": "scoops-reviews",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Scoops Reviews - built by the Code Factory from the approved user stories.",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

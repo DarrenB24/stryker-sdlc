@@ -1,0 +1,59 @@
+# Deterministic evaluation of a pipeline output
+
+Scores what the pipeline produced for a URS in two chunks. Nothing here calls a model: every check is a regex, a set
+comparison, a test run or an HTTP status, so the same output always gets the same report.
+
+```
+python -m evals.run --fixture evals/fixtures/scoops-reviews-example \
+    --rubric evals/golden/scoops-reviews.json --adapter evals/adapters/scoops-reviews-example.json
+```
+
+A fresh run in the workspace can be scored straight from the database (the repo defaults to
+`data/code-factory/<project>/repo`):
+
+```
+python -m evals.run --db data/workspace.sqlite3 --project <id> --rubric evals/golden/scoops-reviews.json --stage stories
+```
+
+`--static-only` skips the build's tests and the running app. `--min-spec` / `--min-code` exit 1 below a score, for CI.
+The report goes to `evals/out/<sample>/report.{json,md}`.
+
+## A. URS → implementation spec (`spec_checks.py`)
+
+| Check | Asks |
+|---|---|
+| A1 | Every UR and NFR is cited by at least one spec item |
+| A2 | Each requirement's rubric facets (e.g. UR-003: search, tag filter, minimum rating, sort by rating, by popularity) are written in the items that cite it — a bare ID on an unrelated item does not count |
+| A3 | Every cited requirement exists in the URS |
+| A4 | Every item cites a requirement, or is marked derived with a rationale |
+| A5 | No item cites most of the URs at once (a "shotgun" trace says nothing) |
+| A6 | Every item has acceptance criteria and a verification method |
+| A7 | No out-of-scope terms from the URS (cart, payment, ordering…) |
+| A8 | Item IDs are unique; `depends_on` resolves and has no cycles |
+
+## B. Implementation spec → code (`code_checks.py`, `probe.py`)
+
+| Check | Asks |
+|---|---|
+| B1 | The build's own test suite passes (`node --test`) |
+| B2 | Every spec item verified by test is cited by ID in a test |
+| B3 | Every spec item is cited somewhere in the repo |
+| B4 | Every URS capability has a route (regexes over `METHOD /path`) |
+| B5 | Measurable obligations appear in the source: the 2000-char limit, the 1–5 bound, password hashing, 403 refusals |
+| B6 | No out-of-scope terms in the source |
+| B7 | Black-box: start the app and run the rubric's scenarios over HTTP (sign-up, wrong password refused, one review per flavor, out-of-range rating rejected with a message, another member can't edit, staff hides a review and visitors stop seeing it, …) |
+
+## Rubric and adapter
+
+- `golden/<sample>.json` is written once per URS: facets per requirement, out-of-scope terms, required routes and
+  source anchors, and the behavioural scenarios. It describes what the URS demands, not any one build.
+- `adapters/<build>.json` maps each scenario call to the route and body a particular build uses, and says how it
+  holds a session and who is staff. A call the build doesn't have is `null`, and the scenarios that need it fail as
+  blocked. A new build needs a new adapter (a few minutes reading its routes), never a new rubric.
+
+## The example
+
+`fixtures/scoops-reviews-example/` is the Scoops Reviews project built on `simran/whiteboard` (see `SOURCE`): the
+URS, its implementation spec (43 TRs) and the generated Node repo. Its known gaps, which the tests in
+`backend/tests/test_evals.py` pin: NFR-001 (2 s pages) is never traced; five architecture TRs cite every UR; there
+is no sign-up route and sign-in takes no password, so UR-004 fails in code even though the spec states it.
