@@ -1,11 +1,10 @@
 import time, os, socket, threading, sys
-from . import db, ai, service, changes, scheduler, orchestrator, verifiers, flow, contract
+from . import db, ai, service, changes, scheduler, orchestrator, verifiers, flow
 from .models import URS
 
 PROGRESS={'chat_urs':'Preparing the first draft','chat_edit':'Preparing targeted edits','chat':'Answering from project context','chat_stage':'Drafting the selected deliverable','validate_ai':'Testing the AI connection','transcribe':'Transcribing interview audio','transcribe_prompt':'Transcribing draft instructions',
  'analyst':'Deriving technical requirements','run_stage':'Drafting in parallel','critic':'Reviewing the specification','integrate_techspec':'Merging technical requirements','integrate_review':'Ranking review findings','gate':'Checking the level','code_factory':'Running the code factory',
- 'grill':'Preparing the next grill-down round','stories':'Writing user stories','build':'Planning the build from the user stories',
- 'triage_change':'Checking feedback from the code against the contract','constraints_edit':'Revising the constraints from feedback from the code'}
+ 'grill':'Preparing grill-down questions','functional_spec':'Writing the functional spec','build':'Planning the build from the functional spec'}
 
 QUESTION_BUDGET=10
 
@@ -121,7 +120,7 @@ def _store_generation(c,job,payload,result):
         stale=current['revision']!=payload['base_revision']
         output={'message_id':complete_chat(c,pid,payload,result['answer'],'answer','',result.get('citations',[]),stale),'stale':stale}
     elif kind=='grill':output=flow.store_grill(c,pid,payload,result)
-    elif kind=='stories':output=flow.store_stories(c,pid,payload,result)
+    elif kind=='functional_spec':output=flow.store_functional_spec(c,pid,payload,result)
     else:output={'findings':len(result.get('findings',[])),'questions':len(result.get('questions',[]))}
     if kind in ['review','draft','questions','chat_urs','chat_edit'] and current['revision']==payload['base_revision']:
         if kind in ['review','draft']:c.execute('DELETE FROM findings WHERE project_id=? AND revision=?',(pid,current['revision']))
@@ -143,7 +142,6 @@ def _task(job,payload,generator):
     """Do the slow part of a job (model call, conversion) outside any transaction and return its write step."""
     kind=job['kind'];pid=job['project_id']
     if kind in orchestrator.RUN_KINDS:return orchestrator.run_task(kind,job,payload,generator)
-    if kind in contract.KINDS:return contract.run_task(kind,job,payload,generator)
     if kind=='export':
         from . import exporter
         output=exporter.export_stage(pid,job['id'],payload) if payload.get('artifact_id') else exporter.export_urs(pid,job['id'],payload)
@@ -152,9 +150,7 @@ def _task(job,payload,generator):
     if kind=='code_factory':
         from . import code_factory
         output={'results':code_factory.run(pid)}
-        # What the run left for a person comes back as change proposals against the specs (the back-arrows).
-        items=code_factory.list_human_items(pid);added=code_factory.added_dependencies(pid)
-        return lambda c:{**output,'change_proposals':contract.file_factory_items(c,pid,items),'drift':contract.file_drift(c,pid,added)}
+        return lambda c:{**output,**_left_for_you(pid)}
     if kind=='validate_ai':
         output=ai.validate_text_connection();return lambda c:output
     if kind in ['transcribe','transcribe_prompt']:
@@ -167,8 +163,8 @@ def _task(job,payload,generator):
     return lambda c:_store_generation(c,job,payload,result)
 
 def _build(job,payload,generator):
-    """The guided flow's one-click build: plan tasks from the accepted user stories and constraints
-    (reusing a plan already made from those same stories unless replan is set), accept the plan, then
+    """The guided flow's one-click build: plan tasks from the accepted functional spec and constraints
+    (reusing a plan already made from that same spec unless replan is set), accept the plan, then
     run the Code Factory on it. A new plan starts the factory over from a fresh repository."""
     from . import code_factory
     pid=job['project_id']
@@ -180,14 +176,14 @@ def _build(job,payload,generator):
         draft=generator('build_tasks',inputs)
         with db.connect() as c:flow.store_build_tasks(c,pid,inputs,draft)
         code_factory.archive_run(pid)
-        # Feedback from the archived run points at task IDs the new plan reuses for other work.
-        with db.connect() as c:contract.supersede_run(c,pid)
     progress('Coding agents are building and checking each task')
     output={'results':code_factory.run(pid),'planned':bool(inputs)}
-    # What the run left for a person, and what it built that the constraints do not allow, come back as change
-    # proposals against the specs (the back-arrows).
-    items=code_factory.list_human_items(pid);added=code_factory.added_dependencies(pid)
-    return lambda c:{**output,'change_proposals':contract.file_factory_items(c,pid,items),'drift':contract.file_drift(c,pid,added)}
+    return lambda c:{**output,**_left_for_you(pid)}
+
+def _left_for_you(pid):
+    """What the run left for a person (answered on the Build page) and the dependencies it added."""
+    from . import code_factory
+    return {'needs_you':len(code_factory.list_human_items(pid)),'added_dependencies':code_factory.added_dependencies(pid)}
 
 def _claimed(c,job):
     c.execute('UPDATE jobs SET progress=? WHERE id=?',(PROGRESS.get(job['kind'],'Working'),job['id']))
@@ -199,7 +195,6 @@ def _usage(calls):
 
 def _mark_failed(c,job,payload,error,calls=()):
     scheduler.finish(c,job['id'],'failed',{},error=error[:2000],usage=_usage(list(calls)) if calls else None)
-    contract.job_finished(c,job['project_id'],job,'failed',error=error)
     if job['kind'].startswith('chat'):
         c.execute("UPDATE chat_messages SET status='failed',error=? WHERE id=?",(error[:2000],payload['message_id']))
 
@@ -222,8 +217,6 @@ def process_one(generator=None,worker_id='worker'):
             output=write(c)
             status=output.pop('_status','completed') if isinstance(output,dict) else 'completed'
             scheduler.finish(c,job['id'],status,output,usage=_usage(calls))
-            # A change proposal applying through this job moves on (contract.job_finished).
-            contract.job_finished(c,job['project_id'],job,status,output if isinstance(output,dict) else {})
             orchestrator.refresh_run(c,job.get('run_id'))
     except ai.RateLimited as exc:
         # A usage limit with a known reset waits for it (up to a day) without using up the automatic retries;

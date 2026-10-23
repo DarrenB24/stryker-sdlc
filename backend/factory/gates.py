@@ -195,7 +195,7 @@ def secrets(wt, base_commit) -> list[str]:
 
 # Written by the workspace, never by a task: the contract documents it syncs into the repo (workspace/code_factory.py
 # sync_repo_documents), agent instructions a later agent would load, and CI.
-PROTECTED_FILES = ('docs/CONTRACT.md', 'docs/ARCHITECTURE.md', 'CLAUDE.md')
+PROTECTED_FILES = ('docs/CONTRACT.md', 'docs/FUNCTIONAL_SPEC.md', 'docs/ARCHITECTURE.md', 'CLAUDE.md')
 PROTECTED_DIRS = ('.claude/', '.github/workflows/')
 
 def protected_changes(wt, base_commit) -> list[str]:

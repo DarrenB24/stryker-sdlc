@@ -1,6 +1,6 @@
 """The traceability matrix and the run report of a Code Factory build (TRACE.md / trace.csv, RUN-REPORT.md), adapted
 from DarrenB24/stryker_sdlc2 (trace.py, release.py). Both are built from records, never from an agent's memory: the
-saved functional spec, the accepted stories and build plan, the factory's database (tasks, merges, verdicts,
+uploaded URS, the accepted functional spec and build plan, the factory's database (tasks, merges, verdicts,
 provenance) and git (the files each merged commit changed)."""
 import csv, io, json, re, sqlite3, subprocess
 from datetime import datetime
@@ -51,7 +51,7 @@ def matrix(conn, pid) -> dict:
     p = db.project(conn, pid)
     urs = p['urs']
     requirements = [(r['id'], r.get('description', '')) for r in urs['user_requirements'] + urs['non_functional_requirements']]
-    stories = [i for i in (_latest(conn, pid, 'backlog') or {}).get('items', []) if re.match(r'\s*US\s*:', i.get('title', ''), re.I)]
+    stories = [i for i in (_latest(conn, pid, 'backlog') or {}).get('items', []) if re.match(r'\s*(US|FR)\s*:', i.get('title', ''), re.I)]
     plan = [i for i in (_latest(conn, pid, 'code') or {}).get('items', [])]
     tasks, merged, verdicts, suite = {}, {}, {}, ''
     factory = _factory(pid)
@@ -97,12 +97,12 @@ def matrix(conn, pid) -> dict:
                 result, findings = verdicts.get(factory_id, ('', []))
                 untested = [f['criterion'] for f in findings if f.get('kind') == 'untested']
                 rows.append({'requirement': rid, 'requirement_text': text, 'story': story.get('id', ''),
-                             'story_title': re.sub(r'^\s*US\s*:\s*', '', story['title']), 'task': task.get('id', ''),
+                             'story_title': re.sub(r'^\s*(US|FR)\s*:\s*', '', story['title']), 'task': task.get('id', ''),
                              'status': 'merged' if commit else state.get('status', 'not built' if task else ''),
                              'commit': commit[:12],
                              'tests': [f for f in _changed_files(root, commit) if is_test_file(f)] if commit else [],
                              'checker': result, 'untested': untested})
-    # A change requested after the build or a fix for drift from the contract is a task of its own, traced to the
+    # A change requested after the build or a fix for drift from the spec is a task of its own, traced to the
     # decision it carries (code_factory.request_change) rather than to a story.
     for factory_id, state in tasks.items():
         if factory_id.startswith('mf-'):
@@ -128,9 +128,9 @@ def matrix(conn, pid) -> dict:
             'unknown_requirements': sorted({r for s in stories for r in s.get('requirement_ids') or [] if r not in known})}
 
 
-HEADERS = ['Requirement', 'Story', 'Task', 'Status', 'Commit', 'Tests', 'Checker', 'Untested criteria']
-GAP_LABELS = {'requirement_without_story': 'No story covers this requirement', 'story_without_requirement': 'Story cites no requirement',
-              'story_without_task': 'No build task delivers this story', 'task_not_merged': 'Task has not merged',
+HEADERS = ['Requirement', 'Functional requirement', 'Task', 'Status', 'Commit', 'Tests', 'Checker', 'Untested criteria']
+GAP_LABELS = {'requirement_without_story': 'No functional requirement covers this requirement', 'story_without_requirement': 'Functional requirement cites no URS requirement',
+              'story_without_task': 'No build task delivers this functional requirement', 'task_not_merged': 'Task has not merged',
               'criterion_untested': 'The checker found this criterion untested', 'suite_failing': 'Suite failing'}
 
 
@@ -153,7 +153,7 @@ def matrix_markdown(conn, pid, m) -> str:
     cell = lambda v: str(v or '-').replace('|', '\\|').replace('\n', ' ')
     name = db.project(conn, pid)['urs'].get('system_name') or db.project(conn, pid)['system_name']
     lines = [f'# Traceability matrix: {name}', '', f'Generated {m["generated_at"][:16].replace("T", " ")} UTC from the saved spec, '
-             'the accepted stories and build plan, the Code Factory records and git.', '', '## Gaps', '']
+             'the accepted functional spec and build plan, the Code Factory records and git.', '', '## Gaps', '']
     lines += [f'- **{GAP_LABELS.get(g["kind"], g["kind"])}:** {g["id"]} {cell(g["detail"])}' for g in m['gaps']] or ['- None.']
     if m['unknown_requirements']:
         lines += [f'- **Stories cite requirements the spec doesn\'t have:** {", ".join(m["unknown_requirements"])}']

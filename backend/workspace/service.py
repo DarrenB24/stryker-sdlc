@@ -181,7 +181,8 @@ def validate_stage(draft,urs,tr_ids=(),stage=''):
     Links are optional, but a derived technical requirement must say why it is needed, and a QA
     test case verifies a requirement, so it can never be derived."""
     parsed=StageDraft.model_validate(draft).model_dump()
-    if stage!='techspec':
+    # The technical spec and the functional spec (stored as 'backlog', flow.SPEC_STAGE) carry the logical model.
+    if stage not in ('techspec','backlog'):
         for key in ('data_model','relationships','operations','screens'):parsed[key]=[]
     ids={r['id'] for r in urs['user_requirements']+urs['non_functional_requirements']}
     for item in parsed['items']:
@@ -195,3 +196,33 @@ def validate_stage(draft,urs,tr_ids=(),stage=''):
 
 def traceability(conn,pid):
     return {"evidence":[dict(r) for r in conn.execute("SELECT id,source_id,locator,text FROM evidence WHERE project_id=?",(pid,))],"questions":[dict(r) for r in conn.execute("SELECT topic,question,status,answer FROM questions WHERE project_id=?",(pid,))]}
+
+def import_urs(conn,pid,text,filename=''):
+    """Make an uploaded URS document the project's next URS revision, verbatim and approved: it is the customer's
+    approved document, not a draft. The document's own UR/NFR numbers are kept, so traces match the paper."""
+    from . import urs_import
+    p=db.project(conn,pid);parsed=urs_import.parse(text)
+    if not parsed['user_requirements'] and not parsed['non_functional_requirements']:
+        raise ValueError('No UR-### or NFR-### requirements were found. Upload a URS whose requirements are numbered, as lines or in a table.')
+    urs=URS.model_validate(p['urs']).model_dump()
+    for key in ('system_name','system_version','author','purpose_and_scope','basic_business_process_description','process_steps','definitions'):
+        if parsed.get(key):urs[key]=parsed[key]
+    urs['user_requirements']=parsed['user_requirements'];urs['non_functional_requirements']=parsed['non_functional_requirements']
+    standards=[l.lstrip('-*\u2022 ').strip() for l in parsed['standards_text'].splitlines() if l.strip()]
+    if standards and re.search(r'not applicable|no .*requirements apply|n/a',' '.join(standards),re.I):
+        urs['standards']=[];urs['standards_not_applicable_reason']=' '.join(standards)
+    else:
+        urs['standards']=[{'title':t,'applicability':'Stated in the uploaded URS','confirmed':True,'evidence_ids':[]} for t in standards]
+    urs=URS.model_validate(urs).model_dump()
+    for key in ('user_requirements','non_functional_requirements'):
+        ids=[r['id'] for r in urs[key]]
+        if len(ids)!=len(set(ids)):raise ValueError('The document numbers two requirements the same: '+', '.join(sorted({i for i in ids if ids.count(i)>1})))
+    top=lambda key:max([int(r['id'].split('-')[1]) for r in urs[key]] or [0])
+    revision=p['revision']+1;stamp=db.now()
+    conn.execute('UPDATE projects SET revision=?,urs=?,system_name=?,updated_at=?,ur_counter=?,nfr_counter=?,urs_approved_revision=? WHERE id=?',
+                 (revision,db.dump(urs),urs['system_name'] or p['system_name'],stamp,max(p['ur_counter'] or 0,top('user_requirements')),
+                  max(p['nfr_counter'] or 0,top('non_functional_requirements')),revision,pid))
+    conn.execute('INSERT INTO revisions VALUES(?,?,?,?,?,?)',(db.uid(),pid,revision,db.dump(urs),'Uploaded URS'+(f' ({filename})' if filename else ''),stamp))
+    conn.execute('UPDATE artifacts SET stale=1 WHERE project_id=?',(pid,))
+    return db.project(conn,pid)
+

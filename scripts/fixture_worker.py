@@ -121,9 +121,9 @@ def fixture(kind, payload):
     if kind in {"analyst", "run_stage", "critic"}:
         time.sleep(float(os.getenv("FIXTURE_DELAY", "0")))
         return {"analyst": analyst, "run_stage": run_stage, "critic": critic}[kind](payload)
-    if kind in {"grill", "stories", "build_tasks"}:
+    if kind in {"grill", "functional_spec", "build_tasks"}:
         time.sleep(float(os.getenv("FIXTURE_DELAY", "0")))
-        return {"grill": grill, "stories": stories, "build_tasks": build_tasks}[kind](payload)
+        return {"grill": grill, "functional_spec": functional_spec, "build_tasks": build_tasks}[kind](payload)
     if kind in {"stage", "chat_stage"}:
         # The single-stage "Generate with AI" button (outside a parallel run) expects the
         # draft itself back, not run_stage()'s {draft, proposed_decisions, applied_decisions}
@@ -132,32 +132,7 @@ def fixture(kind, payload):
         # the orchestrator's run path (kind="run_stage") still needs the wrapped shape.
         time.sleep(float(os.getenv("FIXTURE_DELAY", "0")))
         return run_stage(payload)["draft"]
-    if kind == "triage_change":
-        return triage(payload)
-    if kind == "constraints_edit":
-        return constraints_edit(payload)
     return {"findings": [], "questions": []}
-
-
-def constraints_edit(payload):
-    """Apply an accepted change from the code to the constraints, as the real model is asked to."""
-    constraints = dict(payload["constraints"])
-    change = payload["change"]["proposed_change"]
-    constraints["other"] = (constraints.get("other", "").rstrip() + "\n" if constraints.get("other", "").strip() else "") + "Change from the code: " + change
-    if "database" in change.lower() and constraints.get("architecture"):
-        constraints["architecture"] = constraints["architecture"].replace('store --> file[("data/db.json")]', 'store --> sql[("Database the code needs")]')
-    return constraints
-
-
-def triage(payload):
-    detail = (payload["issue"]["title"] + " " + payload["issue"]["detail"]).lower()
-    if any(word in detail for word in ("stack", "architecture", "database", "contradict", "dependency")):
-        return {"classification": "contract_change", "reasoning": "The task needs something the agreed constraints rule out, so the contract has to change first.",
-                "answer": "Wait for the updated constraints, then build on them.", "target_doc": "constraints", "target_ids": payload["issue"]["target_ids"],
-                "proposed_change": "Allow the database the task needs and record it in the tech stack."}
-    return {"classification": "inside_contract", "reasoning": "The contract leaves this implementation detail open.",
-            "answer": "Keep the existing module layout and name the new file after the requirement it implements.", "target_doc": "code",
-            "target_ids": payload["issue"]["target_ids"], "proposed_change": ""}
 
 
 def _fix_patches(payload):
@@ -340,16 +315,16 @@ def _answers(payload):
 
 
 def grill(payload):
+    """One interview pass: every question not asked yet, up to the limit."""
     asked = {q["topic"] for q in payload.get("questions_and_answers", [])}
-    round_ = payload.get("round", 1)
-    pending = [q for batch in GRILL_ROUNDS[:round_] for q in batch if q[0] not in asked]
+    pending = [q for batch in GRILL_ROUNDS for q in batch if q[0] not in asked][:payload.get("limit", 12)]
     questions = [{"topic": t, "question": q, "rationale": r, "options": [_option(o) for o in opts], "recommended": rec, "impact": impact,
                   "depends_on": GRILL_DEPENDS.get(t, [])} for t, q, r, opts, rec, impact in pending]
-    return {"summary": "Clarifying workflow states, inputs and who may act." if questions else "Nothing left that would change the stories or code.",
+    return {"summary": "Clarifying workflow states, inputs and who may act." if questions else "Nothing left that would change the functional spec or code.",
             "questions": questions, "done": not questions}
 
 
-def stories(payload):
+def functional_spec(payload):
     urs = payload["urs"]
     ids = [r["id"] for r in urs["user_requirements"] + urs["non_functional_requirements"] if r.get("id")] or []
     pick = lambda n: ids[n % len(ids):n % len(ids) + 1] if ids else []
@@ -358,36 +333,43 @@ def stories(payload):
     who = answers.get("users_roles.reassignment", "Operations managers only")
     reason = answers.get("process.rejection_reason", "Yes, a reason is required")
 
-    def story(sid, title, description, criteria, n):
+    def item(sid, title, description, criteria, n):
         return {"id": sid, "title": title, "description": description, "requirement_ids": pick(n), "technical_requirement_ids": [],
-                "acceptance_criteria": "\n".join(criteria), "expected_result": "", "execution_status": "Not run"}
+                "acceptance_criteria": "\n".join(criteria), "expected_result": "", "execution_status": "Not run", "verification_method": "test"}
     items = [
-        {**story("EPIC-1", "EPIC: Submit and track requests", "Requesters submit requests and follow their status.", [], 0)},
-        story("US-1.1", "US: As a requester, I want to submit a request so that operations can act on it", f"Required fields: {fields}.",
-              ["Given the request form, when I submit a title, my name and a priority, then the request is listed as submitted",
-               "Given a missing title or name, when I submit, then I see which field is missing and nothing is saved"], 0),
-        story("US-1.2", "US: As a requester, I want to find my request and see its status so that I know what happens next",
-              "The list shows newest first with a status filter and a title search.",
-              ["Given several requests, when I filter by a status, then only requests with that status are shown",
-               "Given a search term, when I search, then only requests whose title matches are shown"], 1),
-        {**story("EPIC-2", "EPIC: Assign approvers", "Operations managers route each request to an approver.", [], 1)},
-        story("US-2.1", "US: As an operations manager, I want to assign or reassign an approver so that every request has an owner",
-              f"Who may assign: {who}. Reassignment is allowed until the request is decided.",
-              ["Given an open request, when a manager picks an approver, then the request becomes assigned to them",
-               "Given an assigned request, when a manager picks another approver, then it is reassigned and the history records it",
-               "Given a decided request, when a manager tries to reassign it, then it is refused"], 1),
-        {**story("EPIC-3", "EPIC: Decide requests", "Approvers approve or reject what is assigned to them.", [], 2)},
-        story("US-3.1", "US: As an approver, I want to approve or reject my assigned requests so that requesters get a decision",
-              f"Rejection reason: {reason}.",
-              ["Given a request assigned to me, when I approve it, then its status becomes approved and it leaves my queue",
-               "Given a request assigned to me, when I reject it without a reason, then I am asked for a reason",
-               "Given a request assigned to someone else, when I try to decide it, then it is refused"], 2),
+        {**item("F1", "FEATURE: Submit and track requests", "Requesters submit requests and follow their status.", [], 0)},
+        item("R1", "FR: Requesters submit a request", f"Required fields: {fields}.",
+             ["Given the request form, when I submit a title, my name and a priority, then the request is listed as submitted",
+              "Given a missing title or name, when I submit, then I see which field is missing and nothing is saved"], 0),
+        item("R2", "FR: Requesters find a request and see its status",
+             "The list shows newest first with a status filter and a title search.",
+             ["Given several requests, when I filter by a status, then only requests with that status are shown",
+              "Given a search term, when I search, then only requests whose title matches are shown"], 1),
+        {**item("F2", "FEATURE: Assign approvers", "Operations managers route each request to an approver.", [], 1)},
+        item("R3", "FR: Managers assign or reassign an approver",
+             f"Who may assign: {who}. Reassignment is allowed until the request is decided.",
+             ["Given an open request, when a manager picks an approver, then the request becomes assigned to them",
+              "Given an assigned request, when a manager picks another approver, then it is reassigned and the history records it",
+              "Given a decided request, when a manager tries to reassign it, then it is refused"], 1),
+        {**item("F3", "FEATURE: Decide requests", "Approvers approve or reject what is assigned to them.", [], 2)},
+        item("R4", "FR: Approvers approve or reject their assigned requests",
+             f"Rejection reason: {reason}.",
+             ["Given a request assigned to me, when I approve it, then its status becomes approved and it leaves my queue",
+              "Given a request assigned to me, when I reject it without a reason, then I am asked for a reason",
+              "Given a request assigned to someone else, when I try to decide it, then it is refused"], 2),
     ]
     asked = {q["question"] for q in payload.get("questions_and_answers", [])}
-    return {"title": "User stories", "summary": "Three features: submitting and tracking requests, assigning approvers, and deciding requests. Each epic is built as one vertical slice.",
+    return {"title": "Functional spec", "summary": "Three features: submitting and tracking requests, assigning approvers, and deciding requests. Each feature is built as one vertical slice.",
             "sections": [], "items": items, "assumptions": ["Fictional demonstration content."],
             "open_issues": [], "diagram": "", "terraform": "",
-            # What the story writer can't settle comes back to grill-down as a question with options (flow.store_stories).
+            "data_model": [{"name": "Request", "description": "One operations request.", "fields": [
+                {"name": "title", "type": "string", "required": True}, {"name": "status", "type": "enum", "required": True,
+                 "enum_values": ["submitted", "assigned", "approved", "rejected"]}]}],
+            "operations": [{"name": "submitRequest", "kind": "command", "actor": "Requester", "description": "Create a request.",
+                            "errors": [{"condition": "title missing", "response": "400 with the missing field"}]}],
+            "screens": [{"name": "Requests", "purpose": "List and filter requests.", "actor": "Requester", "shows": ["Request.title", "Request.status"],
+                         "actions": [{"label": "Submit", "operation": "submitRequest"}]}],
+            # What the spec writer can't settle comes back to grill-down as a question with options (flow.store_functional_spec).
             "questions": [] if STORY_ISSUE in asked else [{"topic": "process.decision_notification", "question": STORY_ISSUE, "rationale": "",
                 "options": [{"label": "Yes, by email", "description": "Requesters get an email when their request is approved or rejected."},
                             {"label": "No notification", "description": "Requesters check the status themselves."}],

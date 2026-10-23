@@ -1,4 +1,4 @@
-"""The guided flow: constraints -> grill-down rounds -> user stories -> one-click build -> live preview,
+"""The guided flow: uploaded URS -> constraint modules -> grill-down -> functional spec -> one-click build -> live preview,
 driven by the deterministic fixture AI (scripts/fixture_worker.py) and fixture factory agents."""
 import json, shutil, sqlite3, subprocess, sys, urllib.request
 from pathlib import Path
@@ -46,44 +46,101 @@ def answer_all(client, pid):
         assert r.status_code == 200, r.text
 
 
-def test_constraints_default_to_the_node_web_preset_until_saved(client, project):
+def write_spec(client, pid):
+    client.post(f'/api/projects/{pid}/grill', json={})
+    drain()
+    assert client.post(f'/api/projects/{pid}/functional-spec', json={}).status_code == 200
+    drain()
+
+
+def test_constraints_are_module_files_the_project_picks(client, project, tmp_path, monkeypatch):
     pid = project['id']
     view = client.get(f'/api/projects/{pid}/constraints').json()
-    assert view['constraints'] is None and view['effective']['preset'] == 'node-web'
-    assert set(view['presets']) == {'node-web', 'custom'}
-    saved = client.put(f'/api/projects/{pid}/constraints', json={**view['effective'], 'compliance': '21 CFR Part 11 audit trail'}).json()
-    assert saved['constraints']['compliance'] == '21 CFR Part 11 audit trail'
+    assert not view['saved'] and view['effective']['preset'] == 'node-web' and view['selection']['stack'] == 'node-builtin'
+    assert {'node-builtin', 'python-fastapi'} <= {m['id'] for m in view['catalog']['stack']}
+    saved = client.put(f'/api/projects/{pid}/constraints', json={'modules': {**view['selection'], 'compliance': 'part11-records', 'auth': 'email-password-sessions'}}).json()
+    assert saved['saved'] and 'audit trail' in saved['effective']['compliance'] and 'scrypt' in saved['effective']['auth']
+    # Only the selection is stored; the text is read from the files.
+    assert client.get(f'/api/projects/{pid}').json()['constraints']['modules']['compliance'] == 'part11-records'
+    # A stack without the node-web scaffold builds from an empty repository; an unknown module is refused.
+    assert client.put(f'/api/projects/{pid}/constraints', json={'modules': {'stack': 'python-fastapi'}}).json()['effective']['preset'] == 'custom'
+    assert client.put(f'/api/projects/{pid}/constraints', json={'modules': {'stack': 'cobol'}}).status_code == 409
 
 
-def test_grill_rounds_continue_on_their_own_and_answers_become_decisions(client, project):
+def test_editing_a_module_file_reaches_the_project_and_marks_the_grill_down_stale(client, project, tmp_path, monkeypatch):
+    folder = tmp_path / 'constraints'
+    shutil.copytree(ROOT / 'constraints', folder)
+    monkeypatch.setenv('SDLC_CONSTRAINTS_DIR', str(folder))
+    pid = project['id']
+    client.post(f'/api/projects/{pid}/grill', json={})
+    drain()
+    assert not client.get(f'/api/projects/{pid}/context').json()['flow']['grill_stale']
+    module = folder / 'data_storage' / 'json-file.md'
+    module.write_text(module.read_text() + '\nBack up data/db.json nightly.')
+    assert 'nightly' in client.get(f'/api/projects/{pid}/constraints').json()['effective']['data_storage']
+    assert client.get(f'/api/projects/{pid}/context').json()['flow']['grill_stale']
+
+
+def test_the_urs_is_imported_verbatim_from_an_upload(client, project):
+    pid = project['id']
+    r = client.post(f'/api/projects/{pid}/urs/import', files={'file': ('urs.md', SCOOPS_URS.encode(), 'text/markdown')})
+    assert r.status_code == 200, r.text
+    p = r.json()
+    urs = p['urs']
+    assert p['urs_approved_revision'] == p['revision'] and urs['system_name'] == 'Scoops'
+    assert [x['id'] for x in urs['user_requirements']] == ['UR-001', 'UR-002']
+    assert urs['non_functional_requirements'][0] == {**urs['non_functional_requirements'][0], 'id': 'NFR-002', 'category': 'Security',
+                                                     'measurable_criteria': 'A review over 2000 characters is rejected.'}
+    assert urs['user_requirements'][1]['description'].startswith('The system shall allow a signed-in member')
+    sources = client.get(f'/api/projects/{pid}/context').json()['sources']
+    assert sources[0]['title'] == 'URS: urs.md' and sources[0]['kind'] == 'urs'
+    bad = client.post(f'/api/projects/{pid}/urs/import', files={'file': ('notes.txt', b'Just some notes.', 'text/plain')})
+    assert bad.status_code == 409 and 'No UR-###' in bad.json()['detail']
+
+
+def test_a_word_style_urs_keeps_its_acceptance_and_measurable_criteria():
+    from workspace import urs_import
+    parsed = urs_import.parse('System name: Shop\n1. Purpose and Scope\nSell ice cream.\n5. User Requirements\n'
+                              'UR-003. The system shall show the menu.\nAcceptance: Every flavor is listed.\n'
+                              '6. Non-Functional Requirements\nNFR-001 (Performance). Pages load fast.\nMeasurable criteria: Within 2 seconds.\n'
+                              '7. Definitions\nTerm | Acronym | Definition\nFlavor |  | An ice cream flavor.')
+    assert parsed['system_name'] == 'Shop' and parsed['purpose_and_scope'] == 'Sell ice cream.'
+    ur = parsed['user_requirements'][0]
+    assert (ur['id'], ur['acceptance_criteria']) == ('UR-003', 'Every flavor is listed.')
+    assert parsed['non_functional_requirements'][0]['measurable_criteria'] == 'Within 2 seconds.'
+    assert parsed['definitions'] == [{'term': 'Flavor', 'acronym': '', 'definition': 'An ice cream flavor.'}]
+
+
+def test_grill_down_asks_one_pass_and_answers_become_decisions(client, project):
     pid = project['id']
     assert client.post(f'/api/projects/{pid}/grill', json={}).status_code == 200
     drain()
-    first = grill_questions(client, pid)
-    assert len(first) == 3 and all(q['options'] and q['recommended'] for q in first)
+    questions = grill_questions(client, pid)
+    assert len(questions) == 5 and all(q['options'] and q['recommended'] for q in questions)
     revision = client.get(f'/api/projects/{pid}').json()['revision']
     answer_all(client, pid)
-    # The last answer of a round queued the next one, and grill answers do not bump the URS revision.
+    drain()
+    # Answering never starts another pass on its own, and grill answers do not bump the URS revision.
     assert client.get(f'/api/projects/{pid}').json()['revision'] == revision
-    drain()
-    assert len(grill_questions(client, pid)) == 2
-    answer_all(client, pid)
-    drain()
-    state = client.get(f'/api/projects/{pid}').json()['flow']
-    assert state['grill_done'] and not grill_questions(client, pid)
+    assert not grill_questions(client, pid) and [j for j in client.get(f'/api/projects/{pid}/context').json()['jobs'] if j['kind'] == 'grill'][0]['status'] == 'completed'
+    assert len([j for j in client.get(f'/api/projects/{pid}/context').json()['jobs'] if j['kind'] == 'grill']) == 1
     keys = {d['key'] for d in client.get(f'/api/projects/{pid}/context').json()['decisions'] if d['status'] == 'decided'}
     assert {'process.request_statuses', 'users_roles.reassignment', 'process.rejection_reason'} <= keys
-    # Constraints were saved with the default preset when grill-down started without them.
-    assert client.get(f'/api/projects/{pid}').json()['constraints']['preset'] == 'node-web'
+    # Constraints were saved with the default modules when grill-down started without them.
+    assert client.get(f'/api/projects/{pid}').json()['constraints']['modules']['stack'] == 'node-builtin'
+    # Asking for more questions runs another pass that never repeats an answered one.
+    client.post(f'/api/projects/{pid}/grill', json={})
+    drain()
+    assert not grill_questions(client, pid) and client.get(f'/api/projects/{pid}/context').json()['flow']['grill_round'] == 2
 
 
-def test_accept_all_recommended_answers_a_round_in_one_click(client, project):
+def test_accept_all_recommended_answers_every_open_question_in_one_click(client, project):
     pid = project['id']
     client.post(f'/api/projects/{pid}/grill', json={})
     drain()
     first = grill_questions(client, pid)
     result = client.post(f'/api/projects/{pid}/grill/accept-recommended').json()
-    assert result == {'answered': len(first), 'left': 0, 'next_round': True}
+    assert result == {'answered': len(first), 'left': 0}
     answered = grill_questions(client, pid, 'answered')
     # Each records what picking the recommended option records, and becomes a binding decision.
     from workspace import ontology
@@ -92,70 +149,42 @@ def test_accept_all_recommended_answers_a_round_in_one_click(client, project):
         i: ontology.option_text(q['options'], q['recommended']) for i, q in by_id.items()}
     keys = {d['key'] for d in client.get(f'/api/projects/{pid}/context').json()['decisions'] if d['status'] == 'decided'}
     assert {q['topic'] for q in first} <= keys
-    drain()
-    assert len(grill_questions(client, pid)) == 2  # the next round started once, not once per answer
-    assert client.post(f'/api/projects/{pid}/grill/accept-recommended').json()['answered'] == 2
 
 
-def test_finish_defers_open_questions(client, project):
+def test_writing_the_spec_settles_open_questions_with_their_recommendation(client, project):
     pid = project['id']
     client.post(f'/api/projects/{pid}/grill', json={})
     drain()
-    assert client.post(f'/api/projects/{pid}/grill/finish').json()['grill_done']
-    assert not grill_questions(client, pid) and len(grill_questions(client, pid, 'deferred')) == 3
+    with db.connect() as c:
+        c.execute("UPDATE questions SET recommended='' WHERE project_id=? AND topic='process.rejection_reason'", (pid,))
+    assert client.post(f'/api/projects/{pid}/build', json={}).status_code == 409  # no functional spec yet
+    client.post(f'/api/projects/{pid}/functional-spec', json={})
+    assert len(grill_questions(client, pid, 'answered')) == 4 and len(grill_questions(client, pid, 'deferred')) == 1
 
 
-def test_stories_are_accepted_and_open_issues_return_to_grill_down(client, project):
+def test_the_functional_spec_is_accepted_numbered_and_open_issues_return_to_grill_down(client, project):
     pid = project['id']
-    client.post(f'/api/projects/{pid}/grill', json={})
-    drain()
-    client.post(f'/api/projects/{pid}/grill/finish')
-    assert client.post(f'/api/projects/{pid}/build', json={}).status_code == 409  # no stories yet
-    assert client.post(f'/api/projects/{pid}/stories', json={}).status_code == 200
-    drain()
-    backlog = [a for a in client.get(f'/api/projects/{pid}/context').json()['artifacts'] if a['stage'] == 'backlog']
-    assert backlog[0]['status'] == 'accepted' and not backlog[0]['stale']
-    assert any(i['title'].startswith('US:') and 'Given' in i['acceptance_criteria'] for i in backlog[0]['draft']['items'])
+    write_spec(client, pid)
+    spec = [a for a in client.get(f'/api/projects/{pid}/context').json()['artifacts'] if a['stage'] == 'backlog'][0]
+    assert spec['status'] == 'accepted' and not spec['stale']
+    items = spec['draft']['items']
+    assert [i['id'] for i in items][:3] == ['FEAT-01', 'FR-001', 'FR-002']
+    assert all(i['title'].startswith(('FEATURE: ', 'FR: ')) for i in items)
+    assert any(i['title'].startswith('FR:') and 'Given' in i['acceptance_criteria'] for i in items)
+    assert spec['draft']['data_model'][0]['name'] == 'Request' and spec['draft']['operations'] and spec['draft']['screens']
     issue = grill_questions(client, pid)
-    assert len(issue) == 1 and issue[0]['targets'] == ['stories']
+    assert len(issue) == 1 and issue[0]['targets'] == ['functional_spec'] and issue[0]['rationale'] == 'Raised while writing the functional spec.'
     assert not client.get(f'/api/projects/{pid}').json()['flow']['grill_done']
     gate = client.get(f'/api/projects/{pid}/code-factory/status').json()['gate']
-    assert gate['ready'] and gate['constraints_ready'] and not gate['design_ready']
-
-
-def test_a_question_the_story_writer_asks_keeps_its_options_and_recommendation(client, project):
-    def writer(kind, payload):
-        result = fixture_worker.fixture(kind, payload)
-        if kind == 'stories':
-            result = {**result, 'open_issues': [], 'questions': [{
-                'topic': 'scope.retired_items', 'question': 'Should members see retired equipment?', 'rationale': '',
-                'options': [{'label': 'Hide it', 'description': 'Only the manager sees it'}, {'label': 'Show it greyed out', 'description': ''}],
-                'recommended': 'Hide it', 'impact': 'medium'}]}
-        return result
-    pid = project['id']
-    client.post(f'/api/projects/{pid}/grill', json={})
-    drain()
-    client.post(f'/api/projects/{pid}/grill/finish')
-    client.post(f'/api/projects/{pid}/stories', json={})
-    for _ in range(10):
-        if not worker.process_one(writer):
-            break
-    [question] = grill_questions(client, pid)
-    assert question['topic'] == 'scope.retired_items' and question['recommended'] == 'Hide it' and question['targets'] == ['stories']
-    assert [o['label'] for o in question['options']] == ['Hide it', 'Show it greyed out']
-    assert question['rationale'] == 'Raised while writing the user stories.'
-    backlog = [a for a in client.get(f'/api/projects/{pid}/context').json()['artifacts'] if a['stage'] == 'backlog']
-    assert 'questions' not in backlog[0]['draft']
+    assert gate['ready'] and gate['constraints_ready']
+    md = client.get(f'/api/projects/{pid}/functional-spec.md').text
+    assert '## FEAT-01: Submit and track requests' in md and '### FR-001: Requesters submit a request' in md and '## Data model' in md
 
 
 @needs_node
 def test_re_plan_archives_the_previous_run_and_builds_again_from_a_clean_repository(client, project):
     pid = project['id']
-    client.post(f'/api/projects/{pid}/grill', json={})
-    drain()
-    client.post(f'/api/projects/{pid}/grill/finish')
-    client.post(f'/api/projects/{pid}/stories', json={})
-    drain()
+    write_spec(client, pid)
     client.post(f'/api/projects/{pid}/build', json={})
     drain()
     first_head = subprocess.run(['git', 'rev-parse', 'factory-integration'], cwd=code_factory.repo_dir(pid), capture_output=True, text=True).stdout.strip()
@@ -204,11 +233,7 @@ def test_build_plans_tasks_runs_the_factory_and_previews_a_working_app(client, p
         seen.update(kwargs)
         return await original(*args, **kwargs)
     monkeypatch.setattr(factory_scheduler, 'run_ready_tasks', spy)
-    client.post(f'/api/projects/{pid}/grill', json={})
-    drain()
-    client.post(f'/api/projects/{pid}/grill/finish')
-    client.post(f'/api/projects/{pid}/stories', json={})
-    drain()
+    write_spec(client, pid)
     assert client.post(f'/api/projects/{pid}/build', json={}).status_code == 200
     drain()
     status = client.get(f'/api/projects/{pid}/code-factory/status').json()
@@ -239,7 +264,7 @@ def test_build_plans_tasks_runs_the_factory_and_previews_a_working_app(client, p
     finally:
         assert client.delete(f'/api/projects/{pid}/code-factory/preview').json() == {'running': False}
 
-    # A rebuild with unchanged stories reuses the plan rather than re-planning.
+    # A rebuild with an unchanged functional spec reuses the plan rather than re-planning.
     client.post(f'/api/projects/{pid}/build', json={})
     drain()
     jobs = client.get(f'/api/projects/{pid}/context').json()['jobs']
@@ -251,60 +276,41 @@ def test_grill_down_can_be_run_again_after_a_change_and_an_answer_revised(client
     client.post(f'/api/projects/{pid}/grill', json={})
     drain()
     flow_state = lambda: client.get(f'/api/projects/{pid}/context').json()['flow']
-    assert flow_state()['grill_round'] >= 1 and not flow_state()['grill_stale']
-    # Changing the constraints after a round offers to grill again; restarting starts a new pass at round 1.
-    view = client.get(f'/api/projects/{pid}/constraints').json()
-    assert client.put(f'/api/projects/{pid}/constraints', json={**view['effective'], 'other': 'Runs on the hospital intranet only.'}).status_code == 200
-    assert flow_state()['grill_stale']
-    client.post(f'/api/projects/{pid}/grill', json={'restart': True})
     assert flow_state()['grill_round'] == 1 and not flow_state()['grill_stale']
+    # Changing the constraints after a pass offers to grill again.
+    view = client.get(f'/api/projects/{pid}/constraints').json()
+    assert client.put(f'/api/projects/{pid}/constraints', json={'modules': {**view['selection'], 'data_storage': 'sqlite'}}).status_code == 200
+    assert flow_state()['grill_stale']
+    client.post(f'/api/projects/{pid}/grill', json={})
+    assert not flow_state()['grill_stale']
     drain()
-    # Changing an answered question's answer updates its decision and never starts another round on its own.
-    q = next(x for x in grill_questions(client, pid, 'open'))
+    # Changing an answered question's answer updates its decision.
+    q = grill_questions(client, pid)[0]
     assert client.post(f'/api/projects/{pid}/answers', json={'question_id': q['id'], 'answer': 'First answer'}).status_code == 200
-    jobs = lambda: [j for j in client.get(f'/api/projects/{pid}/context').json()['jobs'] if j['kind'] == 'grill']
-    before = len(jobs())
-    for other in grill_questions(client, pid, 'open'):
-        client.post(f'/api/projects/{pid}/answers', json={'question_id': other['id'], 'answer': other['recommended'] or 'Yes'})
-    drain()
-    started = len(jobs())
-    r = client.post(f'/api/projects/{pid}/answers', json={'question_id': q['id'], 'answer': 'Second answer'})
-    assert r.status_code == 200 and r.json()['next_round'] is False and len(jobs()) == started >= before
+    assert client.post(f'/api/projects/{pid}/answers', json={'question_id': q['id'], 'answer': 'Second answer'}).status_code == 200
     decisions = [d for d in client.get(f'/api/projects/{pid}/context').json()['decisions'] if d['question'] == q['question'] and d['status'] in ('decided', 'approved')]
     assert [d['statement'] for d in decisions] == ['Second answer']
     assert flow_state()['grill_answered_at']
 
 
-def test_asking_for_more_questions_after_the_last_round_starts_a_new_pass(client, project):
-    pid = project['id']
-    with db.connect() as c:
-        flow.set_flow(c, pid, grill_round=flow.MAX_GRILL_ROUNDS, grill_done=True)
-        flow.start_grill(c, pid)
-        assert flow.flow_state(db.project(c, pid)).grill_round == 1
-
-
 def test_saving_constraints_never_overwrites_a_newer_save(client, project):
     pid = project['id']
     view = client.get(f'/api/projects/{pid}/constraints').json()
-    assert view['hash'] == '' and client.put(f'/api/projects/{pid}/constraints?base_hash=', json=view['effective']).status_code == 200
+    assert view['hash'] == '' and client.put(f'/api/projects/{pid}/constraints?base_hash=', json={'modules': view['selection']}).status_code == 200
     loaded = client.get(f'/api/projects/{pid}/constraints').json()
-    # Meanwhile an accepted change from the code saves new constraints...
+    # Meanwhile another tab saves different modules...
     with db.connect() as c:
-        flow.save_constraints(c, pid, flow.Constraints.model_validate({**loaded['constraints'], 'data_storage': 'PostgreSQL'}))
+        flow.save_constraints(c, pid, {**loaded['selection'], 'data_storage': 'sqlite'})
     # ...so the page that loaded the older ones is refused instead of reverting it.
-    r = client.put(f'/api/projects/{pid}/constraints?base_hash={loaded["hash"]}', json={**loaded['constraints'], 'other': 'x'})
+    r = client.put(f'/api/projects/{pid}/constraints?base_hash={loaded["hash"]}', json={'modules': loaded['selection']})
     assert r.status_code == 409 and 'changed since you opened them' in r.json()['detail']
-    assert client.get(f'/api/projects/{pid}/constraints').json()['constraints']['data_storage'] == 'PostgreSQL'
+    assert client.get(f'/api/projects/{pid}/constraints').json()['selection']['data_storage'] == 'sqlite'
     assert client.get(f'/api/projects/{pid}/context').json()['flow']['constraints_saved_at']
 
 
 def test_a_build_has_a_traceability_matrix_and_a_run_report(client, project):
     pid = project['id']
-    client.post(f'/api/projects/{pid}/grill', json={})
-    drain()
-    client.post(f'/api/projects/{pid}/grill/finish')
-    client.post(f'/api/projects/{pid}/stories', json={})
-    drain()
+    write_spec(client, pid)
     client.post(f'/api/projects/{pid}/build', json={})
     drain()
     # Every user requirement traces to a story, the task that delivered it, its merged commit and the tests it added.
@@ -318,7 +324,7 @@ def test_a_build_has_a_traceability_matrix_and_a_run_report(client, project):
     assert 'filename="TRACE.md"' in text.headers['content-disposition'] and '## Gaps\n\n- None.' in text.text
     assert f"| {built[0]['requirement']} | {built[0]['story']} | {built[0]['task']} | merged |" in text.text
     rows = client.get(f'/api/projects/{pid}/trace.csv').text.splitlines()
-    assert rows[0].startswith('Requirement,Requirement text,Story,Task') and len(rows) == len(m['rows']) + 1
+    assert rows[0].startswith('Requirement,Requirement text,Functional requirement,Task') and len(rows) == len(m['rows']) + 1
     # The run report attributes every agent call to its task; the integration checks are counted in the totals.
     r = client.get(f'/api/projects/{pid}/run-report').json()
     assert r['totals']['tasks'] == r['totals']['merged'] == 3 and r['totals']['retries'] == 0
@@ -358,11 +364,7 @@ def test_a_change_requested_after_the_build_is_built_into_the_same_app(client, p
     """Iterating on the built app without planning and building it all again: the change becomes a binding user
     decision and one more factory task on top of the merged code."""
     pid = project['id']
-    client.post(f'/api/projects/{pid}/grill', json={})
-    drain()
-    client.post(f'/api/projects/{pid}/grill/finish')
-    client.post(f'/api/projects/{pid}/stories', json={})
-    drain()
+    write_spec(client, pid)
     # Nothing is built yet, so there is nothing to change.
     assert client.post(f'/api/projects/{pid}/code-factory/changes', json={'request': 'Show how many requests there are'}).status_code == 404
     client.post(f'/api/projects/{pid}/build', json={})
@@ -395,3 +397,27 @@ def test_a_change_requested_after_the_build_is_built_into_the_same_app(client, p
     items = client.get(f'/api/projects/{pid}/code-factory/human-items').json()['items']
     assert any(i['task_id'] == other['task_id'] and i['kind'] == 'change_request' for i in items)
     assert client.post(f'/api/projects/{pid}/code-factory/changes', json={'request': 'fix'}).status_code == 409  # too short to act on
+
+
+SCOOPS_URS = """---
+doc_type: urs
+system_name: Scoops
+system_version: '0.1'
+owner: Demo Product Owner
+---
+# User Requirements — Scoops
+
+## 2. Purpose and Scope
+Scoops is a website where ice cream lovers browse flavors and share reviews.
+
+## 5. User Requirements
+| UR ID | Requirement Description | Priority |
+|---|---|---|
+| UR-001 | The system shall allow visitors to browse a catalog of flavors. | Must |
+| UR-002 | The system shall allow a signed-in member to write one review per flavor. | Must |
+
+## 6. Non-Functional Requirements
+| NFR ID | Category | Non-Functional Requirement Description | Measurable Criteria |
+|---|---|---|---|
+| NFR-002 | Security | Review text shall be length-limited. | A review over 2000 characters is rejected. |
+"""

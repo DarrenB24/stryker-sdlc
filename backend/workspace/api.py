@@ -8,7 +8,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from pypdf import PdfReader
 from docx import Document
 from PIL import Image
-from . import db, service, ai, changes, word_roundtrip, stage_word_roundtrip, exporter, code_factory, ontology, orchestrator, scheduler, verifiers, experiments, flow, preview, contract, contract_api
+from . import db, service, ai, changes, word_roundtrip, stage_word_roundtrip, exporter, code_factory, ontology, orchestrator, scheduler, verifiers, experiments, flow, preview, constraints
 from .models import *
 
 @asynccontextmanager
@@ -17,7 +17,6 @@ async def lifespan(app):
 
 app=FastAPI(title='Local SDLC Workspace',version='0.1.0',lifespan=lifespan)
 app.add_middleware(TrustedHostMiddleware,allowed_hosts=['127.0.0.1','localhost','testserver'])
-app.include_router(contract_api.router)
 from . import markdown_api;app.include_router(markdown_api.router)
 
 @app.middleware('http')
@@ -93,8 +92,7 @@ def get_context(pid:str):
             message['citations']=db.decode(message['citations']);message['context']=db.decode(message.get('context')) if message.get('context') else {}
         return {'sources':sources,'evidence':rows('evidence'),'questions':question_rows(c,pid),'findings':service.all_findings(c,pid),'waived_findings':service.all_findings(c,pid,waived=True),'proposals':proposals,'artifacts':artifacts,'jobs':[db.job_view(r) for r in c.execute('SELECT * FROM jobs WHERE project_id=? ORDER BY created_at DESC LIMIT 30',(pid,))],'revisions':[dict(r) for r in c.execute('SELECT revision,rationale,created_at FROM revisions WHERE project_id=? ORDER BY revision DESC',(pid,))],'chat_messages':messages,
                 'decisions':ontology.list_decisions(c,pid),'runs':orchestrator.list_runs(c,pid),'readiness':orchestrator.readiness(c,pid),
-                'flow':flow.flow_view(p),'constraints':p.get('constraints'),
-                'contract':contract.state(c,pid),'change_proposals':contract.change_proposals(c,pid)}
+                'flow':flow.flow_view(p),'constraints':p.get('constraints')}
 
 def question_rows(c,pid):
     questions=[dict(r) for r in c.execute('SELECT * FROM questions WHERE project_id=? ORDER BY rowid',(pid,))]
@@ -122,34 +120,56 @@ async def read_upload(file):
     if len(content)>MAX_UPLOAD:raise HTTPException(413,'Files must be 25 MB or smaller.')
     return content
 
+def extract_document(name,data):
+    """Selectable text (and per-locator parts) of an uploaded PDF/DOCX/TXT/MD, or a verified image."""
+    suffix=Path(name).suffix.lower();parts=[]
+    if suffix=='.pdf':
+        r=PdfReader(io.BytesIO(data))
+        if r.is_encrypted:raise ValueError('Upload an unencrypted PDF.')
+        parts=[(f'page {i+1}',p.extract_text() or '') for i,p in enumerate(r.pages)]
+    elif suffix=='.docx':
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            if sum(i.file_size for i in z.infolist())>100*1024*1024:raise ValueError('The expanded Word file is too large.')
+        doc=Document(io.BytesIO(data))
+        parts=[(f'paragraph {i+1}',p.text) for i,p in enumerate(doc.paragraphs)]
+        parts += [(f'table {i+1}, row {j+1}',' | '.join(x.text for x in row.cells)) for i,t in enumerate(doc.tables) for j,row in enumerate(t.rows)]
+    elif suffix in ['.txt','.md']:parts=[('text',data.decode('utf-8-sig'))]
+    elif suffix in ['.png','.jpg','.jpeg']:
+        Image.open(io.BytesIO(data)).verify()
+    else:raise ValueError('Supported files: PDF, DOCX, TXT, MD, PNG and JPG attachments.')
+    text='\n\n'.join(t for _,t in parts)
+    if suffix not in ['.png','.jpg','.jpeg'] and not text.strip():raise ValueError('No selectable text was found. OCR is outside this version; paste a transcript or upload a text-based document.')
+    return suffix,parts,text
+
+def _store_upload(c,pid,name,suffix,data,parts,text,kind=None):
+    path=db.data_dir()/'uploads'/pid/(db.uid()+suffix);path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data)
+    return db.add_source(c,pid,name,kind or ('image' if not parts else 'document'),text,parts,str(path))
+
 @app.post('/api/projects/{pid}/sources/upload')
 async def upload(pid:str,file:UploadFile=File(...)):
-    data=await read_upload(file);name=Path(file.filename or 'source').name;suffix=Path(name).suffix.lower()
-    parts=[];text=''
-    try:
-        if suffix=='.pdf':
-            r=PdfReader(io.BytesIO(data))
-            if r.is_encrypted:raise ValueError('Upload an unencrypted PDF.')
-            parts=[(f'page {i+1}',p.extract_text() or '') for i,p in enumerate(r.pages)]
-        elif suffix=='.docx':
-            with zipfile.ZipFile(io.BytesIO(data)) as z:
-                if sum(i.file_size for i in z.infolist())>100*1024*1024:raise ValueError('The expanded Word file is too large.')
-            doc=Document(io.BytesIO(data))
-            parts=[(f'paragraph {i+1}',p.text) for i,p in enumerate(doc.paragraphs)]
-            parts += [(f'table {i+1}, row {j+1}',' | '.join(x.text for x in row.cells)) for i,t in enumerate(doc.tables) for j,row in enumerate(t.rows)]
-        elif suffix in ['.txt','.md']:parts=[('text',data.decode('utf-8-sig'))]
-        elif suffix in ['.png','.jpg','.jpeg']:
-            Image.open(io.BytesIO(data)).verify()
-        else:raise ValueError('Supported files: PDF, DOCX, TXT, MD, PNG and JPG attachments.')
-        text='\n\n'.join(t for _,t in parts)
-        if suffix not in ['.png','.jpg','.jpeg'] and not text.strip():raise ValueError('No selectable text was found. OCR is outside this version; paste a transcript or upload a text-based document.')
+    data=await read_upload(file);name=Path(file.filename or 'source').name
+    try:suffix,parts,text=extract_document(name,data)
     except Exception as e:raise HTTPException(400,str(e))
     with db.connect() as c:
         db.project(c,pid)
-        path=db.data_dir()/'uploads'/pid/(db.uid()+suffix);path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data)
-        sid=db.add_source(c,pid,name,'image' if not parts else 'document',text,parts,str(path))
+        sid=_store_upload(c,pid,name,suffix,data,parts,text)
         service.touch(c,pid,'Source uploaded')
         return {'id':sid}
+
+@app.post('/api/projects/{pid}/urs/import',response_model=ProjectView)
+async def import_urs(pid:str,file:UploadFile=File(...)):
+    """The URS is upload-only: the uploaded document becomes the next approved URS revision, imported verbatim
+    (urs_import.py), and is kept as a source so the grill-down can quote it."""
+    data=await read_upload(file);name=Path(file.filename or 'urs').name
+    try:
+        suffix,parts,text=extract_document(name,data)
+        if not parts:raise ValueError('Upload the URS as DOCX, PDF, Markdown or text.')
+    except Exception as e:raise HTTPException(400,str(e))
+    with db.connect() as c:
+        db.project(c,pid)
+        project=service.import_urs(c,pid,text,name)
+        _store_upload(c,pid,'URS: '+name,suffix,data,parts,text,kind='urs')
+        return project
 
 @app.get('/api/projects/{pid}/sources/{sid}/file')
 def source_file(pid:str,sid:str):
@@ -223,14 +243,11 @@ def answer(pid:str,value:AnswerInput):
         decision=ontology.decide_from_answer(c,pid,dict(q),value.answer,value.status)
         drafting=busy=False
         if q['origin']==flow.ORIGIN:
-            # Grill-down answers steer stories and code through the decision register; they are not a URS
-            # edit, so no revision bump (that would mark the user stories stale mid-flow). The last
-            # answer of a round starts the next round.
-            # Changing an earlier answer updates its decision; only answering an open question can finish a round.
-            next_round=flow.after_answer(c,pid,dict(q)) if q['status']=='open' else ''
+            # Grill-down answers steer the functional spec and code through the decision register; they are not a
+            # URS edit (the URS is upload-only), so no revision bump. Changing an earlier answer updates its decision.
             flow.set_flow(c,pid,grill_answered_at=db.now())
             orchestrator.release_gates(c,pid)
-            return {'status':value.status,'decision':decision['ref'] if decision else '','drafting':False,'redraft_busy':False,'next_round':bool(next_round)}
+            return {'status':value.status,'decision':decision['ref'] if decision else '','drafting':False,'redraft_busy':False}
         # A plain URS discovery question (origin='') has no run/gate to continue - fold the answer
         # back into another draft automatically. Orchestrator-sourced questions (techspec/review/
         # tester) are unaffected: those continue via decide_from_answer + release_gates.
@@ -381,10 +398,7 @@ def code_factory_cancel_task(pid: str, task_id: str):
     # No re-enqueue here, unlike retry/resolve: a cancelled task is dropped, not re-run.
     with db.connect() as c:
         db.project(c, pid)
-    result = code_factory.cancel_task(pid, task_id)
-    with db.connect() as c:
-        contract.closed_on_build(c, pid, task_id, 'cancel')
-    return result
+    return code_factory.cancel_task(pid, task_id)
 
 @app.get('/api/projects/{pid}/code-factory/human-items')
 def code_factory_human_items(pid: str):
@@ -398,62 +412,68 @@ def code_factory_resolve_human_item(pid: str, task_id: str, value: HumanAnswerIn
         db.project(c, pid)
     result = code_factory.resolve_human_item(pid, task_id, value.answer)
     with db.connect() as c:
-        contract.closed_on_build(c, pid, task_id, 'answer', value.answer)
         try:
             db.enqueue(c, pid, 'code_factory', {'pid': pid}, dedup_key=f'code-factory:{pid}')
         except ValueError:
             pass  # a run is already queued/running - the resolved task will be picked up by it
     return result
 
-# Guided flow: functional spec -> grill-down <-> user stories <-> build, fed by the constraints (flow.py).
+# Guided flow: URS (uploaded) -> grill-down -> functional spec -> build, fed by the constraints (flow.py).
+def _constraints_view(p):
+    saved=flow.constraints_of(p);effective=flow.effective_constraints(p)
+    return {'selection':effective.modules or constraints.DEFAULT_SELECTION,'saved':bool(saved),'effective':effective,'catalog':constraints.catalog(),
+            'slots':constraints.SLOTS,'optional':sorted(constraints.OPTIONAL),'folder':str(constraints.root()),'hash':flow.constraints_hash(saved)}
+
 @app.get('/api/projects/{pid}/constraints',response_model=ConstraintsView)
 def get_constraints(pid:str):
-    with db.connect() as c:
-        p=db.project(c,pid)
-    return {'constraints':flow.constraints_of(p),'effective':flow.effective_constraints(p),'presets':flow.PRESETS,'hash':flow.constraints_hash(flow.constraints_of(p))}
+    with db.connect() as c:return _constraints_view(db.project(c,pid))
 
-@app.put('/api/projects/{pid}/constraints',response_model=ProjectView)
-def put_constraints(pid:str,value:Constraints,base_hash:str|None=None):
-    """base_hash is the hash the page loaded: a save never silently reverts constraints changed meanwhile, for
-    example by an accepted change from the code."""
+@app.put('/api/projects/{pid}/constraints',response_model=ConstraintsView)
+def put_constraints(pid:str,value:ConstraintsSelection,base_hash:str|None=None):
+    """base_hash is the hash the page loaded: a save never silently reverts constraints changed meanwhile."""
     with db.connect() as c:
         if base_hash is not None and base_hash!=flow.constraints_hash(flow.constraints_of(db.project(c,pid))):
-            raise ValueError('The constraints changed since you opened them, for example by an accepted change from the code. Reload to see them before saving.')
-        return flow.save_constraints(c,pid,value)
+            raise ValueError('The constraints changed since you opened them. Reload to see them before saving.')
+        return _constraints_view(flow.save_constraints(c,pid,value.modules))
 
 @app.post('/api/projects/{pid}/grill')
-def grill(pid:str,value:GrillInput):
+def grill(pid:str):
     with db.connect() as c:
-        p=db.project(c,pid)
-        if not flow.constraints_of(p):flow.save_constraints(c,pid,flow.PRESETS['node-web'])
-        return {'id':flow.start_grill(c,pid,value.restart)}
+        flow.ensure_constraints(c,pid)
+        return {'id':flow.start_grill(c,pid)}
 
 @app.post('/api/projects/{pid}/grill/finish')
 def grill_finish(pid:str):
-    with db.connect() as c:return flow.finish_grill(c,pid).model_dump()
+    with db.connect() as c:
+        state=flow.finish_grill(c,pid).model_dump()
+        orchestrator.release_gates(c,pid)
+        return state
 
 @app.post('/api/projects/{pid}/grill/accept-recommended')
 def grill_accept_recommended(pid:str):
-    """Answer the round's open questions with their recommended options in one click."""
+    """Answer the open questions with their recommended options in one click."""
     with db.connect() as c:
         db.project(c,pid)
         result=flow.accept_recommended(c,pid)
         orchestrator.release_gates(c,pid)
         return result
 
-@app.post('/api/projects/{pid}/stories')
-def stories(pid:str,value:StoriesInput):
+@app.post('/api/projects/{pid}/functional-spec')
+def functional_spec(pid:str,value:FunctionalSpecInput):
+    """Write (or rewrite) the functional spec from the URS, the constraints and the grill-down answers. Open
+    grill-down questions take their recommended answer first."""
     with db.connect() as c:
-        p=db.project(c,pid)
-        if not flow.constraints_of(p):flow.save_constraints(c,pid,flow.PRESETS['node-web'])
-        return {'id':flow.start_stories(c,pid,value.instruction)}
+        db.project(c,pid)
+        job=flow.start_functional_spec(c,pid,value.instruction)
+        orchestrator.release_gates(c,pid)
+        return {'id':job}
 
 @app.post('/api/projects/{pid}/build')
 def build(pid:str,value:BuildInput):
     with db.connect() as c:
-        p=db.project(c,pid)
-        if not flow.accepted_stories(c,pid):raise ValueError('Generate the user stories first; the build is planned from them.')
-        if not flow.constraints_of(p):flow.save_constraints(c,pid,flow.PRESETS['node-web'])
+        db.project(c,pid)
+        if not flow.accepted_spec(c,pid):raise ValueError('Write the functional spec first; the build is planned from it.')
+        flow.ensure_constraints(c,pid)
         return {'id':db.enqueue(c,pid,'build',{'pid':pid,'replan':value.replan},dedup_key=f'code-factory:{pid}')}
 
 @app.get('/api/projects/{pid}/code-factory/preview')
@@ -533,7 +553,6 @@ def apply_proposal_changes(pid:str,proposal_id:str):
         saved=db.save_revision(c,pid,row['base_revision'],urs,'Applied selected AI changes')
         service.carry_findings(c,pid,row['base_revision'],db.decode(base['urs']),saved,proposal_id)
         c.execute("UPDATE proposals SET status='accepted' WHERE id=?",(proposal_id,))
-        contract.urs_proposal_decided(c,pid,proposal_id,True)
         return {'revision':saved['revision']}
 
 @app.post('/api/projects/{pid}/proposals/{proposal_id}/decision')
@@ -547,7 +566,6 @@ def decide(pid:str,proposal_id:str,value:DecisionInput):
             saved=db.save_revision(c,pid,row['base_revision'],db.decode(row['urs']),'Accepted AI proposal')
             service.carry_findings(c,pid,row['base_revision'],base,saved,proposal_id)
         c.execute('UPDATE proposals SET status=? WHERE id=?',('accepted' if value.action=='accept' else 'rejected',proposal_id))
-        contract.urs_proposal_decided(c,pid,proposal_id,value.action=='accept')
     return {'status':value.action}
 
 @app.put('/api/projects/{pid}/artifacts/{aid}')

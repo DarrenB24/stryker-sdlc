@@ -493,9 +493,11 @@ class JobView(Model):
 
 class Constraints(Model):
     """The constraints / architecture spec of the guided flow: settled choices that grill-down must not
-    re-ask, that user stories respect and that every coding agent builds within. preset 'node-web'
-    also starts the Code Factory from the runnable templates/node-web scaffold."""
+    re-ask, that the functional spec respects and that every coding agent builds within. Composed from the module
+    files a project selected (constraints.py); preset 'node-web' also starts the Code Factory from the runnable
+    templates/node-web scaffold."""
     preset: Literal['node-web','custom'] = 'node-web'
+    modules: dict[str,str] = Field(default_factory=dict)  # slot -> module id, as the project selected them
     stack: str = ''
     frontend: str = ''
     data_storage: str = ''
@@ -521,9 +523,10 @@ class FlowState(Model):
 class GrillQuestion(Question):
     # Topics of answered questions this one builds on: its prerequisites in the design tree (the grill-me skill's frontier).
     depends_on: list[str] = Field(default_factory=list)
+    targets: list[str] = Field(default_factory=list)  # the UR/NFR IDs the answer affects
 
-class StoriesDraft(StageDraft):
-    # What the story writer could not settle goes back to grill-down as questions with options and a recommended answer.
+class FunctionalSpecDraft(StageDraft):
+    # What the spec writer could not settle goes back to grill-down as questions with options and a recommended answer.
     questions: list[Question] = Field(default_factory=list)
 
 class GrillResult(Model):
@@ -539,17 +542,32 @@ class ChangeRequestInput(Model):
 class GrillInput(Model):
     restart: bool = False
 
-class StoriesInput(Model):
+class FunctionalSpecInput(Model):
     instruction: str = Field('', max_length=4000)
 
 class BuildInput(Model):
     replan: bool = False
 
+class ConstraintModule(Model):
+    id: str
+    title: str
+    summary: str = ''
+    scaffold: str = ''
+    text: str = ''
+    path: str = ''
+
+class ConstraintsSelection(Model):
+    modules: dict[str,str] = Field(default_factory=dict)  # slot -> module id; '' leaves an optional slot empty
+
 class ConstraintsView(Model):
-    constraints: Constraints | None
+    selection: dict[str,str]  # what the project picked, or the defaults until it saves
+    saved: bool
     effective: Constraints
-    presets: dict[str, Constraints]
-    hash: str = ''  # of the saved constraints: PUT /constraints?base_hash= refuses to overwrite a newer save
+    catalog: dict[str, list[ConstraintModule]]
+    slots: list[str]
+    optional: list[str]
+    folder: str  # where the module files live
+    hash: str = ''  # of the composed constraints: PUT /constraints?base_hash= refuses to overwrite a newer save
 
 class ProjectView(Model):
     model_config = ConfigDict(extra="ignore")
@@ -779,74 +797,6 @@ class ExperimentView(Model):
     created_at: str
     results: dict = Field(default_factory=dict)
 
-# The contract over the guided flow (contract.py, docs/iterative-contract.md): what the flow agreed is signed; agents
-# then use their own judgment inside it, and anything that would change it comes back as a change proposal.
-SPEC_TARGETS = ('urs','stories','constraints','techspec','design','code')
-
-class ChangeTriage(Model):
-    """Whether feedback from the code can be settled inside the signed contract or changes it."""
-    classification: Literal['inside_contract','contract_change']
-    reasoning: str
-    answer: str
-    target_doc: Literal[SPEC_TARGETS] = 'urs'
-    target_ids: list[str] = Field(default_factory=list)
-    proposed_change: str = ''
-
-class ContractSignInput(Model):
-    note: str = Field(min_length=1, max_length=2000)
-
-class ContractView(Model):
-    model_config = ConfigDict(extra='ignore', json_schema_serialization_defaults_required=True)
-    id: str
-    version: int
-    urs_revision: int
-    constraints_version: int
-    content: str
-    hash: str
-    note: str
-    status: str
-    signed_at: str
-
-class ContractChangeView(Model):
-    model_config = ConfigDict(extra='forbid', json_schema_serialization_defaults_required=True)
-    section: str
-    removed: list[str] = Field(default_factory=list)
-    added: list[str] = Field(default_factory=list)
-
-class ContractStateView(Model):
-    model_config = ConfigDict(extra='forbid', json_schema_serialization_defaults_required=True)
-    contract: ContractView | None = None
-    # Signed, and nothing it covers changed since: only then do agents decide on their own inside it.
-    current: bool = False
-    drift: list[str] = Field(default_factory=list)
-    blockers: list[str] = Field(default_factory=list)
-    # When out of date: what signing again would change, section by section.
-    changes: list[ContractChangeView] = Field(default_factory=list)
-
-class ChangeProposalView(Model):
-    model_config = ConfigDict(extra='ignore', json_schema_serialization_defaults_required=True)
-    id: str
-    source: str
-    source_ref: str
-    title: str
-    detail: str
-    target_doc: str = ''
-    target_ids: list[str] = Field(default_factory=list)
-    classification: str = ''
-    reasoning: str = ''
-    proposed_change: str = ''
-    answer: str = ''
-    status: str
-    resolution: str = ''
-    created_at: str
-    resolved_at: str = ''
-
-class ChangeResolveInput(Model):
-    # accept: update the spec (URS, stories, constraints or a stage) and tell the code how to proceed;
-    # keep_spec: the code must follow the contract as written; answer: guidance only, no spec change.
-    action: Literal['accept','keep_spec','answer']
-    note: str = Field(default='', max_length=4000)
-
 class ContextView(Model):
     sources: list[SourceView]
     evidence: list[EvidenceView]
@@ -864,5 +814,3 @@ class ContextView(Model):
     # Guided flow state, polled with the rest of the context so the flow pages stay current.
     flow: FlowState = Field(default_factory=FlowState)
     constraints: Constraints | None = None
-    contract: ContractStateView | None = None
-    change_proposals: list[ChangeProposalView] = Field(default_factory=list)

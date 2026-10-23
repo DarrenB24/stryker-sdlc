@@ -15,7 +15,7 @@ Run kinds:
 """
 import hashlib, json, re
 from datetime import datetime
-from . import db, ai, service, ontology, verifiers, experiments, scheduler, contract, techspec_structures
+from . import db, ai, service, ontology, verifiers, experiments, scheduler, specdocs, techspec_structures
 from .models import STAGES, CONCERNS, TechnicalAnalysis, StageResult, Critique
 
 # Declared inputs of each stage agent. Every stage also reads the technical specification (the hub).
@@ -199,7 +199,7 @@ def _plan_techspec(conn,pid,run_id,b,urs,roles,attempts,focus=()):
         info=ontology.ANALYST_ROLES[role]
         variant=experiments.assign(conn,[f'analyst:{role}','analyst'],run_id) or {}
         payload={'run_id':run_id,'baseline_id':b['id'],'role':role,'role_label':info['label'],'concerns':info['concerns'],'checklist':{c:ontology.CONCERN_INFO[c]['checklist'] for c in info['concerns']},'urs':urs,'evidence':evidence['evidence'],'questions_and_answers':evidence['questions_and_answers'],'decisions':decisions,'previous':[i for i in previous_items if i.get('concern') in info['concerns']],'repair_attempts':attempts,'variant':variant,'previous_structures':techspec_structures.previous_for_role(previous_draft,info['concerns']),'structure_rules':techspec_structures.structure_prompt(role)}
-        if evidence.get('contract'):payload['contract']=evidence['contract']
+        if evidence.get('constraints_spec'):payload['constraints_spec']=evidence['constraints_spec']
         mine=[t for t in focus if role in t['roles']]
         if mine:
             payload['focus']=[{k:t[k] for k in ('id','description','need')} for t in mine]
@@ -218,8 +218,8 @@ def _plan_review(conn,pid,run_id,b,urs):
     ids=[]
     for critic in ontology.CRITICS:
         payload={'run_id':run_id,'baseline_id':b['id'],'critic':critic,'urs':urs,'technical_requirements':items,'decisions':ontology.snapshot(conn,pid),'concern_checklists':{c:ontology.CONCERN_INFO[c]['checklist'] for c in CONCERNS}}
-        agreed=contract.agent_context(conn,pid)
-        if agreed:payload['contract']=agreed
+        agreed=specdocs.agent_context(conn,pid)
+        if agreed:payload['constraints_spec']=agreed
         ids.append(db.enqueue(conn,pid,'critic',payload,run_id=run_id,node='critic:'+critic))
     db.enqueue(conn,pid,'integrate_review',{'run_id':run_id,'baseline_id':b['id'],'techspec_id':spec['id'] if spec else ''},run_id=run_id,node='integrate:review',depends_on=ids)
 
@@ -612,12 +612,7 @@ def record_task_verdict(conn,pid,aid,value):
     route={'route':'none'}
     if value['status'] in ('fail','error'):
         task=items.get(value['target'],{})
-        if value['category']=='spec_gap' and contract.active_contract(conn,pid):
-            # Under a signed contract a spec gap is a back-arrow: triaged against the contract, settled by the
-            # agents when it stays inside it, otherwise proposed to the user as a change to the spec.
-            cid=contract.file_change(conn,pid,'tester',value['target'] or aid,f'{value["target"] or "A task"} cannot be verified as specified',value['message'],task.get('requirement_ids',[])+task.get('technical_requirement_ids',[]))
-            route={'route':'change_proposal','change_proposal_id':cid}
-        elif value['category']=='spec_gap':
+        if value['category']=='spec_gap':
             concern=task.get('concern') if task.get('concern') in ontology.CONCERN_INFO else 'scope'
             topic=ontology.normalize_key(f'{(value["target"] or "task").lower()}_spec_gap',concern)
             asked=add_questions(conn,pid,[{'topic':topic,'question':f'{value["target"] or "A task"} cannot be verified as specified: {value["message"]} How should the requirement read?','rationale':f'Reported by {value["verifier"]}; retrying the task will not help until the specification is clarified.','impact':'high','targets':task.get('requirement_ids',[])+task.get('technical_requirement_ids',[])}],'tester',1)

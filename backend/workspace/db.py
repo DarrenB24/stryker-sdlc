@@ -64,19 +64,11 @@ def init():
         CREATE INDEX IF NOT EXISTS idx_decisions_project_key ON decisions(project_id,key);
         CREATE INDEX IF NOT EXISTS idx_decision_events_decision ON decision_events(decision_id,created_at);
         CREATE INDEX IF NOT EXISTS idx_verdicts_job ON verdicts(job_id);
-        CREATE TABLE IF NOT EXISTS contracts(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),version INTEGER,urs_revision INTEGER,constraints_version INTEGER,snapshot TEXT,content TEXT,hash TEXT,note TEXT,status TEXT,signed_at TEXT,UNIQUE(project_id,version));
-        CREATE TABLE IF NOT EXISTS change_proposals(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),source TEXT,source_ref TEXT,fingerprint TEXT,title TEXT,detail TEXT,target_doc TEXT DEFAULT '',target_ids TEXT DEFAULT '[]',classification TEXT DEFAULT '',reasoning TEXT DEFAULT '',proposed_change TEXT DEFAULT '',answer TEXT DEFAULT '',status TEXT,resolution TEXT DEFAULT '',created_at TEXT,resolved_at TEXT DEFAULT '',UNIQUE(project_id,fingerprint));
-        CREATE INDEX IF NOT EXISTS idx_change_proposals_project ON change_proposals(project_id,created_at);
         ''')
         if 'traceability' not in {r['name'] for r in db.execute('PRAGMA table_info(baselines)')}:
             db.execute("ALTER TABLE baselines ADD COLUMN traceability TEXT DEFAULT '{}'")
         source_columns={r['name'] for r in db.execute('PRAGMA table_info(sources)')}
         if 'included' not in source_columns:db.execute('ALTER TABLE sources ADD COLUMN included INTEGER DEFAULT 1')
-        # An accepted change proposal waits in 'applying' for the job that updates the spec (applying_job) and, for the
-        # functional spec, for the user to accept the edit it proposed (applying_ref, a proposals id).
-        change_columns={r['name'] for r in db.execute('PRAGMA table_info(change_proposals)')}
-        for column in ('applying_job','applying_ref'):
-            if column not in change_columns:db.execute(f"ALTER TABLE change_proposals ADD COLUMN {column} TEXT DEFAULT ''")
         proposal_columns={r['name'] for r in db.execute('PRAGMA table_info(proposals)')}
         if 'changes' not in proposal_columns:db.execute("ALTER TABLE proposals ADD COLUMN changes TEXT DEFAULT '[]'")
         chat_columns={r['name'] for r in db.execute('PRAGMA table_info(chat_messages)')}

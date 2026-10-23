@@ -241,10 +241,9 @@ def project_context(conn, pid: str) -> str:
     decisions = _binding_decisions(conn, pid)
     if decisions:
         parts.append('Binding decisions (follow these; do not re-decide them):\n' + decisions)
-    from . import contract
-    agreed = contract.factory_context(conn, pid)
-    if agreed:
-        parts.append(agreed)
+    parts.append('The functional spec is committed as docs/FUNCTIONAL_SPEC.md and the constraints as docs/ARCHITECTURE.md. '
+                 'If a task needs something they rule out (another stack or architecture, or a different requirement), '
+                 'raise a change request instead of deviating.')
     return '\n\n'.join(parts)
 
 def _scope_to_glob(path: str) -> str:
@@ -326,8 +325,8 @@ def run(pid: str) -> dict:
         from . import flow
         saved = flow.constraints_of(p)
         preset = saved.preset if saved else 'custom'
-        from . import contract
-        documents = contract.repo_documents(conn, pid)
+        from . import specdocs
+        documents = specdocs.repo_documents(conn, pid)
         if gate['tasks_ready']:
             manifest_tasks, manifest_edges, manifest_units, manifest_task_units = _load_manifest_tasks(conn, pid)
             tasks = manifest_tasks
@@ -405,12 +404,12 @@ def run(pid: str) -> dict:
     show_merged_code(root)
     return {task_id: verdict.result for task_id, verdict in results.items()}
 
-CONTRACT_AUTHOR = ['-c', 'user.name=Code Factory', '-c', 'user.email=code-factory@stryker.local']
+SPEC_AUTHOR = ['-c', 'user.name=Code Factory', '-c', 'user.email=code-factory@stryker.local']
 
 def sync_repo_documents(root: Path, head: str, documents: dict) -> str:
-    """Commit the contract's Markdown (docs/CONTRACT.md, docs/ARCHITECTURE.md) into the repository the
+    """Commit the spec's Markdown (docs/FUNCTIONAL_SPEC.md, docs/ARCHITECTURE.md) into the repository the
     agents build in, so every agent, and anyone who opens the repo, reads the same spec. No task's write
-    scope covers these paths, so an agent cannot change the contract; it raises a change request instead.
+    scope covers these paths, so an agent cannot change the spec; it raises a change request instead.
 
     Tasks branch from the integration head once one exists, so the documents are committed there without
     touching the checked-out branch (show_merged_code fast-forwards it later). Before anything has merged
@@ -432,10 +431,10 @@ def sync_repo_documents(root: Path, head: str, documents: dict) -> str:
         if not changed:
             return head
         _git(root, 'add', '--', *changed)
-        _git(root, *CONTRACT_AUTHOR, 'commit', '-m', 'contract: update ' + ', '.join(changed), '--', *changed)
+        _git(root, *SPEC_AUTHOR, 'commit', '-m', 'spec: update ' + ', '.join(changed), '--', *changed)
         return _git(root, 'rev-parse', 'HEAD').stdout.strip()
     # A private index builds the commit with plumbing, so no working tree is touched.
-    env = {**os.environ, 'GIT_INDEX_FILE': str(root / '.git' / 'contract-index')}
+    env = {**os.environ, 'GIT_INDEX_FILE': str(root / '.git' / 'spec-index')}
     run = lambda *args, **kw: subprocess.run(['git', *args], cwd=root, env=env, check=True, capture_output=True, text=True, **kw).stdout.strip()
     try:
         run('read-tree', base)
@@ -448,7 +447,7 @@ def sync_repo_documents(root: Path, head: str, documents: dict) -> str:
                 changed.append(path)
         if not changed:
             return head
-        commit = run(*CONTRACT_AUTHOR, 'commit-tree', run('write-tree'), '-p', base, '-m', 'contract: update ' + ', '.join(changed))
+        commit = run(*SPEC_AUTHOR, 'commit-tree', run('write-tree'), '-p', base, '-m', 'spec: update ' + ', '.join(changed))
         run('update-ref', 'refs/heads/factory-integration', commit, base)
         with factory_db.connect() as fconn:
             fconn.execute('UPDATE baseline SET integration_head=? WHERE id=1', (commit,))
@@ -525,7 +524,7 @@ def added_dependencies(pid: str) -> list[dict]:
 
 def add_fix_task(pid: str, title: str, instruction: str) -> str:
     """Queue a factory task that brings the merged code back in line with the spec (an as-built drift the user
-    kept the spec for). It may change any file except the contract documents under docs/. Writes the factory
+    kept the spec for). It may change any file except the spec documents under docs/. Writes the factory
     database directly, as answer_task does; the next factory run picks the task up."""
     root = repo_dir(pid)
     path = factory_data_dir(pid) / 'factory.sqlite3'
@@ -540,7 +539,7 @@ def add_fix_task(pid: str, title: str, instruction: str) -> str:
         with conn:
             conn.execute("INSERT INTO units(id, name, description, file_globs, safety_class, status, source, created_at) "
                          "VALUES(?,?,?,?,NULL,'pending_human_approval','as_built_drift',?)",
-                         (unit_id, 'Whole repository except docs/', 'Scope of a fix for drift from the contract', json.dumps(globs), stamp))
+                         (unit_id, 'Whole repository except docs/', 'Scope of a fix for drift from the spec', json.dumps(globs), stamp))
             conn.execute("INSERT INTO tasks(id, backlog_text, req_ids, units, safety_class, status, retries, branch_base_commit, worktree, created_at, updated_at) "
                          "VALUES(?,?,'[]',?,NULL,'pending',0,'','',?,?)",
                          (task_id, title + '\n' + instruction, json.dumps([unit_id]), stamp, stamp))
@@ -549,7 +548,7 @@ def add_fix_task(pid: str, title: str, instruction: str) -> str:
     return task_id
 
 def _repo_globs(root: Path) -> list[str]:
-    """Every top-level entry of the merged code except the contract documents under docs/."""
+    """Every top-level entry of the merged code except the spec documents under docs/."""
     entries = subprocess.run(['git', 'ls-tree', '--name-only', 'factory-integration' if subprocess.run(
         ['git', 'rev-parse', '--verify', '--quiet', 'factory-integration'], cwd=root, capture_output=True).returncode == 0 else 'HEAD'],
         cwd=root, capture_output=True, text=True).stdout.split()
@@ -603,8 +602,8 @@ def request_change(conn, pid: str, request: str) -> dict:
                           (task_id, text, json.dumps([decision['ref']]), json.dumps([CHANGE_UNIT]), stamp, stamp))
     finally:
         fconn.close()
-    from . import contract
-    job = contract._continue_factory(conn, pid)
+    from . import specdocs
+    job = specdocs.continue_factory(conn, pid)
     # No new job: one is already queued or running, and its scheduler picks up the new pending task.
     running = bool(job) or bool(conn.execute("SELECT 1 FROM jobs WHERE project_id=? AND dedup_key=? AND status IN ('queued','running')",
                                              (pid, f'code-factory:{pid}')).fetchone())
