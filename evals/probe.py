@@ -115,8 +115,10 @@ def _check(chk: dict, status, data, ms, env, adapter) -> str:
                 lacking = [f for f in chk.get('has_fields', []) if row is None or f not in row]
                 if lacking:
                     return f'item {want} lacks {lacking}'
-    if 'field' in chk and _find(data, chk['field']) != chk['equals']:
-        return f"{chk['field']} is {_find(data, chk['field'])!r}, expected {chk['equals']!r}"
+    if 'field' in chk:
+        name = adapter.get('fields', {}).get(chk['field'], chk['field'])  # the build's name for the rubric's field
+        if _find(data, name) != chk['equals']:
+            return f"{name} is {_find(data, name)!r}, expected {chk['equals']!r}"
     if chk.get('error_message'):
         err = _find(data, 'error') or _find(data, 'message')
         if isinstance(err, dict):
@@ -170,6 +172,11 @@ def _sessions(client, adapter, users) -> dict:
 def run(workdir: Path, rubric: dict, adapter: dict) -> list[dict]:
     port = _free_port()
     start = adapter['start']
+    # Files the build reads at startup (a staff allowlist, a config), written into the temp copy.
+    for rel, content in adapter.get('files', {}).items():
+        target = workdir / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content if isinstance(content, str) else json.dumps(content))
     env = {**os.environ, **{k: v.format(port=port, tmp=workdir.parent) for k, v in start.get('env', {}).items()}}
     proc = subprocess.Popen(start['cmd'], cwd=workdir, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     client = Client(port, adapter)
@@ -187,6 +194,10 @@ def run(workdir: Path, rubric: dict, adapter: dict) -> list[dict]:
                 time.sleep(0.1)
         users = {**rubric['probe']['users'], 'staff': adapter['staff']}
         tokens = _sessions(client, adapter, users)
+        # Reference data the scenarios assume exists (for example a fixed tag vocabulary), created as the build requires.
+        for step in adapter.get('setup', []):
+            method, path = step['route'].split(' ', 1)
+            client.request(method, path, step.get('body'), tokens.get(step.get('as', 'staff')))
         state = {**BUILTINS, **users}
         results = []
         for sc in rubric['probe']['scenarios']:

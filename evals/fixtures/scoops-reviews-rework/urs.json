@@ -1,0 +1,176 @@
+{
+ "schema_version": "1.0",
+ "template_revision": "AA",
+ "document_version": "1.0",
+ "system_name": "Scoops",
+ "system_version": "0.1",
+ "work_id": "",
+ "author": "Demo Product Owner",
+ "purpose_and_scope": "Scoops is a website where ice cream lovers browse a shop's flavor catalog and share reviews. It is a reviewing site only: visitors discover flavors and read reviews; signed-in members rate and review flavors they've tried.\n\nOut of scope: ordering, carts, payment, pickup and delivery. Scoops never sells anything.\n\nIn scope: the flavor catalog, flavor discovery (search, filter, sort), member accounts, member reviews and ratings, and staff maintenance of the catalog and moderation of reviews.\n\nThe system is used by anonymous visitors (browsing and reading only), signed-in members (who also rate and review), and staff who maintain the catalog and moderate content.",
+ "basic_business_process_description": "",
+ "process_steps": [
+  "A visitor browses the catalog of flavors.",
+  "The visitor opens a flavor to see its details, reviews and ratings.",
+  "To contribute a review, the visitor creates an account and signs in, becoming a member.",
+  "The member leaves a star rating and an optional written review on a flavor they've tried, and can later edit or remove their own review.",
+  "Staff add new flavors to the catalog and update or remove existing ones.",
+  "Staff moderate reviews, hiding or removing ones that break guidelines."
+ ],
+ "standards": [],
+ "standards_not_applicable_reason": "No sector-specific regulatory requirements apply; Scoops is a consumer reviewing site, not a regulated medical or financial system. General good practice for consumer web applications applies: member passwords are stored hashed and salted, and member-submitted content is retained only while the account or review exists.",
+ "user_requirements": [
+  {
+   "id": "UR-001",
+   "description": "The system shall allow visitors to browse a catalog of flavors, each showing its name, description and tags (e.g. dairy-free, vegan, seasonal).",
+   "category": "",
+   "measurable_criteria": "",
+   "acceptance_criteria": "",
+   "evidence_ids": [],
+   "assumption": false
+  },
+  {
+   "id": "UR-002",
+   "description": "The system shall allow visitors to open a flavor and see its details, average star rating and the list of reviews left by members.",
+   "category": "",
+   "measurable_criteria": "",
+   "acceptance_criteria": "",
+   "evidence_ids": [],
+   "assumption": false
+  },
+  {
+   "id": "UR-003",
+   "description": "The system shall allow visitors to search and filter flavors by name, tag and minimum average rating, and to sort the results by rating or popularity.",
+   "category": "",
+   "measurable_criteria": "",
+   "acceptance_criteria": "",
+   "evidence_ids": [],
+   "assumption": false
+  },
+  {
+   "id": "UR-004",
+   "description": "The system shall allow a visitor to create an account with an email and password and sign in, so their reviews are attributed to them as a member.",
+   "category": "",
+   "measurable_criteria": "",
+   "acceptance_criteria": "",
+   "evidence_ids": [],
+   "assumption": false
+  },
+  {
+   "id": "UR-005",
+   "description": "The system shall allow a signed-in member to write one review per flavor: a 1-5 star rating and optional text. Submitting a rating and text on a flavor the member has not yet reviewed shall add the review and update the flavor's average rating.",
+   "category": "",
+   "measurable_criteria": "",
+   "acceptance_criteria": "",
+   "evidence_ids": [],
+   "assumption": false
+  },
+  {
+   "id": "UR-006",
+   "description": "The system shall allow a member to edit or delete their own review, and only their own; review controls shall not appear on another member's review.",
+   "category": "",
+   "measurable_criteria": "",
+   "acceptance_criteria": "",
+   "evidence_ids": [],
+   "assumption": false
+  },
+  {
+   "id": "UR-007",
+   "description": "The system shall allow staff to add a new flavor and to edit or remove an existing one, with changes appearing in the catalog.",
+   "category": "",
+   "measurable_criteria": "",
+   "acceptance_criteria": "",
+   "evidence_ids": [],
+   "assumption": false
+  },
+  {
+   "id": "UR-008",
+   "description": "The system shall allow staff to moderate reviews by hiding or removing ones that break guidelines; a hidden or removed review shall no longer appear to visitors.",
+   "category": "",
+   "measurable_criteria": "",
+   "acceptance_criteria": "",
+   "evidence_ids": [],
+   "assumption": false
+  }
+ ],
+ "non_functional_requirements": [
+  {
+   "id": "NFR-001",
+   "description": "The catalog and flavor pages shall load quickly under normal use.",
+   "category": "Performance",
+   "measurable_criteria": "Pages return within 2 seconds under normal use.",
+   "acceptance_criteria": "",
+   "evidence_ids": [],
+   "assumption": false
+  },
+  {
+   "id": "NFR-002",
+   "description": "Review text shall be validated and length-limited, and ratings shall be restricted to a valid range.",
+   "category": "Security",
+   "measurable_criteria": "A review over 2000 characters, or a rating outside 1-5, is rejected with a clear error message.",
+   "acceptance_criteria": "",
+   "evidence_ids": [],
+   "assumption": false
+  },
+  {
+   "id": "NFR-003",
+   "description": "Only a review's author or a staff member may change or remove it.",
+   "category": "Security",
+   "measurable_criteria": "An attempt by anyone else to change or remove a review is refused.",
+   "acceptance_criteria": "",
+   "evidence_ids": [],
+   "assumption": false
+  }
+ ],
+ "definitions": [
+  {
+   "term": "Flavor",
+   "acronym": "",
+   "definition": "An ice cream flavor in the catalog, with a name, description and tags."
+  },
+  {
+   "term": "Review",
+   "acronym": "",
+   "definition": "A member's 1-5 star rating plus optional written comment on one flavor."
+  },
+  {
+   "term": "Member",
+   "acronym": "",
+   "definition": "A signed-in user who writes, edits and deletes their own reviews."
+  },
+  {
+   "term": "Staff",
+   "acronym": "",
+   "definition": "A user who maintains the flavor catalog and moderates reviews."
+  }
+ ],
+ "references": [],
+ "attachments": [],
+ "approvals": [
+  {
+   "role": "Business Analyst",
+   "name": "",
+   "job_title": ""
+  },
+  {
+   "role": "Business Process Owner",
+   "name": "",
+   "job_title": ""
+  },
+  {
+   "role": "Business Process Owner",
+   "name": "",
+   "job_title": ""
+  },
+  {
+   "role": "Business Process Owner",
+   "name": "",
+   "job_title": ""
+  },
+  {
+   "role": "Quality Reviewer",
+   "name": "",
+   "job_title": ""
+  }
+ ],
+ "version_history": []
+}

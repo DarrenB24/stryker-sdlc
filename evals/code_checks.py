@@ -62,10 +62,12 @@ def spec_to_tests(repo: Path, spec, rubric, workdir: Path):
 
 
 def spec_to_code(repo: Path, spec, rubric, workdir: Path):
-    """Each spec item is cited somewhere in the repo: source, tests or docs (the factory comments TR IDs)."""
+    """Each spec item is cited somewhere in the repo's source, tests or README (the factory comments TR IDs). The
+    spec documents the build commits under docs/ are left out: they would cite every item by construction."""
     cited = set()
     for p in repo.rglob('*'):
-        if p.is_file() and not SKIP_DIRS.intersection(p.relative_to(repo).parts) and p.suffix in SOURCE_SUFFIXES | {'.md'}:
+        rel = p.relative_to(repo).parts
+        if p.is_file() and not SKIP_DIRS.intersection(rel) and rel[0] != 'docs' and p.suffix in SOURCE_SUFFIXES | {'.md'}:
             cited |= set(ID_RE.findall(p.read_text(errors='ignore')))
     items = spec_checks._items(spec)
     missing = [f"{it['id']} ({it.get('title', '')}) is not cited anywhere in the repo" for it in items if it['id'] not in cited]
