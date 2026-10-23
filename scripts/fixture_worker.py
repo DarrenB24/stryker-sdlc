@@ -8,6 +8,7 @@ import json
 import os
 import threading
 import time
+from pathlib import Path
 
 from workspace import db, worker
 
@@ -136,7 +137,49 @@ def fixture(kind, payload):
         return triage(payload)
     if kind == "constraints_edit":
         return constraints_edit(payload)
+    if kind == "requirement_tests":
+        return requirement_tests(payload)
+    if kind == "scorecard":
+        return scorecard(payload)
     return {"findings": [], "questions": []}
+
+
+BASELINE_TESTS = Path(__file__).resolve().parents[1] / "benchmark" / "baseline" / "acceptance"
+
+
+def requirement_tests(payload):
+    """The baseline's own acceptance tests stand in for the test writer: they test the baseline's fixed API, which the
+    fixture app serves, so the demo's requirements are hit or missed for real (UR-007's counts are not in the fixture
+    build plan, so it misses until that change is built)."""
+    tests, skipped = [], []
+    for r in payload["requirements"]:
+        path = BASELINE_TESTS / f"{r['id']}.test.mjs"
+        if path.exists():
+            tests.append({"requirement_id": r["id"], "code": path.read_text()})
+        else:
+            skipped.append({"requirement_id": r["id"], "reason": "The fixture test writer only knows the baseline's requirements."})
+    return {"tests": tests, "not_testable": skipped}
+
+
+def scorecard(payload):
+    """Fictional scores that follow the build: requirement fidelity drops one point per missed requirement, and a
+    couple of criteria look for what they need in the files."""
+    files = payload["files"]
+    text = "\n".join(files.values())
+    misses = sum(t["status"] == "miss" for t in payload.get("requirement_tests", []))
+    criteria = []
+    for c in payload["rubric"]["criteria"]:
+        score = 4
+        if c["id"] == "requirement_fidelity":
+            score = max(1, 5 - misses)
+        elif c["id"] == "accessibility" and "aria-" not in text:
+            score = 3
+        elif c["id"] == "data_integrity" and "history" not in text:
+            score = 2
+        first = sorted(files)[0]
+        criteria.append({"id": c["id"], "score": score, "evidence": f"Fictional judgement from {first} and {len(files) - 1} other files.",
+                         "improvement": "" if score == 5 else f"Fictional: improve {c['title'].lower()}."})
+    return {"criteria": criteria, "summary": f"Fictional {payload['side']} scores from the fixture judge. They follow the build, not a real review."}
 
 
 def constraints_edit(payload):

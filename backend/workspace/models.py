@@ -545,6 +545,39 @@ class StoriesInput(Model):
 class BuildInput(Model):
     replan: bool = False
 
+# Evaluation of a build (evaluation.py): black-box requirement tests and the rubric scorecard.
+class RequirementTest(Model):
+    requirement_id: str
+    code: str  # a complete node:test file that reads the running app's address from process.env.BASE_URL
+
+class NotTestable(Model):
+    requirement_id: str
+    reason: str
+
+class RequirementTests(Model):
+    tests: list[RequirementTest] = Field(default_factory=list)
+    not_testable: list[NotTestable] = Field(default_factory=list)
+
+class CriterionScore(Model):
+    id: str
+    score: int  # 0-5 on the rubric's scale; clamped by evaluation.score_side, not by the schema
+    evidence: str = ''
+    improvement: str = ''
+
+class ScorecardResult(Model):
+    criteria: list[CriterionScore] = Field(default_factory=list)
+    summary: str = ''
+
+class BenchmarkInput(Model):
+    """The fixed input every prototype is benchmarked on (benchmark/README.md): a functional spec in the URS's own
+    shape, optionally the API the build must serve, and how to run the steps that need a person."""
+    label: str = Field('', max_length=200)
+    spec: URS
+    api_contract: str = Field('', max_length=40000)
+    preset: Literal['node-web','custom'] = 'node-web'
+    grill: Literal['recommended','skip'] = 'recommended'  # answer every grill-down question with its recommended option
+    evaluate: bool = True  # run the requirement tests and the scorecard after the build
+
 class ConstraintsView(Model):
     constraints: Constraints | None
     effective: Constraints

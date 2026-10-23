@@ -211,7 +211,7 @@ def accept_recommended(conn, pid: str) -> dict:
     if answered:
         set_flow(conn, pid, grill_answered_at=db.now())
         next_round = after_answer(conn, pid, answered[-1])
-    return {'answered': len(answered), 'left': len(rows) - len(answered), 'next_round': bool(next_round)}
+    return {'answered': len(answered), 'left': len(rows) - len(answered), 'next_round': bool(next_round), 'job_id': next_round}
 
 
 def finish_grill(conn, pid: str) -> FlowState:

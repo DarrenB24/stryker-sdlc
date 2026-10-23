@@ -60,6 +60,10 @@ The sidebar's main line takes a project from requirements to a running app. Noth
 
    - **Request a change:** once something has merged, describe a change on the Build page. It is recorded as your decision and built into the existing app as one more task, with tests, without planning everything again; a later story rewrite or re-plan keeps it because it is a binding decision.
 
+   **Evaluation** shows below the build. **Write & run tests** writes one black-box test file per requirement from the spec and the API the build agreed, without reading the code, and runs them against a fresh copy of the merged app: each requirement is *hit*, *missed* (with the failing output) or *not tested*. **Score UI & backend** has an LLM judge score the source against the criteria in `benchmark/rubric.json`, each with evidence and what would raise it, weighted to a score out of 100 per side. Download both as `EVALUATION.md`.
+
+   **Benchmark.** **Run the baseline benchmark** (welcome screen or **New project**) takes the shared baseline spec in `benchmark/baseline` through every step on its own, answering each grill-down question with its recommended option, then times each step on the Build page: from the spec going in to the last task merging, and each build task. Other prototypes run the same spec and its fixed API, and their apps can be scored by the same acceptance tests. See [benchmark/README.md](benchmark/README.md).
+
    **Live preview** starts the merged app in the page; you can also open it in a new tab or in VS Code. Stopping it stops everything it started, and a preview still running after the workspace restarted is found again and shown. **Run again** reuses the plan. **Re-plan & rebuild** plans again from the current stories, starting from a fresh scaffold; the previous run is kept beside it.
 
 The full controlled SDLC (Technical spec, Design, Backlog, Implementation tasks, QA, Documentation, Support handoff, Decisions and Agent runs) stays available under **Full SDLC** in the sidebar.
@@ -98,6 +102,7 @@ Changing requirements or source evidence marks downstream work stale. Editing an
   - `flow.py`: the guided flow (constraint presets, grill-down rounds, auto-accepted stories and build plans). `preview.py` runs the built app for the live preview.
   - `contract.py`: the optional signed contract over the flow, the agents' autonomy inside it and the change proposals that bring feedback from the code back to the spec (routes in `contract_api.py`).
   - `markdown_api.py`: the functional spec and the user stories as Markdown downloads (`URS.md`, `STORIES.md`), with or without a signed contract.
+  - `evaluation.py`: requirement tests (hit or missed) and the rubric scorecard of a build. `benchmark.py`: a spec through the whole flow with no person in the loop, timing every step (routes for both in `evaluation_api.py`).
 - `templates/node-web/`: the runnable starter app that the Code Factory builds into for the Node web app preset. `scripts/fixture_factory.py` and `scripts/fixture_app/` are the demo's scripted factory agents and the feature slices they write.
 - `templates/`: original logo extracted from the supplied PDF and a reconstructed Word template. The deterministic template builder preserves the header, ten URS sections, approval statements, table columns and confidentiality footer. Only the URS form was supplied. The Technical spec, Implementation tasks, QA, Documentation and Support handoff forms in `STAGE_TEMPLATES` reuse its page furniture with placeholder document numbers. `STAGE_TEMPLATES` lives in `backend/workspace/exporter.py` and is mirrored by `stageTemplates` in `frontend/src/main.tsx`. Replace the numbers and table columns when the real controlled forms arrive.
 - `data/`: local database, uploads, recordings, exports, generated schema and worker state. It is excluded from Git, as are `.env` and the virtual environment.
@@ -159,6 +164,8 @@ pnpm test:e2e                     # Isolated browser journey with deterministic 
 pnpm test:e2e:flow                # Guided flow journey: spec → grill-down → stories → build → uses the built app in the preview
 pnpm types                        # Regenerate frontend API types
 node scripts/demo.mjs             # Demo on :5180 with deterministic AI and scripted factory agents that build a real app; no paid calls
+node scripts/py.mjs scripts/benchmark.py   # Run the baseline benchmark against a running workspace (--api for another port)
+node scripts/py.mjs scripts/requirement_tests.py --base-url http://127.0.0.1:3000  # Score any running prototype on the baseline's acceptance tests
 SDLC_FACTORY_BACKEND=claude-cli node scripts/demo.mjs  # Same demo, but real Claude Code agents build the app
 .venv/bin/python scripts/verify_exports.py  # Real Word/PDF/JSON + long-table pagination
 SDLC_LIVE_TEST=1 pnpm test          # Optional paid Azure OpenAI smoke test

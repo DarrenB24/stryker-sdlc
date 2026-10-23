@@ -2,7 +2,7 @@ import os, json, re, hashlib, threading, time, unicodedata, subprocess
 from contextlib import contextmanager
 from urllib.parse import urlparse
 from openai import OpenAI, AzureOpenAI, RateLimitError
-from .models import DraftResult, Analysis, StageDraft, Extraction, ChatAnswer, TargetedEditResult, TechnicalAnalysis, StageResult, Critique, ChangeTriage, Constraints, CONCERNS
+from .models import DraftResult, Analysis, StageDraft, Extraction, ChatAnswer, TargetedEditResult, TechnicalAnalysis, StageResult, Critique, ChangeTriage, Constraints, CONCERNS, RequirementTests, ScorecardResult
 from .db import decode
 
 class RateLimited(RuntimeError):
@@ -306,6 +306,19 @@ inside_contract: the contract already answers it, or it is an implementation det
 contract_change: settling it would change a requirement, an acceptance criterion, a user story, the tech stack, an allowed dependency, the architecture or a binding decision, or the contract contradicts itself or the code already built on it. target_doc is the document to change (urs, stories, constraints, techspec, design or code), target_ids the requirement, TR or task IDs involved, proposed_change the precise edit to make there, and answer what the coding agent should do once the change is made.
 Never weaken an acceptance criterion or a regulatory constraint so that code passes. reasoning explains the call in two or three sentences.'''
 
+# Evaluating a build (evaluation.py). The test writer sees the spec and the agreed API, never the code, so a passing test
+# is evidence; the judge sees the code and the test results, and the weighted totals are computed outside the model.
+REQUIREMENT_TESTS_SYSTEM='You are an independent verification engineer. You write black-box acceptance tests from a functional spec and the API a build agreed to serve, never from its implementation, so that a passing test is evidence that a requirement is met.'
+REQUIREMENT_TESTS_TASK='''Write one acceptance test file for each requirement in requirements (user and non-functional), so that running them against the built app shows which requirements it meets and which it misses.
+- Each file is an ES module run on its own with `node --test <file>` on Node.js 22 with nothing installed: import { test } from 'node:test' and assert from 'node:assert/strict', and use the global fetch. The app is already running; read its address from process.env.BASE_URL (for example new URL('/api/items', process.env.BASE_URL)). Never import the app's files or start it.
+- Test what the requirement and its acceptance criteria say, through the HTTP API in interface (the endpoints, bodies and status codes the build agreed). Where interface leaves a detail open, test the behaviour in the most direct way that API allows, and never assert on internals.
+- The other files run against the same app and data, one after another: create the records each test needs, give them unique names (for example with a random suffix), and assert only on those records, or on counts relative to a value read first.
+- Cover the acceptance criteria, refusals included, in one to four tests per file, each with assertions that would fail if the requirement were not met. A measurable criterion (a time, a size) is asserted with its number.
+- A requirement that cannot be checked over HTTP (for example only how a screen looks) goes in not_testable with the reason instead of tests.
+Use requirement_id exactly as given and return each code as the complete file.'''
+SCORECARD_SYSTEM='You are a senior reviewer of medical-device software. You score delivered code against a rubric strictly and only on evidence in the code and its test results.'
+SCORECARD_TASK='''Score the {side} of the built app in files against every criterion in rubric. For each criterion return its id, score: an integer from 0 to 5 using rubric.scale, evidence: the files, functions or lines that justify the score (quote briefly), and improvement: the one change that would raise the score most ('' at 5). requirements and stories say what the app must do and constraints how it must be built; requirement_tests are the results of independent black-box tests run against the running app. Judge only what the code does, not what its comments claim, and do not reward code the requirements did not ask for. Return every criterion once, and a summary of two sentences.'''
+
 def generate_agent(kind,payload):
     """Agents inside a parallel run: technical requirement analysts, stage agents and spec critics."""
     if kind=='critic':
@@ -360,6 +373,8 @@ def generate(kind,payload):
         task,model,data,system=_flow_task(kind,payload)
         return structured(task,data,model,system=system)
     if kind=='triage_change':return structured(TRIAGE_TASK,payload,ChangeTriage,system=TRIAGE_SYSTEM)
+    if kind=='requirement_tests':return structured(REQUIREMENT_TESTS_TASK,payload,RequirementTests,system=REQUIREMENT_TESTS_SYSTEM)
+    if kind=='scorecard':return structured(SCORECARD_TASK.format(side=payload['side']),payload,ScorecardResult,system=SCORECARD_SYSTEM)
     if kind=='constraints_edit':return structured(CONSTRAINTS_EDIT_TASK,payload,Constraints,system=TRIAGE_SYSTEM)
     extraction=None
     if kind=='draft':

@@ -67,6 +67,8 @@ def init():
         CREATE TABLE IF NOT EXISTS contracts(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),version INTEGER,urs_revision INTEGER,constraints_version INTEGER,snapshot TEXT,content TEXT,hash TEXT,note TEXT,status TEXT,signed_at TEXT,UNIQUE(project_id,version));
         CREATE TABLE IF NOT EXISTS change_proposals(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),source TEXT,source_ref TEXT,fingerprint TEXT,title TEXT,detail TEXT,target_doc TEXT DEFAULT '',target_ids TEXT DEFAULT '[]',classification TEXT DEFAULT '',reasoning TEXT DEFAULT '',proposed_change TEXT DEFAULT '',answer TEXT DEFAULT '',status TEXT,resolution TEXT DEFAULT '',created_at TEXT,resolved_at TEXT DEFAULT '',UNIQUE(project_id,fingerprint));
         CREATE INDEX IF NOT EXISTS idx_change_proposals_project ON change_proposals(project_id,created_at);
+        CREATE TABLE IF NOT EXISTS benchmarks(id TEXT PRIMARY KEY,project_id TEXT REFERENCES projects(id),label TEXT,spec_hash TEXT,options TEXT DEFAULT '{}',status TEXT,steps TEXT DEFAULT '[]',error TEXT DEFAULT '',created_at TEXT,updated_at TEXT);
+        CREATE INDEX IF NOT EXISTS idx_benchmarks_project ON benchmarks(project_id,created_at);
         ''')
         if 'traceability' not in {r['name'] for r in db.execute('PRAGMA table_info(baselines)')}:
             db.execute("ALTER TABLE baselines ADD COLUMN traceability TEXT DEFAULT '{}'")

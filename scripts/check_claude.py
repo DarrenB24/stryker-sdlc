@@ -14,7 +14,7 @@ os.environ.setdefault('SDLC_AI_MODEL', 'sonnet')  # the model pnpm dev uses when
 
 # Every model ai.structured is called with (ai.generate, ai.generate_agent, ai.extract, the guided flow).
 MODELS = ['DraftResult', 'Analysis', 'ChatAnswer', 'TargetedEditResult', 'StageDraft', 'Extraction', 'TechnicalAnalysis',
-          'StageResult', 'Critique', 'GrillResult', 'ChangeTriage', 'Constraints', 'StoriesDraft']
+          'StageResult', 'Critique', 'GrillResult', 'ChangeTriage', 'Constraints', 'StoriesDraft', 'RequirementTests', 'ScorecardResult']
 TASK = ('Return a small but valid example for a tiny to-do list web app. Keep every list to at most two items and every '
         'text field to one short sentence.')
 

@@ -1,11 +1,12 @@
 import time, os, socket, threading, sys
-from . import db, ai, service, changes, scheduler, orchestrator, verifiers, flow, contract
+from . import db, ai, service, changes, scheduler, orchestrator, verifiers, flow, contract, evaluation, benchmark
 from .models import URS
 
 PROGRESS={'chat_urs':'Preparing the first draft','chat_edit':'Preparing targeted edits','chat':'Answering from project context','chat_stage':'Drafting the selected deliverable','validate_ai':'Testing the AI connection','transcribe':'Transcribing interview audio','transcribe_prompt':'Transcribing draft instructions',
  'analyst':'Deriving technical requirements','run_stage':'Drafting in parallel','critic':'Reviewing the specification','integrate_techspec':'Merging technical requirements','integrate_review':'Ranking review findings','gate':'Checking the level','code_factory':'Running the code factory',
  'grill':'Preparing the next grill-down round','stories':'Writing user stories','build':'Planning the build from the user stories',
- 'triage_change':'Checking feedback from the code against the contract','constraints_edit':'Revising the constraints from feedback from the code'}
+ 'triage_change':'Checking feedback from the code against the contract','constraints_edit':'Revising the constraints from feedback from the code',
+ 'requirement_tests':'Writing the requirement tests and running them against the built app','scorecard':'Scoring the UI and the backend against the rubric'}
 
 QUESTION_BUDGET=10
 
@@ -144,6 +145,7 @@ def _task(job,payload,generator):
     kind=job['kind'];pid=job['project_id']
     if kind in orchestrator.RUN_KINDS:return orchestrator.run_task(kind,job,payload,generator)
     if kind in contract.KINDS:return contract.run_task(kind,job,payload,generator)
+    if kind in evaluation.KINDS:return evaluation.run_task(kind,job,payload,generator)
     if kind=='export':
         from . import exporter
         output=exporter.export_stage(pid,job['id'],payload) if payload.get('artifact_id') else exporter.export_urs(pid,job['id'],payload)
@@ -200,6 +202,7 @@ def _usage(calls):
 def _mark_failed(c,job,payload,error,calls=()):
     scheduler.finish(c,job['id'],'failed',{},error=error[:2000],usage=_usage(list(calls)) if calls else None)
     contract.job_finished(c,job['project_id'],job,'failed',error=error)
+    benchmark.job_finished(c,job['project_id'],job,'failed',error=error)
     if job['kind'].startswith('chat'):
         c.execute("UPDATE chat_messages SET status='failed',error=? WHERE id=?",(error[:2000],payload['message_id']))
 
@@ -224,6 +227,8 @@ def process_one(generator=None,worker_id='worker'):
             scheduler.finish(c,job['id'],status,output,usage=_usage(calls))
             # A change proposal applying through this job moves on (contract.job_finished).
             contract.job_finished(c,job['project_id'],job,status,output if isinstance(output,dict) else {})
+            # A benchmark moves on to its next step (benchmark.job_finished).
+            benchmark.job_finished(c,job['project_id'],job,status,output if isinstance(output,dict) else {})
             orchestrator.refresh_run(c,job.get('run_id'))
     except ai.RateLimited as exc:
         # A usage limit with a known reset waits for it (up to a day) without using up the automatic retries;
@@ -254,9 +259,12 @@ def process_one(generator=None,worker_id='worker'):
 def recover():
     with db.connect() as c:
         runs=[r['run_id'] for r in c.execute("SELECT DISTINCT run_id FROM jobs WHERE status='running' AND run_id!=''")]
+        stopped=[dict(r) for r in c.execute("SELECT * FROM jobs WHERE status='running'")]
         c.execute("UPDATE jobs SET status='interrupted',progress='Worker stopped before completion',error='Review and retry explicitly; the earlier request may have incurred API usage.' WHERE status='running'")
         c.execute("UPDATE chat_messages SET status='failed',error='The worker stopped before this response completed. Retry from Setup & activity.' WHERE status='running'")
         for run_id in runs:orchestrator.refresh_run(c,run_id)
+        # A benchmark whose step was cut off ends there: its timings would no longer mean anything.
+        for job in stopped:benchmark.job_finished(c,job['project_id'],job,'interrupted',error='The worker stopped before this step completed.')
 
 def _lock_exclusively(file):
     """One worker per data directory: an exclusive, non-blocking lock on worker.lock, held for the worker's life.

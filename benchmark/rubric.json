@@ -1,0 +1,66 @@
+{
+  "version": "1.0",
+  "scale": {
+    "0": "Absent: nothing in the code addresses this.",
+    "1": "Poor: attempted, but mostly wrong or missing.",
+    "2": "Weak: works for the main case only; clear gaps a reviewer would reject.",
+    "3": "Adequate: meets the criterion with minor gaps.",
+    "4": "Good: meets it fully; only small improvements remain.",
+    "5": "Excellent: meets it fully and consistently, with nothing a reviewer would change."
+  },
+  "note": "Criteria follow what a medical-device software team such as Stryker's checks before accepting code: requirements implemented and verified (IEC 62304), records that are attributable and time-stamped (21 CFR Part 11), usability that prevents use errors (IEC 62366-1), accessibility (WCAG 2.1 AA) and cybersecurity (FDA premarket guidance). The references say why a criterion is here; a score is not a compliance determination. Weights sum to 100 on each side.",
+  "sides": {
+    "backend": {
+      "title": "Backend",
+      "criteria": [
+        {"id": "requirement_fidelity", "title": "Requirement fidelity", "weight": 25,
+         "look_for": "Every requirement and acceptance criterion is implemented as written, including refusals and edge cases; nothing required is missing and nothing unasked-for changes behaviour. Use the requirement test results as evidence.",
+         "basis": "IEC 62304 5.2 and 5.7: software requirements are implemented and verified."},
+        {"id": "verification_evidence", "title": "Verification evidence", "weight": 20,
+         "look_for": "Automated tests exercise each requirement's acceptance criteria, error paths included, with assertions that would fail if the behaviour broke; the tests pass.",
+         "basis": "IEC 62304 5.5 to 5.7: unit, integration and system test evidence."},
+        {"id": "data_integrity", "title": "Data integrity and audit trail", "weight": 15,
+         "look_for": "Input is validated on the server; a refused call changes nothing; records are not silently overwritten; actions that create or change records are attributable to a person and time-stamped.",
+         "basis": "21 CFR Part 11 11.10(e) audit trails; ALCOA+ data integrity."},
+        {"id": "traceability", "title": "Traceability", "weight": 10,
+         "look_for": "Code and tests can be traced to requirement IDs or stories: names, comments, test titles or commit trailers.",
+         "basis": "IEC 62304 5.1.1 and 7.3.3: traceability between requirements, code and tests."},
+        {"id": "security", "title": "Security", "weight": 10,
+         "look_for": "No secrets in code; input cannot cause injection or path traversal; error messages do not leak internals; nothing runs with more access than it needs.",
+         "basis": "FDA guidance on cybersecurity in medical devices; OWASP ASVS."},
+        {"id": "error_handling", "title": "Error handling", "weight": 10,
+         "look_for": "Consistent error responses with correct status codes; bad input never crashes the server; unexpected errors are caught and reported without stack traces.",
+         "basis": "IEC 62304 5.5.4: additional software unit acceptance criteria (fault handling)."},
+        {"id": "maintainability", "title": "Maintainability", "weight": 10,
+         "look_for": "Modular and readable; follows the agreed constraints, architecture and coding standards; no dead code, placeholders or duplicated logic.",
+         "basis": "IEC 62304 5.5.3: coding standards as software unit acceptance criteria."}
+      ]
+    },
+    "ui": {
+      "title": "UI",
+      "criteria": [
+        {"id": "requirement_coverage", "title": "Requirement coverage in the UI", "weight": 25,
+         "look_for": "Every user-facing requirement can be carried out through the UI, not only through the API, by the role the requirement names.",
+         "basis": "IEC 62304 5.2: user-facing requirements are part of the software requirements."},
+        {"id": "usability", "title": "Usability and use-error prevention", "weight": 20,
+         "look_for": "Clear labels and wording, a logical order of steps, sensible defaults, few steps per task; invalid or irreversible actions are prevented or confirmed.",
+         "basis": "IEC 62366-1: usability engineering to reduce use errors."},
+        {"id": "feedback", "title": "Feedback and error states", "weight": 15,
+         "look_for": "Loading, empty, success and error states are shown; the server's error message appears next to the action that failed; nothing fails silently.",
+         "basis": "IEC 62366-1: the user interface tells the user what happened."},
+        {"id": "accessibility", "title": "Accessibility", "weight": 15,
+         "look_for": "Semantic HTML, a label for every input, keyboard operation, visible focus, enough contrast, ARIA only where HTML has no element for it.",
+         "basis": "WCAG 2.1 AA; Section 508."},
+        {"id": "data_integrity_ui", "title": "Data shown truthfully", "weight": 10,
+         "look_for": "The UI shows what the API returns, with no hard-coded sample data; it refreshes after a change; who and when are visible where a record's history matters.",
+         "basis": "21 CFR Part 11 11.10(e): records and their history are readable by the people who use them."},
+        {"id": "consistency", "title": "Consistency", "weight": 10,
+         "look_for": "Layout, controls and wording are consistent across features, using the shared UI helpers rather than one-off patterns.",
+         "basis": "IEC 62366-1: consistent interfaces reduce use errors."},
+        {"id": "code_quality", "title": "UI code quality", "weight": 5,
+         "look_for": "Modules are small and readable, with no dead code, inline secrets or direct DOM injection of unescaped user text.",
+         "basis": "FDA guidance on cybersecurity in medical devices (cross-site scripting)."}
+      ]
+    }
+  }
+}

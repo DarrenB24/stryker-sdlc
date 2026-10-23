@@ -83,7 +83,7 @@ def test_accept_all_recommended_answers_a_round_in_one_click(client, project):
     drain()
     first = grill_questions(client, pid)
     result = client.post(f'/api/projects/{pid}/grill/accept-recommended').json()
-    assert result == {'answered': len(first), 'left': 0, 'next_round': True}
+    assert result == {'answered': len(first), 'left': 0, 'next_round': True, 'job_id': result['job_id']} and result['job_id']
     answered = grill_questions(client, pid, 'answered')
     # Each records what picking the recommended option records, and becomes a binding decision.
     from workspace import ontology
