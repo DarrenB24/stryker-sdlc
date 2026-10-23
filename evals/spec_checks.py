@@ -11,8 +11,12 @@ import re
 from .report import check, item_text, scope_hits
 
 
+HEADER = ('FEATURE:', 'EPIC:')
+
+
 def _items(spec: dict) -> list[dict]:
-    return spec.get('items') or []
+    """The spec's requirement items. FEATURE / EPIC headings group them and trace nothing themselves."""
+    return [it for it in spec.get('items') or [] if not str(it.get('title', '')).startswith(HEADER)]
 
 
 def trace_coverage(reqs, spec, rubric):

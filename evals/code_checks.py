@@ -9,13 +9,13 @@ from __future__ import annotations
 import re, shutil, subprocess, tempfile
 from pathlib import Path
 
-from . import probe
+from . import probe, spec_checks
 from .report import check, scope_hits
 
 SOURCE_SUFFIXES = {'.js', '.mjs', '.cjs', '.ts', '.py', '.html'}
 SKIP_DIRS = {'node_modules', '.git', 'data', 'worktrees'}
 ROUTE_RE = re.compile(r"""\b(?:router|app|server|api)\.(get|post|put|patch|delete)\(\s*['"`]([^'"`]+)['"`]""", re.I)
-ID_RE = re.compile(r'\b(?:TR|UR|NFR|US|ST|TASK)-\d{3}\b')
+ID_RE = re.compile(r'\b(?:TR|FR|UR|NFR|US|ST|TASK)-\d{3}\b')
 
 
 def source_files(repo: Path) -> list[Path]:
@@ -56,7 +56,7 @@ def spec_to_tests(repo: Path, spec, rubric, workdir: Path):
     for p in source_files(repo):
         if is_test(p, repo):
             cited |= set(ID_RE.findall(p.read_text(errors='ignore')))
-    items = [it for it in spec.get('items') or [] if it.get('verification_method', 'test') == 'test']
+    items = [it for it in spec_checks._items(spec) if (it.get('verification_method') or 'test') == 'test']
     missing = [f"{it['id']} ({it.get('title', '')}) is verified by test but no test cites it" for it in items if it['id'] not in cited]
     return check('B2', 'Every test-verified spec item has a test that cites it', len(items) - len(missing), len(items), missing)
 
@@ -67,7 +67,7 @@ def spec_to_code(repo: Path, spec, rubric, workdir: Path):
     for p in repo.rglob('*'):
         if p.is_file() and not SKIP_DIRS.intersection(p.relative_to(repo).parts) and p.suffix in SOURCE_SUFFIXES | {'.md'}:
             cited |= set(ID_RE.findall(p.read_text(errors='ignore')))
-    items = spec.get('items') or []
+    items = spec_checks._items(spec)
     missing = [f"{it['id']} ({it.get('title', '')}) is not cited anywhere in the repo" for it in items if it['id'] not in cited]
     return check('B3', 'Every spec item is cited in the repo', len(items) - len(missing), len(items), missing)
 

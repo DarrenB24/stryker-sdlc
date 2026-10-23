@@ -8,9 +8,9 @@ from __future__ import annotations
 import json, re, sqlite3
 from pathlib import Path
 
-# Stages whose drafts are lists of StageItem, newest pipeline first. The guided flow writes 'stories' and
-# 'code'; the Full SDLC path writes 'techspec'; older builds wrote 'implementation_spec'.
-SPEC_STAGES = ('implementation_spec', 'techspec', 'stories', 'code')
+# Stages whose drafts are lists of StageItem, newest pipeline first. simran/guided-rework stores its functional spec
+# (FEATURE / FR items) as 'backlog'; the Full SDLC path writes 'techspec'; older builds wrote 'implementation_spec'.
+SPEC_STAGES = ('implementation_spec', 'backlog', 'techspec', 'stories', 'code')
 
 
 def requirements_from_urs(urs: dict) -> list[dict]:

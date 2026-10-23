@@ -87,3 +87,11 @@ def test_api_lists_rubrics_and_scores_a_fixture(client):
     saved = client.get('/api/evals/last', params={'source': 'fixture', 'name': 'scoops-reviews-example'}).json()['report']
     assert saved['spec'] == report['spec']
     assert client.post('/api/evals/run', json={**body, 'rubric': '../pyproject.toml'}).status_code == 404
+
+
+def test_feature_headings_are_not_scored_as_requirements():
+    spec = {'items': [{'id': 'FEAT-01', 'title': 'FEATURE: Reviews', 'requirement_ids': []},
+                      {'id': 'FR-001', 'title': 'FR: Members rate a flavor from 1 to 5', 'requirement_ids': ['UR-005'],
+                       'acceptance_criteria': 'Given a member, when they rate 6, then it is refused', 'verification_method': 'test'}]}
+    checks = spec_checks.run(loaders.requirements_from_urs(URS), spec, RUBRIC)
+    assert _check(checks, 'A4')['total'] == 1 and _check(checks, 'A4')['failures'] == []
