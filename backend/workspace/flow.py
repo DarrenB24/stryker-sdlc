@@ -20,6 +20,9 @@ from . import db, service, ontology, constraints
 from .models import Constraints, FlowState
 
 MAX_GRILL_QUESTIONS = 12
+# Follow-up questions the functional spec writer may raise per URS revision, across all its rewrites, so the
+# grill-down and the spec converge instead of trading three new questions on every rewrite.
+SPEC_QUESTION_BUDGET = 3
 ORIGIN = 'grill'
 # The functional spec is stored as the 'backlog' stage, which the build plan (stage 'code') reads as its upstream.
 SPEC_STAGE = 'backlog'
@@ -194,9 +197,17 @@ def start_functional_spec(conn, pid: str, instruction: str = '') -> str:
     ensure_constraints(conn, pid)
     payload = service.stage_inputs(conn, pid, SPEC_STAGE)
     payload['constraints'] = effective_constraints(db.project(conn, pid)).model_dump()
+    payload['question_budget'] = spec_question_budget(db.project(conn, pid))
     if instruction.strip():
         payload['message'] = instruction.strip()
     return db.enqueue(conn, pid, 'functional_spec', payload, dedup_key='functional_spec')
+
+
+def spec_question_budget(project: dict) -> int:
+    """Follow-up questions the spec writer may still raise for the current URS revision."""
+    state = flow_state(project)
+    asked = state.spec_questions if state.spec_questions_urs_revision == project['revision'] else 0
+    return max(0, SPEC_QUESTION_BUDGET - asked)
 
 
 def scrub_links(draft: dict, urs: dict, tr_ids: set) -> dict:
@@ -247,7 +258,10 @@ def store_functional_spec(conn, pid: str, payload: dict, draft: dict) -> dict:
         [{'topic': 'scope.' + _slug(issue), 'question': issue, 'rationale': 'Raised while writing the functional spec.', 'impact': 'medium'}
          for issue in draft.get('open_issues', []) if issue.strip()]
     # An open question keeps the grill-down step unfinished by itself; answering it finishes it again.
-    added = add_questions(conn, pid, questions, MAX_GRILL_QUESTIONS, targets=['functional_spec'])
+    project = db.project(conn, pid)
+    budget = spec_question_budget(project)
+    added = add_questions(conn, pid, questions, budget, targets=['functional_spec'])
+    set_flow(conn, pid, spec_questions=SPEC_QUESTION_BUDGET - budget + added, spec_questions_urs_revision=project['revision'])
     return {'artifact_id': aid, 'stale': stale, 'questions': added}
 
 

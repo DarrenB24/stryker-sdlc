@@ -235,6 +235,10 @@ def project_context(conn, pid: str) -> str:
             parts.append(flow.scaffold_contract(constraints))
     parts.append('Build real, working behaviour: the UI calls the API and shows what it returns, forms validate and '
                  'report errors, actions update the view in place. No placeholder screens or hard-coded sample data.')
+    # Traceability from spec to test: the evaluator (evals/, checks B2/B3) and a reviewer find each spec item's tests by its id.
+    parts.append('Name every test after the spec item it verifies: start the test name with the FR-###, US-### or '
+                 'AC-### id that prefixes the acceptance criterion it checks, for example '
+                 "test('FR-008 rejects a rating of 6', ...).")
     design = _design_summary(conn, pid)
     if design:
         parts.append('Accepted design (summary; the architecture every task builds into):\n' + design)

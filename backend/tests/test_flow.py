@@ -433,3 +433,37 @@ Scoops is a website where ice cream lovers browse flavors and share reviews.
 |---|---|---|---|
 | NFR-002 | Security | Review text shall be length-limited. | A review over 2000 characters is rejected. |
 """
+
+
+def test_the_spec_writer_has_a_question_budget_per_urs_revision(client, project):
+    pid, budgets, calls = project['id'], [], {'n': 0}
+
+    def writer(kind, payload):
+        result = fixture_worker.fixture(kind, payload)
+        if kind == 'functional_spec':
+            budgets.append(payload['question_budget'])
+            calls['n'] += 1
+            result = {**result, 'questions': [{'topic': f'scope.extra_{calls["n"]}_{i}', 'question': f'Extra question {calls["n"]}.{i}?', 'rationale': '',
+                                              'options': [{'label': 'Yes', 'description': ''}, {'label': 'No', 'description': ''}],
+                                              'recommended': 'Yes', 'impact': 'low'} for i in range(2)]}
+        return result
+
+    def run(job_kind):
+        for _ in range(20):
+            if not worker.process_one(writer):
+                return
+    client.post(f'/api/projects/{pid}/grill', json={})
+    run('grill')
+    for _ in range(3):
+        client.post(f'/api/projects/{pid}/functional-spec', json={})
+        run('functional_spec')
+    asked = [q for q in client.get(f'/api/projects/{pid}/context').json()['questions'] if 'functional_spec' in (q['targets'] or [])]
+    assert budgets == [3, 1, 0] and len(asked) == 3  # 2 + 1 + 0: three in total, not three per rewrite
+
+
+def test_build_planning_and_coding_agents_are_told_to_carry_spec_ids_into_tests(client, project):
+    from workspace import ai
+    with db.connect() as c:
+        context = code_factory.project_context(c, project['id'])
+    assert "Name every test after the spec item it verifies" in context and 'FR-008' in context
+    assert 'prefixed with the id of the spec item it came from' in ai.BUILD_TASK

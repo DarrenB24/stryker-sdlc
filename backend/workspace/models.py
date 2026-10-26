@@ -518,6 +518,9 @@ class FlowState(Model):
     grill_constraints_hash: str = ''
     grill_answered_at: str = ''  # the last grill-down answer, so stories written before it can be updated
     constraints_saved_at: str = ''  # so the Stories and Build pages can say the constraints changed after them
+    # Follow-up questions the functional spec writer raised for this URS revision (flow.SPEC_QUESTION_BUDGET caps them).
+    spec_questions: int = 0
+    spec_questions_urs_revision: int = 0
     grill_stale: bool = False  # set by flow.flow_view for the page, not stored
 
 class GrillQuestion(Question):
