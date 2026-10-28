@@ -1,0 +1,15 @@
+{
+  "description": "Drives the taskboard build from simran/guided-rework's 5-sample batch (Oct 28): tasks under /api/tasks, status changed by PATCH /api/tasks/:id/status.",
+  "start": {"cmd": ["node", "server.js"], "env": {"PORT": "{port}", "HOST": "127.0.0.1", "DATA_FILE": "{tmp}/db.json"}, "ready": "GET /api/health"},
+  "id_field": "id",
+  "list_keys": ["tasks"],
+  "calls": {
+    "create_task":   {"route": "POST /api/tasks", "body": {"title": "{title}", "due_date": "{due_date}"}},
+    "list_tasks":    {"route": "GET /api/tasks"},
+    "filter_open":   {"route": "GET /api/tasks?status=open"},
+    "filter_done":   {"route": "GET /api/tasks?status=done"},
+    "complete_task": {"route": "PATCH /api/tasks/{task_id}/status", "body": {"status": "done"}},
+    "reopen_task":   {"route": "PATCH /api/tasks/{task_id}/status", "body": {"status": "open"}},
+    "delete_task":   {"route": "DELETE /api/tasks/{task_id}"}
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "description": "Drives the gather build from simran/guided-rework's 5-sample batch (Oct 28). The build needs an organiser name on each event, identifies RSVPs by attendee name (cancel takes the name, not an id) and lists attendees as names only.",
+  "start": {"cmd": ["node", "server.js"], "env": {"PORT": "{port}", "HOST": "127.0.0.1", "DATA_FILE": "{tmp}/db.json"}, "ready": "GET /api/health"},
+  "id_field": "id",
+  "list_keys": ["events", "attendees"],
+  "calls": {
+    "create_event":   {"route": "POST /api/events", "body": {"name": "{name}", "date": "{date}", "capacity": "{capacity}", "organiser_name": "Organiser"}},
+    "list_events":    {"route": "GET /api/events"},
+    "rsvp":           {"route": "POST /api/rsvps", "body": {"event_id": "{event_id}", "attendee_name": "{name}"}},
+    "list_attendees": {"route": "GET /api/rsvps/{event_id}"},
+    "cancel_rsvp":    {"route": "POST /api/rsvps/{event_id}/cancel", "body": {"attendee_name": "Ana"}}
+  }
+}

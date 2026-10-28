@@ -1,0 +1,11 @@
+{
+  "description": "Drives the recipe-box build from simran/guided-rework's 5-sample batch (Oct 28). Only 2 of its 3 tasks merged: there is no recipe detail route and no rating route, so get_recipe and rate_recipe stay unmapped.",
+  "start": {"cmd": ["node", "server.js"], "env": {"PORT": "{port}", "HOST": "127.0.0.1", "DATA_FILE": "{tmp}/db.json"}, "ready": "GET /api/health"},
+  "id_field": "id",
+  "list_keys": ["recipes"],
+  "fields": {"average_rating": "average_rating"},
+  "calls": {
+    "create_recipe":     {"route": "POST /api/recipes", "body": {"title": "{title}", "ingredients": "{ingredients}", "prep_time_minutes": "{prep_minutes}"}},
+    "search_ingredient": {"route": "GET /api/recipes?ingredient={ingredient}"}
+  }
+}
