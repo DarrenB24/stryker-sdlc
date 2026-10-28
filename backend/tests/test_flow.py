@@ -467,3 +467,20 @@ def test_build_planning_and_coding_agents_are_told_to_carry_spec_ids_into_tests(
         context = code_factory.project_context(c, project['id'])
     assert "Name every test after the spec item it verifies" in context and 'FR-008' in context
     assert 'prefixed with the id of the spec item it came from' in ai.BUILD_TASK
+
+
+def test_factory_jobs_of_different_projects_never_run_at_once(client, project):
+    from workspace import scheduler as ws_scheduler
+    other = client.post('/api/projects', json={'system_name': 'Other'}).json()
+    with db.connect() as c:
+        first = db.enqueue(c, project['id'], 'build', {'pid': project['id']})
+        second = db.enqueue(c, other['id'], 'code_factory', {'pid': other['id']})
+        grill = db.enqueue(c, other['id'], 'grill', {})
+    claimed = ws_scheduler.claim('w1')
+    assert claimed['id'] == first
+    # The second factory job waits while the first runs; other kinds of work still go ahead.
+    assert ws_scheduler.claim('w2')['id'] == grill
+    assert ws_scheduler.claim('w3') is None
+    with db.connect() as c:
+        ws_scheduler.finish(c, first, 'completed', {})
+    assert ws_scheduler.claim('w4')['id'] == second

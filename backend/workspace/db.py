@@ -150,6 +150,12 @@ def add_source(db,pid,title,kind,text,parts=None,path='',confirmed=True):
                 db.execute('INSERT INTO evidence_fts VALUES(?,?,?)',(eid,pid,value))
     return sid
 
+# The code factory finds its database through the process-wide FACTORY_DATA_DIR (code_factory.run sets it per
+# project), so two factory jobs running at once in one worker would read and write each other's task records.
+# They share one concurrency key: the scheduler runs at most one at a time, whatever the project.
+FACTORY_KINDS=('build','code_factory')
+FACTORY_CONCURRENCY_KEY='code-factory'
+
 def enqueue(db,pid,kind,payload,dedup_key='',**task):
     """Queue a job; scheduler fields such as run_id, depends_on or concurrency_key are optional."""
     # dedup_key scopes "same task" to one in-flight job at a time (e.g. one stage's
@@ -161,6 +167,7 @@ def enqueue(db,pid,kind,payload,dedup_key='',**task):
         existing=db.execute("SELECT id,status FROM jobs WHERE project_id=? AND dedup_key=? AND status IN ('blocked','queued','running')",(pid,dedup_key)).fetchone()
         if existing and existing['status']=='blocked':raise ValueError('This is already waiting in an agent run, for upstream tasks or for decisions that run raised. Decide them, continue anyway, or cancel the run on Agent runs.')
         if existing:raise ValueError('This task is already running. Wait for it to finish before starting another.')
+    if kind in FACTORY_KINDS:task.setdefault('concurrency_key',FACTORY_CONCURRENCY_KEY)
     jid=uid();stamp=now()
     values={'id':jid,'project_id':pid,'kind':kind,'input':dump(payload),'status':'blocked' if task.get('depends_on') else 'queued','progress':'Waiting for upstream tasks' if task.get('depends_on') else 'Queued','result':'{}','error':'','created_at':stamp,'updated_at':stamp,'dedup_key':dedup_key}
     values.update({key:dump(value) if isinstance(value,(list,dict)) else value for key,value in task.items()})
