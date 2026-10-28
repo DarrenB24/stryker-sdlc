@@ -10,7 +10,7 @@ from __future__ import annotations
 import http.client, json, os, re, socket, subprocess, time, urllib.parse
 from pathlib import Path
 
-BUILTINS = {'text_2001': 'x' * 2001}
+BUILTINS = {'text_2001': 'x' * 2001, 'text_201': 'x' * 201}
 ID_LIKE = re.compile(r'\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b|\b[0-9a-f]{16,}\b', re.I)
 
 
@@ -192,7 +192,7 @@ def run(workdir: Path, rubric: dict, adapter: dict) -> list[dict]:
                     return [{'id': s['id'], 'requirement': s['requirement'], 'status': 'fail',
                              'detail': f'app did not start: {err}'} for s in rubric['probe']['scenarios']]
                 time.sleep(0.1)
-        users = {**rubric['probe']['users'], 'staff': adapter['staff']}
+        users = {**rubric['probe'].get('users', {}), **({'staff': adapter['staff']} if adapter.get('staff') else {})}
         tokens = _sessions(client, adapter, users)
         # Reference data the scenarios assume exists (for example a fixed tag vocabulary), created as the build requires.
         for step in adapter.get('setup', []):

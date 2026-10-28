@@ -1,0 +1,234 @@
+{
+  "sample": "roomly",
+  "description": "Rubric for evals/samples/roomly/urs.md (Roomly). Scenario calls an adapter must map: create_room, book, day_bookings, cancel_booking.",
+  "requirements": {
+    "UR-001": {
+      "facets": {
+        "add room": "\\b(add|create)",
+        "name": "\\bname\\b",
+        "capacity": "capacity"
+      }
+    },
+    "UR-002": {
+      "facets": {
+        "book a room": "\\bbook",
+        "start and end time": "start[^.]{0,40}end"
+      }
+    },
+    "UR-003": {
+      "facets": {
+        "overlap refused": "overlap",
+        "back-to-back allowed": "back[ -]to[ -]back|adjacent|ends? exactly|touch"
+      }
+    },
+    "UR-004": {
+      "facets": {
+        "bookings for a day": "\\bday\\b|\\bdate\\b"
+      }
+    },
+    "UR-005": {
+      "facets": {
+        "cancel booking": "cancel",
+        "slot freed": "free|releas|available"
+      }
+    },
+    "NFR-001": {
+      "facets": {
+        "end after start": "end[^.]{0,30}after[^.]{0,20}start|start[^.]{0,30}before[^.]{0,20}end",
+        "4 hour limit": "\\b4 hours?\\b|\\b240\\b|four hours",
+        "error message": "\\berror"
+      }
+    }
+  },
+  "out_of_scope": {
+    "calendar integrations": "\\b(google calendar|outlook|ical|calendar sync)",
+    "recurring bookings": "\\brecurr"
+  },
+  "spec": {
+    "shotgun_fraction": 0.75
+  },
+  "code": {
+    "capabilities": {
+      "UR-001 add room": {
+        "requirement": "UR-001",
+        "route": "^POST /api/(\\w[\\w-]*/)?rooms/?$"
+      },
+      "UR-002 book a room": {
+        "requirement": "UR-002",
+        "route": "^POST /api/(\\w[\\w-]*/)?(rooms/(:\\w+|\\{\\w+\\})/)?bookings/?$"
+      },
+      "UR-004 day bookings": {
+        "requirement": "UR-004",
+        "route": "^GET /api/(\\w[\\w-]*/)?(rooms/(:\\w+|\\{\\w+\\})/)?bookings/?$"
+      },
+      "UR-005 cancel booking": {
+        "requirement": "UR-005",
+        "route": "^(DELETE|POST) /api/(\\w[\\w-]*/)?(rooms/(:\\w+|\\{\\w+\\})/)?bookings/(:\\w+|\\{\\w+\\})(/cancel)?$"
+      }
+    },
+    "anchors": {
+      "NFR-001 4-hour limit": {
+        "requirement": "NFR-001",
+        "pattern": "\\b4\\s*\\*\\s*60\\b|\\b240\\b|\\b14400\\b|4\\s*\\*\\s*60\\s*\\*\\s*60|MAX\\w*HOURS?\\s*=\\s*4\\b"
+      }
+    }
+  },
+  "probe": {
+    "users": {},
+    "scenarios": [
+      {
+        "id": "add a room and book it",
+        "requirement": "UR-002",
+        "steps": [
+          {
+            "as": "visitor",
+            "call": "create_room",
+            "expect": "2xx",
+            "vars": {
+              "name": "Cedar",
+              "capacity": 6
+            },
+            "save": {
+              "rm1": "id"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "book",
+            "expect": "2xx",
+            "vars": {
+              "room_id": "{rm1}",
+              "name": "Ana",
+              "start": "2026-11-02T10:00:00Z",
+              "end": "2026-11-02T11:00:00Z"
+            },
+            "save": {
+              "b1": "id"
+            }
+          }
+        ]
+      },
+      {
+        "id": "an overlapping booking is refused, back-to-back is allowed",
+        "requirement": "UR-003",
+        "steps": [
+          {
+            "as": "visitor",
+            "call": "book",
+            "expect": "4xx",
+            "vars": {
+              "room_id": "{rm1}",
+              "name": "Ben",
+              "start": "2026-11-02T10:30:00Z",
+              "end": "2026-11-02T11:30:00Z"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "book",
+            "expect": "2xx",
+            "vars": {
+              "room_id": "{rm1}",
+              "name": "Ben",
+              "start": "2026-11-02T11:00:00Z",
+              "end": "2026-11-02T12:00:00Z"
+            },
+            "save": {
+              "b2": "id"
+            }
+          }
+        ]
+      },
+      {
+        "id": "see a room's bookings for the day",
+        "requirement": "UR-004",
+        "steps": [
+          {
+            "as": "visitor",
+            "call": "day_bookings",
+            "expect": "2xx",
+            "vars": {
+              "room_id": "{rm1}",
+              "day": "2026-11-02"
+            },
+            "check": {
+              "contains": "{b1}"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "day_bookings",
+            "expect": "2xx",
+            "vars": {
+              "room_id": "{rm1}",
+              "day": "2026-11-02"
+            },
+            "check": {
+              "contains": "{b2}"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cancelling frees the slot",
+        "requirement": "UR-005",
+        "steps": [
+          {
+            "as": "visitor",
+            "call": "cancel_booking",
+            "expect": "2xx",
+            "vars": {
+              "room_id": "{rm1}",
+              "booking_id": "{b1}"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "book",
+            "expect": "2xx",
+            "vars": {
+              "room_id": "{rm1}",
+              "name": "Cy",
+              "start": "2026-11-02T10:00:00Z",
+              "end": "2026-11-02T10:45:00Z"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bookings that end before they start or run over 4 hours are rejected",
+        "requirement": "NFR-001",
+        "steps": [
+          {
+            "as": "visitor",
+            "call": "book",
+            "expect": "4xx",
+            "vars": {
+              "room_id": "{rm1}",
+              "name": "Dee",
+              "start": "2026-11-03T12:00:00Z",
+              "end": "2026-11-03T11:00:00Z"
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "book",
+            "expect": "4xx",
+            "vars": {
+              "room_id": "{rm1}",
+              "name": "Dee",
+              "start": "2026-11-03T09:00:00Z",
+              "end": "2026-11-03T14:00:00Z"
+            },
+            "check": {
+              "error_message": true
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

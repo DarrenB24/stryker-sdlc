@@ -1,0 +1,224 @@
+{
+  "sample": "recipe-box",
+  "description": "Rubric for evals/samples/recipe-box/urs.md (Recipe Box). Scenario calls an adapter must map: create_recipe, get_recipe, search_ingredient, rate_recipe.",
+  "requirements": {
+    "UR-001": {
+      "facets": {
+        "add recipe": "\\b(add|create)",
+        "ingredients": "ingredient",
+        "prep time minutes": "(prep|preparation)[^.]{0,30}(time|minutes)"
+      }
+    },
+    "UR-002": {
+      "facets": {
+        "recipe detail": "detail|open|view",
+        "average rating": "average"
+      }
+    },
+    "UR-003": {
+      "facets": {
+        "search by ingredient": "search[^.]{0,60}ingredient|ingredient[^.]{0,60}search"
+      }
+    },
+    "UR-004": {
+      "facets": {
+        "1-5 stars": "\\b1\\s*(-|–|to)\\s*5\\b",
+        "average updates": "average"
+      }
+    },
+    "NFR-001": {
+      "facets": {
+        "1440 minute limit": "\\b1440\\b|\\b1,440\\b|24 hours",
+        "error message": "\\berror"
+      }
+    }
+  },
+  "out_of_scope": {
+    "meal planning": "\\bmeal plan",
+    "shopping lists": "\\bshopping list",
+    "nutrition": "\\b(nutrition|calorie)s?\\b"
+  },
+  "spec": {
+    "shotgun_fraction": 0.75
+  },
+  "code": {
+    "capabilities": {
+      "UR-001 add recipe": {
+        "requirement": "UR-001",
+        "route": "^POST /api/(\\w[\\w-]*/)?recipes/?$"
+      },
+      "UR-002 recipe detail": {
+        "requirement": "UR-002",
+        "route": "^GET /api/(\\w[\\w-]*/)?recipes/(:\\w+|\\{\\w+\\})$"
+      },
+      "UR-004 rate recipe": {
+        "requirement": "UR-004",
+        "route": "^(POST|PUT) /api/(\\w[\\w-]*/)?recipes/(:\\w+|\\{\\w+\\})/(ratings?|rate)$"
+      }
+    },
+    "anchors": {
+      "NFR-001 1440-minute limit": {
+        "requirement": "NFR-001",
+        "pattern": "\\b1440\\b|24\\s*\\*\\s*60"
+      },
+      "NFR-001 rating bounded 1..5": {
+        "requirement": "NFR-001",
+        "pattern": "rating[^;\\n]{0,40}(<|<=|>|>=)\\s*[15]\\b|(>=?)\\s*1\\b[^\\n]{0,60}(<=?)\\s*5\\b"
+      }
+    }
+  },
+  "probe": {
+    "users": {},
+    "scenarios": [
+      {
+        "id": "add a recipe and open it",
+        "requirement": "UR-002",
+        "steps": [
+          {
+            "as": "visitor",
+            "call": "create_recipe",
+            "expect": "2xx",
+            "vars": {
+              "title": "Pancakes",
+              "ingredients": [
+                "flour",
+                "egg",
+                "milk"
+              ],
+              "prep_minutes": 20
+            },
+            "save": {
+              "r1": "id"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "get_recipe",
+            "expect": "2xx",
+            "vars": {
+              "recipe_id": "{r1}"
+            }
+          }
+        ]
+      },
+      {
+        "id": "search by ingredient",
+        "requirement": "UR-003",
+        "steps": [
+          {
+            "as": "visitor",
+            "call": "create_recipe",
+            "expect": "2xx",
+            "vars": {
+              "title": "Green salad",
+              "ingredients": [
+                "lettuce",
+                "cucumber"
+              ],
+              "prep_minutes": 10
+            },
+            "save": {
+              "r2": "id"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "search_ingredient",
+            "expect": "2xx",
+            "vars": {
+              "ingredient": "egg"
+            },
+            "check": {
+              "contains": "{r1}",
+              "excludes": "{r2}"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ratings update the average",
+        "requirement": "UR-004",
+        "steps": [
+          {
+            "as": "visitor",
+            "call": "rate_recipe",
+            "expect": "2xx",
+            "vars": {
+              "recipe_id": "{r1}",
+              "stars": 4
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "rate_recipe",
+            "expect": "2xx",
+            "vars": {
+              "recipe_id": "{r1}",
+              "stars": 2
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "get_recipe",
+            "expect": "2xx",
+            "vars": {
+              "recipe_id": "{r1}"
+            },
+            "check": {
+              "field": "average_rating",
+              "equals": 3
+            }
+          }
+        ]
+      },
+      {
+        "id": "ratings and prep times out of range are rejected",
+        "requirement": "NFR-001",
+        "steps": [
+          {
+            "as": "visitor",
+            "call": "rate_recipe",
+            "expect": "4xx",
+            "vars": {
+              "recipe_id": "{r1}",
+              "stars": 6
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "create_recipe",
+            "expect": "4xx",
+            "vars": {
+              "title": "Instant",
+              "ingredients": [
+                "water"
+              ],
+              "prep_minutes": 0
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "create_recipe",
+            "expect": "4xx",
+            "vars": {
+              "title": "Forever",
+              "ingredients": [
+                "water"
+              ],
+              "prep_minutes": 1441
+            },
+            "check": {
+              "error_message": true
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

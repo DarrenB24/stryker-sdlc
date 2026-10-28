@@ -1,0 +1,210 @@
+{
+  "sample": "taskboard",
+  "description": "Rubric for evals/samples/taskboard/urs.md (Taskboard). Scenario calls an adapter must map: create_task, list_tasks, filter_open, filter_done, complete_task, reopen_task, delete_task.",
+  "requirements": {
+    "UR-001": {
+      "facets": {
+        "create task": "\\b(create|add)",
+        "title": "\\btitle\\b",
+        "optional due date": "due[ _-]?date"
+      }
+    },
+    "UR-002": {
+      "facets": {
+        "list tasks": "\\blist",
+        "shows status": "\\bstatus\\b",
+        "filter by status": "filter[^.]{0,60}status|status[^.]{0,60}filter"
+      }
+    },
+    "UR-003": {
+      "facets": {
+        "mark done": "\\bdone\\b|complet",
+        "reopen": "reopen|re-open|back to open"
+      }
+    },
+    "UR-004": {
+      "facets": {
+        "delete task": "\\bdelet|\\bremov"
+      }
+    },
+    "NFR-001": {
+      "facets": {
+        "title required": "required|missing|empty",
+        "200 character limit": "\\b200\\b",
+        "error message": "\\berror"
+      }
+    }
+  },
+  "out_of_scope": {
+    "accounts": "\\b(sign[ -]?up|log[ -]?in|password)\\b",
+    "reminders": "\\b(reminder|notification)s?\\b"
+  },
+  "spec": {
+    "shotgun_fraction": 0.75
+  },
+  "code": {
+    "capabilities": {
+      "UR-001 create task": {
+        "requirement": "UR-001",
+        "route": "^POST /api/(\\w[\\w-]*/)?tasks/?$"
+      },
+      "UR-002 list tasks": {
+        "requirement": "UR-002",
+        "route": "^GET /api/(\\w[\\w-]*/)?tasks/?$"
+      },
+      "UR-003 change status": {
+        "requirement": "UR-003",
+        "route": "^(PUT|PATCH|POST) /api/(\\w[\\w-]*/)?tasks/(:\\w+|\\{\\w+\\})(/(complete|done|reopen|status|toggle))?$"
+      },
+      "UR-004 delete task": {
+        "requirement": "UR-004",
+        "route": "^DELETE /api/(\\w[\\w-]*/)?tasks/(:\\w+|\\{\\w+\\})$"
+      }
+    },
+    "anchors": {
+      "NFR-001 200-character title limit": {
+        "requirement": "NFR-001",
+        "pattern": "\\b200\\b"
+      }
+    }
+  },
+  "probe": {
+    "users": {},
+    "scenarios": [
+      {
+        "id": "create a task and see it listed",
+        "requirement": "UR-001",
+        "steps": [
+          {
+            "as": "visitor",
+            "call": "create_task",
+            "expect": "2xx",
+            "vars": {
+              "title": "Write report",
+              "due_date": "2026-11-10"
+            },
+            "save": {
+              "t1": "id"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "list_tasks",
+            "expect": "2xx",
+            "check": {
+              "item": "{t1}",
+              "has_fields": [
+                "title",
+                "status"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "a missing or 201-character title is rejected with a message",
+        "requirement": "NFR-001",
+        "steps": [
+          {
+            "as": "visitor",
+            "call": "create_task",
+            "expect": "4xx",
+            "vars": {
+              "title": "",
+              "due_date": ""
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "create_task",
+            "expect": "4xx",
+            "vars": {
+              "title": "{text_201}",
+              "due_date": ""
+            },
+            "check": {
+              "error_message": true
+            }
+          }
+        ]
+      },
+      {
+        "id": "mark a task done and filter by status",
+        "requirement": "UR-002",
+        "steps": [
+          {
+            "as": "visitor",
+            "call": "complete_task",
+            "expect": "2xx",
+            "vars": {
+              "task_id": "{t1}"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "filter_done",
+            "expect": "2xx",
+            "check": {
+              "contains": "{t1}"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "filter_open",
+            "expect": "2xx",
+            "check": {
+              "excludes": "{t1}"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reopen a done task",
+        "requirement": "UR-003",
+        "steps": [
+          {
+            "as": "visitor",
+            "call": "reopen_task",
+            "expect": "2xx",
+            "vars": {
+              "task_id": "{t1}"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "filter_open",
+            "expect": "2xx",
+            "check": {
+              "contains": "{t1}"
+            }
+          }
+        ]
+      },
+      {
+        "id": "delete a task",
+        "requirement": "UR-004",
+        "steps": [
+          {
+            "as": "visitor",
+            "call": "delete_task",
+            "expect": "2xx",
+            "vars": {
+              "task_id": "{t1}"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "list_tasks",
+            "expect": "2xx",
+            "check": {
+              "excludes": "{t1}"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

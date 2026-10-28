@@ -1,0 +1,217 @@
+{
+  "sample": "gather",
+  "description": "Rubric for evals/samples/gather/urs.md (Gather). Scenario calls an adapter must map: create_event, list_events, rsvp, list_attendees, cancel_rsvp.",
+  "requirements": {
+    "UR-001": {
+      "facets": {
+        "create event": "\\b(create|add)",
+        "name": "\\bname\\b",
+        "date": "\\bdate\\b",
+        "capacity": "capacity"
+      }
+    },
+    "UR-002": {
+      "facets": {
+        "list events": "\\blist",
+        "remaining spots": "remaining|spots? (left|available)|available spots"
+      }
+    },
+    "UR-003": {
+      "facets": {
+        "rsvp by name": "rsvp",
+        "attendee list": "attendee"
+      }
+    },
+    "UR-004": {
+      "facets": {
+        "full events refuse": "\\bfull\\b"
+      }
+    },
+    "UR-005": {
+      "facets": {
+        "cancel rsvp": "cancel",
+        "frees the spot": "free|releas|reopen|available again|spot"
+      }
+    },
+    "NFR-001": {
+      "facets": {
+        "1-500 capacity": "\\b500\\b",
+        "error message": "\\berror"
+      }
+    }
+  },
+  "out_of_scope": {
+    "payments": "\\b(payment|ticket price|checkout)s?\\b",
+    "email invitations": "\\b(email|e-mail) invit"
+  },
+  "spec": {
+    "shotgun_fraction": 0.75
+  },
+  "code": {
+    "capabilities": {
+      "UR-001 create event": {
+        "requirement": "UR-001",
+        "route": "^POST /api/(\\w[\\w-]*/)?events/?$"
+      },
+      "UR-002 list events": {
+        "requirement": "UR-002",
+        "route": "^GET /api/(\\w[\\w-]*/)?events/?$"
+      },
+      "UR-003 rsvp": {
+        "requirement": "UR-003",
+        "route": "^POST /api/(\\w[\\w-]*/)?(events/(:\\w+|\\{\\w+\\})/)?(rsvps|attendees|registrations)/?$"
+      },
+      "UR-005 cancel rsvp": {
+        "requirement": "UR-005",
+        "route": "^(DELETE|POST) /api/(\\w[\\w-]*/)?(events/(:\\w+|\\{\\w+\\})/)?(rsvps|attendees|registrations)/(:\\w+|\\{\\w+\\})(/cancel)?$"
+      }
+    },
+    "anchors": {
+      "NFR-001 capacity limit 500": {
+        "requirement": "NFR-001",
+        "pattern": "\\b500\\b"
+      }
+    }
+  },
+  "probe": {
+    "users": {},
+    "scenarios": [
+      {
+        "id": "create an event and see it listed",
+        "requirement": "UR-001",
+        "steps": [
+          {
+            "as": "visitor",
+            "call": "create_event",
+            "expect": "2xx",
+            "vars": {
+              "name": "Board games night",
+              "date": "2026-11-20",
+              "capacity": 2
+            },
+            "save": {
+              "e1": "id"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "list_events",
+            "expect": "2xx",
+            "check": {
+              "contains": "{e1}"
+            }
+          }
+        ]
+      },
+      {
+        "id": "RSVP by name and appear on the attendee list",
+        "requirement": "UR-003",
+        "steps": [
+          {
+            "as": "visitor",
+            "call": "rsvp",
+            "expect": "2xx",
+            "vars": {
+              "event_id": "{e1}",
+              "name": "Ana"
+            },
+            "save": {
+              "r1": "id"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "list_attendees",
+            "expect": "2xx",
+            "vars": {
+              "event_id": "{e1}"
+            },
+            "check": {
+              "contains": "{r1}"
+            }
+          }
+        ]
+      },
+      {
+        "id": "a full event refuses another RSVP",
+        "requirement": "UR-004",
+        "steps": [
+          {
+            "as": "visitor",
+            "call": "rsvp",
+            "expect": "2xx",
+            "vars": {
+              "event_id": "{e1}",
+              "name": "Ben"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "rsvp",
+            "expect": "4xx",
+            "vars": {
+              "event_id": "{e1}",
+              "name": "Cy"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cancelling an RSVP frees the spot",
+        "requirement": "UR-005",
+        "steps": [
+          {
+            "as": "visitor",
+            "call": "cancel_rsvp",
+            "expect": "2xx",
+            "vars": {
+              "event_id": "{e1}",
+              "rsvp_id": "{r1}"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "rsvp",
+            "expect": "2xx",
+            "vars": {
+              "event_id": "{e1}",
+              "name": "Cy"
+            }
+          }
+        ]
+      },
+      {
+        "id": "capacity outside 1-500 is rejected with a message",
+        "requirement": "NFR-001",
+        "steps": [
+          {
+            "as": "visitor",
+            "call": "create_event",
+            "expect": "4xx",
+            "vars": {
+              "name": "Empty",
+              "date": "2026-11-21",
+              "capacity": 0
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "create_event",
+            "expect": "4xx",
+            "vars": {
+              "name": "Huge",
+              "date": "2026-11-21",
+              "capacity": 501
+            },
+            "check": {
+              "error_message": true
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
