@@ -119,16 +119,23 @@ proves and a list of steps:
 |---|---|
 | `as` | `visitor` (no session), `staff`, or a user from `probe.users` |
 | `call` | An abstract action name. The adapter maps it to a route. Pick names that describe intent (`create_review`, not `post_reviews`). |
-| `vars` | Values for the adapter's route and body placeholders. `"{flavor_1}"` reads a saved value; `"{member_a.email}"` reads a user field; `"user": "member_c"` merges that user's fields in. A value that is exactly one placeholder keeps its type (numbers, lists). The built-in `{text_2001}` is a 2001-character string. |
+| `vars` | Values for the adapter's route and body placeholders. `"{flavor_1}"` reads a saved value; `"{member_a.email}"` reads a user field; `"user": "member_c"` merges that user's fields in. A value that is exactly one placeholder keeps its type (numbers, lists). The built-ins `{text_2001}`, `{text_201}` and `{text_200}` are strings of that many characters. |
 | `expect` | `"2xx"`, `"4xx"`, or an exact status such as `404` |
 | `save` | `{"flavor_1": "id"}` stores that field from the response (also found inside a one-level envelope such as `{"flavor": {...}}`) |
-| `check` | Any of the following: `contains` / `excludes` (an ID in the response list); `first` (the first ID in the list); `item` + `has_fields`; `field` + `equals`; `error_message: true` (a refusal must carry an `error` or `message`); `max_ms` |
+| `check` | Any of the following: `contains` / `excludes` (an ID in the response list); `first` (the first ID in the list); `order` (these IDs appear in this order); `count` (the list's length); `item` + `has_fields`; `fields` (values the response must carry: on the `item` row when one is named, else on the object returned; a `YYYY-MM-DD` date also matches a stored timestamp); `field` + `equals`; `mentions` / `not_mentions` (strings that must or must not appear anywhere in the response, for lists of names); `error_message: true` (a refusal must carry an `error` or `message`); `max_ms` |
+| `restart` | `{"restart": true}` as a whole step restarts the app on the same data, to check that it persists |
 
 What makes a good scenario set:
 
 - **At least one scenario per Must requirement, and one per security NFR.** Test the refusal as well as the
   success: another member editing a review, a member adding a flavor, a wrong password.
 - **Put the boundary values from the measurable criteria into steps**, e.g. ratings of 0 and 6 and 2001 characters.
+- **Check values, not just status codes.** A 2xx and an ID in the list pass a build that throws the due date away.
+  Read back what was written (`fields`), the order the URS asks for (`order`), totals and counts.
+- **Test both sides of every bound:** 0 and 501 rejected, 1 and 500 accepted. A blank-but-present value too.
+- **Restart once** at the end and read something back.
+- **Set `probe.controls`** to the planted faults that should fail your scenarios (all three unless the URS asks for no
+  ordering, then leave out `reverse_lists`). Then score any build: a missed control means the scenarios are too weak.
 - **Keep each scenario small.** A failure stops its scenario, and later scenarios that need its saved IDs are
   reported as `blocked`.
 - **Every `call` you use becomes a key every adapter must map.** Keep the list short and list it in the rubric's

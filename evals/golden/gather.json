@@ -77,7 +77,7 @@
     "users": {},
     "scenarios": [
       {
-        "id": "create an event and see it listed",
+        "id": "create an event; the list shows its name, date and remaining spots",
         "requirement": "UR-001",
         "steps": [
           {
@@ -98,13 +98,18 @@
             "call": "list_events",
             "expect": "2xx",
             "check": {
-              "contains": "{e1}"
+              "item": "{e1}",
+              "fields": {
+                "name": "Board games night",
+                "date": "2026-11-20",
+                "spots_left": 2
+              }
             }
           }
         ]
       },
       {
-        "id": "RSVP by name and appear on the attendee list",
+        "id": "RSVP by name: the name is on the attendee list and a spot is taken",
         "requirement": "UR-003",
         "steps": [
           {
@@ -114,9 +119,6 @@
             "vars": {
               "event_id": "{e1}",
               "name": "Ana"
-            },
-            "save": {
-              "r1": "id"
             }
           },
           {
@@ -127,13 +129,26 @@
               "event_id": "{e1}"
             },
             "check": {
-              "contains": "{r1}"
+              "mentions": [
+                "Ana"
+              ]
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "list_events",
+            "expect": "2xx",
+            "check": {
+              "item": "{e1}",
+              "fields": {
+                "spots_left": 1
+              }
             }
           }
         ]
       },
       {
-        "id": "a full event refuses another RSVP",
+        "id": "a full event refuses another RSVP with a message and does not list the name",
         "requirement": "UR-004",
         "steps": [
           {
@@ -147,17 +162,44 @@
           },
           {
             "as": "visitor",
+            "call": "list_events",
+            "expect": "2xx",
+            "check": {
+              "item": "{e1}",
+              "fields": {
+                "spots_left": 0
+              }
+            }
+          },
+          {
+            "as": "visitor",
             "call": "rsvp",
             "expect": "4xx",
             "vars": {
               "event_id": "{e1}",
               "name": "Cy"
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "list_attendees",
+            "expect": "2xx",
+            "vars": {
+              "event_id": "{e1}"
+            },
+            "check": {
+              "not_mentions": [
+                "Cy"
+              ]
             }
           }
         ]
       },
       {
-        "id": "cancelling an RSVP frees the spot",
+        "id": "cancelling an RSVP removes the name and frees the spot",
         "requirement": "UR-005",
         "steps": [
           {
@@ -166,7 +208,34 @@
             "expect": "2xx",
             "vars": {
               "event_id": "{e1}",
-              "rsvp_id": "{r1}"
+              "name": "Ana"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "list_attendees",
+            "expect": "2xx",
+            "vars": {
+              "event_id": "{e1}"
+            },
+            "check": {
+              "not_mentions": [
+                "Ana"
+              ],
+              "mentions": [
+                "Ben"
+              ]
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "list_events",
+            "expect": "2xx",
+            "check": {
+              "item": "{e1}",
+              "fields": {
+                "spots_left": 1
+              }
             }
           },
           {
@@ -181,7 +250,7 @@
         ]
       },
       {
-        "id": "capacity outside 1-500 is rejected with a message",
+        "id": "capacity outside 1-500 is rejected with a message; 1 and 500 are accepted",
         "requirement": "NFR-001",
         "steps": [
           {
@@ -209,9 +278,67 @@
             "check": {
               "error_message": true
             }
+          },
+          {
+            "as": "visitor",
+            "call": "create_event",
+            "expect": "2xx",
+            "vars": {
+              "name": "Solo",
+              "date": "2026-11-21",
+              "capacity": 1
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "create_event",
+            "expect": "2xx",
+            "vars": {
+              "name": "Festival",
+              "date": "2026-11-21",
+              "capacity": 500
+            }
+          }
+        ]
+      },
+      {
+        "id": "events and RSVPs survive a restart",
+        "requirement": "UR-002",
+        "steps": [
+          {
+            "restart": true
+          },
+          {
+            "as": "visitor",
+            "call": "list_events",
+            "expect": "2xx",
+            "check": {
+              "item": "{e1}",
+              "fields": {
+                "spots_left": 0
+              }
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "list_attendees",
+            "expect": "2xx",
+            "vars": {
+              "event_id": "{e1}"
+            },
+            "check": {
+              "mentions": [
+                "Ben",
+                "Cy"
+              ]
+            }
           }
         ]
       }
+    ],
+    "controls": [
+      "blank_values",
+      "accept_invalid"
     ]
   }
 }

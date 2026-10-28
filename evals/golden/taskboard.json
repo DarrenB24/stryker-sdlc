@@ -72,7 +72,7 @@
     "users": {},
     "scenarios": [
       {
-        "id": "create a task and see it listed",
+        "id": "create tasks with and without a due date; the list shows title, due date and status",
         "requirement": "UR-001",
         "steps": [
           {
@@ -89,50 +89,46 @@
           },
           {
             "as": "visitor",
-            "call": "list_tasks",
-            "expect": "2xx",
-            "check": {
-              "item": "{t1}",
-              "has_fields": [
-                "title",
-                "status"
-              ]
-            }
-          }
-        ]
-      },
-      {
-        "id": "a missing or 201-character title is rejected with a message",
-        "requirement": "NFR-001",
-        "steps": [
-          {
-            "as": "visitor",
             "call": "create_task",
-            "expect": "4xx",
+            "expect": "2xx",
             "vars": {
-              "title": "",
+              "title": "Book venue",
               "due_date": ""
             },
-            "check": {
-              "error_message": true
+            "save": {
+              "t2": "id"
             }
           },
           {
             "as": "visitor",
-            "call": "create_task",
-            "expect": "4xx",
-            "vars": {
-              "title": "{text_201}",
-              "due_date": ""
-            },
+            "call": "list_tasks",
+            "expect": "2xx",
             "check": {
-              "error_message": true
+              "item": "{t1}",
+              "fields": {
+                "title": "Write report",
+                "due_date": "2026-11-10",
+                "status": "open"
+              }
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "list_tasks",
+            "expect": "2xx",
+            "check": {
+              "item": "{t2}",
+              "fields": {
+                "title": "Book venue",
+                "due_date": null,
+                "status": "open"
+              }
             }
           }
         ]
       },
       {
-        "id": "mark a task done and filter by status",
+        "id": "mark a task done; each status filter shows only its tasks",
         "requirement": "UR-002",
         "steps": [
           {
@@ -145,10 +141,22 @@
           },
           {
             "as": "visitor",
+            "call": "list_tasks",
+            "expect": "2xx",
+            "check": {
+              "item": "{t1}",
+              "fields": {
+                "status": "done"
+              }
+            }
+          },
+          {
+            "as": "visitor",
             "call": "filter_done",
             "expect": "2xx",
             "check": {
-              "contains": "{t1}"
+              "contains": "{t1}",
+              "excludes": "{t2}"
             }
           },
           {
@@ -156,6 +164,7 @@
             "call": "filter_open",
             "expect": "2xx",
             "check": {
+              "contains": "{t2}",
               "excludes": "{t1}"
             }
           }
@@ -180,11 +189,19 @@
             "check": {
               "contains": "{t1}"
             }
+          },
+          {
+            "as": "visitor",
+            "call": "filter_done",
+            "expect": "2xx",
+            "check": {
+              "excludes": "{t1}"
+            }
           }
         ]
       },
       {
-        "id": "delete a task",
+        "id": "delete a task; it is gone and cannot be deleted twice",
         "requirement": "UR-004",
         "steps": [
           {
@@ -200,11 +217,96 @@
             "call": "list_tasks",
             "expect": "2xx",
             "check": {
-              "excludes": "{t1}"
+              "excludes": "{t1}",
+              "contains": "{t2}"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "delete_task",
+            "expect": "4xx",
+            "vars": {
+              "task_id": "{t1}"
+            }
+          }
+        ]
+      },
+      {
+        "id": "a missing, blank or 201-character title is rejected with a message; 200 characters is accepted",
+        "requirement": "NFR-001",
+        "steps": [
+          {
+            "as": "visitor",
+            "call": "create_task",
+            "expect": "4xx",
+            "vars": {
+              "title": "",
+              "due_date": ""
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "create_task",
+            "expect": "4xx",
+            "vars": {
+              "title": "   ",
+              "due_date": ""
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "create_task",
+            "expect": "4xx",
+            "vars": {
+              "title": "{text_201}",
+              "due_date": ""
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "create_task",
+            "expect": "2xx",
+            "vars": {
+              "title": "{text_200}",
+              "due_date": ""
+            }
+          }
+        ]
+      },
+      {
+        "id": "tasks survive a restart",
+        "requirement": "UR-002",
+        "steps": [
+          {
+            "restart": true
+          },
+          {
+            "as": "visitor",
+            "call": "list_tasks",
+            "expect": "2xx",
+            "check": {
+              "item": "{t2}",
+              "fields": {
+                "title": "Book venue",
+                "status": "open"
+              }
             }
           }
         ]
       }
+    ],
+    "controls": [
+      "blank_values",
+      "accept_invalid"
     ]
   }
 }

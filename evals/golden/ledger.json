@@ -78,8 +78,8 @@
     "users": {},
     "scenarios": [
       {
-        "id": "record expenses and see them with a total",
-        "requirement": "UR-002",
+        "id": "record expenses; the list shows each one newest first with the total",
+        "requirement": "UR-001",
         "steps": [
           {
             "as": "visitor",
@@ -102,7 +102,7 @@
             "vars": {
               "amount": 100,
               "category": "travel",
-              "date": "2026-11-02",
+              "date": "2026-11-03",
               "note": "Train"
             },
             "save": {
@@ -111,10 +111,16 @@
           },
           {
             "as": "visitor",
-            "call": "list_expenses",
+            "call": "create_expense",
             "expect": "2xx",
-            "check": {
-              "contains": "{x1}"
+            "vars": {
+              "amount": 7.5,
+              "category": "food",
+              "date": "2026-11-02",
+              "note": ""
+            },
+            "save": {
+              "x3": "id"
             }
           },
           {
@@ -122,14 +128,34 @@
             "call": "list_expenses",
             "expect": "2xx",
             "check": {
-              "field": "total",
-              "equals": 112.5
+              "item": "{x1}",
+              "fields": {
+                "amount": 12.5,
+                "category": "food",
+                "date": "2026-11-01",
+                "note": "Lunch"
+              }
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "list_expenses",
+            "expect": "2xx",
+            "check": {
+              "order": [
+                "{x2}",
+                "{x3}",
+                "{x1}"
+              ],
+              "fields": {
+                "total": 120
+              }
             }
           }
         ]
       },
       {
-        "id": "filter by category",
+        "id": "filter by category; the total reflects the filter",
         "requirement": "UR-003",
         "steps": [
           {
@@ -138,7 +164,10 @@
             "expect": "2xx",
             "check": {
               "contains": "{x1}",
-              "excludes": "{x2}"
+              "excludes": "{x2}",
+              "fields": {
+                "total": 20
+              }
             }
           },
           {
@@ -146,68 +175,17 @@
             "call": "filter_food",
             "expect": "2xx",
             "check": {
-              "field": "total",
-              "equals": 12.5
+              "contains": "{x3}",
+              "order": [
+                "{x3}",
+                "{x1}"
+              ]
             }
           }
         ]
       },
       {
-        "id": "amounts outside 0-10,000 are rejected with a message",
-        "requirement": "NFR-001",
-        "steps": [
-          {
-            "as": "visitor",
-            "call": "create_expense",
-            "expect": "4xx",
-            "vars": {
-              "amount": 0,
-              "category": "food",
-              "date": "2026-11-03",
-              "note": ""
-            },
-            "check": {
-              "error_message": true
-            }
-          },
-          {
-            "as": "visitor",
-            "call": "create_expense",
-            "expect": "4xx",
-            "vars": {
-              "amount": 10001,
-              "category": "food",
-              "date": "2026-11-03",
-              "note": ""
-            },
-            "check": {
-              "error_message": true
-            }
-          }
-        ]
-      },
-      {
-        "id": "an unknown category is rejected",
-        "requirement": "NFR-002",
-        "steps": [
-          {
-            "as": "visitor",
-            "call": "create_expense",
-            "expect": "4xx",
-            "vars": {
-              "amount": 5,
-              "category": "luxury",
-              "date": "2026-11-03",
-              "note": ""
-            },
-            "check": {
-              "error_message": true
-            }
-          }
-        ]
-      },
-      {
-        "id": "edit and delete an expense",
+        "id": "edit an expense; the list and total follow",
         "requirement": "UR-004",
         "steps": [
           {
@@ -216,12 +194,39 @@
             "expect": "2xx",
             "vars": {
               "expense_id": "{x1}",
-              "amount": 20,
+              "amount": 15,
               "category": "food",
               "date": "2026-11-01",
               "note": "Lunch"
             }
           },
+          {
+            "as": "visitor",
+            "call": "list_expenses",
+            "expect": "2xx",
+            "check": {
+              "item": "{x1}",
+              "fields": {
+                "amount": 15
+              }
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "list_expenses",
+            "expect": "2xx",
+            "check": {
+              "fields": {
+                "total": 122.5
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "delete an expense; the list and total follow",
+        "requirement": "UR-004",
+        "steps": [
           {
             "as": "visitor",
             "call": "delete_expense",
@@ -236,12 +241,118 @@
             "expect": "2xx",
             "check": {
               "excludes": "{x2}",
-              "field": "total",
-              "equals": 20
+              "fields": {
+                "total": 22.5
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "amounts of 0 or less or over 10,000 are rejected with a message; 10,000 is accepted",
+        "requirement": "NFR-001",
+        "steps": [
+          {
+            "as": "visitor",
+            "call": "create_expense",
+            "expect": "4xx",
+            "vars": {
+              "amount": 0,
+              "category": "food",
+              "date": "2026-11-04",
+              "note": ""
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "create_expense",
+            "expect": "4xx",
+            "vars": {
+              "amount": -5,
+              "category": "food",
+              "date": "2026-11-04",
+              "note": ""
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "create_expense",
+            "expect": "4xx",
+            "vars": {
+              "amount": 10000.01,
+              "category": "food",
+              "date": "2026-11-04",
+              "note": ""
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "create_expense",
+            "expect": "2xx",
+            "vars": {
+              "amount": 10000,
+              "category": "other",
+              "date": "2026-11-04",
+              "note": ""
+            }
+          }
+        ]
+      },
+      {
+        "id": "a category outside the four is rejected with a message",
+        "requirement": "NFR-002",
+        "steps": [
+          {
+            "as": "visitor",
+            "call": "create_expense",
+            "expect": "4xx",
+            "vars": {
+              "amount": 10,
+              "category": "rent",
+              "date": "2026-11-04",
+              "note": ""
+            },
+            "check": {
+              "error_message": true
+            }
+          }
+        ]
+      },
+      {
+        "id": "expenses survive a restart",
+        "requirement": "UR-002",
+        "steps": [
+          {
+            "restart": true
+          },
+          {
+            "as": "visitor",
+            "call": "list_expenses",
+            "expect": "2xx",
+            "check": {
+              "item": "{x1}",
+              "fields": {
+                "amount": 15
+              },
+              "excludes": "{x2}"
             }
           }
         ]
       }
+    ],
+    "controls": [
+      "reverse_lists",
+      "blank_values",
+      "accept_invalid"
     ]
   }
 }

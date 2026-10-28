@@ -108,7 +108,8 @@ def behaviour(repo: Path, spec, rubric, workdir: Path, adapter: dict | None = No
     results = probe.run(workdir, rubric, adapter)
     failures = [f"{r['requirement']} {r['id']}: {r['detail']}" for r in results if r['status'] != 'pass']
     return check('B7', 'The running app does what the URS asks (black-box scenarios)',
-                 sum(r['status'] == 'pass' for r in results), len(results), failures, scenarios=results)
+                 sum(r['status'] == 'pass' for r in results), len(results), failures, scenarios=results,
+                 controls=probe.controls(workdir, rubric, adapter, results))
 
 
 STATIC = [spec_to_tests, spec_to_code, capabilities, anchors, scope_creep]

@@ -5,7 +5,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from evals import loaders, run, spec_checks  # noqa: E402
+from evals import loaders, probe, report, run, spec_checks  # noqa: E402
 
 FIXTURE = ROOT / 'evals' / 'fixtures' / 'scoops-reviews-example'
 RUBRIC = json.loads((ROOT / 'evals' / 'golden' / 'scoops-reviews.json').read_text())
@@ -83,7 +83,9 @@ def test_api_lists_rubrics_and_scores_a_fixture(client):
     assert client.get('/api/evals/last', params={'source': 'fixture', 'name': 'scoops-reviews-example'}).json() == {'report': None}
     body = {'source': 'fixture', 'fixture': 'scoops-reviews-example', 'rubric': 'scoops-reviews.json', 'static_only': True}
     report = client.post('/api/evals/run', json=body).json()['report']
-    assert report['spec']['score'] == 0.961 and report['by_requirement']['NFR-001']['spec'] == '0.00'
+    # A1, A2 and A7 only: the format gates (A3-A6, A8) are reported apart and stay out of the score.
+    assert report['spec']['score'] == 0.943 and report['by_requirement']['NFR-001']['spec'] == '0.00'
+    assert report['spec']['gates']['total'] == 5
     saved = client.get('/api/evals/last', params={'source': 'fixture', 'name': 'scoops-reviews-example'}).json()['report']
     assert saved['spec'] == report['spec']
     assert client.post('/api/evals/run', json={**body, 'rubric': '../pyproject.toml'}).status_code == 404
@@ -123,3 +125,27 @@ def test_a_stryker_sdlc2_impl_spec_becomes_a_buildable_functional_spec_without_l
     assert {'API endpoints', 'Entities', 'Permissions', 'Screens', 'NFR approach'} <= terms
     endpoints = next(s.definition for s in draft.sections if s.term == 'API endpoints')
     assert all(e['path'] in endpoints for e in impl['endpoints'])
+
+
+def test_gates_stay_out_of_the_score_and_behaviour_counts_triple():
+    def c(cid, score):
+        return {'id': cid, 'score': score, 'status': 'pass' if score == 1 else 'fail'}
+    assert report.chunk_score([c('A1', 1), c('A3', 0), c('A6', 0)]) == 1.0
+    assert report.gates([c('A1', 1), c('A3', 0), c('A6', 1)]) == {'passed': 1, 'total': 2, 'failed': ['A3']}
+    assert report.chunk_score([c('B1', 1), c('B7', 0.5), c('B2', 0)]) == 0.625
+
+
+def test_scenario_checks_compare_values_order_and_names():
+    adapter = {'id_field': 'id', 'list_keys': ['items'], 'fields': {'due': 'due_date'}}
+    data = {'items': [{'id': 'a', 'due_date': '2026-11-10T00:00:00Z', 'who': 'Ana'}, {'id': 'b', 'due_date': None}], 'total': 20.0}
+    ok = lambda chk, d=data: probe._check(chk, 200, d, 0, {'x': 'a'}, adapter)  # noqa: E731
+    assert ok({'item': '{x}', 'fields': {'due': '2026-11-10'}, 'order': ['{x}', 'b'], 'count': 2, 'mentions': ['Ana']}) == ''
+    assert ok({'fields': {'total': 20}}) == ''
+    assert 'order' in ok({'order': ['b', '{x}']})
+    assert 'still in' in ok({'not_mentions': ['Ana']})
+    # The controls plant faults that these checks must notice.
+    _, blanked = probe.CONTROLS['blank_values'](200, data, 'id')
+    assert 'expected' in ok({'item': '{x}', 'fields': {'due': '2026-11-10'}}, blanked)
+    _, reversed_ = probe.CONTROLS['reverse_lists'](200, data, 'id')
+    assert 'order' in ok({'order': ['{x}', 'b']}, reversed_)
+    assert probe.CONTROLS['accept_invalid'](422, {}, 'id')[0] == 200

@@ -25,9 +25,23 @@ def scope_hits(terms: dict, texts: list[tuple[str, str]]) -> list[tuple[str, str
     return hits
 
 
+# Gates: format and hygiene the pipeline produces by construction (IDs resolve, items have criteria, the spec cites
+# its IDs). They must pass, but averaging them in only pulled every score toward 1, so they are reported apart.
+GATES = {'A3', 'A4', 'A5', 'A6', 'A8', 'B2', 'B3', 'B5'}
+# What the running app does is the strongest evidence a build meets its URS.
+WEIGHTS = {'B7': 3}
+
+
 def chunk_score(checks: list[dict]) -> float:
-    scored = [c for c in checks if c['status'] != 'skipped']
-    return round(sum(c['score'] for c in scored) / len(scored), 3) if scored else 0.0
+    scored = [c for c in checks if c['status'] != 'skipped' and c['id'] not in GATES]
+    weight = sum(WEIGHTS.get(c['id'], 1) for c in scored)
+    return round(sum(c['score'] * WEIGHTS.get(c['id'], 1) for c in scored) / weight, 3) if weight else 0.0
+
+
+def gates(checks: list[dict]) -> dict:
+    run = [c for c in checks if c['id'] in GATES and c['status'] != 'skipped']
+    return {'passed': sum(c['status'] == 'pass' for c in run), 'total': len(run),
+            'failed': [c['id'] for c in run if c['status'] != 'pass']}
 
 
 def render_markdown(report: dict) -> str:
@@ -37,11 +51,23 @@ def render_markdown(report: dict) -> str:
         chunk = report.get(key)
         if not chunk:
             continue
-        out += [f"## {title} — score {chunk['score']:.2f}", '', '| Check | Result | Score |', '|---|---|---|']
+        g = chunk.get('gates') or gates(chunk['checks'])
+        out += [f"## {title} — score {chunk['score']:.2f}", '',
+                f"Gates (must pass, not in the score): {g['passed']}/{g['total']}" + (f" — failed: {', '.join(g['failed'])}" if g['failed'] else ''),
+                '', '| Check | Result | Score |', '|---|---|---|']
         for c in chunk['checks']:
             result = c['status'] if c['status'] == 'skipped' else f"{c['passed']}/{c['total']}"
-            out.append(f"| {c['id']} {c['name']} | {result} | {c['score']:.2f} |")
+            label = 'gate' if c['id'] in GATES else f"{c['score']:.2f}" + (f" ×{WEIGHTS[c['id']]}" if c['id'] in WEIGHTS else '')
+            out.append(f"| {c['id']} {c['name']} | {result} | {label} |")
         out.append('')
+        for c in chunk['checks']:
+            if c.get('controls'):
+                caught = [x for x in c['controls'] if x['caught']]
+                out.append(f"**Rubric controls: {len(caught)}/{len(c['controls'])} planted faults caught** "
+                           '(checks the rubric, not the build; a fault it misses is one a build could have unnoticed)')
+                out += [f"- {x['control']}: " + (f"caught by {', '.join(x['by'])}" if x['caught'] else
+                        'MISSED' if x['measurable'] else 'not measurable (no scenario passed on this build)') for x in c['controls']]
+                out.append('')
         for c in chunk['checks']:
             if c['failures']:
                 out.append(f"**{c['id']} {c['name']}**")

@@ -19,7 +19,7 @@ import argparse, json, sys
 from pathlib import Path
 
 from . import code_checks, loaders, spec_checks
-from .report import chunk_score, render_markdown
+from .report import chunk_score, gates, render_markdown
 
 
 def by_requirement(rubric, spec_result, code_result) -> dict:
@@ -58,14 +58,14 @@ def evaluate(urs: dict, spec: dict, repo: Path | None, rubric: dict, adapter: di
     unknown = sorted(set(rubric['requirements']) - {r['id'] for r in reqs})
     spec_result = spec_checks.run(reqs, spec, rubric)
     report = {'sample': rubric['sample'], 'inputs': inputs or {}, 'rubric_requirements_not_in_urs': unknown,
-              'spec': {'score': chunk_score(spec_result), 'checks': spec_result},
+              'spec': {'score': chunk_score(spec_result), 'gates': gates(spec_result), 'checks': spec_result},
               # What was scored, so a reader can see the spec next to its score.
               'spec_items': [{k: it.get(k, '') for k in ('id', 'title', 'requirement_ids', 'description', 'acceptance_criteria')}
                              for it in spec.get('items') or []]}
     code_result = None
     if repo:
         code_result = code_checks.run(repo, spec, rubric, adapter, execute=execute)
-        report['code'] = {'score': chunk_score(code_result), 'checks': code_result}
+        report['code'] = {'score': chunk_score(code_result), 'gates': gates(code_result), 'checks': code_result}
     report['by_requirement'] = by_requirement(rubric, spec_result, code_result)
     return report
 

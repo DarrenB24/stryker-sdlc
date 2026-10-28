@@ -71,7 +71,7 @@
     "users": {},
     "scenarios": [
       {
-        "id": "add a recipe and open it",
+        "id": "add a recipe and open it: title, ingredients and preparation time",
         "requirement": "UR-002",
         "steps": [
           {
@@ -97,12 +97,23 @@
             "expect": "2xx",
             "vars": {
               "recipe_id": "{r1}"
+            },
+            "check": {
+              "fields": {
+                "title": "Pancakes",
+                "prep_minutes": 20
+              },
+              "mentions": [
+                "flour",
+                "egg",
+                "milk"
+              ]
             }
           }
         ]
       },
       {
-        "id": "search by ingredient",
+        "id": "search by ingredient finds only the recipes that use it",
         "requirement": "UR-003",
         "steps": [
           {
@@ -131,6 +142,18 @@
             "check": {
               "contains": "{r1}",
               "excludes": "{r2}"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "search_ingredient",
+            "expect": "2xx",
+            "vars": {
+              "ingredient": "cucumber"
+            },
+            "check": {
+              "contains": "{r2}",
+              "excludes": "{r1}"
             }
           }
         ]
@@ -165,14 +188,37 @@
               "recipe_id": "{r1}"
             },
             "check": {
-              "field": "average_rating",
-              "equals": 3
+              "fields": {
+                "average_rating": 3
+              }
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "rate_recipe",
+            "expect": "2xx",
+            "vars": {
+              "recipe_id": "{r1}",
+              "stars": 3
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "get_recipe",
+            "expect": "2xx",
+            "vars": {
+              "recipe_id": "{r1}"
+            },
+            "check": {
+              "fields": {
+                "average_rating": 3
+              }
             }
           }
         ]
       },
       {
-        "id": "ratings and prep times out of range are rejected",
+        "id": "ratings outside 1-5 are rejected with a message and do not change the average",
         "requirement": "NFR-001",
         "steps": [
           {
@@ -187,6 +233,37 @@
               "error_message": true
             }
           },
+          {
+            "as": "visitor",
+            "call": "rate_recipe",
+            "expect": "4xx",
+            "vars": {
+              "recipe_id": "{r1}",
+              "stars": 0
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "get_recipe",
+            "expect": "2xx",
+            "vars": {
+              "recipe_id": "{r1}"
+            },
+            "check": {
+              "fields": {
+                "average_rating": 3
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "preparation times outside 1-1440 are rejected with a message; 1 and 1440 are accepted",
+        "requirement": "NFR-001",
+        "steps": [
           {
             "as": "visitor",
             "call": "create_recipe",
@@ -216,9 +293,60 @@
             "check": {
               "error_message": true
             }
+          },
+          {
+            "as": "visitor",
+            "call": "create_recipe",
+            "expect": "2xx",
+            "vars": {
+              "title": "Toast",
+              "ingredients": [
+                "bread"
+              ],
+              "prep_minutes": 1
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "create_recipe",
+            "expect": "2xx",
+            "vars": {
+              "title": "Brisket",
+              "ingredients": [
+                "beef"
+              ],
+              "prep_minutes": 1440
+            }
+          }
+        ]
+      },
+      {
+        "id": "recipes and ratings survive a restart",
+        "requirement": "UR-002",
+        "steps": [
+          {
+            "restart": true
+          },
+          {
+            "as": "visitor",
+            "call": "get_recipe",
+            "expect": "2xx",
+            "vars": {
+              "recipe_id": "{r1}"
+            },
+            "check": {
+              "fields": {
+                "title": "Pancakes",
+                "average_rating": 3
+              }
+            }
           }
         ]
       }
+    ],
+    "controls": [
+      "blank_values",
+      "accept_invalid"
     ]
   }
 }

@@ -3,14 +3,19 @@
 The rubric says what must happen (scenarios of calls, expected status classes and checks on the response);
 an adapter says how this particular build does it (the route and body of each call, how a session is held,
 who is staff). A call the adapter maps to null is a capability the build lacks, and every step needing it
-fails as "blocked". Scenarios run in order against one server, sharing the IDs they save.
+fails as "blocked". Scenarios run in order against one server, sharing the IDs they save; a {"restart": true}
+step restarts the server on the same data, to check that it persists.
+
+Controls check the rubric rather than the build: the scenarios run again on a fresh server while the client
+plants one fault in every response (lists reversed, values blanked, refusals turned into successes). A rubric
+whose scenarios still pass with a fault planted would not notice a build that really had it.
 """
 from __future__ import annotations
 
 import http.client, json, os, re, socket, subprocess, time, urllib.parse
 from pathlib import Path
 
-BUILTINS = {'text_2001': 'x' * 2001, 'text_201': 'x' * 201}
+BUILTINS = {'text_2001': 'x' * 2001, 'text_201': 'x' * 201, 'text_200': 'x' * 200}
 ID_LIKE = re.compile(r'\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b|\b[0-9a-f]{16,}\b', re.I)
 
 
@@ -24,9 +29,33 @@ class Blocked(Exception):
     pass
 
 
+def _blank(data, idf):
+    if isinstance(data, dict):
+        return {k: (v if k == idf else _blank(v, idf)) for k, v in data.items()}
+    if isinstance(data, list):
+        return [_blank(v, idf) for v in data]
+    return None
+
+
+def _reverse(data):
+    if isinstance(data, dict):
+        return {k: _reverse(v) for k, v in data.items()}
+    if isinstance(data, list):
+        return [_reverse(v) for v in reversed(data)]
+    return data
+
+
+# The fault each control plants in every response: (status, data, id field) -> (status, data).
+CONTROLS = {
+    'reverse_lists': lambda status, data, idf: (status, _reverse(data)),
+    'blank_values': lambda status, data, idf: (status, _blank(data, idf)),
+    'accept_invalid': lambda status, data, idf: (200 if 400 <= status < 500 else status, data),
+}
+
+
 class Client:
-    def __init__(self, port: int, adapter: dict):
-        self.port, self.adapter = port, adapter
+    def __init__(self, port: int, adapter: dict, tamper=None):
+        self.port, self.adapter, self.tamper = port, adapter, tamper
 
     def request(self, method: str, path: str, body=None, token: str | None = None):
         conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=10)
@@ -47,6 +76,9 @@ class Client:
             data = json.loads(raw) if raw else None
         except ValueError:
             data = raw
+        if self.tamper:
+            status, data = self.tamper(resp.status, data, self.adapter.get('id_field', 'id'))
+            return status, data, ms, cookie
         return resp.status, data, ms, cookie
 
 
@@ -96,9 +128,19 @@ def _as_list(data, adapter):
     return []
 
 
+def _same(got, want) -> bool:
+    """Equal, numbers within rounding, or a date the build stores with a time appended."""
+    if isinstance(got, (int, float)) and isinstance(want, (int, float)) and not isinstance(got, bool):
+        return abs(got - want) < 1e-6
+    if isinstance(got, str) and isinstance(want, str) and re.fullmatch(r'\d{4}-\d{2}-\d{2}', want):
+        return got[:10] == want
+    return got == want
+
+
 def _check(chk: dict, status, data, ms, env, adapter) -> str:
     """'' when the response satisfies chk, else why not."""
     idf = adapter.get('id_field', 'id')
+    rename = adapter.get('fields', {})  # the build's names for the rubric's fields
     rows = _as_list(data, adapter)
     ids = [r.get(idf) for r in rows if isinstance(r, dict)]
     for key in ('contains', 'excludes', 'first', 'item'):
@@ -112,12 +154,33 @@ def _check(chk: dict, status, data, ms, env, adapter) -> str:
                 return f'expected {want} first, got {ids[:1]}'
             if key == 'item':
                 row = next((r for r in rows if r.get(idf) == want), None)
-                lacking = [f for f in chk.get('has_fields', []) if row is None or f not in row]
+                lacking = [f for f in chk.get('has_fields', []) if row is None or rename.get(f, f) not in row]
                 if lacking:
                     return f'item {want} lacks {lacking}'
+    if 'fields' in chk:
+        # Values the response must carry: on the 'item' row when one is named, else on the object returned.
+        target = next((r for r in rows if r.get(idf) == _sub(chk['item'], env)), None) if 'item' in chk else data
+        for f, want in _sub(chk['fields'], env).items():
+            got = _find(target, rename.get(f, f))
+            if not _same(got, want):
+                return f'{rename.get(f, f)} is {got!r}, expected {want!r}'
+    if 'order' in chk:
+        want = [_sub(x, env) for x in chk['order']]
+        seen = [i for i in ids if i in want]
+        if seen != want:
+            return f'expected {len(want)} items in the order {want}, got {seen}'
+    if 'count' in chk and len(rows) != chk['count']:
+        return f"expected {chk['count']} items, got {len(rows)}"
+    text = json.dumps(data) if not isinstance(data, str) else data
+    for word in [_sub(w, env) for w in chk.get('mentions', [])]:
+        if str(word) not in text:
+            return f'{word!r} missing from the response'
+    for word in [_sub(w, env) for w in chk.get('not_mentions', [])]:
+        if str(word) in text:
+            return f'{word!r} still in the response'
     if 'field' in chk:
         name = adapter.get('fields', {}).get(chk['field'], chk['field'])  # the build's name for the rubric's field
-        if _find(data, name) != chk['equals']:
+        if not _same(_find(data, name), chk['equals']):
             return f"{name} is {_find(data, name)!r}, expected {chk['equals']!r}"
     if chk.get('error_message'):
         err = _find(data, 'error') or _find(data, 'message')
@@ -169,29 +232,57 @@ def _sessions(client, adapter, users) -> dict:
     return tokens
 
 
-def run(workdir: Path, rubric: dict, adapter: dict) -> list[dict]:
-    port = _free_port()
-    start = adapter['start']
+class _App:
+    """The build's server on a free port, its data under data_dir; restart() brings it back on the same data."""
+
+    def __init__(self, workdir: Path, adapter: dict, data_dir: Path, tamper=None):
+        self.workdir, self.adapter, self.data_dir = workdir, adapter, data_dir
+        self.port, self.proc = _free_port(), None
+        self.client = Client(self.port, adapter, tamper)
+
+    def start(self) -> str:
+        """'' once the app answers, else why it did not start."""
+        start = self.adapter['start']
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        env = {**os.environ, **{k: v.format(port=self.port, tmp=self.data_dir) for k, v in start.get('env', {}).items()}}
+        self.proc = subprocess.Popen(start['cmd'], cwd=self.workdir, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        method, path = start.get('ready', 'GET /').split(' ', 1)
+        for _ in range(100):
+            try:
+                self.client.request(method, path)
+                return ''
+            except OSError:
+                if self.proc.poll() is not None:
+                    return 'app did not start: ' + self.proc.stderr.read().decode(errors='replace')[-500:]
+                time.sleep(0.1)
+        return 'app did not answer within 10 s'
+
+    def stop(self):
+        if self.proc:
+            self.proc.terminate()
+            try:
+                self.proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+
+    def restart(self) -> str:
+        self.stop()
+        return self.start()
+
+
+def run(workdir: Path, rubric: dict, adapter: dict, tamper=None, data_dir: Path | None = None) -> list[dict]:
     # Files the build reads at startup (a staff allowlist, a config), written into the temp copy.
     for rel, content in adapter.get('files', {}).items():
         target = workdir / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content if isinstance(content, str) else json.dumps(content))
-    env = {**os.environ, **{k: v.format(port=port, tmp=workdir.parent) for k, v in start.get('env', {}).items()}}
-    proc = subprocess.Popen(start['cmd'], cwd=workdir, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-    client = Client(port, adapter)
+    app = _App(workdir, adapter, data_dir or workdir.parent, tamper)
     try:
-        method, path = start.get('ready', 'GET /').split(' ', 1)
-        for _ in range(100):
-            try:
-                client.request(method, path)
-                break
-            except OSError:
-                if proc.poll() is not None:
-                    err = proc.stderr.read().decode(errors='replace')[-500:]
-                    return [{'id': s['id'], 'requirement': s['requirement'], 'status': 'fail',
-                             'detail': f'app did not start: {err}'} for s in rubric['probe']['scenarios']]
-                time.sleep(0.1)
+        err = app.start()
+        if err:
+            return [{'id': s['id'], 'requirement': s['requirement'], 'status': 'fail', 'detail': err}
+                    for s in rubric['probe']['scenarios']]
+        client = app.client
         users = {**rubric['probe'].get('users', {}), **({'staff': adapter['staff']} if adapter.get('staff') else {})}
         tokens = _sessions(client, adapter, users)
         # Reference data the scenarios assume exists (for example a fixed tag vocabulary), created as the build requires.
@@ -201,18 +292,32 @@ def run(workdir: Path, rubric: dict, adapter: dict) -> list[dict]:
         state = {**BUILTINS, **users}
         results = []
         for sc in rubric['probe']['scenarios']:
-            results.append({'id': sc['id'], 'requirement': sc['requirement'], **_scenario(client, adapter, sc, state, users, tokens)})
+            results.append({'id': sc['id'], 'requirement': sc['requirement'], **_scenario(app, adapter, sc, state, users, tokens)})
         return results
     finally:
-        proc.terminate()
-        try:
-            proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            proc.kill()
+        app.stop()
 
 
-def _scenario(client, adapter, sc, state, users, tokens) -> dict:
+def controls(workdir: Path, rubric: dict, adapter: dict, baseline: list[dict]) -> list[dict]:
+    """Run the scenarios once per planted fault, each on fresh data. A control is caught when a scenario that
+    passed on the real build fails with the fault planted; with no passing scenario there is nothing to tell."""
+    passed = {r['id'] for r in baseline if r['status'] == 'pass'}
+    out = []
+    for name in rubric['probe'].get('controls', list(CONTROLS)):
+        results = run(workdir, rubric, adapter, CONTROLS[name], workdir.parent / f'control-{name}')
+        caught = sorted(r['id'] for r in results if r['id'] in passed and r['status'] != 'pass')
+        out.append({'control': name, 'caught': bool(caught), 'by': caught, 'measurable': bool(passed)})
+    return out
+
+
+def _scenario(app, adapter, sc, state, users, tokens) -> dict:
+    client = app.client
     for n, step in enumerate(sc['steps'], 1):
+        if step.get('restart'):
+            err = app.restart()
+            if err:
+                return {'status': 'fail', 'detail': f'step {n} (restart): {err}'}
+            continue
         vars_ = dict(step.get('vars', {}))
         if 'user' in vars_:
             vars_ = {**users[vars_.pop('user')], **vars_}
@@ -225,7 +330,7 @@ def _scenario(client, adapter, sc, state, users, tokens) -> dict:
             # Generated IDs and tokens would make the report differ run to run.
             snippet = ID_LIKE.sub('<id>', json.dumps(data))[:160] if data is not None else ''
             return {'status': 'fail', 'detail': f"step {n} ({step['as']} {step['call']}): got {status}, expected {step['expect']} {snippet}"}
-        why = _check(step.get('check', {}), status, data, ms, state, adapter)
+        why = _check(step.get('check', {}), status, data, ms, env, adapter)
         if why:
             return {'status': 'fail', 'detail': f"step {n} ({step['as']} {step['call']}): {why}"}
         for var, key in step.get('save', {}).items():

@@ -6,8 +6,8 @@ import type {AgentProps} from './agents';
 // Deterministic scoring of a pipeline output against a URS rubric (evals/, backend/workspace/evals_api.py).
 // Chunk A scores the URS -> implementation spec; chunk B scores the spec -> built code. Rubrics and adapters are
 // the JSON files under evals/golden and evals/adapters; evals/AUTHORING.md explains how to add one.
-type Check={id:string;name:string;score:number;passed:number;total:number;status:'pass'|'fail'|'skipped';failures:string[];scenarios?:{id:string;requirement:string;status:string;detail:string}[]};
-type Chunk={score:number;checks:Check[]};
+type Check={id:string;name:string;score:number;passed:number;total:number;status:'pass'|'fail'|'skipped';failures:string[];scenarios?:{id:string;requirement:string;status:string;detail:string}[];controls?:{control:string;caught:boolean;by:string[];measurable:boolean}[]};
+type Chunk={score:number;checks:Check[];gates?:{passed:number;total:number;failed:string[]}};
 type SpecItem={id:string;title:string;requirement_ids:string[];description:string;acceptance_criteria:string};
 type Report={sample:string;inputs:{spec:string;repo:string};spec:Chunk;spec_items?:SpecItem[];code?:Chunk;by_requirement:{[id:string]:{spec?:string;static?:string;behaviour?:string}};rubric_requirements_not_in_urs:string[];settings?:{rubric:string;adapter:string;static_only:boolean}};
 type Options={rubrics:{file:string;sample:string;description:string;requirements:string[]}[];adapters:{file:string;description:string}[];fixtures:string[];stages:string[];repo:boolean};
@@ -16,17 +16,23 @@ type Source='project'|'fixture';
 const tone=(score:number)=>score>=0.9?'green':score>=0.7?'amber':'red';
 const pct=(score:number)=>Math.round(score*100)+'%';
 
+// Gates are reported apart from the score; keep in step with GATES in evals/report.py.
+const GATES=new Set(['A3','A4','A5','A6','A8','B2','B3','B5']);
+const isGate=(c:Check)=>GATES.has(c.id);
+
 function ChunkPanel({title,intro,chunk}:{title:string;intro:string;chunk?:Chunk}){
  if(!chunk)return <section className="panel"><h2>{title}</h2><p className="muted">No build to score: the project has no Code Factory repo yet.</p></section>;
  return <section className="panel eval-chunk">
   <div className="section-intro"><div><h2>{title}</h2><p className="muted">{intro}</p></div><span className={'eval-score '+tone(chunk.score)}>{pct(chunk.score)}</span></div>
+  {chunk.gates&&<p className="muted">Gates (must pass, not in the score): {chunk.gates.passed}/{chunk.gates.total}{chunk.gates.failed.length?' · failed: '+chunk.gates.failed.join(', '):''}</p>}
   {chunk.checks.map(c=><details key={c.id} className="eval-check" open={c.status==='fail'&&c.failures.length<=6}>
-   <summary><span className="req-id">{c.id}</span><span className="eval-check-name">{c.name}</span>
+   <summary><span className="req-id">{c.id}</span><span className="eval-check-name">{c.name}</span>{chunk.gates&&isGate(c)&&<span className="badge">Gate</span>}
     {c.status==='skipped'?<span className="badge">Skipped</span>:<span className={'badge '+tone(c.score)}>{c.passed}/{c.total}</span>}</summary>
    {c.scenarios?<ul className="eval-scenarios">{c.scenarios.map(s=><li key={s.id} className={s.status}>
      {s.status==='pass'?<Check size={13}/>:s.status==='blocked'?<Ban size={13}/>:<X size={13}/>}<span className="req-id">{s.requirement}</span>{s.id}{s.detail&&<small>{s.detail}</small>}</li>)}</ul>
    :c.failures.length?<ul className="eval-failures">{c.failures.map(f=><li key={f}>{f}</li>)}</ul>
    :<p className="muted">{c.status==='skipped'?'Not run: choose an adapter and leave "Static checks only" off to run it.':'Nothing missing.'}</p>}
+   {c.controls&&<p className="muted">Rubric controls: {c.controls.filter(x=>x.caught).length}/{c.controls.length} planted faults caught{c.controls.some(x=>!x.caught)?' · missed: '+c.controls.filter(x=>!x.caught).map(x=>x.control+(x.measurable?'':' (not measurable)')).join(', '):''}. A fault the rubric misses is one a build could have unnoticed.</p>}
   </details>)}
  </section>;
 }

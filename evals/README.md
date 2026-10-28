@@ -48,6 +48,19 @@ The report goes to `evals/out/<sample>/report.{json,md}`.
 | B6 | No out-of-scope terms in the source |
 | B7 | Black-box: start the app and run the rubric's scenarios over HTTP (sign-up, wrong password refused, one review per flavor, out-of-range rating rejected with a message, another member can't edit, staff hides a review and visitors stop seeing it, …) |
 
+## Scores, gates and controls
+
+A chunk's score is the mean of its scored checks: A1, A2 and A7 for the spec; B1, B4, B6 and B7 for the code, with
+B7 counted three times, since what the running app does is the strongest evidence. A3–A6, A8, B2, B3 and B5 are
+**gates**: format and hygiene the pipeline produces by construction. They must pass and are reported as
+"Gates n/m", but they stay out of the score, because averaging them in pulled every score toward 1.
+
+B7 also runs **controls**, which check the rubric rather than the build: the scenarios run again on fresh data while
+the probe plants one fault in every response (`reverse_lists`, `blank_values`, `accept_invalid`). A control is
+caught when a scenario that passed on the real build fails. A missed control is a fault a build could have without
+the rubric noticing, so the report flags it. A rubric lists the controls that apply to its URS under
+`probe.controls` (ordering only matters when the URS asks for one).
+
 ## Rubric and adapter
 
 - `golden/<sample>.json` is written once per URS: facets per requirement, out-of-scope terms, required routes and

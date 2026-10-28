@@ -11,3 +11,20 @@ Each URS here was run through the guided flow on Claude (`simran/guided-rework`)
 | roomly | 0.98 | not built | – | – | Stopped before its turn in the queue. |
 
 The builds ran one at a time after the concurrency fix: about 25 minutes per app.
+
+## Re-scored with the tightened rubrics (Oct 28)
+
+The first rubrics passed a taskboard copy with planted bugs (due dates dropped, list reversed) at 0.98: the
+scenarios only checked status codes and IDs, and the format checks were averaged into the score. Now scenarios read
+back values, test both sides of each bound, restart the app, and run planted-fault controls; format checks are gates.
+
+| Sample | Chunk A | Chunk B | B7 scenarios | Controls caught |
+|---|---|---|---|---|
+| taskboard | 1.00 | 1.00 | 6/6 | 2/2 |
+| taskboard, bugs planted | 1.00 | 0.89 | 5/6 (due date dropped) | 2/2 |
+| gather | 0.97 | 1.00 | 6/6 | 2/2 |
+| recipe-box | 1.00 | 0.56 | 2/6 (no detail or rating routes); gates 0/3 | 2/2 |
+
+Taskboard and gather pass the stricter scenarios, and the controls show the scenarios would have noticed the faults.
+Chunk A's facets are still keyword regexes, so a spec can pass A2 by naming an obligation without stating it
+correctly.
