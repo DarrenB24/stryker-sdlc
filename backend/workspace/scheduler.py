@@ -57,8 +57,16 @@ def promote(conn):
     return conn.execute('''UPDATE jobs SET status='queued',progress='Queued',updated_at=? WHERE status='blocked' AND NOT EXISTS(
         SELECT 1 FROM json_each(jobs.depends_on) d LEFT JOIN jobs u ON u.id=d.value WHERE u.id IS NULL OR u.status!='completed')''',(db.now(),)).rowcount
 
-def expire_leases(conn,stamp):
-    rows=conn.execute("SELECT id,kind,input FROM jobs WHERE status='running' AND lease_expires_at!='' AND lease_expires_at<?",(stamp,)).fetchall()
+def _process(worker_id):
+    """The worker process of a 'host:pid:thread' worker id (an id of another shape stands for itself)."""
+    return worker_id.rsplit(':',1)[0] if worker_id.count(':')>=2 else worker_id
+
+def expire_leases(conn,stamp,claimer=''):
+    """Interrupt running tasks whose lease ran out. The claimer's own process is alive (it is claiming), so its
+    leases are left for its heartbeat to renew: after the machine sleeps longer than a lease, a claim can run
+    before the heartbeat does, and would otherwise interrupt the task its own process is still running."""
+    rows=conn.execute("SELECT id,kind,input,worker_id FROM jobs WHERE status='running' AND lease_expires_at!='' AND lease_expires_at<?",(stamp,)).fetchall()
+    rows=[r for r in rows if not claimer or _process(r['worker_id'])!=_process(claimer)]
     for r in rows:
         conn.execute("UPDATE jobs SET status='interrupted',progress='Worker stopped responding',error=?,lease_expires_at='',finished_at=?,updated_at=? WHERE id=?",('The task lease expired before it completed. Review and retry explicitly; the earlier request may have incurred API usage.',stamp,stamp,r['id']))
         message_id=db.decode(r['input']).get('message_id') if r['kind'].startswith('chat') else ''
@@ -70,7 +78,7 @@ def claim(worker_id,on_claim=None):
     with db.connect() as c:
         c.execute('BEGIN IMMEDIATE')
         stamp=db.now()
-        expire_leases(c,stamp);promote(c)
+        expire_leases(c,stamp,worker_id);promote(c)
         candidates=ready_candidates(c,stamp)
         if not candidates:return None
         chosen=candidates[0]

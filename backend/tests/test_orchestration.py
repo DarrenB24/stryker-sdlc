@@ -124,6 +124,16 @@ def test_scheduler_dependencies_concurrency_priority_and_leases(client,project,m
         assert c.execute('SELECT status FROM jobs WHERE id=?',(stuck,)).fetchone()[0]=='interrupted'
         assert not scheduler.owns(c,claimed)
 
+def test_a_claim_never_expires_a_lease_its_own_process_holds(client,project):
+    # The machine slept past the lease: a sibling thread's claim runs before the heartbeat renews it.
+    with db.connect() as c:job=db.enqueue(c,project['id'],'noop',{},concurrency_key='slow')
+    assert scheduler.claim('host:1:0')['id']==job
+    with db.connect() as c:c.execute("UPDATE jobs SET lease_expires_at='2000-01-01' WHERE id=?",(job,))
+    scheduler.claim('host:1:1')
+    with db.connect() as c:assert c.execute('SELECT status FROM jobs WHERE id=?',(job,)).fetchone()[0]=='running'
+    scheduler.claim('host:2:0')  # another process: the lease is a dead worker's
+    with db.connect() as c:assert c.execute('SELECT status FROM jobs WHERE id=?',(job,)).fetchone()[0]=='interrupted'
+
 def test_rate_limit_defers_without_repeating_paid_work(client,project):
     prefix=f'/api/projects/{project["id"]}'
     queued=client.post(prefix+'/chat',json={'target':'ask','message':'What is missing?'}).json()
