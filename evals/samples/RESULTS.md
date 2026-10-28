@@ -28,3 +28,20 @@ back values, test both sides of each bound, restart the app, and run planted-fau
 Taskboard and gather pass the stricter scenarios, and the controls show the scenarios would have noticed the faults.
 Chunk A's facets are still keyword regexes, so a spec can pass A2 by naming an obligation without stating it
 correctly.
+
+## Tightened facets (chunk A, Oct 28)
+
+Facets now have to state the rule in one sentence, mostly in the acceptance criteria (a bound together with the
+refusal, a filter together with "only"), and rubrics can list contradictions. Spec controls strip numbers, reduce
+items to keywords and drop criteria; every rubric catches all three on every spec.
+
+| Sample | A2 facets | Spec score |
+|---|---|---|
+| taskboard | 12/12 | 1.00 |
+| gather | 10/10 | 1.00 |
+| ledger | 14/14 | 1.00 |
+| recipe-box | 9/9 | 1.00 |
+| roomly | 12/12 | 1.00 |
+
+The functional specs these runs wrote state every rule in testable criteria, so they still pass. The difference shows
+on a weaker spec: the taskboard spec cut down to its item titles scored 9/12 on the old facets and 2/12 on the new.

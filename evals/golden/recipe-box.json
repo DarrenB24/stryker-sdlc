@@ -4,32 +4,86 @@
   "requirements": {
     "UR-001": {
       "facets": {
-        "add recipe": "\\b(add|create)",
-        "ingredients": "ingredient",
-        "prep time minutes": "(prep|preparation)[^.]{0,30}(time|minutes)"
+        "recipe has title, ingredients and preparation time": {
+          "all": [
+            "\\btitle",
+            "ingredient",
+            "prep|preparation"
+          ]
+        }
       }
     },
     "UR-002": {
       "facets": {
-        "recipe detail": "detail|open|view",
-        "average rating": "average"
+        "the recipe view shows ingredients, preparation time and average rating": {
+          "all": [
+            "ingredient",
+            "prep|preparation",
+            "average"
+          ]
+        }
       }
     },
     "UR-003": {
       "facets": {
-        "search by ingredient": "search[^.]{0,60}ingredient|ingredient[^.]{0,60}search"
+        "search returns recipes with the ingredient": {
+          "all": [
+            "search|match",
+            "ingredient"
+          ],
+          "in": "criteria"
+        },
+        "recipes without it are left out": {
+          "all": [
+            "search|match|ingredient",
+            "\\bnot\\b|\\bno\\b|exclud|\\bonly\\b|doesn't|does not"
+          ],
+          "in": "criteria"
+        }
       }
     },
     "UR-004": {
       "facets": {
-        "1-5 stars": "\\b1\\s*(-|–|to)\\s*5\\b",
-        "average updates": "average"
+        "ratings are 1 to 5 stars": {
+          "all": [
+            "1\\s*[–-]\\s*5|1 (to|and) 5|one to five",
+            "star|rat"
+          ]
+        },
+        "the average updates, with a worked example": {
+          "all": [
+            "average",
+            "\\d"
+          ],
+          "in": "criteria"
+        }
       }
     },
     "NFR-001": {
       "facets": {
-        "1440 minute limit": "\\b1440\\b|\\b1,440\\b|24 hours",
-        "error message": "\\berror"
+        "preparation time outside 1-1440 rejected": {
+          "all": [
+            "1,?440|1,?441|\\b0\\b",
+            "prep|preparation|minutes",
+            "reject|refus|error|\\b4\\d\\d\\b|not (created|accepted|allowed|saved|recorded)"
+          ],
+          "in": "criteria"
+        },
+        "rating outside 1-5 rejected": {
+          "all": [
+            "\\b(0|6)\\b|outside|below 1|above 5",
+            "rat|star",
+            "reject|refus|error|\\b4\\d\\d\\b|not (created|accepted|allowed|saved|recorded)"
+          ],
+          "in": "criteria"
+        }
+      },
+      "contradicts": {
+        "a rating scale other than 1-5": {
+          "all": [
+            "\\b(1\\s*[–-]\\s*10|0\\s*[–-]\\s*5|1 to 10)\\b[^.]{0,20}(star|rat)"
+          ]
+        }
       }
     }
   },
@@ -39,7 +93,12 @@
     "nutrition": "\\b(nutrition|calorie)s?\\b"
   },
   "spec": {
-    "shotgun_fraction": 0.75
+    "shotgun_fraction": 0.75,
+    "controls": [
+      "strip_numbers",
+      "keywords_only",
+      "drop_criteria"
+    ]
   },
   "code": {
     "capabilities": {

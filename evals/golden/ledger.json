@@ -4,39 +4,125 @@
   "requirements": {
     "UR-001": {
       "facets": {
-        "record expense": "\\b(record|create|add)",
-        "amount": "\\bamount\\b",
-        "four categories": "food[^.]{0,40}travel[^.]{0,40}supplies",
-        "date": "\\bdate\\b"
+        "the four categories are named": {
+          "all": [
+            "\\bfood",
+            "travel",
+            "supplies",
+            "\\bother"
+          ]
+        },
+        "expense has amount, category, date and note": {
+          "all": [
+            "amount",
+            "categor",
+            "\\bdate",
+            "\\bnote"
+          ]
+        },
+        "note is optional": {
+          "all": [
+            "(optional|without|no|empty|blank)[^.]{0,30}note|note[^.]{0,30}(optional|blank|empty|null)"
+          ]
+        }
       }
     },
     "UR-002": {
       "facets": {
-        "newest first": "newest|most recent|descending",
-        "total": "\\btotal\\b"
+        "listed newest first": {
+          "all": [
+            "newest|most recent|descending|latest",
+            "first|order|sort"
+          ]
+        },
+        "total of the listed expenses with a worked example": {
+          "all": [
+            "total",
+            "\\d"
+          ],
+          "in": "criteria"
+        }
       }
     },
     "UR-003": {
       "facets": {
-        "filter by category": "filter[^.]{0,60}categor|categor[^.]{0,60}filter"
+        "filter by category": {
+          "all": [
+            "filter|only",
+            "categor"
+          ],
+          "in": "criteria"
+        },
+        "total follows the filter": {
+          "all": [
+            "total",
+            "filter|only|selected|that categor"
+          ],
+          "in": "criteria"
+        }
       }
     },
     "UR-004": {
       "facets": {
-        "edit expense": "\\b(edit|update)",
-        "delete expense": "\\b(delet|remov)"
+        "edit changes the expense": {
+          "all": [
+            "edit|updat|chang",
+            "amount|categor|note|date"
+          ],
+          "in": "criteria"
+        },
+        "delete removes it from the list and total": {
+          "all": [
+            "delet|remov",
+            "no longer|removed|not (appear|shown|listed)|total"
+          ],
+          "in": "criteria"
+        }
       }
     },
     "NFR-001": {
       "facets": {
-        "positive amount": "(greater than|more than|above|>)\\s*0|positive",
-        "10,000 limit": "\\b10,?000\\b",
-        "error message": "\\berror"
+        "amounts of 0 or less rejected": {
+          "all": [
+            "\\b0\\b|zero|negative|less than or equal|<= ?0|≤ ?0",
+            "reject|refus|error|\\b4\\d\\d\\b|not (created|accepted|allowed|saved|recorded)"
+          ],
+          "in": "criteria"
+        },
+        "amounts over 10,000 rejected": {
+          "all": [
+            "10,?000(\\.01)?|10 000",
+            "more than|over|above|exceed|greater|>|\\.01",
+            "reject|refus|error|\\b4\\d\\d\\b|not (created|accepted|allowed|saved|recorded)"
+          ],
+          "in": "criteria"
+        },
+        "rejection carries a clear message": {
+          "all": [
+            "reject|refus|error|\\b4\\d\\d\\b|not (created|accepted|allowed|saved|recorded)",
+            "message|\\{?error\\}?"
+          ],
+          "in": "criteria"
+        }
+      },
+      "contradicts": {
+        "an amount limit other than 10,000": {
+          "all": [
+            "(maximum|max|limit|at most|up to|more than|above|over)[^.]{0,20}\\b(1,?000|5,?000|100,?000|50,?000)\\b"
+          ]
+        }
       }
     },
     "NFR-002": {
       "facets": {
-        "other categories rejected": "reject|refus|invalid|400"
+        "any other category rejected": {
+          "all": [
+            "categor",
+            "(other|unknown|invalid|not one of|outside)",
+            "reject|refus|error|\\b4\\d\\d\\b|not (created|accepted|allowed|saved|recorded)"
+          ],
+          "in": "criteria"
+        }
       }
     }
   },
@@ -46,7 +132,12 @@
     "currencies": "\\bcurrenc(y|ies)\\b"
   },
   "spec": {
-    "shotgun_fraction": 0.75
+    "shotgun_fraction": 0.75,
+    "controls": [
+      "strip_numbers",
+      "keywords_only",
+      "drop_criteria"
+    ]
   },
   "code": {
     "capabilities": {

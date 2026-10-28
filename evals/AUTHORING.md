@@ -41,6 +41,35 @@ description, acceptance criteria, expected result and rationale of the spec item
   "sort by popularity":       "popular"}}
 ```
 
+A plain regex passes when the words appear anywhere in those items, which a spec can do without stating the rule
+("title", "200" and "error" in three different sentences). Prefer the stricter form, which every sample rubric uses:
+
+```json
+"NFR-001": {
+  "facets": {
+    "title over 200 characters rejected": {"all": ["(longer|more) than 200|\\b201\\b", "reject|refus|error|\\b4\\d\\d\\b"], "in": "criteria"},
+    "due date is optional": {"all": ["(no|without|optional)[^.]{0,40}due date"]}},
+  "contradicts": {
+    "a title limit other than 200": "(maximum|limit|more than)[^.]{0,20}\\b(100|255|500)\\b characters"}}
+```
+
+- `all`: every regex must match **in one sentence** (or one criterion line) of an item, so the rule is stated
+  together, not its words scattered.
+- `"in": "criteria"`: match only the acceptance criteria and expected result, where a statement is testable. Use it
+  for refusals, bounds and anything a test should check; leave it off for what a description legitimately carries
+  (which fields an entity has).
+- `contradicts`: rules the URS rules out (a different limit, the opposite behaviour). One appearing in an item that
+  traces to the requirement is a failed facet. Keep these narrow; a contradiction that matches an honest sentence
+  costs a point the spec didn't lose.
+- Ask for a **worked example** where the URS computes something (`total` with a digit, `remaining` with a digit): a
+  criterion with numbers in it is one a test can be written from.
+
+**Spec controls** (`spec.controls`, default all three) check the facets the way probe controls check scenarios.
+Each rewrites every spec item and the report says whether some facet that held now fails: `strip_numbers` (digits
+become `N`; your bounds must notice), `keywords_only` (each item becomes its words, one per line, as if it named
+every obligation and stated none) and `drop_criteria` (acceptance criteria removed). A missed control means the
+facets would pass a spec with that fault.
+
 How to choose facets:
 
 - **One facet per noun or verb in the requirement that a build could get wrong or leave out.** "search, filter by

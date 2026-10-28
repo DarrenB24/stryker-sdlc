@@ -149,3 +149,19 @@ def test_scenario_checks_compare_values_order_and_names():
     _, reversed_ = probe.CONTROLS['reverse_lists'](200, data, 'id')
     assert 'order' in ok({'order': ['{x}', 'b']}, reversed_)
     assert probe.CONTROLS['accept_invalid'](422, {}, 'id')[0] == 200
+
+
+def test_a_facet_must_be_stated_in_one_sentence_of_the_criteria():
+    rubric = {'requirements': {'NFR-001': {
+        'facets': {'over 200 rejected': {'all': [r'(longer|more) than 200', r'reject'], 'in': 'criteria'}},
+        'contradicts': {'another limit': r'more than 100 characters'}}}}
+    def a2(**item):
+        return spec_checks.facet_coverage([], {'items': [{'id': 'FR-1', 'requirement_ids': ['NFR-001'], **item}]}, rubric)
+    stated = a2(acceptance_criteria='Given a title longer than 200 characters, then it is rejected with 400.')
+    assert stated['passed'] == stated['total'] == 2
+    assert [c['caught'] for c in stated['controls']] == [True, True, True]  # strip_numbers, keywords_only, drop_criteria
+    # The same words, scattered over sentences or only in the description, do not state the rule.
+    assert a2(acceptance_criteria='Titles are limited to 200. Longer than that? Rejected.')['passed'] == 1
+    assert a2(description='A title longer than 200 characters is rejected.')['passed'] == 1
+    contradicted = a2(acceptance_criteria='A title longer than 200 characters is rejected. More than 100 characters warns.')
+    assert contradicted['failures'] == ['NFR-001: the spec states "another limit", which the URS rules out']

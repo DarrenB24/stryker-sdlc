@@ -6,7 +6,7 @@ gets the same score.
 """
 from __future__ import annotations
 
-import re
+import copy, re
 
 from .report import check, item_text, scope_hits
 
@@ -27,27 +27,77 @@ def trace_coverage(reqs, spec, rubric):
                  [f'{m} is not cited by any spec item' for m in missing])
 
 
+CRITERIA = ('acceptance_criteria', 'expected_result')
+
+
+def _sentences(text: str) -> list[str]:
+    """Sentences and criterion lines; a decimal point ("12.50") does not end a sentence."""
+    return [s for s in re.split(r'(?<=[.!?;])\s+|\n+', text) if s.strip()]
+
+
+def _states(facet, item: dict) -> bool:
+    """A facet is a regex matched anywhere in the item, or {"all": [regexes], "in": "criteria"}: every regex must
+    match in one sentence (so the rule is stated, not its words scattered about), and with "in": "criteria" in the
+    acceptance criteria, where a statement is testable."""
+    if isinstance(facet, str):
+        return bool(re.search(facet, item_text(item), re.I))
+    text = ' '.join(str(item.get(f) or '') for f in CRITERIA) if facet.get('in') == 'criteria' else item_text(item)
+    return any(all(re.search(p, s, re.I) for p in facet['all']) for s in _sentences(text))
+
+
+def _facet_hits(spec, rubric) -> dict:
+    """{(requirement, facet name): stated} over the items that cite each requirement. A contradiction (the spec
+    states a rule the URS rules out) is a failed facet when it appears."""
+    items = {}
+    for it in _items(spec):
+        for r in it.get('requirement_ids') or []:
+            items.setdefault(r, []).append(it)
+    hits = {}
+    for rid, spec_r in rubric['requirements'].items():
+        mine = items.get(rid, [])
+        for name, facet in spec_r['facets'].items():
+            hits[(rid, name)] = any(_states(facet, it) for it in mine)
+        for name, facet in spec_r.get('contradicts', {}).items():
+            hits[(rid, 'contradicts: ' + name)] = not any(_states(facet, it) for it in mine)
+    return hits
+
+
+# Planted faults for chunk A: each rewrites every spec item, and facets that held must now fail somewhere.
+def _strip_numbers(it):
+    return {k: re.sub(r'\d', 'N', v) if isinstance(v, str) else v for k, v in it.items()}
+
+
+def _keywords_only(it):
+    """The item's words, one per line, as if it named every obligation and stated none."""
+    return {k: '\n'.join(sorted(set(re.findall(r'[\w-]+', v)))) if isinstance(v, str) and k not in ('id',) else v
+            for k, v in it.items()}
+
+
+def _drop_criteria(it):
+    return {k: '' if k in CRITERIA else v for k, v in it.items()}
+
+
+SPEC_CONTROLS = {'strip_numbers': _strip_numbers, 'keywords_only': _keywords_only, 'drop_criteria': _drop_criteria}
+
+
 def facet_coverage(reqs, spec, rubric):
     """Each requirement's rubric facets are stated in the items that cite it. A trace alone can be a bare ID on
     an unrelated item; this asks whether what the URS demands is actually written down where it is traced."""
-    texts = {}
-    for it in _items(spec):
-        for r in it.get('requirement_ids') or []:
-            texts.setdefault(r, []).append(item_text(it))
-    passed, total, failures, per_req = 0, 0, [], {}
-    for rid, spec_r in rubric['requirements'].items():
-        body = '\n'.join(texts.get(rid, []))
-        hit = 0
-        for facet, pattern in spec_r['facets'].items():
-            total += 1
-            if re.search(pattern, body, re.I):
-                hit += 1
-            else:
-                failures.append(f'{rid}: "{facet}" is not stated in any item tracing to it')
-        passed += hit
-        per_req[rid] = round(hit / len(spec_r['facets']), 3)
-    return check('A2', "The URS's obligations are written into the items that trace to them", passed, total, failures,
-                 per_requirement=per_req)
+    hits = _facet_hits(spec, rubric)
+    failures = [f'{rid}: the spec states "{name[len("contradicts: "):]}", which the URS rules out' if name.startswith('contradicts: ')
+                else f'{rid}: "{name}" is not stated in any item tracing to it' for (rid, name), ok in hits.items() if not ok]
+    per_req = {}
+    for (rid, _), ok in hits.items():
+        per_req.setdefault(rid, []).append(ok)
+    # Controls check the rubric: a planted fault that no facet notices is one a spec could have unnoticed.
+    controls = []
+    for name in rubric.get('spec', {}).get('controls', list(SPEC_CONTROLS)):
+        faulty = copy.deepcopy(spec)
+        faulty['items'] = [SPEC_CONTROLS[name](it) for it in faulty.get('items') or []]
+        lost = sorted(f'{rid} {f}' for (rid, f), ok in _facet_hits(faulty, rubric).items() if hits[(rid, f)] and not ok)
+        controls.append({'control': name, 'caught': bool(lost), 'by': lost[:5], 'measurable': any(hits.values())})
+    return check('A2', "The URS's obligations are written into the items that trace to them", sum(hits.values()), len(hits),
+                 failures, per_requirement={r: round(sum(v) / len(v), 3) for r, v in per_req.items()}, controls=controls)
 
 
 def dangling_references(reqs, spec, rubric):

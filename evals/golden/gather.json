@@ -4,39 +4,95 @@
   "requirements": {
     "UR-001": {
       "facets": {
-        "create event": "\\b(create|add)",
-        "name": "\\bname\\b",
-        "date": "\\bdate\\b",
-        "capacity": "capacity"
+        "event has name, date and capacity": {
+          "all": [
+            "\\bname",
+            "\\bdate",
+            "capacity"
+          ]
+        }
       }
     },
     "UR-002": {
       "facets": {
-        "list events": "\\blist",
-        "remaining spots": "remaining|spots? (left|available)|available spots"
+        "only upcoming events listed": {
+          "all": [
+            "upcoming|today or later|future|past",
+            "\\bonly\\b|exclud|not (shown|listed|returned)"
+          ]
+        },
+        "remaining spots shown with a worked example": {
+          "all": [
+            "remaining|spots? left|available",
+            "\\d"
+          ],
+          "in": "criteria"
+        }
       }
     },
     "UR-003": {
       "facets": {
-        "rsvp by name": "rsvp",
-        "attendee list": "attendee"
+        "RSVP by name puts the name on the attendee list": {
+          "all": [
+            "\\bname",
+            "attendee"
+          ],
+          "in": "criteria"
+        }
       }
     },
     "UR-004": {
       "facets": {
-        "full events refuse": "\\bfull\\b"
+        "a full event refuses the RSVP": {
+          "all": [
+            "\\bfull\\b|at capacity|no (remaining|spots)|0 remaining",
+            "reject|refus|error|\\b4\\d\\d\\b|not (created|accepted|allowed|saved|recorded)"
+          ],
+          "in": "criteria"
+        }
       }
     },
     "UR-005": {
       "facets": {
-        "cancel rsvp": "cancel",
-        "frees the spot": "free|releas|reopen|available again|spot"
+        "cancelling frees the spot": {
+          "all": [
+            "cancel",
+            "spot|remaining|free"
+          ],
+          "in": "criteria"
+        }
       }
     },
     "NFR-001": {
       "facets": {
-        "1-500 capacity": "\\b500\\b",
-        "error message": "\\berror"
+        "capacity below 1 rejected": {
+          "all": [
+            "\\b0\\b|below 1|less than 1|< ?1",
+            "reject|refus|error|\\b4\\d\\d\\b|not (created|accepted|allowed|saved|recorded)"
+          ],
+          "in": "criteria"
+        },
+        "capacity above 500 rejected": {
+          "all": [
+            "\\b501\\b|above 500|more than 500|over 500|> ?500",
+            "reject|refus|error|\\b4\\d\\d\\b|not (created|accepted|allowed|saved|recorded)"
+          ],
+          "in": "criteria"
+        },
+        "the bounds 1 and 500 are accepted": {
+          "all": [
+            "capacity (of |equal to |= ?)?(1|500)\\b",
+            "accept|created|allowed|succe"
+          ],
+          "in": "criteria"
+        }
+      },
+      "contradicts": {
+        "a capacity limit other than 500": {
+          "all": [
+            "(maximum|max|limit|at most|up to|above|more than)[^.]{0,20}capacity[^.]{0,20}\\b(100|200|250|1000)\\b|capacity[^.]{0,20}(maximum|max|limit|at most|up to)[^.]{0,10}\\b(100|200|250|1000)\\b"
+          ]
+        }
       }
     }
   },
@@ -45,7 +101,12 @@
     "email invitations": "\\b(email|e-mail) invit"
   },
   "spec": {
-    "shotgun_fraction": 0.75
+    "shotgun_fraction": 0.75,
+    "controls": [
+      "strip_numbers",
+      "keywords_only",
+      "drop_criteria"
+    ]
   },
   "code": {
     "capabilities": {

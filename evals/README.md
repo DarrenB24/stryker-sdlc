@@ -55,7 +55,8 @@ B7 counted three times, since what the running app does is the strongest evidenc
 **gates**: format and hygiene the pipeline produces by construction. They must pass and are reported as
 "Gates n/m", but they stay out of the score, because averaging them in pulled every score toward 1.
 
-B7 also runs **controls**, which check the rubric rather than the build: the scenarios run again on fresh data while
+A2 and B7 also run **controls**, which check the rubric rather than the output. A2 rewrites the spec (numbers
+stripped, items reduced to their keywords, criteria dropped) and asks whether some facet notices. B7 runs the scenarios again on fresh data while
 the probe plants one fault in every response (`reverse_lists`, `blank_values`, `accept_invalid`). A control is
 caught when a scenario that passed on the real build fails. A missed control is a fault a build could have without
 the rubric noticing, so the report flags it. A rubric lists the controls that apply to its URS under

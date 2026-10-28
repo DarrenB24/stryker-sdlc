@@ -4,34 +4,105 @@
   "requirements": {
     "UR-001": {
       "facets": {
-        "create task": "\\b(create|add)",
-        "title": "\\btitle\\b",
-        "optional due date": "due[ _-]?date"
+        "create a task with title and due date": {
+          "all": [
+            "\\b(create|add)",
+            "\\btitle",
+            "due date"
+          ],
+          "in": "criteria"
+        },
+        "due date is optional": {
+          "all": [
+            "(no|without|optional|empty|blank)[^.]{0,40}due date|due date[^.]{0,40}(optional|null|blank|none|empty)"
+          ]
+        }
       }
     },
     "UR-002": {
       "facets": {
-        "list tasks": "\\blist",
-        "shows status": "\\bstatus\\b",
-        "filter by status": "filter[^.]{0,60}status|status[^.]{0,60}filter"
+        "list shows title, due date and status": {
+          "all": [
+            "\\btitle",
+            "due date",
+            "\\bstatus"
+          ]
+        },
+        "filter shows only open tasks": {
+          "all": [
+            "\\bopen\\b",
+            "\\bonly\\b|filter"
+          ],
+          "in": "criteria"
+        },
+        "filter shows only done tasks": {
+          "all": [
+            "\\bdone\\b",
+            "\\bonly\\b|filter"
+          ],
+          "in": "criteria"
+        }
       }
     },
     "UR-003": {
       "facets": {
-        "mark done": "\\bdone\\b|complet",
-        "reopen": "reopen|re-open|back to open"
+        "mark done sets status done": {
+          "all": [
+            "\\bdone\\b",
+            "\\bstatus"
+          ],
+          "in": "criteria"
+        },
+        "reopen sets status back to open": {
+          "all": [
+            "reopen|re-open",
+            "\\bopen\\b"
+          ],
+          "in": "criteria"
+        }
       }
     },
     "UR-004": {
       "facets": {
-        "delete task": "\\bdelet|\\bremov"
+        "deleted task is gone from the list": {
+          "all": [
+            "delet|remov",
+            "no longer|not (appear|shown|listed)|removed"
+          ],
+          "in": "criteria"
+        }
       }
     },
     "NFR-001": {
       "facets": {
-        "title required": "required|missing|empty",
-        "200 character limit": "\\b200\\b",
-        "error message": "\\berror"
+        "missing or blank title rejected": {
+          "all": [
+            "blank|empty|missing|no title|whitespace",
+            "reject|refus|error|\\b4\\d\\d\\b|not (created|accepted|allowed|saved|recorded)"
+          ],
+          "in": "criteria"
+        },
+        "title over 200 characters rejected": {
+          "all": [
+            "(longer|more) than 200|\\b201\\b|exceed[^.]{0,30}200|> ?200",
+            "reject|refus|error|\\b4\\d\\d\\b|not (created|accepted|allowed|saved|recorded)"
+          ],
+          "in": "criteria"
+        },
+        "rejection carries a clear message": {
+          "all": [
+            "reject|refus|error|\\b4\\d\\d\\b|not (created|accepted|allowed|saved|recorded)",
+            "message|\\{?error\\}?"
+          ],
+          "in": "criteria"
+        }
+      },
+      "contradicts": {
+        "a title limit other than 200": {
+          "all": [
+            "(maximum|max|limit|at most|up to|longer than|more than)[^.]{0,20}\\b(100|150|250|255|256|300|500|1000)\\b characters"
+          ]
+        }
       }
     }
   },
@@ -40,7 +111,12 @@
     "reminders": "\\b(reminder|notification)s?\\b"
   },
   "spec": {
-    "shotgun_fraction": 0.75
+    "shotgun_fraction": 0.75,
+    "controls": [
+      "strip_numbers",
+      "keywords_only",
+      "drop_criteria"
+    ]
   },
   "code": {
     "capabilities": {

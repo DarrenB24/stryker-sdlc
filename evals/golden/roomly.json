@@ -4,39 +4,112 @@
   "requirements": {
     "UR-001": {
       "facets": {
-        "add room": "\\b(add|create)",
-        "name": "\\bname\\b",
-        "capacity": "capacity"
+        "room has name and capacity": {
+          "all": [
+            "room",
+            "\\bname",
+            "capacity"
+          ]
+        }
       }
     },
     "UR-002": {
       "facets": {
-        "book a room": "\\bbook",
-        "start and end time": "start[^.]{0,40}end"
+        "booking has start, end and name": {
+          "all": [
+            "\\bstart",
+            "\\bend",
+            "\\bname"
+          ]
+        }
       }
     },
     "UR-003": {
       "facets": {
-        "overlap refused": "overlap",
-        "back-to-back allowed": "back[ -]to[ -]back|adjacent|ends? exactly|touch"
+        "an overlapping booking is refused": {
+          "all": [
+            "overlap",
+            "reject|refus|error|\\b4\\d\\d\\b|not (created|accepted|allowed|saved|recorded)|conflict"
+          ],
+          "in": "criteria"
+        },
+        "back-to-back bookings are allowed": {
+          "all": [
+            "back-to-back|adjacent|ends? (exactly )?(at|when)|starts? (exactly )?(at|when)[^.]{0,40}ends?",
+            "accept|created|recorded|saved|allowed|succe|permitted|not (an )?overlap"
+          ],
+          "in": "criteria"
+        },
+        "only the same room conflicts": {
+          "all": [
+            "(different|another|other) room|same room",
+            "allow|accept|overlap|only|conflict"
+          ]
+        }
       }
     },
     "UR-004": {
       "facets": {
-        "bookings for a day": "\\bday\\b|\\bdate\\b"
+        "a day's bookings are shown": {
+          "all": [
+            "\\bday|\\bdate",
+            "booking"
+          ],
+          "in": "criteria"
+        },
+        "other days are left out": {
+          "all": [
+            "(other|different|another|next|previous) (day|date)|only[^.]{0,40}(day|date)",
+            "\\bnot\\b|exclud|\\bonly\\b"
+          ],
+          "in": "criteria"
+        }
       }
     },
     "UR-005": {
       "facets": {
-        "cancel booking": "cancel",
-        "slot freed": "free|releas|available"
+        "cancelling frees the slot": {
+          "all": [
+            "cancel",
+            "free|available|book(ed)? again|new booking|no longer"
+          ],
+          "in": "criteria"
+        }
       }
     },
     "NFR-001": {
       "facets": {
-        "end after start": "end[^.]{0,30}after[^.]{0,20}start|start[^.]{0,30}before[^.]{0,20}end",
-        "4 hour limit": "\\b4 hours?\\b|\\b240\\b|four hours",
-        "error message": "\\berror"
+        "an end not after the start is rejected": {
+          "all": [
+            "\\bend",
+            "\\bstart",
+            "before|equal|same|not after|<=|≤",
+            "reject|refus|error|\\b4\\d\\d\\b|not (created|accepted|allowed|saved|recorded)"
+          ],
+          "in": "criteria"
+        },
+        "bookings over 4 hours rejected": {
+          "all": [
+            "4 hours|four hours|240 min|\\b4h\\b|4:01|12:01",
+            "longer|more than|greater|exceed|over|>|:01",
+            "reject|refus|error|\\b4\\d\\d\\b|not (created|accepted|allowed|saved|recorded)"
+          ],
+          "in": "criteria"
+        },
+        "exactly 4 hours is accepted": {
+          "all": [
+            "exactly (4|four)|(4|four) hours|240 min",
+            "accept|created|recorded|saved|allowed|succe"
+          ],
+          "in": "criteria"
+        }
+      },
+      "contradicts": {
+        "a length limit other than 4 hours": {
+          "all": [
+            "(maximum|max|limit|at most|up to)[^.]{0,20}\\b(1|2|3|5|6|8|24) hours?"
+          ]
+        }
       }
     }
   },
@@ -45,7 +118,12 @@
     "recurring bookings": "\\brecurr"
   },
   "spec": {
-    "shotgun_fraction": 0.75
+    "shotgun_fraction": 0.75,
+    "controls": [
+      "strip_numbers",
+      "keywords_only",
+      "drop_criteria"
+    ]
   },
   "code": {
     "capabilities": {
