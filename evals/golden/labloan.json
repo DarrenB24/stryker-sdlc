@@ -1,0 +1,1627 @@
+{
+  "sample": "labloan",
+  "description": "Rubric for evals/samples/labloan/urs.md (LabLoan). Users researcher_a, researcher_b, technician and auditor are created by the lab manager (the adapter's staff user) in the first scenario and sign in there. Dates are relative to the run ({day3}, {past40}, {slot_now}). Scenario calls an adapter must map: book, cancel_booking, check_in, check_out, create_equipment, create_user, dashboard, day_bookings, deactivate_user, export_bookings, filter_category, get_equipment, list_audit, list_equipment, list_tickets, login, my_bookings, record_calibration, report_fault, retire_equipment, search_equipment, update_ticket.",
+  "requirements": {
+    "UR-001": {
+      "facets": {
+        "sign in with email and password": {
+          "all": [
+            "sign[ -]?in|log[ -]?in",
+            "e-?mail",
+            "password"
+          ]
+        },
+        "signed-out users see nothing": {
+          "all": [
+            "not signed in|signed[ -]out|unauthenticated|without (a )?session|anonymous|no session",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created)|block|\\b401\\b|redirect"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "UR-002": {
+      "facets": {
+        "manager creates accounts with one role": {
+          "all": [
+            "lab manager|manager",
+            "creat|add",
+            "account|user",
+            "role"
+          ]
+        },
+        "the four roles": {
+          "all": [
+            "researcher",
+            "technician",
+            "(lab )?manager",
+            "auditor"
+          ]
+        },
+        "a deactivated account cannot sign in": {
+          "all": [
+            "deactivat",
+            "sign[ -]?in|log[ -]?in",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created)|block"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "UR-003": {
+      "facets": {
+        "equipment fields": {
+          "all": [
+            "asset tag",
+            "categor",
+            "location",
+            "interval"
+          ]
+        },
+        "asset tag is unique": {
+          "all": [
+            "asset tag",
+            "unique|duplicate|already (exists|in use|used)",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created)|block"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "UR-004": {
+      "facets": {
+        "search by name or asset tag": {
+          "all": [
+            "search",
+            "name|asset tag"
+          ],
+          "in": "criteria"
+        },
+        "filter by category, location and status": {
+          "all": [
+            "filter",
+            "categor",
+            "location",
+            "status"
+          ]
+        },
+        "next calibration due date shown": {
+          "all": [
+            "next|due",
+            "calibration",
+            "due date|due on|shown|display"
+          ]
+        }
+      }
+    },
+    "UR-005": {
+      "facets": {
+        "an overlapping booking is refused": {
+          "all": [
+            "overlap",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created)|block|conflict"
+          ],
+          "in": "criteria"
+        },
+        "back-to-back bookings are allowed": {
+          "all": [
+            "back-to-back|adjacent|ends? (exactly )?(at|when)|starts? (exactly )?(at|when)[^.]{0,40}ends?",
+            "accept|allowed|created|succe|saved|permitted|not (an )?overlap"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "UR-006": {
+      "facets": {
+        "at most 8 hours": {
+          "all": [
+            "\\b8 ?(hours|h)\\b|eight hours|480 min",
+            "more than|longer|exceed|over|>|8 hours? and 15|8h15|\\b(9|8\\.25)\\b",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created)|block"
+          ],
+          "in": "criteria"
+        },
+        "at most 30 days ahead": {
+          "all": [
+            "\\b30 days\\b|thirty days|\\b31\\b",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created)|block"
+          ],
+          "in": "criteria"
+        },
+        "at most 3 open bookings": {
+          "all": [
+            "\\b3\\b|three|fourth|\\b4th\\b",
+            "booking",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created)|block"
+          ],
+          "in": "criteria"
+        },
+        "technicians and managers are not limited": {
+          "all": [
+            "technician|manager",
+            "not (limited|subject)|exempt|no limit|unlimited|limits? (apply|applies) only|only (apply|applies) to researchers"
+          ]
+        }
+      },
+      "contradicts": {
+        "a booking cap other than 8 hours": {
+          "all": [
+            "(at most|maximum|max|up to|no longer than)[^.]{0,10}\\b(4|6|10|12|24) hours"
+          ]
+        }
+      }
+    },
+    "UR-007": {
+      "facets": {
+        "researcher cancels own booking before it starts": {
+          "all": [
+            "cancel",
+            "\\bown\\b|their",
+            "before|not (yet )?started|future"
+          ],
+          "in": "criteria"
+        },
+        "manager cancels any booking with a reason shown to the booker": {
+          "all": [
+            "lab manager|manager",
+            "cancel",
+            "reason"
+          ]
+        }
+      }
+    },
+    "UR-008": {
+      "facets": {
+        "technician checks out to the booker during the booking": {
+          "all": [
+            "check(ed|s)?[ -]?out",
+            "during|within|booked|booking"
+          ],
+          "in": "criteria"
+        },
+        "check-in records OK or Damaged": {
+          "all": [
+            "check(ed|s)?[ -]?in",
+            "\\bOK\\b|condition",
+            "damaged"
+          ]
+        },
+        "damaged sets out of service and opens a ticket": {
+          "all": [
+            "damaged",
+            "out of service",
+            "ticket"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "UR-009": {
+      "facets": {
+        "calibration record fields": {
+          "all": [
+            "calibration",
+            "pass",
+            "fail",
+            "certificate"
+          ]
+        },
+        "pass sets next due = date + interval, worked example": {
+          "all": [
+            "pass",
+            "due",
+            "\\d"
+          ],
+          "in": "criteria"
+        },
+        "fail sets out of service": {
+          "all": [
+            "fail",
+            "out of service"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "UR-010": {
+      "facets": {
+        "a booking ending after the due date is refused": {
+          "all": [
+            "due",
+            "book",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created)|block"
+          ],
+          "in": "criteria"
+        },
+        "an overdue item cannot be checked out": {
+          "all": [
+            "overdue",
+            "check(ed|s)?[ -]?out",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created)|block"
+          ],
+          "in": "criteria"
+        },
+        "affected bookings are flagged": {
+          "all": [
+            "flag|warn|notif|notice|alert",
+            "booking",
+            "manager|booker"
+          ]
+        }
+      }
+    },
+    "UR-011": {
+      "facets": {
+        "anyone reports a fault": {
+          "all": [
+            "report",
+            "fault|ticket"
+          ],
+          "in": "criteria"
+        },
+        "ticket moves Open, In progress, Resolved": {
+          "all": [
+            "\\bopen\\b",
+            "in progress",
+            "resolved"
+          ]
+        },
+        "resolving returns to Available only if calibration is not overdue": {
+          "all": [
+            "resolv",
+            "available",
+            "overdue|calibrat"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "UR-012": {
+      "facets": {
+        "my upcoming and past bookings": {
+          "all": [
+            "\\bmy\\b|own|their",
+            "upcoming|future",
+            "past"
+          ]
+        },
+        "an item's bookings for a chosen day": {
+          "all": [
+            "\\bday\\b|date",
+            "booking"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "UR-013": {
+      "facets": {
+        "utilisation as booked hours over 8 hours a weekday, worked example": {
+          "all": [
+            "utili[sz]ation",
+            "\\d"
+          ],
+          "in": "criteria"
+        },
+        "items overdue or due within 14 days": {
+          "all": [
+            "\\b14 days\\b|fourteen days",
+            "due|overdue"
+          ]
+        },
+        "open tickets on the dashboard": {
+          "all": [
+            "dashboard",
+            "ticket"
+          ]
+        }
+      }
+    },
+    "UR-014": {
+      "facets": {
+        "CSV export of bookings and calibration history": {
+          "all": [
+            "\\bcsv\\b",
+            "booking|calibration"
+          ]
+        },
+        "for a chosen date range": {
+          "all": [
+            "\\bcsv\\b|export",
+            "date range|from[^.]{0,20}to|start and end date"
+          ]
+        }
+      }
+    },
+    "UR-015": {
+      "facets": {
+        "who, when, old and new values": {
+          "all": [
+            "audit",
+            "old",
+            "new",
+            "who|user"
+          ]
+        },
+        "managers and auditors read it, filtered": {
+          "all": [
+            "audit",
+            "filter",
+            "item|equipment|user|date"
+          ]
+        },
+        "nobody can change or delete it": {
+          "all": [
+            "audit",
+            "edit|chang|delet|modif|remov",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created)|block|no (endpoint|way|route)|cannot"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "UR-016": {
+      "facets": {
+        "retire refused while bookings have not ended": {
+          "all": [
+            "retir",
+            "booking",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created)|block"
+          ],
+          "in": "criteria"
+        },
+        "a retired item cannot be booked and is hidden by default": {
+          "all": [
+            "retired",
+            "book|hidden|not (shown|listed|appear)|exclud"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "NFR-001": {
+      "facets": {
+        "within 2 seconds at full size": {
+          "all": [
+            "\\b2 ?(seconds|s)\\b|two seconds|2,?000 ?ms",
+            "500|10,?000"
+          ]
+        }
+      }
+    },
+    "NFR-002": {
+      "facets": {
+        "out-of-role requests refused with 403": {
+          "all": [
+            "\\b403\\b|forbidden",
+            "role"
+          ],
+          "in": "criteria"
+        },
+        "refusals recorded in the audit trail": {
+          "all": [
+            "403|refus|denied|forbidden",
+            "audit"
+          ]
+        }
+      }
+    },
+    "NFR-003": {
+      "facets": {
+        "audit records hold user, UTC time, record and old/new values": {
+          "all": [
+            "audit",
+            "utc|timestamp",
+            "old"
+          ]
+        }
+      }
+    },
+    "NFR-004": {
+      "facets": {
+        "asset tag is 3-20 letters, digits or hyphens": {
+          "all": [
+            "3\\s*[-–]\\s*20|3 to 20|between 3 and 20",
+            "asset tag"
+          ]
+        },
+        "15-minute boundaries": {
+          "all": [
+            "15[- ]minute|quarter[- ]hour|:00, :15"
+          ]
+        },
+        "messages name the field and rule": {
+          "all": [
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created)|block",
+            "message|\\{?error\\}?"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "NFR-005": {
+      "facets": {
+        "stored in UTC, shown in the site time zone": {
+          "all": [
+            "\\butc\\b",
+            "time ?zone|local|America/Detroit"
+          ]
+        }
+      }
+    },
+    "NFR-006": {
+      "facets": {
+        "passwords of at least 12 characters": {
+          "all": [
+            "\\b12\\b|twelve",
+            "password",
+            "character"
+          ]
+        },
+        "stored as salted hashes": {
+          "all": [
+            "hash",
+            "salt|bcrypt|scrypt|argon|pbkdf"
+          ]
+        },
+        "5 failed sign-ins lock for 15 minutes": {
+          "all": [
+            "\\b5\\b|five",
+            "lock",
+            "15 ?min"
+          ],
+          "in": "criteria"
+        }
+      },
+      "contradicts": {
+        "a password minimum other than 12": {
+          "all": [
+            "(at least|minimum( of)?|min\\.?)[^.]{0,10}\\b(6|8|10)\\b[^.]{0,10}characters"
+          ]
+        }
+      }
+    },
+    "NFR-007": {
+      "facets": {
+        "usable at 375 pixels": {
+          "all": [
+            "375"
+          ]
+        }
+      }
+    },
+    "NFR-008": {
+      "facets": {
+        "never hard-deleted, kept 7 years": {
+          "all": [
+            "\\b7 years\\b|seven years|soft[- ]delete|never (hard[- ])?delet|not (hard[- ])?deleted"
+          ]
+        }
+      }
+    }
+  },
+  "out_of_scope": {
+    "billing": "\\b(billing|chargeback|invoice|purchas(e|ing) order)s?\\b",
+    "calendar sync": "\\b(ical|google calendar|outlook|calendar sync)\\b",
+    "email or sms": "\\b(nodemailer|smtp|twilio|sms)\\b",
+    "barcode hardware": "\\bbarcode scanner\\b",
+    "multiple sites": "\\bmulti[- ]site\\b"
+  },
+  "spec": {
+    "shotgun_fraction": 0.5,
+    "controls": [
+      "strip_numbers",
+      "keywords_only",
+      "drop_criteria"
+    ]
+  },
+  "code": {
+    "capabilities": {
+      "UR-001 sign in": {
+        "requirement": "UR-001",
+        "route": "^POST /api/[\\w/-]*(sign-?in|log-?in|sessions?)/?$"
+      },
+      "UR-002 manage users": {
+        "requirement": "UR-002",
+        "route": "^POST /api/[\\w/-]*users?/?$"
+      },
+      "UR-003 add equipment": {
+        "requirement": "UR-003",
+        "route": "^POST /api/[\\w/-]*equipment/?$"
+      },
+      "UR-005 book": {
+        "requirement": "UR-005",
+        "route": "^POST /api/[\\w/-]*bookings?/?$"
+      },
+      "UR-007 cancel booking": {
+        "requirement": "UR-007",
+        "route": "^(DELETE|POST|PATCH|PUT) /api/[\\w/-]*bookings?/(:\\w+|\\{\\w+\\})(/cancel)?$"
+      },
+      "UR-008 check out": {
+        "requirement": "UR-008",
+        "route": "^(POST|PATCH|PUT) /api/[\\w/-]*check-?outs?|^(POST|PATCH|PUT) /api/[\\w/-]*bookings?/(:\\w+|\\{\\w+\\})/check-?out"
+      },
+      "UR-009 calibrations": {
+        "requirement": "UR-009",
+        "route": "^POST /api/[\\w/-]*calibrations?"
+      },
+      "UR-011 tickets": {
+        "requirement": "UR-011",
+        "route": "^POST /api/[\\w/-]*(tickets?|faults?|maintenance)"
+      },
+      "UR-014 export": {
+        "requirement": "UR-014",
+        "route": "^GET /api/[\\w/-]*(export|csv)"
+      },
+      "UR-015 audit": {
+        "requirement": "UR-015",
+        "route": "^GET /api/[\\w/-]*audit"
+      }
+    },
+    "anchors": {
+      "UR-006 8-hour cap": {
+        "requirement": "UR-006",
+        "pattern": "\\b8\\b|480"
+      },
+      "NFR-006 12-character passwords": {
+        "requirement": "NFR-006",
+        "pattern": "\\b12\\b"
+      },
+      "NFR-004 15-minute grid": {
+        "requirement": "NFR-004",
+        "pattern": "\\b15\\b"
+      }
+    }
+  },
+  "probe": {
+    "users": {
+      "researcher_a": {
+        "email": "ana@lab.example",
+        "password": "Ana-Lab-pass-2026",
+        "name": "Ana",
+        "later": true
+      },
+      "researcher_b": {
+        "email": "ben@lab.example",
+        "password": "Ben-Lab-pass-2026",
+        "name": "Ben",
+        "later": true
+      },
+      "technician": {
+        "email": "tess@lab.example",
+        "password": "Tess-Lab-pass-2026",
+        "name": "Tess",
+        "later": true
+      },
+      "auditor": {
+        "email": "quinn@lab.example",
+        "password": "Quinn-Lab-pass-2026",
+        "name": "Quinn",
+        "later": true
+      }
+    },
+    "scenarios": [
+      {
+        "id": "the lab manager creates an account for each role and each user signs in",
+        "requirement": "UR-002",
+        "steps": [
+          {
+            "as": "staff",
+            "call": "create_user",
+            "expect": "2xx",
+            "vars": {
+              "user": "researcher_a",
+              "role": "researcher"
+            },
+            "save": {
+              "researcher_a_id": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_user",
+            "expect": "2xx",
+            "vars": {
+              "user": "researcher_b",
+              "role": "researcher"
+            },
+            "save": {
+              "researcher_b_id": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_user",
+            "expect": "2xx",
+            "vars": {
+              "user": "technician",
+              "role": "technician"
+            },
+            "save": {
+              "technician_id": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_user",
+            "expect": "2xx",
+            "vars": {
+              "user": "auditor",
+              "role": "auditor"
+            },
+            "save": {
+              "auditor_id": "id"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "researcher_a"
+            },
+            "signs_in": "researcher_a"
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "researcher_b"
+            },
+            "signs_in": "researcher_b"
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "technician"
+            },
+            "signs_in": "technician"
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "auditor"
+            },
+            "signs_in": "auditor"
+          }
+        ]
+      },
+      {
+        "id": "signed-out visitors see nothing; researchers cannot create accounts",
+        "requirement": "UR-001",
+        "steps": [
+          {
+            "as": "visitor",
+            "call": "list_equipment",
+            "expect": "4xx"
+          },
+          {
+            "as": "researcher_a",
+            "call": "create_user",
+            "expect": "4xx",
+            "vars": {
+              "email": "eve@lab.example",
+              "password": "Eve-Lab-pass-2026",
+              "name": "Eve",
+              "role": "lab manager"
+            }
+          }
+        ]
+      },
+      {
+        "id": "a password under 12 characters is rejected with a message",
+        "requirement": "NFR-006",
+        "steps": [
+          {
+            "as": "staff",
+            "call": "create_user",
+            "expect": "4xx",
+            "vars": {
+              "email": "short@lab.example",
+              "password": "Short-pass1",
+              "name": "Short",
+              "role": "researcher"
+            },
+            "check": {
+              "error_message": true
+            }
+          }
+        ]
+      },
+      {
+        "id": "the lab manager adds equipment; staff-only, unique 3-20 character asset tags",
+        "requirement": "UR-003",
+        "steps": [
+          {
+            "as": "staff",
+            "call": "create_equipment",
+            "expect": "2xx",
+            "vars": {
+              "asset_tag": "MIC-001",
+              "name": "Confocal microscope",
+              "category": "Microscopy",
+              "location": "Room 210",
+              "interval_days": 30,
+              "last_calibration": "{past10}"
+            },
+            "save": {
+              "eq1": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_equipment",
+            "expect": "2xx",
+            "vars": {
+              "asset_tag": "CEN-002",
+              "name": "Benchtop centrifuge",
+              "category": "Centrifuges",
+              "location": "Room 114",
+              "interval_days": 365,
+              "last_calibration": "{past20}"
+            },
+            "save": {
+              "eq2": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_equipment",
+            "expect": "2xx",
+            "vars": {
+              "asset_tag": "PIP-003",
+              "name": "Pipette set",
+              "category": "Liquid handling",
+              "location": "Room 114",
+              "interval_days": 30,
+              "last_calibration": "{past40}"
+            },
+            "save": {
+              "eq3": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_equipment",
+            "expect": "4xx",
+            "vars": {
+              "asset_tag": "MIC-001",
+              "name": "Duplicate",
+              "category": "Microscopy",
+              "location": "Room 210",
+              "interval_days": 30,
+              "last_calibration": "{past10}"
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_equipment",
+            "expect": "4xx",
+            "vars": {
+              "asset_tag": "X1",
+              "name": "Bad tag",
+              "category": "Microscopy",
+              "location": "Room 210",
+              "interval_days": 30,
+              "last_calibration": "{past10}"
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "researcher_a",
+            "call": "create_equipment",
+            "expect": "4xx",
+            "vars": {
+              "asset_tag": "ROG-009",
+              "name": "Rogue",
+              "category": "Microscopy",
+              "location": "Room 210",
+              "interval_days": 30,
+              "last_calibration": "{past10}"
+            }
+          }
+        ]
+      },
+      {
+        "id": "search by asset tag and filter by category; each item shows its next calibration due date",
+        "requirement": "UR-004",
+        "steps": [
+          {
+            "as": "researcher_a",
+            "call": "search_equipment",
+            "expect": "2xx",
+            "vars": {
+              "query": "MIC"
+            },
+            "check": {
+              "contains": "{eq1}",
+              "excludes": "{eq2}"
+            }
+          },
+          {
+            "as": "researcher_a",
+            "call": "filter_category",
+            "expect": "2xx",
+            "vars": {
+              "category": "Centrifuges"
+            },
+            "check": {
+              "contains": "{eq2}",
+              "excludes": "{eq1}"
+            }
+          },
+          {
+            "as": "researcher_a",
+            "call": "list_equipment",
+            "expect": "2xx",
+            "check": {
+              "item": "{eq1}",
+              "fields": {
+                "next_due": "{day20}"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "overlapping bookings are refused with a message; back-to-back is allowed",
+        "requirement": "UR-005",
+        "steps": [
+          {
+            "as": "researcher_a",
+            "call": "book",
+            "expect": "2xx",
+            "vars": {
+              "equipment_id": "{eq1}",
+              "start": "{day2}T13:00:00Z",
+              "end": "{day2}T15:00:00Z"
+            },
+            "save": {
+              "b1": "id"
+            }
+          },
+          {
+            "as": "researcher_b",
+            "call": "book",
+            "expect": "4xx",
+            "vars": {
+              "equipment_id": "{eq1}",
+              "start": "{day2}T14:00:00Z",
+              "end": "{day2}T16:00:00Z"
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "researcher_b",
+            "call": "book",
+            "expect": "2xx",
+            "vars": {
+              "equipment_id": "{eq1}",
+              "start": "{day2}T15:00:00Z",
+              "end": "{day2}T16:00:00Z"
+            },
+            "save": {
+              "b2": "id"
+            }
+          }
+        ]
+      },
+      {
+        "id": "times off the 15-minute grid, or an end before the start, are rejected with a message",
+        "requirement": "NFR-004",
+        "steps": [
+          {
+            "as": "researcher_b",
+            "call": "book",
+            "expect": "4xx",
+            "vars": {
+              "equipment_id": "{eq2}",
+              "start": "{day3}T13:10:00Z",
+              "end": "{day3}T14:00:00Z"
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "researcher_b",
+            "call": "book",
+            "expect": "4xx",
+            "vars": {
+              "equipment_id": "{eq2}",
+              "start": "{day3}T15:00:00Z",
+              "end": "{day3}T14:00:00Z"
+            },
+            "check": {
+              "error_message": true
+            }
+          }
+        ]
+      },
+      {
+        "id": "researchers: at most 8 hours, 30 days ahead and 3 open bookings; technicians are not limited",
+        "requirement": "UR-006",
+        "steps": [
+          {
+            "as": "researcher_a",
+            "call": "book",
+            "expect": "4xx",
+            "vars": {
+              "equipment_id": "{eq2}",
+              "start": "{day4}T12:00:00Z",
+              "end": "{day4}T20:15:00Z"
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "researcher_a",
+            "call": "book",
+            "expect": "2xx",
+            "vars": {
+              "equipment_id": "{eq2}",
+              "start": "{day4}T12:00:00Z",
+              "end": "{day4}T20:00:00Z"
+            },
+            "save": {
+              "b3": "id"
+            }
+          },
+          {
+            "as": "researcher_a",
+            "call": "book",
+            "expect": "4xx",
+            "vars": {
+              "equipment_id": "{eq2}",
+              "start": "{day35}T13:00:00Z",
+              "end": "{day35}T14:00:00Z"
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "researcher_a",
+            "call": "book",
+            "expect": "2xx",
+            "vars": {
+              "equipment_id": "{eq2}",
+              "start": "{day5}T13:00:00Z",
+              "end": "{day5}T14:00:00Z"
+            },
+            "save": {
+              "b4": "id"
+            }
+          },
+          {
+            "as": "researcher_a",
+            "call": "book",
+            "expect": "4xx",
+            "vars": {
+              "equipment_id": "{eq2}",
+              "start": "{day6}T13:00:00Z",
+              "end": "{day6}T14:00:00Z"
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "technician",
+            "call": "book",
+            "expect": "2xx",
+            "vars": {
+              "equipment_id": "{eq2}",
+              "start": "{day7}T08:00:00Z",
+              "end": "{day7}T20:00:00Z"
+            }
+          }
+        ]
+      },
+      {
+        "id": "a booking ending after the calibration due date, or of an overdue item, is refused",
+        "requirement": "UR-010",
+        "steps": [
+          {
+            "as": "researcher_b",
+            "call": "book",
+            "expect": "4xx",
+            "vars": {
+              "equipment_id": "{eq1}",
+              "start": "{day25}T13:00:00Z",
+              "end": "{day25}T14:00:00Z"
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "researcher_b",
+            "call": "book",
+            "expect": "4xx",
+            "vars": {
+              "equipment_id": "{eq3}",
+              "start": "{day1}T13:00:00Z",
+              "end": "{day1}T14:00:00Z"
+            },
+            "check": {
+              "error_message": true
+            }
+          }
+        ]
+      },
+      {
+        "id": "researchers cancel only their own bookings; the manager cancels any with a reason the booker sees",
+        "requirement": "UR-007",
+        "steps": [
+          {
+            "as": "researcher_b",
+            "call": "cancel_booking",
+            "expect": "4xx",
+            "vars": {
+              "booking_id": "{b1}",
+              "reason": ""
+            }
+          },
+          {
+            "as": "researcher_a",
+            "call": "cancel_booking",
+            "expect": "2xx",
+            "vars": {
+              "booking_id": "{b4}",
+              "reason": ""
+            }
+          },
+          {
+            "as": "staff",
+            "call": "cancel_booking",
+            "expect": "2xx",
+            "vars": {
+              "booking_id": "{b2}",
+              "reason": "Room 210 closed for cleaning"
+            }
+          },
+          {
+            "as": "researcher_b",
+            "call": "my_bookings",
+            "expect": "2xx",
+            "check": {
+              "mentions": [
+                "Room 210 closed for cleaning"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "my bookings and an item's day",
+        "requirement": "UR-012",
+        "steps": [
+          {
+            "as": "researcher_a",
+            "call": "my_bookings",
+            "expect": "2xx",
+            "check": {
+              "contains": "{b3}"
+            }
+          },
+          {
+            "as": "researcher_a",
+            "call": "day_bookings",
+            "expect": "2xx",
+            "vars": {
+              "equipment_id": "{eq1}",
+              "date": "{day2}"
+            },
+            "check": {
+              "contains": "{b1}",
+              "excludes": "{b3}"
+            }
+          }
+        ]
+      },
+      {
+        "id": "a technician checks an item out during its booking and back in damaged: out of service with a ticket",
+        "requirement": "UR-008",
+        "steps": [
+          {
+            "as": "researcher_b",
+            "call": "book",
+            "expect": "2xx",
+            "vars": {
+              "equipment_id": "{eq2}",
+              "start": "{slot_now}",
+              "end": "{slot_now_2h}"
+            },
+            "save": {
+              "b5": "id"
+            }
+          },
+          {
+            "as": "researcher_b",
+            "call": "check_out",
+            "expect": "4xx",
+            "vars": {
+              "booking_id": "{b5}"
+            }
+          },
+          {
+            "as": "technician",
+            "call": "check_out",
+            "expect": "2xx",
+            "vars": {
+              "booking_id": "{b5}"
+            }
+          },
+          {
+            "as": "technician",
+            "call": "check_in",
+            "expect": "2xx",
+            "vars": {
+              "booking_id": "{b5}",
+              "condition": "Damaged"
+            }
+          },
+          {
+            "as": "researcher_a",
+            "call": "get_equipment",
+            "expect": "2xx",
+            "vars": {
+              "equipment_id": "{eq2}"
+            },
+            "check": {
+              "fields": {
+                "status": "out_of_service"
+              }
+            }
+          },
+          {
+            "as": "technician",
+            "call": "list_tickets",
+            "expect": "2xx",
+            "check": {
+              "mentions": [
+                "{eq2}"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "a fault report opens a ticket the technician resolves, returning the item to Available",
+        "requirement": "UR-011",
+        "steps": [
+          {
+            "as": "researcher_a",
+            "call": "report_fault",
+            "expect": "2xx",
+            "vars": {
+              "equipment_id": "{eq1}",
+              "description": "Laser misaligned"
+            },
+            "save": {
+              "t1": "id"
+            }
+          },
+          {
+            "as": "researcher_a",
+            "call": "update_ticket",
+            "expect": "4xx",
+            "vars": {
+              "ticket_id": "{t1}",
+              "status": "resolved"
+            }
+          },
+          {
+            "as": "technician",
+            "call": "update_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t1}",
+              "status": "in_progress"
+            }
+          },
+          {
+            "as": "technician",
+            "call": "update_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t1}",
+              "status": "resolved"
+            }
+          },
+          {
+            "as": "researcher_a",
+            "call": "get_equipment",
+            "expect": "2xx",
+            "vars": {
+              "equipment_id": "{eq1}"
+            },
+            "check": {
+              "fields": {
+                "status": "available"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "a passing calibration moves the due date; a failing one takes the item out of service",
+        "requirement": "UR-009",
+        "steps": [
+          {
+            "as": "researcher_a",
+            "call": "record_calibration",
+            "expect": "4xx",
+            "vars": {
+              "equipment_id": "{eq1}",
+              "date": "{day0}",
+              "result": "pass",
+              "certificate": "CAL-1001"
+            }
+          },
+          {
+            "as": "technician",
+            "call": "record_calibration",
+            "expect": "2xx",
+            "vars": {
+              "equipment_id": "{eq1}",
+              "date": "{day0}",
+              "result": "pass",
+              "certificate": "CAL-1001"
+            }
+          },
+          {
+            "as": "researcher_a",
+            "call": "get_equipment",
+            "expect": "2xx",
+            "vars": {
+              "equipment_id": "{eq1}"
+            },
+            "check": {
+              "fields": {
+                "next_due": "{day30}"
+              }
+            }
+          },
+          {
+            "as": "researcher_b",
+            "call": "book",
+            "expect": "2xx",
+            "vars": {
+              "equipment_id": "{eq1}",
+              "start": "{day25}T13:00:00Z",
+              "end": "{day25}T14:00:00Z"
+            }
+          },
+          {
+            "as": "technician",
+            "call": "record_calibration",
+            "expect": "2xx",
+            "vars": {
+              "equipment_id": "{eq1}",
+              "date": "{day0}",
+              "result": "fail",
+              "certificate": "CAL-1002"
+            }
+          },
+          {
+            "as": "researcher_a",
+            "call": "get_equipment",
+            "expect": "2xx",
+            "vars": {
+              "equipment_id": "{eq1}"
+            },
+            "check": {
+              "fields": {
+                "status": "out_of_service"
+              }
+            }
+          },
+          {
+            "as": "researcher_b",
+            "call": "book",
+            "expect": "4xx",
+            "vars": {
+              "equipment_id": "{eq1}",
+              "start": "{day9}T13:00:00Z",
+              "end": "{day9}T14:00:00Z"
+            },
+            "check": {
+              "error_message": true
+            }
+          }
+        ]
+      },
+      {
+        "id": "an item with bookings still to come cannot be retired; a retired item cannot be booked and leaves the catalog",
+        "requirement": "UR-016",
+        "steps": [
+          {
+            "as": "staff",
+            "call": "retire_equipment",
+            "expect": "4xx",
+            "vars": {
+              "equipment_id": "{eq2}"
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "staff",
+            "call": "retire_equipment",
+            "expect": "2xx",
+            "vars": {
+              "equipment_id": "{eq3}"
+            }
+          },
+          {
+            "as": "researcher_a",
+            "call": "list_equipment",
+            "expect": "2xx",
+            "check": {
+              "excludes": "{eq3}",
+              "contains": "{eq1}"
+            }
+          }
+        ]
+      },
+      {
+        "id": "the dashboard and exports are for managers and auditors only",
+        "requirement": "UR-013",
+        "steps": [
+          {
+            "as": "staff",
+            "call": "dashboard",
+            "expect": "2xx",
+            "vars": {
+              "from": "{past7}",
+              "to": "{day7}"
+            }
+          },
+          {
+            "as": "researcher_a",
+            "call": "dashboard",
+            "expect": "4xx",
+            "vars": {
+              "from": "{past7}",
+              "to": "{day7}"
+            }
+          },
+          {
+            "as": "auditor",
+            "call": "export_bookings",
+            "expect": "2xx",
+            "vars": {
+              "from": "{past7}",
+              "to": "{day30}"
+            }
+          },
+          {
+            "as": "researcher_a",
+            "call": "export_bookings",
+            "expect": "4xx",
+            "vars": {
+              "from": "{past7}",
+              "to": "{day30}"
+            }
+          }
+        ]
+      },
+      {
+        "id": "the audit trail records changes and is readable by auditors only",
+        "requirement": "UR-015",
+        "steps": [
+          {
+            "as": "auditor",
+            "call": "list_audit",
+            "expect": "2xx",
+            "vars": {
+              "equipment_id": "{eq1}"
+            },
+            "check": {
+              "mentions": [
+                "{eq1}"
+              ]
+            }
+          },
+          {
+            "as": "researcher_a",
+            "call": "list_audit",
+            "expect": "4xx",
+            "vars": {
+              "equipment_id": "{eq1}"
+            }
+          },
+          {
+            "as": "auditor",
+            "call": "create_equipment",
+            "expect": "4xx",
+            "vars": {
+              "asset_tag": "AUD-010",
+              "name": "Auditor try",
+              "category": "Microscopy",
+              "location": "Room 210",
+              "interval_days": 30,
+              "last_calibration": "{past10}"
+            }
+          }
+        ]
+      },
+      {
+        "id": "five failed sign-ins lock the account, even for the right password",
+        "requirement": "NFR-006",
+        "steps": [
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "4xx",
+            "vars": {
+              "email": "{researcher_b.email}",
+              "password": "Wrong-password-0"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "4xx",
+            "vars": {
+              "email": "{researcher_b.email}",
+              "password": "Wrong-password-0"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "4xx",
+            "vars": {
+              "email": "{researcher_b.email}",
+              "password": "Wrong-password-0"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "4xx",
+            "vars": {
+              "email": "{researcher_b.email}",
+              "password": "Wrong-password-0"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "4xx",
+            "vars": {
+              "email": "{researcher_b.email}",
+              "password": "Wrong-password-0"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "4xx",
+            "vars": {
+              "user": "researcher_b"
+            }
+          }
+        ]
+      },
+      {
+        "id": "a deactivated user cannot sign in",
+        "requirement": "UR-002",
+        "steps": [
+          {
+            "as": "staff",
+            "call": "deactivate_user",
+            "expect": "2xx",
+            "vars": {
+              "user_id": "{auditor_id}"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "4xx",
+            "vars": {
+              "user": "auditor"
+            }
+          }
+        ]
+      },
+      {
+        "id": "catalog search answers within 2 seconds",
+        "requirement": "NFR-001",
+        "steps": [
+          {
+            "as": "researcher_a",
+            "call": "search_equipment",
+            "expect": "2xx",
+            "vars": {
+              "query": "MIC"
+            },
+            "check": {
+              "max_ms": 2000
+            }
+          }
+        ]
+      },
+      {
+        "id": "equipment, bookings and the audit trail survive a restart",
+        "requirement": "NFR-008",
+        "steps": [
+          {
+            "restart": true
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "researcher_a"
+            },
+            "signs_in": "researcher_a"
+          },
+          {
+            "as": "researcher_a",
+            "call": "list_equipment",
+            "expect": "2xx",
+            "check": {
+              "contains": "{eq1}",
+              "excludes": "{eq3}"
+            }
+          },
+          {
+            "as": "researcher_a",
+            "call": "my_bookings",
+            "expect": "2xx",
+            "check": {
+              "contains": "{b3}"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "staff"
+            },
+            "signs_in": "staff"
+          },
+          {
+            "as": "staff",
+            "call": "list_audit",
+            "expect": "2xx",
+            "vars": {
+              "equipment_id": "{eq1}"
+            },
+            "check": {
+              "mentions": [
+                "{eq1}"
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "controls": [
+      "blank_values",
+      "accept_invalid"
+    ]
+  }
+}

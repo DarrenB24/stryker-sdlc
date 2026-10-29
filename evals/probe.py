@@ -13,9 +13,22 @@ whose scenarios still pass with a fault planted would not notice a build that re
 from __future__ import annotations
 
 import http.client, json, os, re, socket, subprocess, time, urllib.parse
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 BUILTINS = {'text_2001': 'x' * 2001, 'text_2000': 'x' * 2000, 'text_201': 'x' * 201, 'text_200': 'x' * 200}
+
+
+def _dates(now: datetime | None = None) -> dict:
+    """Dates relative to the run, so a rubric never goes stale: {day3} is three days from today and {past40} forty
+    days ago (UTC, YYYY-MM-DD); {slot_now} is the current 15-minute slot's start and {slot_now_2h} two hours later
+    (ISO 8601, UTC), for a booking that is under way while the scenario runs."""
+    now = now or datetime.now(timezone.utc)
+    out = {f'day{n}': (now + timedelta(days=n)).strftime('%Y-%m-%d') for n in range(0, 61)}
+    out.update({f'past{n}': (now - timedelta(days=n)).strftime('%Y-%m-%d') for n in range(1, 401)})
+    slot = now.replace(minute=now.minute - now.minute % 15, second=0, microsecond=0)
+    out.update(slot_now=slot.strftime('%Y-%m-%dT%H:%M:%SZ'), slot_now_2h=(slot + timedelta(hours=2)).strftime('%Y-%m-%dT%H:%M:%SZ'))
+    return out
 ID_LIKE = re.compile(r'\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b|\b[0-9a-f]{16,}\b', re.I)
 
 
@@ -132,8 +145,12 @@ def _same(got, want) -> bool:
     """Equal, numbers within rounding, or a date the build stores with a time appended."""
     if isinstance(got, (int, float)) and isinstance(want, (int, float)) and not isinstance(got, bool):
         return abs(got - want) < 1e-6
-    if isinstance(got, str) and isinstance(want, str) and re.fullmatch(r'\d{4}-\d{2}-\d{2}', want):
-        return got[:10] == want
+    if isinstance(got, str) and isinstance(want, str):
+        if re.fullmatch(r'\d{4}-\d{2}-\d{2}', want):
+            return got[:10] == want
+        # Builds spell an enumerated value their own way: "Out of service", "out_of_service", "OUT-OF-SERVICE".
+        norm = lambda v: re.sub(r'[^a-z0-9]+', '_', v.lower()).strip('_')
+        return norm(got) == norm(want)
     return got == want
 
 
@@ -209,12 +226,23 @@ def _call(client, adapter, name, env, token):
     return client.request(method, path, body, token)
 
 
+def _token(adapter, status, data, cookie):
+    """The session a sign-in returned (a token in the body, or the adapter's cookie), or None."""
+    auth = adapter.get('auth', {})
+    token = _find(data, auth.get('token', 'token'))
+    if not token and auth.get('cookie'):
+        m = re.search(rf"{re.escape(auth['cookie'])}=([^;]+)", cookie)
+        token = m and m.group(1)
+    return token if 200 <= status < 300 and token else None
+
+
 def _sessions(client, adapter, users) -> dict:
-    """Register (when the build can) and sign in every user; a user who cannot sign in acts without a session."""
+    """Register (when the build can) and sign in every user; a user who cannot sign in acts without a session.
+    A user marked "later" (or member_c) has no account yet: a scenario creates it and signs it in (signs_in)."""
     tokens = {}
     for name, user in users.items():
-        if name == 'member_c':
-            continue  # registered by its own scenario
+        if name == 'member_c' or user.get('later'):
+            continue
         env = {**BUILTINS, **user}
         try:
             if adapter['calls'].get('register'):
@@ -222,15 +250,10 @@ def _sessions(client, adapter, users) -> dict:
             status, data, _, cookie = _call(client, adapter, 'login', env, None)
         except Blocked:
             continue
-        auth = adapter.get('auth', {})
-        token = _find(data, auth.get('token', 'token'))
-        if not token and auth.get('cookie'):
-            m = re.search(rf"{re.escape(auth['cookie'])}=([^;]+)", cookie)
-            token = m and m.group(1)
-        if 200 <= status < 300 and token:
+        token = _token(adapter, status, data, cookie)
+        if token:
             tokens[name] = token
     return tokens
-
 
 class _App:
     """The build's server on a free port, its data under data_dir; restart() brings it back on the same data."""
@@ -289,7 +312,7 @@ def run(workdir: Path, rubric: dict, adapter: dict, tamper=None, data_dir: Path 
         for step in adapter.get('setup', []):
             method, path = step['route'].split(' ', 1)
             client.request(method, path, step.get('body'), tokens.get(step.get('as', 'staff')))
-        state = {**BUILTINS, **users}
+        state = {**BUILTINS, **_dates(), **users}
         results = []
         for sc in rubric['probe']['scenarios']:
             results.append({'id': sc['id'], 'requirement': sc['requirement'], **_scenario(app, adapter, sc, state, users, tokens)})
@@ -323,7 +346,7 @@ def _scenario(app, adapter, sc, state, users, tokens) -> dict:
             vars_ = {**users[vars_.pop('user')], **vars_}
         try:
             env = {**state, **_sub(vars_, state)}
-            status, data, ms, _ = _call(client, adapter, step['call'], env, tokens.get(step['as']))
+            status, data, ms, cookie = _call(client, adapter, step['call'], env, tokens.get(step['as']))
         except Blocked as e:
             return {'status': 'blocked', 'detail': f"step {n} ({step['call']}): {e}"}
         if not _status_ok(step['expect'], status):
@@ -333,6 +356,12 @@ def _scenario(app, adapter, sc, state, users, tokens) -> dict:
         why = _check(step.get('check', {}), status, data, ms, env, adapter)
         if why:
             return {'status': 'fail', 'detail': f"step {n} ({step['as']} {step['call']}): {why}"}
+        if step.get('signs_in'):
+            # A sign-in step: later steps act as this user with the session it returned.
+            token = _token(adapter, status, data, cookie)
+            if not token:
+                return {'status': 'fail', 'detail': f"step {n} ({step['call']}): no session came back for {step['signs_in']}"}
+            tokens[step['signs_in']] = token
         for var, key in step.get('save', {}).items():
             value = _find(data, key)
             if value is not None:
