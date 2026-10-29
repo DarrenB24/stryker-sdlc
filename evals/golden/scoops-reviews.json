@@ -1,87 +1,269 @@
 {
   "sample": "scoops-reviews",
-  "description": "Hand-written rubric for the Scoops reviewing site (stryker_sdlc2 samples/scoops-reviews/urs.md). Every check is a regex or an HTTP status, so the same output always gets the same score.",
+  "description": "Hand-written rubric for the Scoops reviewing site (stryker_sdlc2 samples/scoops-reviews/urs.md). Every check is a regex or an HTTP status, so the same output always gets the same score. Scenario calls an adapter must map: register, login, list_flavors, get_flavor, search_flavors, filter_by_tag, filter_min_rating, sort_by_rating, sort_by_popularity, create_flavor, update_flavor, delete_flavor, list_reviews, create_review, update_review, delete_review, hide_review, remove_review.",
   "requirements": {
     "UR-001": {
       "facets": {
-        "browse catalog": "\\b(catalog|browse|list(ing)?)\\b",
-        "flavor name": "\\bname\\b",
-        "flavor description": "\\bdescription\\b",
-        "flavor tags": "\\btags?\\b"
+        "catalog shows name, description and tags": {
+          "all": [
+            "\\bname",
+            "description",
+            "\\btags?\\b"
+          ]
+        }
       }
     },
     "UR-002": {
       "facets": {
-        "flavor detail view": "\\b(detail|open)",
-        "average star rating": "\\baverage\\b",
-        "list of reviews": "\\breviews\\b"
+        "detail shows average rating and reviews": {
+          "all": [
+            "average",
+            "review"
+          ]
+        },
+        "flavor detail with a worked example": {
+          "all": [
+            "average",
+            "\\d"
+          ],
+          "in": "criteria"
+        }
       }
     },
     "UR-003": {
       "facets": {
-        "search by name": "\\bsearch",
-        "filter by tag": "filter[^.]{0,60}\\btags?\\b|\\btags?\\b[^.]{0,60}filter",
-        "filter by minimum rating": "\\bmin(imum)?[ _-]?(average[ _-]?)?rating",
-        "sort by rating": "sort[^.]{0,60}rating|rating[^.]{0,60}sort",
-        "sort by popularity": "popular"
+        "search by name": {
+          "all": [
+            "search",
+            "\\bname|match"
+          ],
+          "in": "criteria"
+        },
+        "filter by tag shows only tagged flavors": {
+          "all": [
+            "\\btags?\\b",
+            "\\bonly\\b|filter|exclud"
+          ],
+          "in": "criteria"
+        },
+        "filter by minimum rating": {
+          "all": [
+            "minimum|\\bmin\\b|at least",
+            "rating"
+          ],
+          "in": "criteria"
+        },
+        "sort by rating": {
+          "all": [
+            "sort|order",
+            "rating"
+          ]
+        },
+        "sort by popularity": {
+          "all": [
+            "sort|order",
+            "popular"
+          ]
+        }
       }
     },
     "UR-004": {
       "facets": {
-        "create an account": "\\bregist|sign[ -]?up|create (an |a member )?account",
-        "email": "\\be-?mail\\b",
-        "password": "\\bpassword",
-        "sign in": "sign[ -]?in|log[ -]?in"
+        "account with email and password": {
+          "all": [
+            "e-?mail",
+            "password",
+            "account|sign[ -]?up|regist"
+          ]
+        },
+        "sign in": {
+          "all": [
+            "sign[ -]?in|log[ -]?in"
+          ],
+          "in": "criteria"
+        },
+        "wrong password refused": {
+          "all": [
+            "password",
+            "wrong|incorrect|invalid|does not match",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted)"
+          ],
+          "in": "criteria"
+        }
       }
     },
     "UR-005": {
       "facets": {
-        "one review per flavor": "one (review )?per|duplicate|already (reviewed|has a review)|at most one",
-        "rating 1-5": "\\b1\\s*(-|\\u2013|to|\\.\\.)\\s*5\\b",
-        "optional text": "\\boptional",
-        "average rating updates": "\\baverage\\b"
+        "one review per flavor": {
+          "all": [
+            "second|another review|already|one review|duplicate",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted)"
+          ],
+          "in": "criteria"
+        },
+        "rating is 1-5 stars": {
+          "all": [
+            "1\\s*[–-]\\s*5|1 (to|and) 5",
+            "star|rating"
+          ]
+        },
+        "text is optional": {
+          "all": [
+            "optional[^.]{0,40}text|text[^.]{0,40}optional|without (any )?text|no text"
+          ]
+        },
+        "average updates with a worked example": {
+          "all": [
+            "average",
+            "\\d"
+          ],
+          "in": "criteria"
+        }
       }
     },
     "UR-006": {
       "facets": {
-        "edit own review": "\\b(edit|update)",
-        "delete own review": "\\b(delete|remov)",
-        "only their own": "\\b(own|author|owner)\\b",
-        "controls hidden on others' reviews": "(control|button|action)s?[^.]{0,80}(not (appear|be shown|shown|displayed|rendered|visible)|hidden|only (appear|shown|displayed|rendered))"
+        "member edits their own review": {
+          "all": [
+            "edit|update|change",
+            "\\bown\\b|author"
+          ],
+          "in": "criteria"
+        },
+        "member deletes their own review": {
+          "all": [
+            "delet|remov",
+            "\\bown\\b|author"
+          ],
+          "in": "criteria"
+        },
+        "another member's review cannot be changed": {
+          "all": [
+            "another|other member|non-author|someone else|not the author",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted)"
+          ],
+          "in": "criteria"
+        },
+        "controls hidden on others' reviews": {
+          "all": [
+            "edit|delete|control|button",
+            "not (shown|displayed|visible|appear)|hidden|only (shown|visible|appear)",
+            "other|another|own|author"
+          ]
+        }
       }
     },
     "UR-007": {
       "facets": {
-        "add flavor": "\\b(add|create)",
-        "edit flavor": "\\b(edit|update)",
-        "remove flavor": "\\b(remov|delet)",
-        "change visible in catalog": "\\bcatalog\\b"
+        "staff add a flavor": {
+          "all": [
+            "staff|admin",
+            "\\badd|creat",
+            "flavou?r"
+          ],
+          "in": "criteria"
+        },
+        "staff edit a flavor": {
+          "all": [
+            "staff|admin",
+            "edit|updat|chang",
+            "flavou?r"
+          ],
+          "in": "criteria"
+        },
+        "staff remove a flavor": {
+          "all": [
+            "staff|admin",
+            "remov|delet|archiv",
+            "flavou?r"
+          ],
+          "in": "criteria"
+        },
+        "non-staff refused": {
+          "all": [
+            "member|non-staff|visitor|not (a )?staff",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted)"
+          ],
+          "in": "criteria"
+        }
       }
     },
     "UR-008": {
       "facets": {
-        "hide review": "\\bhid(e|den|ing)\\b",
-        "remove review": "\\b(remov|delet)",
-        "no longer visible to visitors": "(no longer|not|never) (appear|be shown|shown|visible|returned|listed)|hidden from|exclud"
+        "staff hide a review": {
+          "all": [
+            "staff|moderat",
+            "\\bhid(e|den|ing)"
+          ],
+          "in": "criteria"
+        },
+        "a hidden or removed review is not shown": {
+          "all": [
+            "hidden|removed|hid",
+            "no longer|not (appear|shown|visible|listed|returned)|exclud"
+          ],
+          "in": "criteria"
+        }
       }
     },
     "NFR-001": {
       "facets": {
-        "2 second page budget": "\\b2\\s*(s|sec|secs|seconds)\\b|\\b2000\\s*ms\\b|two seconds"
+        "2 second budget": {
+          "all": [
+            "\\b2 ?(seconds|s)\\b|two seconds|2,?000 ?ms"
+          ]
+        }
       }
     },
     "NFR-002": {
       "facets": {
-        "2000 character limit": "\\b2,?000\\b",
-        "rating range 1-5": "\\b1\\s*(-|\\u2013|to|\\.\\.)\\s*5\\b",
-        "clear error message": "\\berror"
+        "text over 2000 characters rejected": {
+          "all": [
+            "2,?000|2,?001",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted)"
+          ],
+          "in": "criteria"
+        },
+        "rating outside 1-5 rejected": {
+          "all": [
+            "\\b(0|6)\\b|outside|below 1|above 5",
+            "rating|star",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted)"
+          ],
+          "in": "criteria"
+        },
+        "rejection carries a clear message": {
+          "all": [
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted)",
+            "message|\\{?error\\}?"
+          ],
+          "in": "criteria"
+        }
+      },
+      "contradicts": {
+        "a text limit other than 2000": {
+          "all": [
+            "(maximum|max|limit|up to|at most|more than)[^.]{0,20}\\b(500|1,?000|5,?000|10,?000)\\b characters"
+          ]
+        }
       }
     },
     "NFR-003": {
       "facets": {
-        "author may change": "\\b(author|owner)\\b",
-        "staff may change": "\\bstaff\\b",
-        "anyone else refused": "refus|reject|\\b403\\b|forbidden|denied|not (be )?allowed"
+        "anyone else is refused": {
+          "all": [
+            "another|other member|non-author|someone else|not the author",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted)"
+          ],
+          "in": "criteria"
+        },
+        "staff may change or remove": {
+          "all": [
+            "staff|moderat",
+            "edit|remov|delet|hid|chang"
+          ],
+          "in": "criteria"
+        }
       }
     }
   },
@@ -94,7 +276,12 @@
     "placing orders": "\\b(place|placing|submit) (an |the )?orders?\\b|\\border (status|total|items?)\\b"
   },
   "spec": {
-    "shotgun_fraction": 0.75
+    "shotgun_fraction": 0.75,
+    "controls": [
+      "strip_numbers",
+      "keywords_only",
+      "drop_criteria"
+    ]
   },
   "code": {
     "capabilities": {
@@ -188,10 +375,10 @@
           {
             "as": "visitor",
             "call": "register",
+            "expect": "2xx",
             "vars": {
               "user": "member_c"
-            },
-            "expect": "2xx"
+            }
           }
         ]
       },
@@ -202,21 +389,22 @@
           {
             "as": "visitor",
             "call": "login",
+            "expect": "4xx",
             "vars": {
               "email": "{member_a.email}",
               "password": "not-the-password"
-            },
-            "expect": "4xx"
+            }
           }
         ]
       },
       {
-        "id": "staff adds a flavor and it appears in the catalog",
+        "id": "staff adds a flavor; the catalog shows its name, description and tags",
         "requirement": "UR-007",
         "steps": [
           {
             "as": "staff",
             "call": "create_flavor",
+            "expect": "2xx",
             "vars": {
               "name": "Pistachio Dream",
               "description": "Roasted pistachio",
@@ -224,41 +412,10 @@
                 "seasonal"
               ]
             },
-            "expect": "2xx",
             "save": {
               "flavor_1": "id"
             }
           },
-          {
-            "as": "visitor",
-            "call": "list_flavors",
-            "expect": "2xx",
-            "check": {
-              "contains": "{flavor_1}"
-            }
-          }
-        ]
-      },
-      {
-        "id": "member cannot add a flavor",
-        "requirement": "UR-007",
-        "steps": [
-          {
-            "as": "member_a",
-            "call": "create_flavor",
-            "vars": {
-              "name": "Rogue",
-              "description": "x",
-              "tags": []
-            },
-            "expect": "4xx"
-          }
-        ]
-      },
-      {
-        "id": "catalog shows name, description and tags",
-        "requirement": "UR-001",
-        "steps": [
           {
             "as": "visitor",
             "call": "list_flavors",
@@ -269,24 +426,90 @@
                 "name",
                 "description",
                 "tags"
+              ],
+              "fields": {
+                "name": "Pistachio Dream",
+                "description": "Roasted pistachio"
+              },
+              "mentions": [
+                "seasonal"
               ]
             }
           }
         ]
       },
       {
-        "id": "member reviews a flavor and the average updates",
+        "id": "members cannot add or edit flavors",
+        "requirement": "UR-007",
+        "steps": [
+          {
+            "as": "member_a",
+            "call": "create_flavor",
+            "expect": "4xx",
+            "vars": {
+              "name": "Rogue",
+              "description": "x",
+              "tags": []
+            }
+          },
+          {
+            "as": "member_a",
+            "call": "update_flavor",
+            "expect": "4xx",
+            "vars": {
+              "flavor_id": "{flavor_1}",
+              "name": "Hacked",
+              "description": "x",
+              "tags": []
+            }
+          }
+        ]
+      },
+      {
+        "id": "staff edit a flavor and the catalog shows the change",
+        "requirement": "UR-007",
+        "steps": [
+          {
+            "as": "staff",
+            "call": "update_flavor",
+            "expect": "2xx",
+            "vars": {
+              "flavor_id": "{flavor_1}",
+              "name": "Pistachio Dream",
+              "description": "Roasted Sicilian pistachio",
+              "tags": [
+                "seasonal"
+              ]
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "get_flavor",
+            "expect": "2xx",
+            "vars": {
+              "flavor_id": "{flavor_1}"
+            },
+            "check": {
+              "mentions": [
+                "Roasted Sicilian pistachio"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "member reviews a flavor; the review shows and the average updates",
         "requirement": "UR-005",
         "steps": [
           {
             "as": "member_a",
             "call": "create_review",
+            "expect": "2xx",
             "vars": {
               "flavor_id": "{flavor_1}",
               "rating": 4,
               "text": "Creamy"
             },
-            "expect": "2xx",
             "save": {
               "review_1": "id"
             }
@@ -294,13 +517,27 @@
           {
             "as": "visitor",
             "call": "get_flavor",
+            "expect": "2xx",
             "vars": {
               "flavor_id": "{flavor_1}"
             },
-            "expect": "2xx",
             "check": {
               "field": "average_rating",
               "equals": 4
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "list_reviews",
+            "expect": "2xx",
+            "vars": {
+              "flavor_id": "{flavor_1}"
+            },
+            "check": {
+              "contains": "{review_1}",
+              "mentions": [
+                "Creamy"
+              ]
             }
           }
         ]
@@ -312,45 +549,28 @@
           {
             "as": "member_a",
             "call": "create_review",
+            "expect": "4xx",
             "vars": {
               "flavor_id": "{flavor_1}",
               "rating": 5,
               "text": "Again"
-            },
-            "expect": "4xx"
-          }
-        ]
-      },
-      {
-        "id": "flavor detail lists its reviews",
-        "requirement": "UR-002",
-        "steps": [
-          {
-            "as": "visitor",
-            "call": "list_reviews",
-            "vars": {
-              "flavor_id": "{flavor_1}"
-            },
-            "expect": "2xx",
-            "check": {
-              "contains": "{review_1}"
             }
           }
         ]
       },
       {
-        "id": "rating outside 1-5 is rejected with an error message",
+        "id": "ratings outside 1-5 and text over 2000 characters are rejected with a message; rating 1 with 2000 characters is accepted",
         "requirement": "NFR-002",
         "steps": [
           {
             "as": "member_b",
             "call": "create_review",
+            "expect": "4xx",
             "vars": {
               "flavor_id": "{flavor_1}",
               "rating": 6,
               "text": "Too many stars"
             },
-            "expect": "4xx",
             "check": {
               "error_message": true
             }
@@ -358,58 +578,94 @@
           {
             "as": "member_b",
             "call": "create_review",
+            "expect": "4xx",
             "vars": {
               "flavor_id": "{flavor_1}",
               "rating": 0,
               "text": "No stars"
             },
-            "expect": "4xx",
             "check": {
               "error_message": true
             }
-          }
-        ]
-      },
-      {
-        "id": "review over 2000 characters is rejected",
-        "requirement": "NFR-002",
-        "steps": [
+          },
           {
             "as": "member_b",
             "call": "create_review",
+            "expect": "4xx",
             "vars": {
               "flavor_id": "{flavor_1}",
               "rating": 3,
               "text": "{text_2001}"
             },
-            "expect": "4xx",
             "check": {
               "error_message": true
+            }
+          },
+          {
+            "as": "member_b",
+            "call": "create_review",
+            "expect": "2xx",
+            "vars": {
+              "flavor_id": "{flavor_1}",
+              "rating": 1,
+              "text": "{text_2000}"
+            },
+            "save": {
+              "review_b1": "id"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "get_flavor",
+            "expect": "2xx",
+            "vars": {
+              "flavor_id": "{flavor_1}"
+            },
+            "check": {
+              "field": "average_rating",
+              "equals": 2.5
             }
           }
         ]
       },
       {
-        "id": "another member cannot edit or delete a review",
+        "id": "another member cannot edit or delete a review, and it stays as written",
         "requirement": "NFR-003",
         "steps": [
           {
             "as": "member_b",
             "call": "update_review",
+            "expect": "4xx",
             "vars": {
               "review_id": "{review_1}",
               "rating": 1,
               "text": "Hijacked"
-            },
-            "expect": "4xx"
+            }
           },
           {
             "as": "member_b",
             "call": "delete_review",
+            "expect": "4xx",
             "vars": {
               "review_id": "{review_1}"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "list_reviews",
+            "expect": "2xx",
+            "vars": {
+              "flavor_id": "{flavor_1}"
             },
-            "expect": "4xx"
+            "check": {
+              "contains": "{review_1}",
+              "mentions": [
+                "Creamy"
+              ],
+              "not_mentions": [
+                "Hijacked"
+              ]
+            }
           }
         ]
       },
@@ -420,34 +676,51 @@
           {
             "as": "member_a",
             "call": "update_review",
+            "expect": "2xx",
             "vars": {
               "review_id": "{review_1}",
               "rating": 2,
               "text": "Changed my mind"
-            },
-            "expect": "2xx"
+            }
           },
           {
             "as": "visitor",
             "call": "get_flavor",
+            "expect": "2xx",
             "vars": {
               "flavor_id": "{flavor_1}"
             },
-            "expect": "2xx",
             "check": {
               "field": "average_rating",
-              "equals": 2
+              "equals": 1.5
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "list_reviews",
+            "expect": "2xx",
+            "vars": {
+              "flavor_id": "{flavor_1}"
+            },
+            "check": {
+              "mentions": [
+                "Changed my mind"
+              ],
+              "not_mentions": [
+                "Creamy"
+              ]
             }
           }
         ]
       },
       {
-        "id": "search, tag filter and minimum rating narrow the catalog",
+        "id": "search, tag filter, minimum rating and sort narrow and order the catalog; review text is optional",
         "requirement": "UR-003",
         "steps": [
           {
             "as": "staff",
             "call": "create_flavor",
+            "expect": "2xx",
             "vars": {
               "name": "Mango Sorbet",
               "description": "Dairy-free mango",
@@ -455,7 +728,6 @@
                 "vegan"
               ]
             },
-            "expect": "2xx",
             "save": {
               "flavor_2": "id"
             }
@@ -463,20 +735,20 @@
           {
             "as": "member_b",
             "call": "create_review",
+            "expect": "2xx",
             "vars": {
               "flavor_id": "{flavor_2}",
               "rating": 5,
-              "text": "Bright"
-            },
-            "expect": "2xx"
+              "text": ""
+            }
           },
           {
             "as": "visitor",
             "call": "search_flavors",
+            "expect": "2xx",
             "vars": {
               "query": "Mango"
             },
-            "expect": "2xx",
             "check": {
               "contains": "{flavor_2}",
               "excludes": "{flavor_1}"
@@ -485,10 +757,10 @@
           {
             "as": "visitor",
             "call": "filter_by_tag",
+            "expect": "2xx",
             "vars": {
               "tag": "vegan"
             },
-            "expect": "2xx",
             "check": {
               "contains": "{flavor_2}",
               "excludes": "{flavor_1}"
@@ -497,10 +769,10 @@
           {
             "as": "visitor",
             "call": "filter_min_rating",
+            "expect": "2xx",
             "vars": {
               "min_rating": 4
             },
-            "expect": "2xx",
             "check": {
               "contains": "{flavor_2}",
               "excludes": "{flavor_1}"
@@ -511,7 +783,10 @@
             "call": "sort_by_rating",
             "expect": "2xx",
             "check": {
-              "first": "{flavor_2}"
+              "order": [
+                "{flavor_2}",
+                "{flavor_1}"
+              ]
             }
           },
           {
@@ -522,34 +797,62 @@
         ]
       },
       {
-        "id": "staff hides a review and visitors no longer see it",
+        "id": "staff hide a review and visitors no longer see it; members cannot",
         "requirement": "UR-008",
         "steps": [
           {
             "as": "member_b",
             "call": "hide_review",
+            "expect": "4xx",
             "vars": {
               "review_id": "{review_1}"
-            },
-            "expect": "4xx"
+            }
           },
           {
             "as": "staff",
             "call": "hide_review",
+            "expect": "2xx",
             "vars": {
               "review_id": "{review_1}"
-            },
-            "expect": "2xx"
+            }
           },
           {
             "as": "visitor",
             "call": "list_reviews",
+            "expect": "2xx",
             "vars": {
               "flavor_id": "{flavor_1}"
             },
-            "expect": "2xx",
             "check": {
-              "excludes": "{review_1}"
+              "excludes": "{review_1}",
+              "not_mentions": [
+                "Changed my mind"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "staff remove a review and visitors no longer see it",
+        "requirement": "UR-008",
+        "steps": [
+          {
+            "as": "staff",
+            "call": "remove_review",
+            "expect": "2xx",
+            "vars": {
+              "review_id": "{review_b1}"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "list_reviews",
+            "expect": "2xx",
+            "vars": {
+              "flavor_id": "{flavor_1}"
+            },
+            "check": {
+              "excludes": "{review_b1}"
             }
           }
         ]
@@ -561,12 +864,12 @@
           {
             "as": "member_a",
             "call": "create_review",
+            "expect": "2xx",
             "vars": {
               "flavor_id": "{flavor_2}",
               "rating": 3,
               "text": "Fine"
             },
-            "expect": "2xx",
             "save": {
               "review_2": "id"
             }
@@ -574,42 +877,46 @@
           {
             "as": "member_a",
             "call": "delete_review",
+            "expect": "2xx",
             "vars": {
               "review_id": "{review_2}"
-            },
-            "expect": "2xx"
+            }
           },
           {
             "as": "visitor",
             "call": "list_reviews",
+            "expect": "2xx",
             "vars": {
               "flavor_id": "{flavor_2}"
             },
-            "expect": "2xx",
             "check": {
-              "excludes": "{review_2}"
+              "excludes": "{review_2}",
+              "not_mentions": [
+                "Fine"
+              ]
             }
           }
         ]
       },
       {
-        "id": "staff removes a flavor and it leaves the catalog",
+        "id": "staff remove a flavor and it leaves the catalog",
         "requirement": "UR-007",
         "steps": [
           {
             "as": "staff",
             "call": "delete_flavor",
+            "expect": "2xx",
             "vars": {
               "flavor_id": "{flavor_2}"
-            },
-            "expect": "2xx"
+            }
           },
           {
             "as": "visitor",
             "call": "list_flavors",
             "expect": "2xx",
             "check": {
-              "excludes": "{flavor_2}"
+              "excludes": "{flavor_2}",
+              "contains": "{flavor_1}"
             }
           }
         ]
@@ -627,7 +934,41 @@
             }
           }
         ]
+      },
+      {
+        "id": "the catalog and moderation survive a restart",
+        "requirement": "UR-001",
+        "steps": [
+          {
+            "restart": true
+          },
+          {
+            "as": "visitor",
+            "call": "list_flavors",
+            "expect": "2xx",
+            "check": {
+              "contains": "{flavor_1}",
+              "excludes": "{flavor_2}"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "list_reviews",
+            "expect": "2xx",
+            "vars": {
+              "flavor_id": "{flavor_1}"
+            },
+            "check": {
+              "excludes": "{review_1}"
+            }
+          }
+        ]
       }
+    ],
+    "controls": [
+      "reverse_lists",
+      "blank_values",
+      "accept_invalid"
     ]
   }
 }

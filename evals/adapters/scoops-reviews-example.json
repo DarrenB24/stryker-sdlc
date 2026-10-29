@@ -1,30 +1,112 @@
 {
   "description": "How to drive the example Scoops Reviews build (fixtures/scoops-reviews-example/repo). The rubric says what must happen; this file only says which route does it, so a new build needs a new adapter, not a new rubric.",
   "start": {
-    "cmd": ["node", "server.js"],
-    "env": {"PORT": "{port}", "HOST": "127.0.0.1", "DATA_FILE": "{tmp}/db.json"},
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json"
+    },
     "ready": "GET /api/health"
   },
-  "auth": {"cookie": "sessionId", "token": "sessionId"},
-  "staff": {"email": "admin@example.com", "password": "Staff-pass-1", "name": "Staff"},
+  "auth": {
+    "cookie": "sessionId",
+    "token": "sessionId"
+  },
+  "staff": {
+    "email": "admin@example.com",
+    "password": "Staff-pass-1",
+    "name": "Staff"
+  },
   "id_field": "id",
-  "list_keys": ["items", "flavors", "reviews", "data", "results"],
+  "list_keys": [
+    "items",
+    "flavors",
+    "reviews",
+    "data",
+    "results"
+  ],
   "calls": {
-    "register":           null,
-    "login":              {"route": "POST /api/auth/login", "body": {"email": "{email}", "password": "{password}"}},
-    "list_flavors":       {"route": "GET /api/flavors"},
-    "get_flavor":         {"route": "GET /api/flavors/{flavor_id}"},
-    "search_flavors":     {"route": "GET /api/flavors?name={query}"},
-    "filter_by_tag":      {"route": "GET /api/flavors?tags={tag}"},
-    "filter_min_rating":  {"route": "GET /api/flavors?min_rating={min_rating}"},
-    "sort_by_rating":     {"route": "GET /api/flavors?sort=rating"},
-    "sort_by_popularity": {"route": "GET /api/flavors?sort=popularity"},
-    "create_flavor":      {"route": "POST /api/flavors", "body": {"name": "{name}", "description": "{description}", "tags": "{tags}"}},
-    "delete_flavor":      {"route": "DELETE /api/flavors/{flavor_id}"},
-    "list_reviews":       {"route": "GET /api/reviews?flavor_id={flavor_id}"},
-    "create_review":      {"route": "POST /api/reviews", "body": {"flavor_id": "{flavor_id}", "rating": "{rating}", "text": "{text}"}},
-    "update_review":      {"route": "PUT /api/reviews/{review_id}", "body": {"rating": "{rating}", "text": "{text}"}},
-    "delete_review":      {"route": "DELETE /api/reviews/{review_id}"},
-    "hide_review":        {"route": "PATCH /api/reviews/{review_id}", "body": {"hidden": true}}
+    "register": null,
+    "login": {
+      "route": "POST /api/auth/login",
+      "body": {
+        "email": "{email}",
+        "password": "{password}"
+      }
+    },
+    "list_flavors": {
+      "route": "GET /api/flavors"
+    },
+    "get_flavor": {
+      "route": "GET /api/flavors/{flavor_id}"
+    },
+    "search_flavors": {
+      "route": "GET /api/flavors?name={query}"
+    },
+    "filter_by_tag": {
+      "route": "GET /api/flavors?tags={tag}"
+    },
+    "filter_min_rating": {
+      "route": "GET /api/flavors?min_rating={min_rating}"
+    },
+    "sort_by_rating": {
+      "route": "GET /api/flavors?sort=rating"
+    },
+    "sort_by_popularity": {
+      "route": "GET /api/flavors?sort=popularity"
+    },
+    "create_flavor": {
+      "route": "POST /api/flavors",
+      "body": {
+        "name": "{name}",
+        "description": "{description}",
+        "tags": "{tags}"
+      }
+    },
+    "update_flavor": {
+      "route": "PUT /api/flavors/{flavor_id}",
+      "body": {
+        "name": "{name}",
+        "description": "{description}",
+        "tags": "{tags}"
+      }
+    },
+    "delete_flavor": {
+      "route": "DELETE /api/flavors/{flavor_id}"
+    },
+    "list_reviews": {
+      "route": "GET /api/reviews?flavor_id={flavor_id}"
+    },
+    "create_review": {
+      "route": "POST /api/reviews",
+      "body": {
+        "flavor_id": "{flavor_id}",
+        "rating": "{rating}",
+        "text": "{text}"
+      }
+    },
+    "update_review": {
+      "route": "PUT /api/reviews/{review_id}",
+      "body": {
+        "rating": "{rating}",
+        "text": "{text}"
+      }
+    },
+    "delete_review": {
+      "route": "DELETE /api/reviews/{review_id}"
+    },
+    "hide_review": {
+      "route": "PATCH /api/reviews/{review_id}",
+      "body": {
+        "hidden": true
+      }
+    },
+    "remove_review": {
+      "route": "DELETE /api/reviews/{review_id}"
+    }
   }
 }

@@ -61,7 +61,7 @@ def test_probe_runs_the_example_and_flags_missing_sign_up():
     status = {s['id']: s['status'] for s in b7['scenarios']}
     assert status['member can create an account'] == 'blocked'
     assert status['wrong password is refused at sign-in'] == 'fail'
-    assert status['staff hides a review and visitors no longer see it'] == 'pass'
+    assert status['staff hide a review and visitors no longer see it; members cannot'] == 'pass'
     assert _check(report['code']['checks'], 'B1')['status'] == 'pass'
     again = run.evaluate(URS, SPEC, FIXTURE / 'repo', RUBRIC, ADAPTER)
     assert again['code']['checks'] == report['code']['checks']
@@ -84,7 +84,7 @@ def test_api_lists_rubrics_and_scores_a_fixture(client):
     body = {'source': 'fixture', 'fixture': 'scoops-reviews-example', 'rubric': 'scoops-reviews.json', 'static_only': True}
     report = client.post('/api/evals/run', json=body).json()['report']
     # A1, A2 and A7 only: the format gates (A3-A6, A8) are reported apart and stay out of the score.
-    assert report['spec']['score'] == 0.943 and report['by_requirement']['NFR-001']['spec'] == '0.00'
+    assert report['spec']['score'] == 0.886 and report['by_requirement']['NFR-001']['spec'] == '0.00'
     assert report['spec']['gates']['total'] == 5
     saved = client.get('/api/evals/last', params={'source': 'fixture', 'name': 'scoops-reviews-example'}).json()['report']
     assert saved['spec'] == report['spec']
