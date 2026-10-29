@@ -119,6 +119,9 @@ def _settings(require_transcription=False):
 # a multi-file implementation turn - was still hitting APITimeoutError at 300s on real code-factory
 # tasks, failing the task and burning the attempt on nothing but the timeout.
 REQUEST_TIMEOUT_SECONDS=600
+# The Claude CLI runs a whole structured generation in one call; planning the build of a large spec (LabLoan: 32 FRs,
+# 8 screens) took over 10 minutes, so it gets its own, longer limit.
+CLAUDE_CLI_TIMEOUT_SECONDS=int(os.getenv('SDLC_CLAUDE_TIMEOUT_SECONDS','1800'))
 
 def client():
     settings=_settings()
@@ -263,8 +266,8 @@ def claude_structured(system,task,payload,model):
          '--tools','','--setting-sources','','--strict-mcp-config','--disable-slash-commands','--no-session-persistence']
     if os.getenv('SDLC_AI_MODEL','').strip():cmd+=['--model',os.getenv('SDLC_AI_MODEL').strip()]
     from factory.provider import cli_failure
-    try:proc=subprocess.run(cmd,input=task+'\nPROJECT DATA\n'+json.dumps(payload,ensure_ascii=False),capture_output=True,text=True,timeout=REQUEST_TIMEOUT_SECONDS,env=claude_env())
-    except subprocess.TimeoutExpired as exc:raise RuntimeError(f'The Claude CLI did not finish within {REQUEST_TIMEOUT_SECONDS}s.') from exc
+    try:proc=subprocess.run(cmd,input=task+'\nPROJECT DATA\n'+json.dumps(payload,ensure_ascii=False),capture_output=True,text=True,timeout=CLAUDE_CLI_TIMEOUT_SECONDS,env=claude_env())
+    except subprocess.TimeoutExpired as exc:raise RuntimeError(f'The Claude CLI did not finish within {CLAUDE_CLI_TIMEOUT_SECONDS}s.') from exc
     try:result=json.loads(proc.stdout or '{}')
     except ValueError:result={}
     if proc.returncode!=0 or result.get('is_error'):
