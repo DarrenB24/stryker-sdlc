@@ -133,7 +133,9 @@ function App(){
  const previousItemKeys=new Set((stageComparisonArtifact?.draft.items||[]).map(item=>item.id||item.title.trim().toLocaleLowerCase()));
  const isNewStageItem=(item:StageItem)=>artifact?.reviewed&&!stageDirty?false:!stageComparisonArtifact||!previousItemKeys.has(item.id||item.title.trim().toLocaleLowerCase());
  const stageAdditionCount=(stageDoc?.items||[]).filter(isNewStageItem).length;
- const toast=(s:string)=>{setNotice(s);setTimeout(()=>setNotice(''),6000)};
+ // One timer for the notice, so an earlier toast's timer cannot clear a newer message early.
+ const toastTimer=useRef<number|undefined>(undefined);
+ const toast=(s:string)=>{setNotice(s);window.clearTimeout(toastTimer.current);toastTimer.current=window.setTimeout(()=>setNotice(''),6000)};
  async function action(fn:()=>Promise<void>){setBusy(true);setError('');try{await fn()}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
  async function refresh(pid=project?.id,replace=false){
    const [ps,h]=await Promise.all([api<Project[]>('/projects'),api<Health>('/health')]);setProjects(ps);setHealth(h);

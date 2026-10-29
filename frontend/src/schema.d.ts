@@ -140,6 +140,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/evals/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Options */
+        get: operations["options_api_evals_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evals/last": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Last */
+        get: operations["last_api_evals_last_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evals/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run */
+        post: operations["run_api_evals_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -2110,6 +2161,42 @@ export interface components {
             /** Technical Requirement Ids */
             technical_requirement_ids?: string[];
         };
+        /** EvalRunInput */
+        EvalRunInput: {
+            /**
+             * Source
+             * @default project
+             * @enum {string}
+             */
+            source: "project" | "fixture";
+            /**
+             * Project Id
+             * @default
+             */
+            project_id: string;
+            /**
+             * Fixture
+             * @default
+             */
+            fixture: string;
+            /** Rubric */
+            rubric: string;
+            /**
+             * Adapter
+             * @default
+             */
+            adapter: string;
+            /**
+             * Stage
+             * @default
+             */
+            stage: string;
+            /**
+             * Static Only
+             * @default false
+             */
+            static_only: boolean;
+        };
         /** EvidenceView */
         EvidenceView: {
             /** Id */
@@ -2319,6 +2406,28 @@ export interface components {
              * @default
              */
             constraints_saved_at: string;
+            /**
+             * Spec Questions
+             * @default 0
+             */
+            spec_questions: number;
+            /**
+             * Spec Questions Urs Revision
+             * @default 0
+             */
+            spec_questions_urs_revision: number;
+            /**
+             * Interface Version
+             * @default 0
+             */
+            interface_version: number;
+            /**
+             * Interface Summary
+             * @default
+             */
+            interface_summary: string;
+            /** Interface Added */
+            interface_added?: string[];
             /**
              * Grill Stale
              * @default false
@@ -2823,7 +2932,10 @@ export interface components {
             /** Priority */
             priority?: number | null;
         };
-        /** Screen */
+        /**
+         * Screen
+         * @description A stored screen: what either writer produced.
+         */
         Screen: {
             /** Name */
             name: string;
@@ -2849,6 +2961,19 @@ export interface components {
             concern: "scope" | "users_roles" | "process" | "data" | "integration" | "security" | "audit_compliance" | "performance" | "reliability" | "operations" | "usability" | "architecture" | "verification" | "delivery";
             /** Technical Requirement Ids */
             technical_requirement_ids?: string[];
+            /**
+             * Id
+             * @default
+             */
+            id: string;
+            /** Layout */
+            layout?: string[];
+            /** Navigation */
+            navigation?: string[];
+            /** States */
+            states?: string[];
+            /** Serves */
+            serves?: string[];
         };
         /** ScreenAction */
         ScreenAction: {
@@ -3545,6 +3670,102 @@ export interface operations {
                 };
                 content: {
                     "text/markdown": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    options_api_evals_options_get: {
+        parameters: {
+            query?: {
+                project_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    last_api_evals_last_get: {
+        parameters: {
+            query: {
+                source: "project" | "fixture";
+                name: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_api_evals_run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvalRunInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

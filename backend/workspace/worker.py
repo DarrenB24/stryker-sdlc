@@ -4,7 +4,7 @@ from .models import URS
 
 PROGRESS={'chat_urs':'Preparing the first draft','chat_edit':'Preparing targeted edits','chat':'Answering from project context','chat_stage':'Drafting the selected deliverable','validate_ai':'Testing the AI connection','transcribe':'Transcribing interview audio','transcribe_prompt':'Transcribing draft instructions',
  'analyst':'Deriving technical requirements','run_stage':'Drafting in parallel','critic':'Reviewing the specification','integrate_techspec':'Merging technical requirements','integrate_review':'Ranking review findings','gate':'Checking the level','code_factory':'Running the code factory',
- 'grill':'Preparing grill-down questions','functional_spec':'Writing the functional spec','build':'Planning the build from the functional spec'}
+ 'grill':'Preparing grill-down questions','functional_spec':'Writing the functional spec','interface_spec':'Laying out the screens','build':'Planning the build from the functional spec'}
 
 QUESTION_BUDGET=10
 
@@ -121,6 +121,7 @@ def _store_generation(c,job,payload,result):
         output={'message_id':complete_chat(c,pid,payload,result['answer'],'answer','',result.get('citations',[]),stale),'stale':stale}
     elif kind=='grill':output=flow.store_grill(c,pid,payload,result)
     elif kind=='functional_spec':output=flow.store_functional_spec(c,pid,payload,result)
+    elif kind==flow.INTERFACE_KIND:output=flow.store_interface(c,pid,payload,result)
     else:output={'findings':len(result.get('findings',[])),'questions':len(result.get('questions',[]))}
     if kind in ['review','draft','questions','chat_urs','chat_edit'] and current['revision']==payload['base_revision']:
         if kind in ['review','draft']:c.execute('DELETE FROM findings WHERE project_id=? AND revision=?',(pid,current['revision']))

@@ -23,7 +23,7 @@ STATES=('blocked','queued','running','waiting','completed','failed','interrupted
 OPEN={'blocked','queued','running','waiting'}
 # Kinds that call the text deployment. A 429 pauses all of them because they share its quota;
 # transcription uses its own deployment and keeps running.
-MODEL_KINDS=('draft','review','questions','stage','chat','chat_urs','chat_edit','chat_stage','analyst','run_stage','critic','validate_ai','grill','stories','build','triage_change','constraints_edit')
+MODEL_KINDS=('draft','review','questions','stage','chat','chat_urs','chat_edit','chat_stage','analyst','run_stage','critic','validate_ai','grill','stories','functional_spec','interface_spec','build','triage_change','constraints_edit')
 POLICY=None
 PAUSED_UNTIL=''
 

@@ -276,6 +276,7 @@ def store_functional_spec(conn, pid: str, payload: dict, draft: dict) -> dict:
     aid, stale = service.store_artifact(conn, pid, payload, draft)
     if not stale:
         accept(conn, pid, aid)
+        start_interface(conn, pid, aid, payload)
     # Structured questions carry options and a recommended answer; a bare open issue still becomes a free-text question.
     questions = [{**q, 'rationale': q.get('rationale') or 'Raised while writing the functional spec.'} for q in asked] or \
         [{'topic': 'scope.' + _slug(issue), 'question': issue, 'rationale': 'Raised while writing the functional spec.', 'impact': 'medium'}
@@ -300,6 +301,68 @@ def screen_routes(screens: list[dict]) -> list[dict]:
         seen.add(rid)
         out.append({**screen, 'id': rid})
     return out
+
+
+INTERFACE_KIND = 'interface_spec'
+
+
+def start_interface(conn, pid: str, aid: str, spec_payload: dict) -> str:
+    """Queue the interface agent's pass over a just-accepted functional spec (ai.INTERFACE_TASK)."""
+    row = conn.execute('SELECT version, draft FROM artifacts WHERE id=?', (aid,)).fetchone()
+    draft = db.decode(row['draft'])
+    payload = {k: v for k, v in spec_payload.items() if k not in ('message', 'upstream')}
+    payload.update(artifact_id=aid, version=row['version'], question_budget=spec_question_budget(db.project(conn, pid)),
+                   functional_spec={'items': [{k: i.get(k, '') for k in ('id', 'title', 'description', 'acceptance_criteria', 'requirement_ids')}
+                                              for i in draft.get('items', [])],
+                                    'data_model': draft.get('data_model', []), 'operations': draft.get('operations', [])})
+    return db.enqueue(conn, pid, INTERFACE_KIND, payload, dedup_key=INTERFACE_KIND)
+
+
+def interface_pending(conn, pid: str) -> bool:
+    return bool(conn.execute("SELECT 1 FROM jobs WHERE project_id=? AND kind=? AND status IN ('queued','running','blocked')",
+                             (pid, INTERFACE_KIND)).fetchone())
+
+
+def store_interface(conn, pid: str, payload: dict, result: dict) -> dict:
+    """Fold the interface agent's pass into the current spec, in place: its screens replace the spec's, the UI FRs it
+    added join their features (then everything is renumbered), and its questions go to grill-down. When the spec was
+    edited by hand meanwhile, the pass goes into the edited version; when a newer pass is queued (the spec was
+    rewritten), this one is dropped for it."""
+    if conn.execute("SELECT 1 FROM jobs WHERE project_id=? AND kind=? AND status='queued'", (pid, INTERFACE_KIND)).fetchone():
+        return {'skipped': 'The functional spec was rewritten while the screens were being laid out; the newer pass applies.'}
+    row = conn.execute("SELECT * FROM artifacts WHERE project_id=? AND stage=? ORDER BY version DESC LIMIT 1", (pid, SPEC_STAGE)).fetchone()
+    if not row or row['status'] != 'accepted':
+        return {'skipped': 'There is no accepted functional spec to lay out.'}
+    draft = db.decode(row['draft'])
+    items = draft.get('items', [])
+    known = {r['id'] for r in payload['urs']['user_requirements'] + payload['urs']['non_functional_requirements']}
+    added = []
+    for req in result.get('requirements') or []:
+        # After the last item of its feature (by id or title), or at the end when the feature is not found.
+        start = next((n for n, it in enumerate(items) if it['title'].startswith('FEATURE:') and
+                      _title_key(req.get('feature', '')) in (_title_key(it['id']), _title_key(it['title']))), None)
+        at = len(items)
+        if start is not None:
+            at = next((n for n in range(start + 1, len(items)) if items[n]['title'].startswith('FEATURE:')), len(items))
+        title = 'FR: ' + re.sub(r'^[A-Z]+:\s*', '', req['title'])
+        items.insert(at, {'id': '', 'title': title, 'description': req.get('description', ''), 'acceptance_criteria': req.get('acceptance_criteria', ''),
+                          'requirement_ids': [r for r in req.get('requirement_ids', []) if r in known], 'concern': 'usability',
+                          'verification_method': 'test'})
+        added.append(title)
+    draft['items'] = items
+    draft['screens'] = result.get('screens') or draft.get('screens') or []
+    draft['assumptions'] = (draft.get('assumptions') or []) + ['Interface: ' + a for a in result.get('assumptions') or [] if a.strip()]
+    draft = number_spec(draft)
+    draft['screens'] = screen_routes(draft['screens'])
+    conn.execute('UPDATE artifacts SET draft=? WHERE id=?', (db.dump(draft), row['id']))
+    added_ids = [i['id'] for i in draft['items'] if i['title'] in added]
+    project = db.project(conn, pid)
+    budget = spec_question_budget(project)
+    questions = [{**q, 'rationale': q.get('rationale') or 'Raised while laying out the screens.'} for q in result.get('questions') or []]
+    asked = add_questions(conn, pid, questions, budget, targets=['functional_spec'])
+    set_flow(conn, pid, interface_version=row['version'], interface_summary=result.get('summary', ''), interface_added=added_ids,
+             spec_questions=SPEC_QUESTION_BUDGET - budget + asked, spec_questions_urs_revision=project['revision'])
+    return {'artifact_id': row['id'], 'screens': len(draft['screens']), 'added': added_ids, 'questions': asked}
 
 
 def _slug(text: str) -> str:

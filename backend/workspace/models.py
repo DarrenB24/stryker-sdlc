@@ -545,12 +545,33 @@ class FlowState(Model):
     # Follow-up questions the functional spec writer raised for this URS revision (flow.SPEC_QUESTION_BUDGET caps them).
     spec_questions: int = 0
     spec_questions_urs_revision: int = 0
+    # The interface agent's last pass: the spec version it laid out, its summary and the FRs it added.
+    interface_version: int = 0
+    interface_summary: str = ''
+    interface_added: list[str] = Field(default_factory=list)
     grill_stale: bool = False  # set by flow.flow_view for the page, not stored
 
 class GrillQuestion(Question):
     # Topics of answered questions this one builds on: its prerequisites in the design tree (the grill-me skill's frontier).
     depends_on: list[str] = Field(default_factory=list)
     targets: list[str] = Field(default_factory=list)  # the UR/NFR IDs the answer affects
+
+class InterfaceRequirement(Model):
+    """UI behaviour the functional spec left out, added as an FR under the feature it belongs to."""
+    feature: str = ''  # the FEATURE item's id (FEAT-##) or title
+    title: str
+    description: str = ''
+    acceptance_criteria: str = ''
+    requirement_ids: list[str] = Field(default_factory=list)
+
+class InterfaceDraft(Model):
+    """The interface agent's pass over an accepted functional spec: the screens, any UI behaviour the FRs missed, and
+    UI questions for grill-down (flow.store_interface)."""
+    summary: str = ''
+    screens: list[SpecScreen] = Field(default_factory=list)
+    requirements: list[InterfaceRequirement] = Field(default_factory=list)
+    assumptions: list[str] = Field(default_factory=list)
+    questions: list[Question] = Field(default_factory=list)
 
 class FunctionalSpecDraft(StageDraft):
     screens: list[SpecScreen] = Field(default_factory=list)

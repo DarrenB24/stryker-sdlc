@@ -121,9 +121,9 @@ def fixture(kind, payload):
     if kind in {"analyst", "run_stage", "critic"}:
         time.sleep(float(os.getenv("FIXTURE_DELAY", "0")))
         return {"analyst": analyst, "run_stage": run_stage, "critic": critic}[kind](payload)
-    if kind in {"grill", "functional_spec", "build_tasks"}:
+    if kind in {"grill", "functional_spec", "interface_spec", "build_tasks"}:
         time.sleep(float(os.getenv("FIXTURE_DELAY", "0")))
-        return {"grill": grill, "functional_spec": functional_spec, "build_tasks": build_tasks}[kind](payload)
+        return {"grill": grill, "functional_spec": functional_spec, "interface_spec": interface_spec, "build_tasks": build_tasks}[kind](payload)
     if kind in {"stage", "chat_stage"}:
         # The single-stage "Generate with AI" button (outside a parallel run) expects the
         # draft itself back, not run_stage()'s {draft, proposed_decisions, applied_decisions}
@@ -367,6 +367,18 @@ def functional_spec(payload):
                  "enum_values": ["submitted", "assigned", "approved", "rejected"]}]}],
             "operations": [{"name": "submitRequest", "kind": "command", "actor": "Requester", "description": "Create a request.",
                             "errors": [{"condition": "title missing", "response": "400 with the missing field"}]}],
+            # The interface agent (interface_spec below) lays out the screens.
+            "screens": [],
+            # What the spec writer can't settle comes back to grill-down as a question with options (flow.store_functional_spec).
+            "questions": [] if STORY_ISSUE in asked else [{"topic": "process.decision_notification", "question": STORY_ISSUE, "rationale": "",
+                "options": [{"label": "Yes, by email", "description": "Requesters get an email when their request is approved or rejected."},
+                            {"label": "No notification", "description": "Requesters check the status themselves."}],
+                "recommended": "Yes, by email", "impact": "medium"}]}
+
+
+def interface_spec(payload):
+    """The interface agent: lays out the functional spec's screens (flow.store_interface)."""
+    return {"summary": "Three screens, one per role: requesters submit and follow requests, managers assign approvers, approvers decide.",
             "screens": [
                 {"id": "requests", "name": "Requests", "purpose": "Submit a request and follow its status.", "actor": "Requester",
                  "layout": ["Form: New request — Title (required), Your name (required) [Submit request]",
@@ -384,11 +396,7 @@ def functional_spec(payload):
                  "actor": "Approver",
                  "layout": ["Form: Who are you — Approver name (required)", "List: Waiting for your decision — Title, Requester [Approve] [Reject]"],
                  "actions": [{"label": "Approve"}, {"label": "Reject"}], "states": ["Empty: Nothing is waiting for your decision"], "serves": ["FR-004"]}],
-            # What the spec writer can't settle comes back to grill-down as a question with options (flow.store_functional_spec).
-            "questions": [] if STORY_ISSUE in asked else [{"topic": "process.decision_notification", "question": STORY_ISSUE, "rationale": "",
-                "options": [{"label": "Yes, by email", "description": "Requesters get an email when their request is approved or rejected."},
-                            {"label": "No notification", "description": "Requesters check the status themselves."}],
-                "recommended": "Yes, by email", "impact": "medium"}]}
+            "requirements": [], "assumptions": ["The status filter defaults to All."], "questions": []}
 
 
 def build_tasks(payload):

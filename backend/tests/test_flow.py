@@ -517,3 +517,59 @@ def test_numbering_carries_the_screens_fr_ids_along():
     assert deps['items'][1]['depends_on'] == ['FR-001']
     lone = flow.number_spec({'items': [{'title': 'FEATURE: T'}, {'title': 'FR: Add'}, {'title': 'FR: List'}], 'screens': [{'name': 'Tasks'}]})
     assert lone['screens'][0]['serves'] == ['FR-001', 'FR-002']
+
+
+def test_the_interface_agent_lays_out_the_screens_and_adds_ui_requirements(client, project):
+    pid = project['id']
+    write_spec(client, pid)
+    jobs = client.get(f'/api/projects/{pid}/context').json()['jobs']
+    assert any(j['kind'] == 'interface_spec' and j['status'] == 'completed' for j in jobs)
+    spec = [a for a in client.get(f'/api/projects/{pid}/context').json()['artifacts'] if a['stage'] == 'backlog'][0]
+    assert client.get(f'/api/projects/{pid}').json()['flow']['interface_version'] == spec['version']
+    # A pass that adds UI behaviour: the FR joins its feature, everything is renumbered, its question goes to grill-down.
+    with db.connect() as c:
+        urs = client.get(f'/api/projects/{pid}').json()['urs']
+        out = flow.store_interface(c, pid, {'artifact_id': spec['id'], 'urs': urs}, {
+            'summary': 'One page per role.', 'screens': spec['draft']['screens'],
+            'requirements': [{'feature': 'FEAT-01', 'title': 'Requesters confirm before withdrawing a request',
+                              'acceptance_criteria': 'Given my request, when I withdraw it, then I am asked to confirm first',
+                              'requirement_ids': ['UR-001', 'UR-999']}],
+            'questions': [{'topic': 'usability.withdraw', 'question': 'Should withdrawing ask for confirmation?',
+                           'options': [{'label': 'Yes', 'description': 'Ask first.'}, {'label': 'No', 'description': 'Withdraw at once.'}],
+                           'recommended': 'Yes', 'impact': 'low'}]})
+    items = [a for a in client.get(f'/api/projects/{pid}/context').json()['artifacts'] if a['stage'] == 'backlog'][0]['draft']['items']
+    feature_two = [i['id'] for i in items].index('FEAT-02')
+    added = next(i for i in items if 'withdrawing' in i['title'])
+    assert out['added'] == [added['id']] and [i['id'] for i in items].index(added['id']) == feature_two - 1
+    assert added['requirement_ids'] == ['UR-001'] and [i['id'] for i in items if i['id'].startswith('FR-')] == [f'FR-{n:03d}' for n in range(1, 6)]
+    # UI questions share the spec writer's budget for this URS revision and wait in grill-down like its own.
+    assert out['questions'] == 1 and any(q['question'] == 'Should withdrawing ask for confirmation?' for q in grill_questions(client, pid))
+
+
+def test_an_outdated_interface_pass_is_dropped_and_the_build_waits_for_a_pending_one(client, project):
+    pid = project['id']
+    write_spec(client, pid)
+    spec = [a for a in client.get(f'/api/projects/{pid}/context').json()['artifacts'] if a['stage'] == 'backlog'][0]
+    with db.connect() as c:
+        flow.start_interface(c, pid, spec['id'], {'urs': client.get(f'/api/projects/{pid}').json()['urs']})
+        # An older pass finishing while a newer one waits is dropped for it.
+        assert 'skipped' in flow.store_interface(c, pid, {'artifact_id': spec['id'], 'urs': {}}, {})
+    refused = client.post(f'/api/projects/{pid}/build', json={})
+    assert refused.status_code >= 400 and 'laying out the screens' in refused.text
+    drain()
+    assert client.post(f'/api/projects/{pid}/build', json={}).status_code == 200
+
+
+def test_a_hand_edit_made_while_the_screens_are_laid_out_keeps_them(client, project):
+    pid = project['id']
+    write_spec(client, pid)
+    ctx = client.get(f'/api/projects/{pid}/context').json()
+    spec = [a for a in ctx['artifacts'] if a['stage'] == 'backlog'][0]
+    screens = spec['draft']['screens']
+    # The edit lands before the pass does: it copies a draft that has no screens yet.
+    edited = client.put(f"/api/projects/{pid}/artifacts/{spec['id']}", json={'base_version': spec['version'], 'draft': {**spec['draft'], 'screens': []}}).json()
+    client.post(f"/api/projects/{pid}/artifacts/{edited['id']}/decision", json={'action': 'accept'})
+    with db.connect() as c:
+        out = flow.store_interface(c, pid, {'artifact_id': spec['id'], 'urs': client.get(f'/api/projects/{pid}').json()['urs']}, {'screens': screens})
+    latest = max([a for a in client.get(f'/api/projects/{pid}/context').json()['artifacts'] if a['stage'] == 'backlog'], key=lambda a: a['version'])
+    assert out['artifact_id'] == latest['id'] and [s['id'] for s in latest['draft']['screens']] == ['requests', 'assignments', 'approvals']

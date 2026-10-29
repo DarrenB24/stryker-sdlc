@@ -474,6 +474,7 @@ def build(pid:str,value:BuildInput):
     with db.connect() as c:
         db.project(c,pid)
         if not flow.accepted_spec(c,pid):raise ValueError('Write the functional spec first; the build is planned from it.')
+        if flow.interface_pending(c,pid):raise ValueError('The interface agent is still laying out the screens. Build when it finishes.')
         flow.ensure_constraints(c,pid)
         return {'id':db.enqueue(c,pid,'build',{'pid':pid,'replan':value.replan},dedup_key=f'code-factory:{pid}')}
 
