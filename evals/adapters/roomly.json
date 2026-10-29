@@ -1,0 +1,44 @@
+{
+  "description": "Drives the roomly rebuild from simran/guided-rework (Oct 29, spec with screen layouts): camelCase booking fields, a day's bookings at GET /api/bookings?roomId=&date=.",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json"
+    },
+    "ready": "GET /api/health"
+  },
+  "id_field": "id",
+  "list_keys": [
+    "bookings",
+    "rooms"
+  ],
+  "calls": {
+    "create_room": {
+      "route": "POST /api/rooms",
+      "body": {
+        "name": "{name}",
+        "capacity": "{capacity}"
+      }
+    },
+    "book": {
+      "route": "POST /api/bookings",
+      "body": {
+        "roomId": "{room_id}",
+        "startTime": "{start}",
+        "endTime": "{end}",
+        "bookerName": "{name}"
+      }
+    },
+    "day_bookings": {
+      "route": "GET /api/bookings?roomId={room_id}&date={day}"
+    },
+    "cancel_booking": {
+      "route": "DELETE /api/bookings/{booking_id}"
+    }
+  }
+}

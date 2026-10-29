@@ -58,3 +58,19 @@ Scored with `adapters/taskboard-screens.json`: chunk A 1.00 (0.97 before screens
   so a spec written from now on gets credit for it.
 - B4's route patterns no longer require `/api/tasks`: the build names its routes after its tasks
   (`/api/create-task`, `/api/manage-tasks`), and the URS asks for the capability, not the URL.
+
+## The samples rebuilt with screens (Oct 29)
+
+Each spec rewritten with screen layouts, then rebuilt from scratch, one at a time. Scored with the tightened rubrics.
+
+| Sample | Screens | Build | Chunk A | Chunk B | Scenarios |
+|---|---|---|---|---|---|
+| taskboard | 1 | 2/2 merged | 1.00 | 1.00 | 6/6 |
+| ledger | 1 | 5/5 merged | 1.00 (A8 gate failed: stale dependency ids, since fixed) | 1.00 | 7/7 |
+| recipe-box | 2 | 4/4 merged | 1.00 | 1.00 | 6/6 |
+| roomly | 2 | 2/2 merged | 1.00 | 1.00 | 6/6 |
+| gather | 2 | 0/4 merged: escalated | – | – | – |
+
+Gather's first task failed twice on wording its blind tests pinned: the task contract paraphrased the scaffold's
+requireFields message ("Missing required field(s): name"), and correct code ("Missing required field: name") failed.
+The contract now quotes the message and forbids paraphrasing shared behaviour; gather needs a rebuild on that code.

@@ -147,7 +147,7 @@
             "expect": "2xx",
             "vars": {
               "name": "Board games night",
-              "date": "2026-11-20",
+              "date": "{day22}",
               "capacity": 2
             },
             "save": {
@@ -162,7 +162,7 @@
               "item": "{e1}",
               "fields": {
                 "name": "Board games night",
-                "date": "2026-11-20",
+                "date": "{day22}",
                 "spots_left": 2
               }
             }
@@ -320,7 +320,7 @@
             "expect": "4xx",
             "vars": {
               "name": "Empty",
-              "date": "2026-11-21",
+              "date": "{day23}",
               "capacity": 0
             },
             "check": {
@@ -333,7 +333,7 @@
             "expect": "4xx",
             "vars": {
               "name": "Huge",
-              "date": "2026-11-21",
+              "date": "{day23}",
               "capacity": 501
             },
             "check": {
@@ -346,7 +346,7 @@
             "expect": "2xx",
             "vars": {
               "name": "Solo",
-              "date": "2026-11-21",
+              "date": "{day23}",
               "capacity": 1
             }
           },
@@ -356,7 +356,7 @@
             "expect": "2xx",
             "vars": {
               "name": "Festival",
-              "date": "2026-11-21",
+              "date": "{day23}",
               "capacity": 500
             }
           }

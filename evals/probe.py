@@ -355,7 +355,10 @@ def _scenario(app, adapter, sc, state, users, tokens) -> dict:
             # Generated IDs and tokens would make the report differ run to run.
             snippet = ID_LIKE.sub('<id>', json.dumps(data))[:160] if data is not None else ''
             return {'status': 'fail', 'detail': f"step {n} ({step['as']} {step['call']}): got {status}, expected {step['expect']} {snippet}"}
-        why = _check(step.get('check', {}), status, data, ms, env, adapter)
+        try:
+            why = _check(step.get('check', {}), status, data, ms, env, adapter)
+        except Blocked as e:
+            return {'status': 'blocked', 'detail': f"step {n} ({step['call']}) check: {e}"}
         if why:
             return {'status': 'fail', 'detail': f"step {n} ({step['as']} {step['call']}): {why}"}
         if step.get('signs_in'):
