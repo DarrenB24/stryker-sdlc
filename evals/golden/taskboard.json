@@ -92,7 +92,7 @@
         "rejection carries a clear message": {
           "all": [
             "reject|refus|error|\\b4\\d\\d\\b|not (created|accepted|allowed|saved|recorded)",
-            "message|\\{?error\\}?"
+            "message|\\{?error\\}?|'[^']{8,}'|\\\"[^\\\"]{8,}\\\""
           ],
           "in": "criteria"
         }

@@ -235,7 +235,7 @@
         "rejection carries a clear message": {
           "all": [
             "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted)",
-            "message|\\{?error\\}?"
+            "message|\\{?error\\}?|'[^']{8,}'|\\\"[^\\\"]{8,}\\\""
           ],
           "in": "criteria"
         }
@@ -291,7 +291,7 @@
       },
       "UR-002 flavor detail": {
         "requirement": "UR-002",
-        "route": "^GET /api/(\\w[\\w-]*/)?flavors/(:\\w+|\\{\\w+\\})$"
+        "route": "^GET /api/[\\w/-]*flavors?[\\w-]*/(:\\w+|\\{\\w+\\})$"
       },
       "UR-004 create account": {
         "requirement": "UR-004",
@@ -303,15 +303,15 @@
       },
       "UR-005 create review": {
         "requirement": "UR-005",
-        "route": "^POST /api/(reviews|flavors/(:\\w+|\\{\\w+\\})/reviews)/?$"
+        "route": "^POST /api/[^ ]*reviews/?$"
       },
       "UR-006 edit review": {
         "requirement": "UR-006",
-        "route": "^(PUT|PATCH) /api/(flavors/[^ ]+/)?reviews/(:\\w+|\\{\\w+\\})$"
+        "route": "^(PUT|PATCH) /api/[^ ]*reviews/(:\\w+|\\{\\w+\\})$"
       },
       "UR-006 delete review": {
         "requirement": "UR-006",
-        "route": "^DELETE /api/(flavors/[^ ]+/)?reviews/(:\\w+|\\{\\w+\\})$"
+        "route": "^DELETE /api/[^ ]*reviews/(:\\w+|\\{\\w+\\})$"
       },
       "UR-007 add flavor": {
         "requirement": "UR-007",

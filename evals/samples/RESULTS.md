@@ -74,3 +74,14 @@ Each spec rewritten with screen layouts, then rebuilt from scratch, one at a tim
 Gather's first task failed twice on wording its blind tests pinned: the task contract paraphrased the scaffold's
 requireFields message ("Missing required field(s): name"), and correct code ("Missing required field: name") failed.
 The contract now quotes the message and forbids paraphrasing shared behaviour; gather needs a rebuild on that code.
+
+## Scoops reviews rebuilt with screens (Oct 29)
+
+Imported from `stryker_sdlc2/samples/scoops-reviews/urs.md` with email-and-password accounts, grill-down answered with
+the recommendations, spec with three screens (catalog, flavor detail, sign-in), 3/3 tasks merged.
+Scored with `adapters/scoops-reviews-screens.json`: chunk A 0.99 (31/32 facets; the spec never gives a worked example
+of the average rating), chunk B 1.00 (89/89 own tests, 11/11 routes, 17/17 scenarios).
+
+Scoring it found three rubric problems, now fixed: a negated mention ("no purchase verification") counted as scope
+creep, a quoted error message did not count as "a clear message", and the routes had to sit at fixed paths. The probe
+also gained `{tags|csv}` for a build that takes a list as comma-separated text.

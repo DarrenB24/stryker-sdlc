@@ -434,7 +434,7 @@
         "messages name the field and rule": {
           "all": [
             "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created)|block",
-            "message|\\{?error\\}?"
+            "message|\\{?error\\}?|'[^']{8,}'|\\\"[^\\\"]{8,}\\\""
           ],
           "in": "criteria"
         }

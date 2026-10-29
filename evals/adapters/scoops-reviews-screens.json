@@ -1,0 +1,117 @@
+{
+  "description": "Drives the Scoops rebuild from simran/guided-rework (Oct 29, spec with screen layouts): sid session cookie, staff by an email allowlist (staff@scoops.example signs up), catalog at /api/catalog/flavors with search/tag/minRating/sort query parameters, reviews under /api/flavor-reviews. Tags are sent as comma-separated text ({tags|csv}).",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json"
+    },
+    "ready": "GET /api/health"
+  },
+  "auth": {
+    "cookie": "sid"
+  },
+  "staff": {
+    "email": "staff@scoops.example",
+    "password": "Staff-pass-1",
+    "name": "Staff"
+  },
+  "id_field": "id",
+  "list_keys": [
+    "flavors",
+    "reviews"
+  ],
+  "fields": {
+    "average_rating": "avgRating"
+  },
+  "calls": {
+    "register": {
+      "route": "POST /api/auth/signup",
+      "body": {
+        "email": "{email}",
+        "password": "{password}",
+        "displayName": "{name}"
+      }
+    },
+    "login": {
+      "route": "POST /api/auth/signin",
+      "body": {
+        "email": "{email}",
+        "password": "{password}"
+      }
+    },
+    "list_flavors": {
+      "route": "GET /api/catalog/flavors"
+    },
+    "get_flavor": {
+      "route": "GET /api/flavor-reviews/{flavor_id}"
+    },
+    "search_flavors": {
+      "route": "GET /api/catalog/flavors?search={query}"
+    },
+    "filter_by_tag": {
+      "route": "GET /api/catalog/flavors?tag={tag}"
+    },
+    "filter_min_rating": {
+      "route": "GET /api/catalog/flavors?minRating={min_rating}"
+    },
+    "sort_by_rating": {
+      "route": "GET /api/catalog/flavors?sort=rating"
+    },
+    "sort_by_popularity": {
+      "route": "GET /api/catalog/flavors?sort=popularity"
+    },
+    "create_flavor": {
+      "route": "POST /api/catalog/flavors",
+      "body": {
+        "name": "{name}",
+        "description": "{description}",
+        "tags": "{tags|csv}"
+      }
+    },
+    "update_flavor": {
+      "route": "PUT /api/catalog/flavors/{flavor_id}",
+      "body": {
+        "name": "{name}",
+        "description": "{description}",
+        "tags": "{tags|csv}"
+      }
+    },
+    "delete_flavor": {
+      "route": "POST /api/catalog/flavors/{flavor_id}/archive"
+    },
+    "list_reviews": {
+      "route": "GET /api/flavor-reviews/{flavor_id}"
+    },
+    "create_review": {
+      "route": "POST /api/flavor-reviews/{flavor_id}/reviews",
+      "body": {
+        "rating": "{rating}",
+        "text": "{text}"
+      }
+    },
+    "update_review": {
+      "route": "PUT /api/flavor-reviews/reviews/{review_id}",
+      "body": {
+        "rating": "{rating}",
+        "text": "{text}"
+      }
+    },
+    "delete_review": {
+      "route": "DELETE /api/flavor-reviews/reviews/{review_id}"
+    },
+    "hide_review": {
+      "route": "POST /api/flavor-reviews/reviews/{review_id}/hide",
+      "body": {
+        "reason": "Breaks the guidelines"
+      }
+    },
+    "remove_review": {
+      "route": "DELETE /api/flavor-reviews/reviews/{review_id}/remove"
+    }
+  }
+}

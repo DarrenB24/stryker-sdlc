@@ -18,8 +18,12 @@ def item_text(item: dict) -> str:
 def scope_hits(terms: dict, texts: list[tuple[str, str]]) -> list[tuple[str, str]]:
     """(term, where) for every out-of-scope term found, first place only, sorted."""
     hits = []
+    def affirmed(pattern, text):
+        # A mention just after a negation ("no purchase verification", "without a cart") is not scope creep.
+        return any(not re.search(r'\b(no|not|never|without|nor)\b[^.;]{0,20}$', text[max(0, m.start() - 30):m.start()], re.I)
+                   for m in re.finditer(pattern, text, re.I))
     for term, pattern in sorted(terms.items()):
-        where = next((w for w, t in texts if re.search(pattern, t, re.I)), None)
+        where = next((w for w, t in texts if affirmed(pattern, t)), None)
         if where:
             hits.append((term, where))
     return hits

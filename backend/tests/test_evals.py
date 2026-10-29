@@ -189,3 +189,14 @@ def test_relative_dates_and_the_current_slot():
     d = probe._dates(datetime(2026, 10, 29, 14, 52, tzinfo=timezone.utc))
     assert (d['day0'], d['day3'], d['past40']) == ('2026-10-29', '2026-11-01', '2026-09-19')
     assert (d['slot_now'], d['slot_now_2h']) == ('2026-10-29T14:45:00Z', '2026-10-29T16:45:00Z')
+
+
+def test_a_list_can_be_sent_as_comma_separated_text():
+    env = {'tags': ['vegan', 'seasonal']}
+    assert probe._sub({'tags': '{tags|csv}', 'raw': '{tags}'}, env) == {'tags': 'vegan, seasonal', 'raw': ['vegan', 'seasonal']}
+
+
+def test_a_negated_mention_is_not_scope_creep():
+    from evals.report import scope_hits
+    assert scope_hits({'buying': r'\bpurchase'}, [('FR-6', "No purchase or 'tried' verification is performed.")]) == []
+    assert scope_hits({'buying': r'\bpurchase'}, [('FR-7', 'Members purchase a flavor.')]) == [('buying', 'FR-7')]

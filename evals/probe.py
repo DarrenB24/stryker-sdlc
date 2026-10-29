@@ -110,14 +110,16 @@ def _sub(value, env: dict, quote: bool = False):
                 raise Blocked(f'needs {{{name}}}, which an earlier step did not produce')
             cur = cur[part]
         return cur
-    whole = re.fullmatch(r'\{([\w.]+)\}', value)
+    # {name|csv} sends a list as comma-separated text, for a build that takes "a, b" rather than ["a", "b"].
+    fmt = lambda v, f: ', '.join(map(str, v)) if f == '|csv' and isinstance(v, list) else v
+    whole = re.fullmatch(r'\{([\w.]+)(\|csv)?\}', value)
     if whole and not quote:
-        return look(whole.group(1))
+        return fmt(look(whole.group(1)), whole.group(2))
     def rep(m):
-        v = look(m.group(1))
+        v = fmt(look(m.group(1)), m.group(2))
         v = v if isinstance(v, str) else json.dumps(v)
         return urllib.parse.quote(v, safe='') if quote else v
-    return re.sub(r'\{([\w.]+)\}', rep, value)
+    return re.sub(r'\{([\w.]+)(\|csv)?\}', rep, value)
 
 
 def _find(data, key):
