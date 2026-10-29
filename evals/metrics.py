@@ -98,15 +98,63 @@ def render(m: dict) -> str:
     return '\n'.join(lines)
 
 
+LOG_HEADER = """# Run log
+
+One row per build, newest last. Append with `python -m evals.metrics ... --log evals/RUNLOG.md --settings "..." --changed "..."
+--report <evaluator report.json>`. Times are wall-clock minutes for the run's latest spec (writer plus interface agent),
+build planning (build start to the first coding task) and coding (first task to the last merge). Tokens are the run's
+workspace model calls plus the coding agents' (input includes cached prompt reads). Cost covers the coding agents only:
+the workspace's CLI calls record tokens, not dollars. Scores are from the evaluator report named in the row.
+
+| Date | App | Settings | Changed before this run | Build | Spec / plan / code (min) | Agent-min | Tokens in / out | Cost (USD) | Spec | Code (scenarios) |
+|---|---|---|---|---|---|---|---|---|---|---|
+"""
+
+
+def log_row(m: dict, settings: str, changed: str, report: dict | None) -> str:
+    """One run-log row: the project's latest spec and build, and the evaluator's scores for them."""
+    latest = lambda kind: next((j for j in reversed(m['jobs']) if j['kind'] == kind and j['status'] == 'completed'), None)
+    spec, ui = latest('functional_spec'), latest('interface_spec')
+    build = next((j for j in reversed(m['jobs']) if j['kind'] == 'build' and j['started_at']), None)
+    spec_min = sum((_t(j['finished_at']) - _t(j['started_at'])).total_seconds() / 60 for j in (spec, ui) if j)
+    last_merge = max((t['merged'] for t in m['tasks'] if t['merged']), default=None)
+    plan = _mins(_t(build['started_at']), _t(m['first_task'])) if build and m.get('first_task') else '–'
+    code = _mins(_t(m['first_task']), _t(last_merge)) if m.get('first_task') and last_merge else '–'
+    ws = [json.loads(j['usage'] or '{}') for j in (spec, ui, build) if j]
+    fa = m.get('factory') or _sum([])
+    t_in, t_out = sum(u.get('input_tokens', 0) for u in ws) + fa['tokens_in'], sum(u.get('output_tokens', 0) for u in ws) + fa['tokens_out']
+    merged = f"{sum(t['status'] == 'merged' for t in m['tasks'])}/{len(m['tasks'])} merged" if m['tasks'] else (build or {}).get('status', '–')
+    date = _t((build or spec or {}).get('started_at')).astimezone().strftime('%Y-%m-%d') if (build or spec) else '–'
+    sc, cc = '–', '–'
+    if report:
+        sc = f"{report['spec']['score']:.2f}"
+        if report.get('code'):
+            b7 = next((c for c in report['code']['checks'] if c['id'] == 'B7'), None)
+            cc = f"{report['code']['score']:.2f}" + (f" ({b7['passed']}/{b7['total']})" if b7 and b7['status'] != 'skipped' else '')
+    return (f"| {date} | {m['name']} | {settings} | {changed} | {merged} | {spec_min:.0f} / {plan} / {code} | {fa['agent_min']:.0f} | "
+            f"{t_in / 1e6:.2f}M / {t_out / 1e3:.0f}k | {fa['cost']:.2f} | {sc} | {cc} |")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--db', required=True, type=Path)
     ap.add_argument('--project', required=True)
     ap.add_argument('--out', type=Path)
+    ap.add_argument('--log', type=Path, help='append this run as a row of a run log (created with its header if missing)')
+    ap.add_argument('--settings', default='', help='e.g. "sonnet, factory parallel 2, worker 3"')
+    ap.add_argument('--changed', default='', help='what changed since the previous run, e.g. a commit and a phrase')
+    ap.add_argument('--report', type=Path, help="the evaluator's report.json for this run, for its scores")
     a = ap.parse_args(argv)
-    text = render(collect(a.db, a.project))
+    m = collect(a.db, a.project)
+    text = render(m)
     if a.out:
         a.out.write_text(text)
+    if a.log:
+        report = json.loads(a.report.read_text()) if a.report else None
+        if not a.log.exists():
+            a.log.write_text(LOG_HEADER)
+        with a.log.open('a') as f:
+            f.write(log_row(m, a.settings, a.changed, report) + '\n')
     print(text)
 
 

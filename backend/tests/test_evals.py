@@ -234,3 +234,17 @@ def test_run_metrics_report_time_and_tokens_per_stage_and_task():
     text = metrics.render(m)
     assert '| Functional spec | completed |' in text and '| 3.0 | 1,000 | 500 |' in text
     assert '25.0 (planning 5.0)' in text and '| mf-TASK-001 | merged |' in text and '$0.40' in text
+
+
+def test_a_run_log_row_sums_the_runs_phases_tokens_and_scores():
+    from evals import metrics
+    m = {'name': 'Demo', 'first_task': '2026-10-29T12:10:00+00:00',
+         'jobs': [{'kind': 'functional_spec', 'status': 'completed', 'created_at': '2026-10-29T12:00:00+00:00', 'started_at': '2026-10-29T12:01:00+00:00',
+                   'finished_at': '2026-10-29T12:04:00+00:00', 'usage': '{"input_tokens": 100000, "output_tokens": 2000}', 'error': ''},
+                  {'kind': 'build', 'status': 'completed', 'created_at': '2026-10-29T12:05:00+00:00', 'started_at': '2026-10-29T12:05:00+00:00',
+                   'finished_at': '2026-10-29T12:30:00+00:00', 'usage': '{}', 'error': ''}],
+         'tasks': [{'id': 'mf-TASK-001', 'status': 'merged', 'merged': '2026-10-29T12:20:00+00:00'}],
+         'factory': {'calls': 3, 'agent_min': 6.5, 'tokens_in': 900000, 'tokens_out': 8000, 'cost': 0.4}}
+    report = {'spec': {'score': 1.0}, 'code': {'score': 0.9, 'checks': [{'id': 'B7', 'status': 'fail', 'passed': 5, 'total': 6}]}}
+    row = metrics.log_row(m, 'sonnet, parallel 2', 'nothing', report)
+    assert '| 1/1 merged | 3 / 5.0 / 10.0 | 6 | 1.00M / 10k | 0.40 | 1.00 | 0.90 (5/6) |' in row
