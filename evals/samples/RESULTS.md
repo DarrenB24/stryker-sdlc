@@ -69,7 +69,7 @@ Each spec rewritten with screen layouts, then rebuilt from scratch, one at a tim
 | ledger | 1 | 5/5 merged | 1.00 (A8 gate failed: stale dependency ids, since fixed) | 1.00 | 7/7 |
 | recipe-box | 2 | 4/4 merged | 1.00 | 1.00 | 6/6 |
 | roomly | 2 | 2/2 merged | 1.00 | 1.00 | 6/6 |
-| gather | 2 | 0/4 merged: escalated | – | – | – |
+| gather | 2 | 0/4 merged: escalated; rebuilt on the fixed worker, 5/5 merged | 1.00 | 1.00 | 6/6 |
 
 Gather's first task failed twice on wording its blind tests pinned: the task contract paraphrased the scaffold's
 requireFields message ("Missing required field(s): name"), and correct code ("Missing required field: name") failed.
@@ -85,3 +85,11 @@ of the average rating), chunk B 1.00 (89/89 own tests, 11/11 routes, 17/17 scena
 Scoring it found three rubric problems, now fixed: a negated mention ("no purchase verification") counted as scope
 creep, a quoted error message did not count as "a clear message", and the routes had to sit at fixed paths. The probe
 also gained `{tags|csv}` for a build that takes a list as comma-separated text.
+
+## Gather rebuilt on the fixed worker (Oct 29)
+
+After the contract fix (requireFields' message quoted, no paraphrasing), gather rebuilt with 5/5 tasks merged; it lost
+about 90 minutes to a network outage partway through. Its routes are named for the resource (`/api/events/:id/rsvps`),
+the first build on the new contract. Scored with `adapters/gather-screens.json`: 1.00 / 1.00, 6/6 scenarios, 6/6 FRs on
+a screen. Three gather facets and the cancel-route pattern were too narrow for wording the spec used ("capacity is
+exactly 1 or exactly 500", "capacity minus N", "spots remaining is 0") and are widened.

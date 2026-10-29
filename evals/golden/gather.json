@@ -24,7 +24,7 @@
         "remaining spots shown with a worked example": {
           "all": [
             "remaining|spots? left|available",
-            "\\d"
+            "\\d|minus|\\bzero\\b"
           ],
           "in": "criteria"
         }
@@ -45,7 +45,7 @@
       "facets": {
         "a full event refuses the RSVP": {
           "all": [
-            "\\bfull\\b|at capacity|no (remaining|spots)|0 remaining",
+            "\\bfull\\b|at capacity|no (remaining|spots)|0 remaining|remaining (is|becomes|reaches|has (just )?reached) (0|zero)",
             "reject|refus|error|\\b4\\d\\d\\b|not (created|accepted|allowed|saved|recorded)"
           ],
           "in": "criteria"
@@ -81,7 +81,7 @@
         },
         "the bounds 1 and 500 are accepted": {
           "all": [
-            "capacity (of |equal to |= ?)?(1|500)\\b",
+            "capacity[^.]{0,25}\\b(1|500)\\b",
             "accept|created|allowed|succe"
           ],
           "in": "criteria"
@@ -124,7 +124,7 @@
       },
       "UR-005 cancel rsvp": {
         "requirement": "UR-005",
-        "route": "^(DELETE|POST) /api/[\\w/-]*(events/(:\\w+|\\{\\w+\\})/)?(rsvps|attendees|registrations)/(:\\w+|\\{\\w+\\})(/cancel)?$"
+        "route": "^(DELETE|POST) /api/[\\w/-]*(events/(:\\w+|\\{\\w+\\})/)?(rsvps|attendees|registrations)(/(:\\w+|\\{\\w+\\}))?(/cancel)?$"
       }
     },
     "anchors": {
