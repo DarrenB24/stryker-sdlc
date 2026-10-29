@@ -364,7 +364,9 @@ def run(pid: str) -> dict:
 
     cfg_data = json.loads(factory_config.DEFAULT_PATH.read_text())
     cfg_data['target_repo'] = {'kind': 'local_path', 'path': str(root)}
-    cfg_data['limits']['max_parallel'] = 2
+    # Coding tasks run at once; SDLC_FACTORY_PARALLEL raises it (each extra one adds merge contention).
+    parallel = max(1, int(os.getenv('SDLC_FACTORY_PARALLEL', '2')))
+    cfg_data['limits']['max_parallel'] = parallel
     # cohort_size=1 (default is 5): these projects have no safety classification, so every unit is
     # treated as the strict path where a dependent waits for its dependency to be CERTIFIED (not just
     # merged), and certification only runs when a cohort of N merges closes. With a dependency chain
@@ -404,7 +406,7 @@ def run(pid: str) -> dict:
         _prepare_from_manifest(tasks, manifest_edges, manifest_units, manifest_task_units)
     else:
         asyncio.run(_prepare(cfg, root, head, tasks))
-    results = asyncio.run(scheduler.run_ready_tasks(cfg, root, head, build_command=None, test_command=suite, max_parallel=2))
+    results = asyncio.run(scheduler.run_ready_tasks(cfg, root, head, build_command=None, test_command=suite, max_parallel=parallel))
     show_merged_code(root)
     return {task_id: verdict.result for task_id, verdict in results.items()}
 

@@ -62,6 +62,13 @@ caught when a scenario that passed on the real build fails. A missed control is 
 the rubric noticing, so the report flags it. A rubric lists the controls that apply to its URS under
 `probe.controls` (ordering only matters when the URS asks for one).
 
+## Time and tokens
+
+`python -m evals.metrics --db <data>/workspace.sqlite3 --project <id>` reports each stage's queue wait, run time and
+model tokens (grill-down, functional spec, interface agent, build and its planning), then each coding task's start,
+merge, attempts, agent-minutes, tokens and cost, and totals by agent role. It reads what the workspace's jobs and the
+factory's provenance table already record. `SDLC_FACTORY_PARALLEL` sets how many coding tasks run at once (default 2).
+
 ## Rubric and adapter
 
 - `golden/<sample>.json` is written once per URS: facets per requirement, out-of-scope terms, required routes and

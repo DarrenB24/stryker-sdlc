@@ -219,3 +219,18 @@ def test_screen_checks_find_unreachable_frs_and_thin_screens(tmp_path):
     (tmp_path / 'public' / 'features' / 'stray.js').write_text("export default { id: 'stray' }")
     b8 = code_checks.follows_screens(tmp_path, spec, {}, tmp_path)
     assert (b8['passed'], b8['total']) == (2, 3) and 'stray.js' in b8['failures'][0]
+
+
+def test_run_metrics_report_time_and_tokens_per_stage_and_task():
+    from evals import metrics
+    m = {'name': 'Demo', 'first_task': '2026-10-29T12:10:00+00:00',
+         'jobs': [{'kind': 'functional_spec', 'status': 'completed', 'created_at': '2026-10-29T12:00:00+00:00', 'started_at': '2026-10-29T12:01:00+00:00',
+                   'finished_at': '2026-10-29T12:04:00+00:00', 'usage': '{"input_tokens": 1000, "output_tokens": 500}', 'error': ''},
+                  {'kind': 'build', 'status': 'completed', 'created_at': '2026-10-29T12:05:00+00:00', 'started_at': '2026-10-29T12:05:00+00:00',
+                   'finished_at': '2026-10-29T12:30:00+00:00', 'usage': '{}', 'error': ''}],
+         'tasks': [{'id': 'mf-TASK-001', 'status': 'merged', 'attempts': 1, 'title': 'x', 'started': '2026-10-29T12:10:00+00:00',
+                    'merged': '2026-10-29T12:20:00+00:00', 'calls': 3, 'agent_min': 6.5, 'tokens_in': 900, 'tokens_out': 90, 'cost': 0.4}],
+         'roles': [], 'factory': {'calls': 3, 'agent_min': 6.5, 'tokens_in': 900, 'tokens_out': 90, 'cost': 0.4}}
+    text = metrics.render(m)
+    assert '| Functional spec | completed |' in text and '| 3.0 | 1,000 | 500 |' in text
+    assert '25.0 (planning 5.0)' in text and '| mf-TASK-001 | merged |' in text and '$0.40' in text
