@@ -45,3 +45,17 @@ test('routes read request headers and cookies and can set response headers', asy
   assert.deepEqual(result.body, { sid: 'old one', agent: 'test' });
   assert.deepEqual(result.headers['set-cookie'], ['sid=abc; HttpOnly', 'theme=dark']);
 });
+
+test('the shell shows one page per spec screen, built from the features that name it', async () => {
+  const { arrange } = await import('../public/app.js');
+  const screens = [{ id: 'tasks', title: 'Tasks', purpose: 'Add and track tasks.' }, { id: 'reports', title: 'Reports', purpose: '' }];
+  const features = [
+    { id: 'task-list', screen: 'tasks', title: 'Task list', order: 20 },
+    { id: 'create-task', screen: 'tasks', title: 'New task', order: 10 },
+    { id: 'settings', title: 'Settings', order: 5 },
+  ];
+  const pages = arrange(screens, features);
+  // Reports has no feature yet, so no page; a feature with no screen gets a page of its own, after the spec's screens.
+  assert.deepEqual(pages.map(p => [p.id, p.features.map(f => f.id)]), [['tasks', ['create-task', 'task-list']], ['settings', ['settings']]]);
+  assert.equal(pages[0].purpose, 'Add and track tasks.');
+});

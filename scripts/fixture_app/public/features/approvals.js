@@ -13,6 +13,7 @@ export function renderQueue(rows) {
 
 export default {
   id: 'approvals',
+  screen: 'approvals',
   title: 'My approvals',
   order: 30,
   async mount(el, ctx) {

@@ -193,6 +193,25 @@ def test_the_functional_spec_is_accepted_numbered_and_open_issues_return_to_gril
     assert '## FEAT-01: Submit and track requests' in md and '### FR-001: Requesters submit a request' in md and '## Data model' in md
 
 
+def test_screens_get_routes_and_lay_out_the_built_app(client, project):
+    pid = project['id']
+    write_spec(client, pid)
+    screens = [a for a in client.get(f'/api/projects/{pid}/context').json()['artifacts'] if a['stage'] == 'backlog'][0]['draft']['screens']
+    assert [s['id'] for s in screens] == ['requests', 'assignments', 'approvals'] and screens[0]['layout'][0].startswith('Form: New request')
+    # The node-web build's shell reads the screens' ids and order from public/screens.json, committed with the spec.
+    from workspace import specdocs
+    with db.connect() as c:
+        docs = specdocs.repo_documents(c, pid)
+    assert [s['id'] for s in json.loads(docs['public/screens.json'])] == ['requests', 'assignments', 'approvals']
+    md = client.get(f'/api/projects/{pid}/functional-spec.md').text
+    assert '### Requests (`requests`)' in md and '- Table: Requests — Title, Requester, Status badge, Approver' in md
+
+
+def test_screen_routes_are_unique_slugs():
+    assert [s['id'] for s in flow.screen_routes([{'name': 'My approvals'}, {'name': 'My Approvals!'}, {'id': 'Tasks', 'name': 'x'}])] == \
+        ['my-approvals', 'my-approvals-2', 'tasks']
+
+
 @needs_node
 def test_re_plan_archives_the_previous_run_and_builds_again_from_a_clean_repository(client, project):
     pid = project['id']

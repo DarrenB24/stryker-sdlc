@@ -15,7 +15,7 @@ parallel never touch the same file:
 | File | Exports | Loaded by |
 |---|---|---|
 | `routes/<feature>.js` | `export default function register(router, store)` | `server.js`, automatically |
-| `public/features/<feature>.js` | `export default { id, title, order, mount(element, ctx) }` | `public/app.js`, automatically (one tab per feature) |
+| `public/features/<feature>.js` | `export default { id, screen, title, order, mount(element, ctx) }` | `public/app.js`, automatically: one page per spec screen (`public/screens.json`), each feature a section of the screen it names |
 | `tests/<feature>.test.js` | `node:test` tests | `npm test` |
 
 - `router.get/post/put/patch/delete(path, handler)`: paths take `:params`. Handlers get `req` (`params`, `query`, `body`) and `res` (`status()`, `json()`, `error(code, message)`), or simply return the JSON value. Throw `new HttpError(400, 'message')` from `lib/router.js` for client errors. `requireFields(body, [...])` returns a 400 response for missing fields.

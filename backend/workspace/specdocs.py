@@ -2,7 +2,7 @@
 functional spec (docs/FUNCTIONAL_SPEC.md), committed into the factory repository so every agent, and anyone who opens
 the repo, reads the same spec. No task's write scope covers these paths, so an agent cannot change them; a task that
 needs the spec changed raises a change request on the Build page instead."""
-import re
+import json, re
 from . import db
 from .models import Constraints
 
@@ -54,6 +54,14 @@ def repo_documents(conn, pid):
     spec = functional_spec_markdown(conn, pid)
     if spec:
         docs['docs/FUNCTIONAL_SPEC.md'] = spec
+    if c and c.preset == 'node-web':
+        # The node-web shell shows one page per spec screen (public/app.js), in the spec's order.
+        row = conn.execute("SELECT draft FROM artifacts WHERE project_id=? AND stage='backlog' AND status!='rejected' "
+                           'ORDER BY version DESC LIMIT 1', (pid,)).fetchone()
+        screens = [s for s in (db.decode(row['draft']).get('screens') or []) if s.get('id')] if row else []
+        if screens:
+            docs['public/screens.json'] = json.dumps([{'id': s['id'], 'title': s['name'], 'purpose': s.get('purpose', '')}
+                                                      for s in screens], indent=2, ensure_ascii=False) + '\n'
     return docs
 
 

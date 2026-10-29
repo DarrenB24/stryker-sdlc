@@ -255,7 +255,8 @@ class ScreenAction(Model):
     label: str
     operation: str = ''
 
-class Screen(Model):
+class AnalystScreen(Model):
+    """A screen as the technical-spec analysts propose it."""
     name: str
     purpose: str = ''
     actor: str = ''
@@ -263,6 +264,29 @@ class Screen(Model):
     actions: list[ScreenAction] = Field(default_factory=list)
     concern: Literal[CONCERNS] = 'process'
     technical_requirement_ids: list[str] = Field(default_factory=list)
+
+class SpecScreen(Model):
+    """A page of the app as the functional spec lays it out: the UI perspective the build follows. Layout, navigation
+    and states are lines of text rather than nested objects to keep the functional spec's schema within Azure's strict
+    structured-output limit of 100 properties."""
+    id: str = ''  # the page's route: the built app shows it at #/<id>
+    name: str
+    purpose: str = ''
+    actor: str = ''
+    # Regions top to bottom, one per line: "Form: New task — Title (required, up to 200 characters), Due date (optional) [Add task]"
+    layout: list[str] = Field(default_factory=list)
+    actions: list[ScreenAction] = Field(default_factory=list)
+    navigation: list[str] = Field(default_factory=list)  # "Select a row → Event detail"
+    states: list[str] = Field(default_factory=list)  # "Empty: …", "Loading: …", "Error: …", "After saving: …"
+    serves: list[str] = Field(default_factory=list)  # the FR ids the screen delivers
+
+class Screen(AnalystScreen):
+    """A stored screen: what either writer produced."""
+    id: str = ''
+    layout: list[str] = Field(default_factory=list)
+    navigation: list[str] = Field(default_factory=list)
+    states: list[str] = Field(default_factory=list)
+    serves: list[str] = Field(default_factory=list)
 
 class StageItem(Model):
     id: str
@@ -353,7 +377,7 @@ class TechnicalAnalysis(Model):
     data_model: list[Entity] = Field(default_factory=list)
     relationships: list[Relationship] = Field(default_factory=list)
     operations: list[Operation] = Field(default_factory=list)
-    screens: list[Screen] = Field(default_factory=list)
+    screens: list[AnalystScreen] = Field(default_factory=list)
 
 class StageResult(Model):
     # Run-stage agents (design, backlog, QA, ...) never write the techspec structures, and leaving them out
@@ -529,6 +553,7 @@ class GrillQuestion(Question):
     targets: list[str] = Field(default_factory=list)  # the UR/NFR IDs the answer affects
 
 class FunctionalSpecDraft(StageDraft):
+    screens: list[SpecScreen] = Field(default_factory=list)
     # What the spec writer could not settle goes back to grill-down as questions with options and a recommended answer.
     questions: list[Question] = Field(default_factory=list)
 

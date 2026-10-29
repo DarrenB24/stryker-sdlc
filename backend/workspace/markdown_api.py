@@ -67,8 +67,15 @@ def functional_spec_markdown(conn,pid,placeholder=False):
         lines+=['## API operations','','| Operation | Kind | Who | What it does | Errors |','|---|---|---|---|---|']
         lines+=[f'| {o["name"]} | {o.get("kind","")} | {cell(o.get("actor"))} | {cell(o.get("description"))} | {cell("; ".join(e["condition"]+" → "+e["response"] for e in o.get("errors",[])))} |' for o in draft['operations']]+['']
     if draft.get('screens'):
-        lines+=['## Screens','','| Screen | Who | Purpose | Shows | Actions |','|---|---|---|---|---|']
-        lines+=[f'| {s["name"]} | {cell(s.get("actor"))} | {cell(s.get("purpose"))} | {cell(", ".join(s.get("shows",[])))} | {cell(", ".join(a["label"] for a in s.get("actions",[])))} |' for s in draft['screens']]+['']
+        lines+=['## Screens','','The pages of the app as a user moves through it. The built app shows each at `#/<id>`.','']
+        for s in draft['screens']:
+            # A screen from the functional spec carries its layout; an older one only lists what it shows.
+            lines+=[f'### {s["name"]}'+(f' (`{s["id"]}`)' if s.get('id') else ''),'']
+            lines+=[x for x in [s.get('purpose',''),'For: '+s['actor'] if s.get('actor') else '','Delivers: '+', '.join(s['serves']) if s.get('serves') else ''] if x]
+            lines+=['']
+            for label,key in (('Layout, top to bottom','layout'),('Shows','shows'),('Navigation','navigation'),('States and feedback','states')):
+                if s.get(key):lines+=[f'{label}:','']+[f'- {x}' for x in s[key]]+['']
+            if s.get('actions'):lines+=['Actions: '+'; '.join(a['label']+(f' → {a["operation"]}' if a.get('operation') else '') for a in s['actions']),'']
     assumptions=[a.strip() for a in draft.get('assumptions') or [] if a.strip()]
     if assumptions:lines+=['## Assumptions','']+[f'- {a}' for a in assumptions]+['']
     return '\n'.join(lines)

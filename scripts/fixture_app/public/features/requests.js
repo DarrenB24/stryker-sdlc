@@ -19,6 +19,7 @@ export function renderRequestList(rows) {
 
 export default {
   id: 'requests',
+  screen: 'requests',
   title: 'Requests',
   order: 10,
   async mount(el, ctx) {

@@ -1,3 +1,4 @@
+import {Wireframes,type SpecScreen} from './wireframe';
 import React,{useState,useEffect,useRef} from 'react';
 import {Check,ArrowRight,RefreshCw,Sparkles,Plus,Trash2,ExternalLink,Play,Square,MessageSquare,Pencil,X,Hammer,ShieldCheck,AlertTriangle,Download,Upload,FileText,FolderOpen} from 'lucide-react';
 import {Markdown} from './markdown';
@@ -160,7 +161,7 @@ function groupSpec(items:StageItem[]):Group[]{
  return groups;
 }
 const strip=(title:string)=>title.replace(/^(FEATURE|FR|EPIC|US|TASK):\s*/,'');
-type Model={data_model?:{name:string;description?:string;fields?:{name:string;type?:string;required?:boolean;description?:string}[]}[];operations?:{name:string;kind?:string;actor?:string;description?:string;errors?:{condition:string;response:string}[]}[];screens?:{name:string;actor?:string;purpose?:string;shows?:string[];actions?:{label:string}[]}[]};
+type Model={data_model?:{name:string;description?:string;fields?:{name:string;type?:string;required?:boolean;description?:string}[]}[];operations?:{name:string;kind?:string;actor?:string;description?:string;errors?:{condition:string;response:string}[]}[];screens?:SpecScreen[]};
 
 // The functional spec: what the system will do to meet the URS, grouped by feature, with the data, API and screens.
 export function FunctionalSpecPage({ctx,prefix,busy,aiReady,act,refresh,toast,go}:FlowProps){
@@ -201,7 +202,7 @@ export function FunctionalSpecPage({ctx,prefix,busy,aiReady,act,refresh,toast,go
    </section>)}</div>
    {!!model.data_model?.length&&<details className="spec-model" open><summary>Data model · {model.data_model.length} entit{model.data_model.length===1?'y':'ies'}</summary><div className="spec-entities">{model.data_model.map(e=><article key={e.name}><strong>{e.name}</strong>{e.description&&<small>{e.description}</small>}<ul>{(e.fields||[]).map(f=><li key={f.name}><code>{f.name}</code> {f.type}{f.required?' · required':''}{f.description?' · '+f.description:''}</li>)}</ul></article>)}</div></details>}
    {!!model.operations?.length&&<details className="spec-model"><summary>API operations · {model.operations.length}</summary><table className="experiment-table"><thead><tr><th>Operation</th><th>Who</th><th>What it does</th><th>Errors</th></tr></thead><tbody>{model.operations.map(o=><tr key={o.name}><td><code>{o.name}</code> <small>{o.kind}</small></td><td>{o.actor||'–'}</td><td>{o.description}</td><td>{(o.errors||[]).map(e=>e.condition+' → '+e.response).join('; ')||'–'}</td></tr>)}</tbody></table></details>}
-   {!!model.screens?.length&&<details className="spec-model"><summary>Screens · {model.screens.length}</summary><table className="experiment-table"><thead><tr><th>Screen</th><th>Who</th><th>Purpose</th><th>Actions</th></tr></thead><tbody>{model.screens.map(s=><tr key={s.name}><td>{s.name}</td><td>{s.actor||'–'}</td><td>{s.purpose}</td><td>{(s.actions||[]).map(a=>a.label).join(', ')||'–'}</td></tr>)}</tbody></table></details>}
+   {!!model.screens?.length&&<details className="spec-model" open><summary>Screens · {model.screens.length} · the UI the build lays out</summary><Wireframes screens={model.screens}/></details>}
    {!!artifact.draft.assumptions?.length&&<details className="stories-assumptions"><summary>{artifact.draft.assumptions.length} assumption{artifact.draft.assumptions.length>1?'s':''} the AI made</summary><ul>{artifact.draft.assumptions.map((a,i)=><li key={i}>{a}</li>)}</ul></details>}
    <form className="stories-revise" onSubmit={event=>{event.preventDefault();if(instruction.trim())generate(instruction.trim())}}><input value={instruction} onChange={event=>setInstruction(event.target.value)} placeholder="Ask the AI to change the spec, for example “split the moderation feature” or “add CSV export”" aria-label="Instruction for rewriting the functional spec" disabled={busy||!!job}/><button disabled={busy||!!job||!aiReady||!instruction.trim()}>{job?<><RefreshCw size={13} className="spin"/>Rewriting…</>:<><Sparkles size={13}/>Rewrite</>}</button></form>
   </section>}

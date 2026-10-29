@@ -33,10 +33,10 @@ FIELD_LABELS = {'architecture': 'Architecture', 'stack': 'Technology stack', 'fr
 # What a coding agent needs to know about templates/node-web. Kept beside the presets so task planning
 # (ai.py build_tasks) and the factory agents (code_factory.project_context) describe the same layout.
 NODE_WEB_CONTRACT = '''The repository already contains a runnable zero-dependency Node.js web app scaffold. Build features into it; do not replace or restructure it.
-- server.js, lib/router.js, lib/store.js, public/index.html, public/app.js, public/lib/ui.js and public/styles.css are shared infrastructure: never edit them in a feature task.
+- server.js, lib/router.js, lib/store.js, public/index.html, public/app.js, public/lib/ui.js, public/styles.css and public/screens.json are shared infrastructure: never edit them in a feature task.
 - A feature is a vertical slice of three new files, all loaded automatically:
   1. routes/<feature>.js: `export default function register(router, store)`. Register JSON endpoints with router.get/post/put/patch/delete('/api/<feature>/:id', handler). A handler receives req {params, query, body, headers, cookies} and res {status(code), json(value), error(code, message), header(name, value)}, or simply returns the JSON value; res.header('Set-Cookie', ...) sets a cookie (call it once per cookie) and req.cookies holds the request's cookies. `throw new HttpError(400, 'message')` and `requireFields(req.body, ['name'])` come from '../lib/router.js'. Persist data with `store.collection('<name>')`, which provides all(filter), get(id), insert(record) (adds id, createdAt and updatedAt), update(id, patch) and remove(id).
-  2. public/features/<feature>.js: `export default { id: '<feature>', title: 'Tab title', order: <number>, async mount(element, ctx) {...} }`. The shell shows one tab per feature. ctx provides api.get/post/put/patch/del(path) (they reject with the server's error message), toast(message, 'success'|'error'), events.on/emit(name) to refresh other features, html`` and navigate(featureId). html`` returns an HTML string and escapes interpolated values, except other html`` results; interpolate arrays of html`` results directly, without .join(''). Import helpers from '../lib/ui.js': html, raw, api, formData(form), formatDate(iso), events. Render real forms, lists and actions that call the API, show validation errors, and update the view in place. Use the CSS classes documented in public/styles.css (card, grid, row, stack, field, table, badge, btn primary). Do not touch the DOM at import time, so `node --test` can import the module; export pure helpers (validation, formatting, rendering to an HTML string) and test them.
+  2. public/features/<feature>.js: `export default { id: '<feature>', screen: '<screen id>', title: 'Section title', order: <number>, async mount(element, ctx) {...} }`. The shell shows one page per screen of the functional spec (its Screens section; the ids are in public/screens.json) and mounts every feature that names that screen as a section of the page, in order, so a page can combine several features (a create form above the list it adds to). Build the regions of the layout your task's screen lists, in that order, with the fields, buttons, empty states and messages it gives; leave the regions other tasks build to them. ctx provides api.get/post/put/patch/del(path) (they reject with the server's error message), toast(message, 'success'|'error'), events.on/emit(name) to refresh the other sections on the page after a change, html`` and navigate(screenId). html`` returns an HTML string and escapes interpolated values, except other html`` results; interpolate arrays of html`` results directly, without .join(''). Import helpers from '../lib/ui.js': html, raw, api, formData(form), formatDate(iso), events. Render real forms, lists and actions that call the API, show validation errors, and update the view in place. Use the CSS classes documented in public/styles.css (card, grid, row, stack, field, table, badge, btn primary). Do not touch the DOM at import time, so `node --test` can import the module; export pure helpers (validation, formatting, rendering to an HTML string) and test them.
   3. tests/<feature>.test.js: node:test with node:assert/strict. API tests do `import { createApp } from '../server.js'`, then `const app = await createApp()` (a fresh in-memory store) and `const res = await app.inject('POST', '/api/<feature>', body, headers)`, which returns {status, headers, body}; pass headers such as {cookie: 'sid=...'} to act as a signed-in user.
 - Run all tests with `node --test`; run one feature's tests with `node --test tests/<feature>.test.js`. Run the app with `npm start`.'''
 
@@ -250,6 +250,7 @@ def store_functional_spec(conn, pid: str, payload: dict, draft: dict) -> dict:
     asked = draft.pop('questions', None) or []
     tr_ids = service.upstream_tr_ids(conn, [u['id'] for u in payload['upstream']], SPEC_STAGE)
     draft = number_spec(scrub_links(draft, payload['urs'], tr_ids))
+    draft['screens'] = screen_routes(draft.get('screens') or [])
     aid, stale = service.store_artifact(conn, pid, payload, draft)
     if not stale:
         accept(conn, pid, aid)
@@ -263,6 +264,20 @@ def store_functional_spec(conn, pid: str, payload: dict, draft: dict) -> dict:
     added = add_questions(conn, pid, questions, budget, targets=['functional_spec'])
     set_flow(conn, pid, spec_questions=SPEC_QUESTION_BUDGET - budget + added, spec_questions_urs_revision=project['revision'])
     return {'artifact_id': aid, 'stale': stale, 'questions': added}
+
+
+def screen_routes(screens: list[dict]) -> list[dict]:
+    """Give every screen a unique route id (a lowercase slug of its name when the writer left it empty): the built app
+    shows each screen at #/<id> and feature modules name it to mount there."""
+    seen, out = set(), []
+    for screen in screens:
+        base = re.sub(r'[^a-z0-9]+', '-', (screen.get('id') or screen.get('name') or 'screen').lower()).strip('-') or 'screen'
+        rid, n = base, 2
+        while rid in seen:
+            rid, n = f'{base}-{n}', n + 1
+        seen.add(rid)
+        out.append({**screen, 'id': rid})
+    return out
 
 
 def _slug(text: str) -> str:

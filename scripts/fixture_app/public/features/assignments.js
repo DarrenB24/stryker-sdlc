@@ -6,6 +6,7 @@ export function assignableRows(requests) {
 
 export default {
   id: 'assignments',
+  screen: 'assignments',
   title: 'Assign approvers',
   order: 20,
   async mount(el, ctx) {
