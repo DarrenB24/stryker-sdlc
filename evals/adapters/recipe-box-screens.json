@@ -1,0 +1,45 @@
+{
+  "description": "Drives the recipe-box rebuild from simran/guided-rework (Oct 29, spec with screen layouts): camelCase fields (prepTimeMinutes, averageRating), ingredients as a list, search at /api/recipes/search?q=.",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json"
+    },
+    "ready": "GET /api/health"
+  },
+  "id_field": "id",
+  "list_keys": [
+    "recipes"
+  ],
+  "fields": {
+    "prep_minutes": "prepTimeMinutes",
+    "average_rating": "averageRating"
+  },
+  "calls": {
+    "create_recipe": {
+      "route": "POST /api/recipes",
+      "body": {
+        "title": "{title}",
+        "ingredients": "{ingredients}",
+        "prepTimeMinutes": "{prep_minutes}"
+      }
+    },
+    "get_recipe": {
+      "route": "GET /api/recipes/{recipe_id}"
+    },
+    "search_ingredient": {
+      "route": "GET /api/recipes/search?q={ingredient}"
+    },
+    "rate_recipe": {
+      "route": "POST /api/recipes/{recipe_id}/ratings",
+      "body": {
+        "stars": "{stars}"
+      }
+    }
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "description": "Drives the ledger rebuild from simran/guided-rework (Oct 29, spec with screen layouts): routes named after its tasks (/api/record-expense, /api/list-expenses-total?category=, /api/edit-expense/:id, /api/delete-expense/:id).",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json"
+    },
+    "ready": "GET /api/health"
+  },
+  "id_field": "id",
+  "list_keys": [
+    "expenses"
+  ],
+  "calls": {
+    "create_expense": {
+      "route": "POST /api/record-expense",
+      "body": {
+        "amount": "{amount}",
+        "category": "{category}",
+        "date": "{date}",
+        "note": "{note}"
+      }
+    },
+    "list_expenses": {
+      "route": "GET /api/list-expenses-total"
+    },
+    "filter_food": {
+      "route": "GET /api/list-expenses-total?category=food"
+    },
+    "update_expense": {
+      "route": "PUT /api/edit-expense/{expense_id}",
+      "body": {
+        "amount": "{amount}",
+        "category": "{category}",
+        "date": "{date}",
+        "note": "{note}"
+      }
+    },
+    "delete_expense": {
+      "route": "DELETE /api/delete-expense/{expense_id}"
+    }
+  }
+}

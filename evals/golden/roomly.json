@@ -129,19 +129,19 @@
     "capabilities": {
       "UR-001 add room": {
         "requirement": "UR-001",
-        "route": "^POST /api/(\\w[\\w-]*/)?rooms/?$"
+        "route": "^POST /api/[\\w/-]*rooms/?$"
       },
       "UR-002 book a room": {
         "requirement": "UR-002",
-        "route": "^POST /api/(\\w[\\w-]*/)?(rooms/(:\\w+|\\{\\w+\\})/)?bookings/?$"
+        "route": "^POST /api/[\\w/-]*(rooms/(:\\w+|\\{\\w+\\})/)?bookings/?$"
       },
       "UR-004 day bookings": {
         "requirement": "UR-004",
-        "route": "^GET /api/(\\w[\\w-]*/)?(rooms/(:\\w+|\\{\\w+\\})/)?bookings/?$"
+        "route": "^GET /api/[\\w/-]*(rooms/(:\\w+|\\{\\w+\\})/)?bookings/?$"
       },
       "UR-005 cancel booking": {
         "requirement": "UR-005",
-        "route": "^(DELETE|POST) /api/(\\w[\\w-]*/)?(rooms/(:\\w+|\\{\\w+\\})/)?bookings/(:\\w+|\\{\\w+\\})(/cancel)?$"
+        "route": "^(DELETE|POST) /api/[\\w/-]*(rooms/(:\\w+|\\{\\w+\\})/)?bookings/(:\\w+|\\{\\w+\\})(/cancel)?$"
       }
     },
     "anchors": {

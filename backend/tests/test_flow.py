@@ -513,5 +513,7 @@ def test_numbering_carries_the_screens_fr_ids_along():
     by_title = flow.number_spec({'items': [{'title': 'FR: Users add a recipe'}, {'title': 'FR: Users rate a recipe'}],
                                  'screens': [{'name': 'Home', 'serves': ['FR: Users rate a recipe', 'users-add-a-recipe']}, {'name': 'X'}]})
     assert by_title['screens'][0]['serves'] == ['FR-002', 'FR-001']
+    deps = flow.number_spec({'items': [{'id': 'record-expense', 'title': 'FR: Record'}, {'id': 'list', 'title': 'FR: List', 'depends_on': ['record-expense', 'gone']}]})
+    assert deps['items'][1]['depends_on'] == ['FR-001']
     lone = flow.number_spec({'items': [{'title': 'FEATURE: T'}, {'title': 'FR: Add'}, {'title': 'FR: List'}], 'screens': [{'name': 'Tasks'}]})
     assert lone['screens'][0]['serves'] == ['FR-001', 'FR-002']

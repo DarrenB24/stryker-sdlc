@@ -16,6 +16,9 @@ SOURCE_SUFFIXES = {'.js', '.mjs', '.cjs', '.ts', '.py', '.html'}
 SKIP_DIRS = {'node_modules', '.git', 'data', 'worktrees'}
 # Server-side registrations only: a browser client's api.get('/api/...') call is not a route.
 ROUTE_RE = re.compile(r"""^(?!\s*//).*?\b(?:router|app|server)\.(get|post|put|patch|delete)\(\s*['"`]([^'"`$]+)['"`]""", re.I | re.M)
+# A route added to the router's table by hand rather than through router.get(...), e.g. to keep '/api/recipes/search'
+# from being shadowed by '/api/recipes/:id': {method: 'GET', regex: ..., pattern: '/api/recipes/:id', ...}.
+TABLE_RE = re.compile(r"""method:\s*['"`](GET|POST|PUT|PATCH|DELETE)['"`][^}]*?\bpattern:\s*['"`]([^'"`$]+)['"`]""", re.I | re.S)
 ID_RE = re.compile(r'\b(?:TR|FR|UR|NFR|US|ST|TASK|AC|EP)-\d{3}\b')
 
 
@@ -34,7 +37,8 @@ def route_table(repo: Path) -> list[str]:
     routes = set()
     for p in source_files(repo):
         if not is_test(p, repo):
-            routes |= {f'{m.upper()} {path}' for m, path in ROUTE_RE.findall(p.read_text(errors='ignore'))}
+            text = p.read_text(errors='ignore')
+            routes |= {f'{m.upper()} {path}' for m, path in ROUTE_RE.findall(text) + TABLE_RE.findall(text)}
     return sorted(routes)
 
 

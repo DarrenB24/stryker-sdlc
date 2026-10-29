@@ -104,15 +104,15 @@
     "capabilities": {
       "UR-001 add recipe": {
         "requirement": "UR-001",
-        "route": "^POST /api/(\\w[\\w-]*/)?recipes/?$"
+        "route": "^POST /api/[\\w/-]*recipes/?$"
       },
       "UR-002 recipe detail": {
         "requirement": "UR-002",
-        "route": "^GET /api/(\\w[\\w-]*/)?recipes/(:\\w+|\\{\\w+\\})$"
+        "route": "^GET /api/[\\w/-]*recipes/(:\\w+|\\{\\w+\\})$"
       },
       "UR-004 rate recipe": {
         "requirement": "UR-004",
-        "route": "^(POST|PUT) /api/(\\w[\\w-]*/)?recipes/(:\\w+|\\{\\w+\\})/(ratings?|rate)$"
+        "route": "^(POST|PUT) /api/[\\w/-]*recipes/(:\\w+|\\{\\w+\\})/(ratings?|rate)$"
       }
     },
     "anchors": {

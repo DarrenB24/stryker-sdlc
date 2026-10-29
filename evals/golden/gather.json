@@ -112,19 +112,19 @@
     "capabilities": {
       "UR-001 create event": {
         "requirement": "UR-001",
-        "route": "^POST /api/(\\w[\\w-]*/)?events/?$"
+        "route": "^POST /api/[\\w/-]*events/?$"
       },
       "UR-002 list events": {
         "requirement": "UR-002",
-        "route": "^GET /api/(\\w[\\w-]*/)?events/?$"
+        "route": "^GET /api/[\\w/-]*events/?$"
       },
       "UR-003 rsvp": {
         "requirement": "UR-003",
-        "route": "^POST /api/(\\w[\\w-]*/)?(events/(:\\w+|\\{\\w+\\})/)?(rsvps|attendees|registrations)/?$"
+        "route": "^POST /api/[\\w/-]*(events/(:\\w+|\\{\\w+\\})/)?(rsvps|attendees|registrations)/?$"
       },
       "UR-005 cancel rsvp": {
         "requirement": "UR-005",
-        "route": "^(DELETE|POST) /api/(\\w[\\w-]*/)?(events/(:\\w+|\\{\\w+\\})/)?(rsvps|attendees|registrations)/(:\\w+|\\{\\w+\\})(/cancel)?$"
+        "route": "^(DELETE|POST) /api/[\\w/-]*(events/(:\\w+|\\{\\w+\\})/)?(rsvps|attendees|registrations)/(:\\w+|\\{\\w+\\})(/cancel)?$"
       }
     },
     "anchors": {

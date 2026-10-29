@@ -143,6 +143,8 @@ def _as_list(data, adapter):
 
 def _same(got, want) -> bool:
     """Equal, numbers within rounding, or a date the build stores with a time appended."""
+    if isinstance(want, (int, float)) and isinstance(got, str) and re.fullmatch(r'\s*-?\d+(\.\d+)?\s*', got):
+        got = float(got)  # money and other amounts often come back formatted: "120.00"
     if isinstance(got, (int, float)) and isinstance(want, (int, float)) and not isinstance(got, bool):
         return abs(got - want) < 1e-6
     if isinstance(got, str) and isinstance(want, str):

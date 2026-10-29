@@ -143,19 +143,19 @@
     "capabilities": {
       "UR-001 record expense": {
         "requirement": "UR-001",
-        "route": "^POST /api/(\\w[\\w-]*/)?expenses/?$"
+        "route": "^POST /api/[\\w/-]*expenses?/?$"
       },
       "UR-002 list expenses": {
         "requirement": "UR-002",
-        "route": "^GET /api/(\\w[\\w-]*/)?expenses/?$"
+        "route": "^GET /api/[\\w/-]*expenses?[\\w-]*/?$"
       },
       "UR-004 edit expense": {
         "requirement": "UR-004",
-        "route": "^(PUT|PATCH) /api/(\\w[\\w-]*/)?expenses/(:\\w+|\\{\\w+\\})$"
+        "route": "^(PUT|PATCH) /api/[\\w/-]*expenses?/(:\\w+|\\{\\w+\\})$"
       },
       "UR-004 delete expense": {
         "requirement": "UR-004",
-        "route": "^DELETE /api/(\\w[\\w-]*/)?expenses/(:\\w+|\\{\\w+\\})$"
+        "route": "^DELETE /api/[\\w/-]*expenses?/(:\\w+|\\{\\w+\\})$"
       }
     },
     "anchors": {
