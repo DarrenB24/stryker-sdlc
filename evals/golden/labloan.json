@@ -544,11 +544,11 @@
       },
       "UR-009 calibrations": {
         "requirement": "UR-009",
-        "route": "^POST /api/[\\w/-]*calibrations?"
+        "route": "^POST /api/[^ ]*calibrations?"
       },
       "UR-011 tickets": {
         "requirement": "UR-011",
-        "route": "^POST /api/[\\w/-]*(tickets?|faults?|maintenance)"
+        "route": "^POST /api/[^ ]*(tickets?|faults?|maintenance)"
       },
       "UR-014 export": {
         "requirement": "UR-014",

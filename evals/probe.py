@@ -220,14 +220,29 @@ def _status_ok(expect, status: int) -> bool:
     return str(status)[0] == str(expect)[0]
 
 
+def _values(value, mapping):
+    """The build's spelling of an enumerated value the rubric writes its own way (adapter "values")."""
+    if isinstance(value, dict):
+        return {k: _values(v, mapping) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_values(v, mapping) for v in value]
+    return mapping.get(value, value) if isinstance(value, str) else value
+
+
 def _call(client, adapter, name, env, token):
     spec = adapter['calls'].get(name)
     if not spec:
         raise Blocked(f'the build has no "{name}" capability')
     method, path = spec['route'].split(' ', 1)
     path = _sub(path, env, quote=True)
-    body = _sub(spec['body'], env) if 'body' in spec else (None if method in ('GET', 'DELETE') else {})
-    return client.request(method, path, body, token)
+    body = _values(_sub(spec['body'], env), adapter.get('values', {})) if 'body' in spec else (None if method in ('GET', 'DELETE') else {})
+    status, data, ms, cookie = client.request(method, path, body, token)
+    if 'pick' in spec and 200 <= status < 300:
+        # A build without a single-item route: read the item from its list (e.g. GET /api/equipment, pick the id).
+        want = _sub(spec['pick'], env)
+        data = next((r for r in _as_list(data, adapter) if isinstance(r, dict) and r.get(adapter.get('id_field', 'id')) == want), None)
+        status = status if data is not None else 404
+    return status, data, ms, cookie
 
 
 def _token(adapter, status, data, cookie):

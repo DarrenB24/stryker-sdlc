@@ -542,6 +542,9 @@ def test_the_interface_agent_lays_out_the_screens_and_adds_ui_requirements(clien
     added = next(i for i in items if 'withdrawing' in i['title'])
     assert out['added'] == [added['id']] and [i['id'] for i in items].index(added['id']) == feature_two - 1
     assert added['requirement_ids'] == ['UR-001'] and [i['id'] for i in items if i['id'].startswith('FR-')] == [f'FR-{n:03d}' for n in range(1, 6)]
+    # It lands on the screen that serves the rest of its feature.
+    screens = [a for a in client.get(f'/api/projects/{pid}/context').json()['artifacts'] if a['stage'] == 'backlog'][0]['draft']['screens']
+    assert added['id'] in next(s for s in screens if s['id'] == 'requests')['serves']
     # UI questions share the spec writer's budget for this URS revision and wait in grill-down like its own.
     assert out['questions'] == 1 and any(q['question'] == 'Should withdrawing ask for confirmation?' for q in grill_questions(client, pid))
 

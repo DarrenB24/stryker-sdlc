@@ -346,12 +346,18 @@ def store_interface(conn, pid: str, payload: dict, result: dict) -> dict:
         if start is not None:
             at = next((n for n in range(start + 1, len(items)) if items[n]['title'].startswith('FEATURE:')), len(items))
         title = 'FR: ' + re.sub(r'^[A-Z]+:\s*', '', req['title'])
+        # The screens that serve this feature's FRs serve the added one too, so the UI behaviour lands on a page.
+        siblings = {_title_key(k) for it in (items[start + 1:at] if start is not None else []) for k in (it['id'], it['title'])}
+        screens = result.get('screens') or draft.get('screens') or []
+        hosts = [sc for sc in screens if siblings & {_title_key(x) for x in sc.get('serves') or []}] or screens[:1]
+        for sc in hosts:
+            sc['serves'] = list(sc.get('serves') or []) + [title]
         items.insert(at, {'id': '', 'title': title, 'description': req.get('description', ''), 'acceptance_criteria': req.get('acceptance_criteria', ''),
                           'requirement_ids': [r for r in req.get('requirement_ids', []) if r in known], 'concern': 'usability',
                           'verification_method': 'test'})
         added.append(title)
     draft['items'] = items
-    draft['screens'] = result.get('screens') or draft.get('screens') or []
+    draft['screens'] = screens if result.get('requirements') else (result.get('screens') or draft.get('screens') or [])
     draft['assumptions'] = (draft.get('assumptions') or []) + ['Interface: ' + a for a in result.get('assumptions') or [] if a.strip()]
     draft = number_spec(draft)
     draft['screens'] = screen_routes(draft['screens'])

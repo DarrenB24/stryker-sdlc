@@ -1,0 +1,154 @@
+{
+  "description": "Drives the LabLoan build from simran/guided-rework (Oct 29, parallel 2): sid cookie; the first lab manager is seeded from SEED_LAB_MANAGER_EMAIL/PASSWORD; camelCase fields; enumerated values in title case ('In progress', 'Pass'); no single-item equipment route, so get_equipment picks the item from the list.",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json",
+      "SEED_LAB_MANAGER_EMAIL": "manager@lab.example",
+      "SEED_LAB_MANAGER_PASSWORD": "Manager-Lab-pass-2026"
+    },
+    "ready": "GET /api/health"
+  },
+  "auth": {
+    "cookie": "sid"
+  },
+  "staff": {
+    "email": "manager@lab.example",
+    "password": "Manager-Lab-pass-2026",
+    "name": "Manager"
+  },
+  "id_field": "id",
+  "list_keys": [
+    "equipment",
+    "bookings",
+    "upcoming",
+    "tickets",
+    "records",
+    "auditRecords",
+    "users"
+  ],
+  "fields": {
+    "next_due": "calibrationDueDate"
+  },
+  "values": {
+    "lab manager": "lab_manager",
+    "in_progress": "In progress",
+    "resolved": "Resolved",
+    "pass": "Pass",
+    "fail": "Fail",
+    "out_of_service": "Out of service"
+  },
+  "calls": {
+    "login": {
+      "route": "POST /api/sessions",
+      "body": {
+        "email": "{email}",
+        "password": "{password}"
+      }
+    },
+    "create_user": {
+      "route": "POST /api/users",
+      "body": {
+        "email": "{email}",
+        "password": "{password}",
+        "role": "{role}"
+      }
+    },
+    "deactivate_user": {
+      "route": "POST /api/users/{user_id}/deactivate"
+    },
+    "list_equipment": {
+      "route": "GET /api/equipment"
+    },
+    "search_equipment": {
+      "route": "GET /api/equipment?query={query}"
+    },
+    "filter_category": {
+      "route": "GET /api/equipment?category={category}"
+    },
+    "get_equipment": {
+      "route": "GET /api/equipment",
+      "pick": "{equipment_id}"
+    },
+    "create_equipment": {
+      "route": "POST /api/equipment",
+      "body": {
+        "assetTag": "{asset_tag}",
+        "name": "{name}",
+        "category": "{category}",
+        "location": "{location}",
+        "calibrationIntervalDays": "{interval_days}",
+        "lastCalibrationDate": "{last_calibration}"
+      }
+    },
+    "retire_equipment": {
+      "route": "POST /api/equipment/{equipment_id}/retire"
+    },
+    "book": {
+      "route": "POST /api/bookings",
+      "body": {
+        "equipmentId": "{equipment_id}",
+        "startTime": "{start}",
+        "endTime": "{end}"
+      }
+    },
+    "cancel_booking": {
+      "route": "POST /api/bookings/{booking_id}/cancel",
+      "body": {
+        "reason": "{reason}"
+      }
+    },
+    "my_bookings": {
+      "route": "GET /api/bookings/mine"
+    },
+    "day_bookings": {
+      "route": "GET /api/equipment/{equipment_id}/bookings?date={date}"
+    },
+    "check_out": {
+      "route": "POST /api/bookings/{booking_id}/checkout"
+    },
+    "check_in": {
+      "route": "POST /api/bookings/{booking_id}/checkin",
+      "body": {
+        "condition": "{condition}"
+      }
+    },
+    "record_calibration": {
+      "route": "POST /api/equipment/{equipment_id}/calibrations",
+      "body": {
+        "date": "{date}",
+        "result": "{result}",
+        "certificateReference": "{certificate}"
+      }
+    },
+    "report_fault": {
+      "route": "POST /api/equipment/{equipment_id}/tickets",
+      "body": {
+        "description": "{description}"
+      }
+    },
+    "list_tickets": {
+      "route": "GET /api/tickets"
+    },
+    "update_ticket": {
+      "route": "PATCH /api/tickets/{ticket_id}",
+      "body": {
+        "status": "{status}"
+      }
+    },
+    "dashboard": {
+      "route": "GET /api/dashboard?startDate={from}&endDate={to}"
+    },
+    "export_bookings": {
+      "route": "GET /api/exports/bookings.csv?startDate={from}&endDate={to}"
+    },
+    "list_audit": {
+      "route": "GET /api/audit-records?entityId={equipment_id}"
+    }
+  }
+}

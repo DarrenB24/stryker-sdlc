@@ -26,3 +26,4 @@ the workspace's CLI calls record tokens, not dollars. Scores are from the evalua
 - Ledger's and Scoops' spec scores are low only on A9 (FRs on a screen): their specs were written before screens cited
   FRs by id. Their builds pass everything.
 - Gather's coding time includes about 90 minutes lost to a network outage (two tasks retried).
+| 2026-10-29 | LabLoan | sonnet via Claude CLI, factory parallel 2, worker 3 | Interface agent lays out the screens (4a0c83b); CLI timeout 30 min (db7267c); task 1 escalated twice (startup required seed config) and was answered by hand | 6/6 merged | 10 / 12.9 / 105.4 | 176 | 21.38M / 1209k | 23.42 | 0.94 | 0.97 (21/21) |
