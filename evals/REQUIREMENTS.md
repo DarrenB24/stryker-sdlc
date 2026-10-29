@@ -41,9 +41,9 @@ recipe-box, roomly) and LabLoan, scored with the tightened rubrics.
 
 | No. | Requirement | Sponsor priority | Pass definition | Method origin | Verification method |
 |---|---|---|---|---|---|
-| 4.1 | Every FR a user acts on appears on a screen. | Must | 100% of user-facing FRs are served by a screen. | Spec draft `screens[].serves` against the FR list; proposed check (not built) | Analysis |
-| 4.2 | Each screen is specified well enough to build without guessing. | Should | 100% of screens have a layout region, an empty state, an error state and feedback after each action. | Spec draft screens; proposed check (not built) | Inspection |
-| 4.3 | The built app follows the screens. | Should | One page per spec screen; 100% of feature modules mount on a spec screen. Baseline: 100% on the taskboard, ledger and recipe-box rebuilds. | `public/screens.json` and feature modules in the build repo; proposed check (not built) | Test |
+| 4.1 | Every FR a user acts on appears on a screen. | Must | 100% of user-facing FRs are served by a screen. | Evaluator A9 | Test |
+| 4.2 | Each screen is specified well enough to build without guessing. | Should | 100% of screens have a layout region, an empty state, an error state and feedback after each action. | Evaluator gate A10 | Test |
+| 4.3 | The built app follows the screens. | Should | One page per spec screen; 100% of feature modules mount on a spec screen. Baseline: 100% on the taskboard, ledger and recipe-box rebuilds. | Evaluator gate B8 | Test |
 
 ## 5. Build (code factory)
 

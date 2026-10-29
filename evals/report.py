@@ -31,7 +31,7 @@ def scope_hits(terms: dict, texts: list[tuple[str, str]]) -> list[tuple[str, str
 
 # Gates: format and hygiene the pipeline produces by construction (IDs resolve, items have criteria, the spec cites
 # its IDs). They must pass, but averaging them in only pulled every score toward 1, so they are reported apart.
-GATES = {'A3', 'A4', 'A5', 'A6', 'A8', 'B2', 'B3', 'B5'}
+GATES = {'A3', 'A4', 'A5', 'A6', 'A8', 'A10', 'B2', 'B3', 'B5', 'B8'}
 # What the running app does is the strongest evidence a build meets its URS.
 WEIGHTS = {'B7': 3}
 

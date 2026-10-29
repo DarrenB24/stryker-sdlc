@@ -17,7 +17,7 @@ const tone=(score:number)=>score>=0.9?'green':score>=0.7?'amber':'red';
 const pct=(score:number)=>Math.round(score*100)+'%';
 
 // Gates are reported apart from the score; keep in step with GATES in evals/report.py.
-const GATES=new Set(['A3','A4','A5','A6','A8','B2','B3','B5']);
+const GATES=new Set(['A3','A4','A5','A6','A8','A10','B2','B3','B5','B8']);
 const isGate=(c:Check)=>GATES.has(c.id);
 
 function ChunkPanel({title,intro,chunk}:{title:string;intro:string;chunk?:Chunk}){

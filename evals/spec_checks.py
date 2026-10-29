@@ -190,8 +190,48 @@ def structure(reqs, spec, rubric):
     return check('A8', 'Item IDs are unique and dependencies resolve without cycles', 1 if not bad else 0, 1, bad)
 
 
+def _served(spec) -> set:
+    """The ids of the FRs some screen serves, named by id, title or slug; a lone screen naming none serves them all."""
+    key = lambda text: re.sub(r'[^a-z0-9]+', '-', re.sub(r'^[A-Z]+:\s*', '', str(text)).lower()).strip('-')
+    ids = {}
+    for it in _items(spec):
+        for k in (it['id'], it.get('title', '')):
+            ids.setdefault(key(k), it['id'])
+    screens = spec.get('screens') or []
+    if len(screens) == 1 and not screens[0].get('serves'):
+        return {it['id'] for it in _items(spec)}
+    return {ids[key(x)] for sc in screens for x in sc.get('serves') or [] if key(x) in ids}
+
+
+def screen_coverage(reqs, spec, rubric):
+    """Every FR a user acts on (one citing a UR) appears on a screen, so the interface leaves no behaviour unreachable."""
+    if not spec.get('screens'):
+        return check('A9', 'Every FR a user acts on appears on a screen', 0, 0, [], status='skipped')
+    urs = {r['id'] for r in reqs if r['kind'] == 'UR'}
+    frs = [it for it in _items(spec) if set(it.get('requirement_ids') or []) & urs]
+    served = _served(spec)
+    missing = [it for it in frs if it['id'] not in served]
+    return check('A9', 'Every FR a user acts on appears on a screen', len(frs) - len(missing), len(frs),
+                 [f"{it['id']} ({it.get('title', '')}) is on no screen" for it in missing])
+
+
+def screen_detail(reqs, spec, rubric):
+    """Every screen says what it shows and what the user sees when there is nothing yet and when something fails."""
+    screens = spec.get('screens') or []
+    if not screens:
+        return check('A10', 'Every screen has a layout and its empty and error states', 0, 0, [], status='skipped')
+    bad = []
+    for sc in screens:
+        states = ' '.join(sc.get('states') or [])
+        gaps = [g for g, ok in (('layout', sc.get('layout')), ('empty state', re.search(r'\bempty\b|no \w+ yet|nothing', states, re.I)),
+                                ('error state', re.search(r'\berror|fail|refus|reject', states, re.I))) if not ok]
+        if gaps:
+            bad.append(f"{sc.get('id') or sc.get('name')} lacks: {', '.join(gaps)}")
+    return check('A10', 'Every screen has a layout and its empty and error states', len(screens) - len(bad), len(screens), bad)
+
+
 CHECKS = [trace_coverage, facet_coverage, dangling_references, untraced_items, trace_precision, verifiability,
-          scope_creep, structure]
+          scope_creep, structure, screen_coverage, screen_detail]
 
 
 def run(reqs: list[dict], spec: dict, rubric: dict) -> list[dict]:

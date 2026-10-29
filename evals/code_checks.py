@@ -6,7 +6,7 @@ lands in the output being scored.
 """
 from __future__ import annotations
 
-import re, shutil, subprocess, tempfile
+import json, re, shutil, subprocess, tempfile
 from pathlib import Path
 
 from . import probe, spec_checks
@@ -116,7 +116,27 @@ def behaviour(repo: Path, spec, rubric, workdir: Path, adapter: dict | None = No
                  controls=probe.controls(workdir, rubric, adapter, results))
 
 
-STATIC = [spec_to_tests, spec_to_code, capabilities, anchors, scope_creep]
+def follows_screens(repo: Path, spec, rubric, workdir: Path):
+    """The node-web build is laid out by the spec's screens: public/screens.json lists them, and every feature
+    module mounts on one of them."""
+    name = "B8 The built app is laid out by the spec's screens"
+    want = [s['id'] for s in spec.get('screens') or [] if s.get('id')]
+    listing = repo / 'public' / 'screens.json'
+    if not want or not (repo / 'public' / 'features').is_dir():
+        return check('B8', name[3:], 0, 0, [], status='skipped')
+    failures = []
+    built = [s.get('id') for s in json.loads(listing.read_text())] if listing.exists() else []
+    if built != want:
+        failures.append(f'public/screens.json lists {built}, the spec has {want}')
+    features = sorted((repo / 'public' / 'features').glob('*.js'))
+    for f in features:
+        m = re.search(r"""\bscreen:\s*['"`]([\w-]+)['"`]""", f.read_text(errors='ignore'))
+        if not m or m.group(1) not in want:
+            failures.append(f"public/features/{f.name} mounts on {m.group(1) if m else 'no screen'}, not one of the spec's")
+    return check('B8', name[3:], 1 + len(features) - len(failures), 1 + len(features), failures)
+
+
+STATIC = [spec_to_tests, spec_to_code, capabilities, anchors, scope_creep, follows_screens]
 
 
 def run(repo: Path, spec: dict, rubric: dict, adapter: dict | None, execute: bool = True) -> list[dict]:

@@ -200,3 +200,22 @@ def test_a_negated_mention_is_not_scope_creep():
     from evals.report import scope_hits
     assert scope_hits({'buying': r'\bpurchase'}, [('FR-6', "No purchase or 'tried' verification is performed.")]) == []
     assert scope_hits({'buying': r'\bpurchase'}, [('FR-7', 'Members purchase a flavor.')]) == [('buying', 'FR-7')]
+
+
+def test_screen_checks_find_unreachable_frs_and_thin_screens(tmp_path):
+    from evals import code_checks
+    reqs = [{'id': 'UR-001', 'kind': 'UR'}, {'id': 'NFR-001', 'kind': 'NFR'}]
+    spec = {'items': [{'id': 'FR-001', 'title': 'FR: Add a task', 'requirement_ids': ['UR-001']},
+                      {'id': 'FR-002', 'title': 'FR: List tasks', 'requirement_ids': ['UR-001']},
+                      {'id': 'FR-003', 'title': 'FR: Fast pages', 'requirement_ids': ['NFR-001']}],
+            'screens': [{'id': 'tasks', 'name': 'Tasks', 'serves': ['add-a-task'], 'layout': ['Form: New task'], 'states': ['Empty: no tasks yet']}]}
+    a9 = spec_checks.screen_coverage(reqs, spec, {})
+    assert (a9['passed'], a9['total'], a9['failures']) == (1, 2, ['FR-002 (FR: List tasks) is on no screen'])
+    assert spec_checks.screen_detail(reqs, spec, {})['failures'] == ['tasks lacks: error state']
+    assert spec_checks.screen_coverage(reqs, {**spec, 'screens': []}, {})['status'] == 'skipped'
+    (tmp_path / 'public' / 'features').mkdir(parents=True)
+    (tmp_path / 'public' / 'screens.json').write_text('[{"id": "tasks"}]')
+    (tmp_path / 'public' / 'features' / 'add.js').write_text("export default { id: 'add', screen: 'tasks' }")
+    (tmp_path / 'public' / 'features' / 'stray.js').write_text("export default { id: 'stray' }")
+    b8 = code_checks.follows_screens(tmp_path, spec, {}, tmp_path)
+    assert (b8['passed'], b8['total']) == (2, 3) and 'stray.js' in b8['failures'][0]

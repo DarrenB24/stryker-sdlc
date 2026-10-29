@@ -89,11 +89,13 @@ The example column is the taskboard rebuild of Oct 28–29, which scored 1.00 on
 | A1 | Spec | Every UR and NFR is cited by at least one FR | Scored ×1 | 5/5 |
 | A2 | Spec | Each rubric facet is stated as a rule in one sentence (mostly in the acceptance criteria); a contradiction fails it | Scored ×1 | 12/12 |
 | A7 | Spec | No out-of-scope term (from the rubric) appears in the spec | Scored ×1 | 2/2 |
+| A9 | Spec | Every FR a user acts on (one citing a UR) is served by a screen; skipped for a spec without screens | Scored ×1 | 6/6 |
 | A3 | Spec | Every requirement the spec cites exists in the URS | Gate | 7/7 |
 | A4 | Spec | Every item traces to a requirement, or is marked derived with a reason | Gate | 6/6 |
 | A5 | Spec | No item cites most of the URs at once | Gate | 6/6 |
 | A6 | Spec | Every FR has acceptance criteria and a verification method | Gate | 6/6 |
 | A8 | Spec | Item IDs are unique and dependencies resolve without cycles | Gate | 1/1 |
+| A10 | Spec | Every screen has a layout, an empty state and an error state | Gate | 1/1 |
 | B1 | Code | The build's own test suite passes | Scored ×1 | 52/52 |
 | B4 | Code | Every capability in the URS has an API route (regex over `METHOD /path`) | Scored ×1 | 4/4 |
 | B6 | Code | No out-of-scope term appears in the source | Scored ×1 | 2/2 |
@@ -101,8 +103,9 @@ The example column is the taskboard rebuild of Oct 28–29, which scored 1.00 on
 | B2 | Code | Every test-verified FR has a test that names its ID | Gate | 6/6 |
 | B3 | Code | Every spec item is cited somewhere in the repo | Gate | 6/6 |
 | B5 | Code | The URS's measurable limits (e.g. 200 characters) appear in the source | Gate | 1/1 |
+| B8 | Code | The built app is laid out by the spec's screens: `public/screens.json` lists them and every feature module mounts on one | Gate | 3/3 |
 
-**Spec score** = (A1 + A2 + A7) ÷ 3.
+**Spec score** = (A1 + A2 + A7 + A9) ÷ 4, or (A1 + A2 + A7) ÷ 3 for a spec without screens.
 
 **Code score** = (B1 + B4 + B6 + 3 × B7) ÷ 6. For the planted-bug copy above, that's (0.85 + 1 + 1 + 3 × 0.83) ÷ 6 = 0.89.
 
