@@ -165,3 +165,14 @@ def test_a_facet_must_be_stated_in_one_sentence_of_the_criteria():
     assert a2(description='A title longer than 200 characters is rejected.')['passed'] == 1
     contradicted = a2(acceptance_criteria='A title longer than 200 characters is rejected. More than 100 characters warns.')
     assert contradicted['failures'] == ['NFR-001: the spec states "another limit", which the URS rules out']
+
+
+def test_a_screen_layout_states_facets_for_the_requirements_of_the_frs_it_serves():
+    rubric = {'requirements': {'UR-002': {'facets': {
+        'rows show title, due date and status': {'all': [r'\btitle', r'due date', r'\bstatus']},
+        'filter shows only done': {'all': [r'\bdone\b', r'\bonly\b'], 'in': 'criteria'}}}}}
+    spec = {'items': [{'id': 'FR-002', 'requirement_ids': ['UR-002'], 'title': 'FR: Filter tasks',
+                       'acceptance_criteria': 'Given "Done", then only done tasks are shown.'}],
+            'screens': [{'id': 'tasks', 'name': 'Tasks', 'serves': ['FR-002'], 'layout': ['Table: Tasks — Title, Due date, Status badge']}]}
+    assert spec_checks.facet_coverage([], spec, rubric)['passed'] == 2
+    assert spec_checks.facet_coverage([], {**spec, 'screens': []}, rubric)['passed'] == 1

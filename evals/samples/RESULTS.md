@@ -45,3 +45,16 @@ items to keywords and drop criteria; every rubric catches all three on every spe
 
 The functional specs these runs wrote state every rule in testable criteria, so they still pass. The difference shows
 on a weaker spec: the taskboard spec cut down to its item titles scored 9/12 on the old facets and 2/12 on the new.
+
+## Taskboard rebuilt from a spec with screen layouts (Oct 28)
+
+The spec was rewritten on Claude with the new screens (one screen, `tasks`: status filter, new-task form, task table
+with row actions, delete confirmation) and rebuilt: 2/2 tasks merged in 8 minutes, both mounting on the `tasks` screen.
+Scored with `adapters/taskboard-screens.json`: chunk A 0.97, chunk B 1.00 (52/52 own tests, 6/6 scenarios, 4/4 routes).
+
+- A2 misses "list shows title, due date and status": the spec moved it from the FRs into the screen's table layout,
+  and this spec's screen names no FRs (`serves` was empty). A2 now reads a screen's layout for the requirements of
+  the FRs it serves, and the renumbering now keeps `serves` pointing at the right FRs (a lone screen serves them all),
+  so a spec written from now on gets credit for it.
+- B4's route patterns no longer require `/api/tasks`: the build names its routes after its tasks
+  (`/api/create-task`, `/api/manage-tasks`), and the URS asks for the capability, not the URL.

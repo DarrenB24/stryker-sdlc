@@ -45,11 +45,26 @@ def _states(facet, item: dict) -> bool:
     return any(all(re.search(p, s, re.I) for p in facet['all']) for s in _sentences(text))
 
 
+def _screen_items(spec) -> list[dict]:
+    """A screen's layout, navigation and states, as an item tracing to the requirements of the FRs it serves: the
+    spec can say what a list shows in the screen rather than the FR. A screen has no acceptance criteria, so a facet
+    that must be in the criteria still has to be in an FR."""
+    reqs = {it['id']: it.get('requirement_ids') or [] for it in _items(spec)}
+    out = []
+    for sc in spec.get('screens') or []:
+        cited = sorted({r for fid in sc.get('serves') or [] for r in reqs.get(fid, [])})
+        if cited:
+            out.append({'id': 'screen:' + (sc.get('id') or sc.get('name', '')), 'title': sc.get('name', ''), 'requirement_ids': cited,
+                        'description': '\n'.join([sc.get('purpose', ''), *(sc.get('layout') or []), *(sc.get('navigation') or []),
+                                                  *(sc.get('states') or [])])})
+    return out
+
+
 def _facet_hits(spec, rubric) -> dict:
     """{(requirement, facet name): stated} over the items that cite each requirement. A contradiction (the spec
     states a rule the URS rules out) is a failed facet when it appears."""
     items = {}
-    for it in _items(spec):
+    for it in _items(spec) + _screen_items(spec):
         for r in it.get('requirement_ids') or []:
             items.setdefault(r, []).append(it)
     hits = {}

@@ -221,9 +221,12 @@ def scrub_links(draft: dict, urs: dict, tr_ids: set) -> dict:
 
 def number_spec(draft: dict) -> dict:
     """Issue the functional spec's IDs in document order: FEAT-## for features, FR-### for functional requirements.
-    The model's own IDs are not trusted to be unique or stable."""
+    The model's own IDs are not trusted to be unique or stable; the FR ids a screen serves follow the renumbering,
+    and a lone screen that names none serves every FR (a one-page app)."""
     feature = requirement = 0
+    renamed = {}
     for item in draft.get('items', []):
+        old = item.get('id', '')
         if item.get('title', '').startswith('FEATURE:'):
             feature += 1
             item['id'] = f'FEAT-{feature:02d}'
@@ -232,6 +235,12 @@ def number_spec(draft: dict) -> dict:
             item['id'] = f'FR-{requirement:03d}'
             if not re.match(r'^FR:\s', item.get('title', '')):
                 item['title'] = 'FR: ' + re.sub(r'^[A-Z]+:\s*', '', item.get('title', ''))
+        renamed.setdefault(old, item['id'])
+    screens = draft.get('screens') or []
+    for screen in screens:
+        screen['serves'] = [renamed[x] for x in screen.get('serves') or [] if x in renamed and renamed[x].startswith('FR-')]
+    if len(screens) == 1 and not screens[0]['serves']:
+        screens[0]['serves'] = [i['id'] for i in draft.get('items', []) if i['id'].startswith('FR-')]
     return draft
 
 

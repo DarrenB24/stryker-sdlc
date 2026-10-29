@@ -122,19 +122,19 @@
     "capabilities": {
       "UR-001 create task": {
         "requirement": "UR-001",
-        "route": "^POST /api/(\\w[\\w-]*/)?tasks/?$"
+        "route": "^POST /api/[\\w/-]*tasks?/?$"
       },
       "UR-002 list tasks": {
         "requirement": "UR-002",
-        "route": "^GET /api/(\\w[\\w-]*/)?tasks/?$"
+        "route": "^GET /api/[\\w/-]*tasks?/?$"
       },
       "UR-003 change status": {
         "requirement": "UR-003",
-        "route": "^(PUT|PATCH|POST) /api/(\\w[\\w-]*/)?tasks/(:\\w+|\\{\\w+\\})(/(complete|done|reopen|status|toggle))?$"
+        "route": "^(PUT|PATCH|POST) /api/[\\w/-]*tasks?/(:\\w+|\\{\\w+\\})(/(complete|done|reopen|status|toggle))?$"
       },
       "UR-004 delete task": {
         "requirement": "UR-004",
-        "route": "^DELETE /api/(\\w[\\w-]*/)?tasks/(:\\w+|\\{\\w+\\})$"
+        "route": "^DELETE /api/[\\w/-]*tasks?/(:\\w+|\\{\\w+\\})$"
       }
     },
     "anchors": {

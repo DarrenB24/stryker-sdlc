@@ -1,0 +1,52 @@
+{
+  "description": "Drives the taskboard rebuild from simran/guided-rework (Oct 28, spec with screen layouts): tasks created at /api/create-task, listed, filtered, updated and deleted under /api/manage-tasks.",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json"
+    },
+    "ready": "GET /api/health"
+  },
+  "id_field": "id",
+  "list_keys": [
+    "tasks"
+  ],
+  "calls": {
+    "create_task": {
+      "route": "POST /api/create-task",
+      "body": {
+        "title": "{title}",
+        "due_date": "{due_date}"
+      }
+    },
+    "list_tasks": {
+      "route": "GET /api/manage-tasks"
+    },
+    "filter_open": {
+      "route": "GET /api/manage-tasks?status=open"
+    },
+    "filter_done": {
+      "route": "GET /api/manage-tasks?status=done"
+    },
+    "complete_task": {
+      "route": "PATCH /api/manage-tasks/{task_id}",
+      "body": {
+        "status": "done"
+      }
+    },
+    "reopen_task": {
+      "route": "PATCH /api/manage-tasks/{task_id}",
+      "body": {
+        "status": "open"
+      }
+    },
+    "delete_task": {
+      "route": "DELETE /api/manage-tasks/{task_id}"
+    }
+  }
+}

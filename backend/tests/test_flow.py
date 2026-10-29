@@ -503,3 +503,11 @@ def test_factory_jobs_of_different_projects_never_run_at_once(client, project):
     with db.connect() as c:
         ws_scheduler.finish(c, first, 'completed', {})
     assert ws_scheduler.claim('w4')['id'] == second
+
+
+def test_numbering_carries_the_screens_fr_ids_along():
+    draft = {'items': [{'id': 'F-A', 'title': 'FEATURE: Tasks'}, {'id': 'X-2', 'title': 'FR: Add'}, {'id': 'X-1', 'title': 'FR: List'}],
+             'screens': [{'name': 'Tasks', 'serves': ['X-1', 'F-A', 'nope']}, {'name': 'Other', 'serves': []}]}
+    assert [s['serves'] for s in flow.number_spec(draft)['screens']] == [['FR-002'], []]
+    lone = flow.number_spec({'items': [{'title': 'FEATURE: T'}, {'title': 'FR: Add'}, {'title': 'FR: List'}], 'screens': [{'name': 'Tasks'}]})
+    assert lone['screens'][0]['serves'] == ['FR-001', 'FR-002']
