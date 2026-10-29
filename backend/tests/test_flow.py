@@ -509,5 +509,9 @@ def test_numbering_carries_the_screens_fr_ids_along():
     draft = {'items': [{'id': 'F-A', 'title': 'FEATURE: Tasks'}, {'id': 'X-2', 'title': 'FR: Add'}, {'id': 'X-1', 'title': 'FR: List'}],
              'screens': [{'name': 'Tasks', 'serves': ['X-1', 'F-A', 'nope']}, {'name': 'Other', 'serves': []}]}
     assert [s['serves'] for s in flow.number_spec(draft)['screens']] == [['FR-002'], []]
+    # Writers often name FRs by title or a slug of it, since the ids are issued afterwards.
+    by_title = flow.number_spec({'items': [{'title': 'FR: Users add a recipe'}, {'title': 'FR: Users rate a recipe'}],
+                                 'screens': [{'name': 'Home', 'serves': ['FR: Users rate a recipe', 'users-add-a-recipe']}, {'name': 'X'}]})
+    assert by_title['screens'][0]['serves'] == ['FR-002', 'FR-001']
     lone = flow.number_spec({'items': [{'title': 'FEATURE: T'}, {'title': 'FR: Add'}, {'title': 'FR: List'}], 'screens': [{'name': 'Tasks'}]})
     assert lone['screens'][0]['serves'] == ['FR-001', 'FR-002']

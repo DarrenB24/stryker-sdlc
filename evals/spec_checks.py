@@ -49,10 +49,17 @@ def _screen_items(spec) -> list[dict]:
     """A screen's layout, navigation and states, as an item tracing to the requirements of the FRs it serves: the
     spec can say what a list shows in the screen rather than the FR. A screen has no acceptance criteria, so a facet
     that must be in the criteria still has to be in an FR."""
-    reqs = {it['id']: it.get('requirement_ids') or [] for it in _items(spec)}
+    key = lambda text: re.sub(r'[^a-z0-9]+', '-', re.sub(r'^[A-Z]+:\s*', '', str(text)).lower()).strip('-')
+    reqs = {}
+    for it in _items(spec):
+        # A screen names an FR by id, or (in specs stored before ids followed screens) by its title or a slug of it.
+        for k in (it['id'], it.get('title', '')):
+            reqs.setdefault(key(k), it.get('requirement_ids') or [])
     out = []
-    for sc in spec.get('screens') or []:
-        cited = sorted({r for fid in sc.get('serves') or [] for r in reqs.get(fid, [])})
+    screens = spec.get('screens') or []
+    for sc in screens:
+        serves = sc.get('serves') or ([it['id'] for it in _items(spec)] if len(screens) == 1 else [])  # a one-page app
+        cited = sorted({r for fid in serves for r in reqs.get(key(fid), [])})
         if cited:
             out.append({'id': 'screen:' + (sc.get('id') or sc.get('name', '')), 'title': sc.get('name', ''), 'requirement_ids': cited,
                         'description': '\n'.join([sc.get('purpose', ''), *(sc.get('layout') or []), *(sc.get('navigation') or []),

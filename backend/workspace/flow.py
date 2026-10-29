@@ -219,6 +219,10 @@ def scrub_links(draft: dict, urs: dict, tr_ids: set) -> dict:
     return draft
 
 
+def _title_key(text: str) -> str:
+    return re.sub(r'[^a-z0-9]+', '-', re.sub(r'^[A-Z]+:\s*', '', str(text)).lower()).strip('-')
+
+
 def number_spec(draft: dict) -> dict:
     """Issue the functional spec's IDs in document order: FEAT-## for features, FR-### for functional requirements.
     The model's own IDs are not trusted to be unique or stable; the FR ids a screen serves follow the renumbering,
@@ -235,10 +239,15 @@ def number_spec(draft: dict) -> dict:
             item['id'] = f'FR-{requirement:03d}'
             if not re.match(r'^FR:\s', item.get('title', '')):
                 item['title'] = 'FR: ' + re.sub(r'^[A-Z]+:\s*', '', item.get('title', ''))
-        renamed.setdefault(old, item['id'])
+        # A screen may name an FR by the writer's id or, since ids are issued here, by its title or a slug of it.
+        title = re.sub(r'^[A-Z]+:\s*', '', item.get('title', ''))
+        for key in (old, item.get('title', ''), title, _title_key(title)):
+            if key:
+                renamed.setdefault(_title_key(key), item['id'])
     screens = draft.get('screens') or []
     for screen in screens:
-        screen['serves'] = [renamed[x] for x in screen.get('serves') or [] if x in renamed and renamed[x].startswith('FR-')]
+        screen['serves'] = list(dict.fromkeys(renamed[k] for k in map(_title_key, screen.get('serves') or [])
+                                              if k in renamed and renamed[k].startswith('FR-')))
     if len(screens) == 1 and not screens[0]['serves']:
         screens[0]['serves'] = [i['id'] for i in draft.get('items', []) if i['id'].startswith('FR-')]
     return draft
