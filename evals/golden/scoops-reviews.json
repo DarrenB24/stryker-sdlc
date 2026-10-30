@@ -139,7 +139,7 @@
         },
         "another member's review cannot be changed": {
           "all": [
-            "another|other member|non-author|someone else|not the author",
+            "another|other member|non-author|someone else|not the author|neither[^.]{0,30}author",
             "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted)"
           ],
           "in": "criteria"
@@ -252,7 +252,7 @@
       "facets": {
         "anyone else is refused": {
           "all": [
-            "another|other member|non-author|someone else|not the author",
+            "another|other member|non-author|someone else|not the author|neither[^.]{0,30}author",
             "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted)"
           ],
           "in": "criteria"
@@ -295,11 +295,11 @@
       },
       "UR-004 create account": {
         "requirement": "UR-004",
-        "route": "^POST /api/(auth/)?(register|signup|sign-up|users|accounts|members)/?$"
+        "route": "^POST /api/[\\w/-]*(register|signup|sign-up|users|accounts|members)/?$"
       },
       "UR-004 sign in": {
         "requirement": "UR-004",
-        "route": "^POST /api/(auth/)?(login|signin|sign-in|sessions?)/?$"
+        "route": "^POST /api/[\\w/-]*(login|signin|sign-in|sessions?)/?$"
       },
       "UR-005 create review": {
         "requirement": "UR-005",
