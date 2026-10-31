@@ -109,12 +109,19 @@ def main(argv=None):
               'repo': str(repo) if repo else 'none'}
 
     report = evaluate(urs, spec, repo, rubric, adapter, execute=not a.static_only, inputs=inputs)
+    report['settings'] = {'rubric': a.rubric.name, 'adapter': a.adapter.name if a.adapter else '', 'static_only': a.static_only}
     out = a.out or Path(__file__).parent / 'out' / rubric['sample']
     out.mkdir(parents=True, exist_ok=True)
     (out / 'report.json').write_text(json.dumps(report, indent=1, sort_keys=False) + '\n')
     (out / 'report.md').write_text(render_markdown(report))
     print(render_markdown(report))
     print(f'\nWrote {out / "report.json"} and {out / "report.md"}')
+    if a.db:
+        # Also where the workspace's Evals tab keeps its last report for this project (backend/workspace/evals_api.py).
+        saved = a.db.parent / 'evals' / f'project-{a.project}.json'
+        saved.parent.mkdir(exist_ok=True)
+        saved.write_text(json.dumps(report, indent=1))
+        print(f'Saved for the Evals tab: {saved}')
     low = (a.min_spec is not None and report['spec']['score'] < a.min_spec) or \
           (a.min_code is not None and 'code' in report and report['code']['score'] < a.min_code)
     return 1 if low else 0

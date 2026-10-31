@@ -91,6 +91,16 @@ def test_api_lists_rubrics_and_scores_a_fixture(client):
     assert client.post('/api/evals/run', json={**body, 'rubric': '../pyproject.toml'}).status_code == 404
 
 
+def test_a_command_line_run_on_a_workspace_project_shows_in_the_evals_tab(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(loaders, 'load_from_db', lambda db, pid, stage: (URS, SPEC, 'functional_spec'))
+    monkeypatch.setattr(loaders, 'default_repo', lambda db, pid: FIXTURE / 'repo')
+    run.main(['--db', str(tmp_path / 'workspace.sqlite3'), '--project', 'p1', '--rubric', str(ROOT / 'evals' / 'golden' / 'scoops-reviews.json'),
+              '--static-only', '--out', str(tmp_path / 'out')])
+    saved = client.get('/api/evals/last', params={'source': 'project', 'name': 'p1'}).json()['report']
+    assert saved['spec']['score'] == 0.886
+    assert saved['settings'] == {'rubric': 'scoops-reviews.json', 'adapter': '', 'static_only': True}
+
+
 def test_feature_headings_are_not_scored_as_requirements():
     spec = {'items': [{'id': 'FEAT-01', 'title': 'FEATURE: Reviews', 'requirement_ids': []},
                       {'id': 'FR-001', 'title': 'FR: Members rate a flavor from 1 to 5', 'requirement_ids': ['UR-005'],
