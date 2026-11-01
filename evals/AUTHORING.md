@@ -215,6 +215,8 @@ scenarios use:
 | `id_field` | The field that holds a record's ID |
 | `list_keys` | Envelope keys to look in when a list endpoint returns `{"items": [...]}` rather than a bare list |
 | `calls` | Maps each scenario action to `"METHOD /path?query"` plus an optional JSON `body`. Placeholders are filled from the step's `vars` and are URL-encoded in the path. **Map an action to `null` when the build lacks it.** Don't point it at a near-miss route: B7 should report the gap. |
+| `calls.<action>.pick` | For a build with no single-item route: call the list route and keep the item whose ID equals this value, e.g. `"pick": "{event_id}"` |
+| `calls.<action>.lookup` | For a build that acts on an ID the rubric doesn't know: read it from another call's response first. `{"call": "list_events", "within": "{event_id}", "match": {"attendeeName": "{name}"}, "save": "rsvp_id"}` finds Ana's RSVP inside event `{event_id}` and fills `{rsvp_id}` in the route. Nothing found reports a 404. |
 
 Then run it:
 

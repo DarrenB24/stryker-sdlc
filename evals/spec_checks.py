@@ -169,7 +169,8 @@ def scope_creep(reqs, spec, rubric):
 def structure(reqs, spec, rubric):
     items = _items(spec)
     ids = [it['id'] for it in items]
-    known = set(ids)
+    # An FR may depend on its FEATURE heading, which is a real item though it isn't scored.
+    known = set(ids) | {it['id'] for it in spec.get('items') or []}
     bad = [f'{i} is used by more than one item' for i in sorted({i for i in ids if ids.count(i) > 1})]
     deps = {it['id']: [d for d in it.get('depends_on') or []] for it in items}
     bad += [f'{i} depends on unknown {d}' for i, ds in deps.items() for d in ds if d not in known]
@@ -216,18 +217,22 @@ def screen_coverage(reqs, spec, rubric):
 
 
 def screen_detail(reqs, spec, rubric):
-    """Every screen says what it shows and what the user sees when there is nothing yet and when something fails."""
+    """Every screen says what it shows, what the user sees when something fails, and, if it lists things, what it shows
+    when there is nothing yet."""
     screens = spec.get('screens') or []
     if not screens:
-        return check('A10', 'Every screen has a layout and its empty and error states', 0, 0, [], status='skipped')
+        return check('A10', 'Every screen has a layout, an error state and (if it lists things) an empty state', 0, 0, [], status='skipped')
     bad = []
     for sc in screens:
         states = ' '.join(sc.get('states') or [])
-        gaps = [g for g, ok in (('layout', sc.get('layout')), ('empty state', re.search(r'\bempty\b|no \w+ yet|nothing', states, re.I)),
+        # Only a screen that lists things can be empty; a form or a detail view has no empty state.
+        lists = any(re.match(r'\s*(list|table|grid|cards?|feed|calendar|timeline|chart|dashboard|results?)\b', r, re.I) for r in sc.get('layout') or [])
+        gaps = [g for g, ok in (('layout', sc.get('layout')),
+                                ('empty state', not lists or re.search(r'\bempty\b|no \w+ yet|nothing', states, re.I)),
                                 ('error state', re.search(r'\berror|fail|refus|reject', states, re.I))) if not ok]
         if gaps:
             bad.append(f"{sc.get('id') or sc.get('name')} lacks: {', '.join(gaps)}")
-    return check('A10', 'Every screen has a layout and its empty and error states', len(screens) - len(bad), len(screens), bad)
+    return check('A10', 'Every screen has a layout, an error state and (if it lists things) an empty state', len(screens) - len(bad), len(screens), bad)
 
 
 CHECKS = [trace_coverage, facet_coverage, dangling_references, untraced_items, trace_precision, verifiability,

@@ -1,0 +1,57 @@
+{
+  "description": "Drives the gather build of Nov 1 (fresh run on the current code, factory parallel 4): events at /api/events with attendees and spotsRemaining inline (no single-event route, so the event is picked from the list); RSVPs cancelled by RSVP id, looked up by attendee name.",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json"
+    },
+    "ready": "GET /api/health"
+  },
+  "id_field": "id",
+  "list_keys": [
+    "events"
+  ],
+  "fields": {
+    "spots_left": "spotsRemaining"
+  },
+  "calls": {
+    "create_event": {
+      "route": "POST /api/events",
+      "body": {
+        "name": "{name}",
+        "date": "{date}",
+        "capacity": "{capacity}",
+        "organiserName": "Organiser"
+      }
+    },
+    "list_events": {
+      "route": "GET /api/events"
+    },
+    "rsvp": {
+      "route": "POST /api/events/{event_id}/rsvps",
+      "body": {
+        "attendeeName": "{name}"
+      }
+    },
+    "list_attendees": {
+      "route": "GET /api/events",
+      "pick": "{event_id}"
+    },
+    "cancel_rsvp": {
+      "route": "DELETE /api/rsvps/{rsvp_id}",
+      "lookup": {
+        "call": "list_events",
+        "within": "{event_id}",
+        "match": {
+          "attendeeName": "{name}"
+        },
+        "save": "rsvp_id"
+      }
+    }
+  }
+}

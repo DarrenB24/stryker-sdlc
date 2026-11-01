@@ -233,6 +233,17 @@ def _call(client, adapter, name, env, token):
     spec = adapter['calls'].get(name)
     if not spec:
         raise Blocked(f'the build has no "{name}" capability')
+    if 'lookup' in spec:
+        # A build that acts on an id the rubric doesn't know (cancel Ana's RSVP by its RSVP id): read it from another
+        # call's response first, optionally inside the item with id "within", by fields that match.
+        look = spec['lookup']
+        _, data, _, _ = _call(client, adapter, look['call'], env, token)
+        id_field = adapter.get('id_field', 'id')
+        scope = _locate(data, {id_field: _sub(look['within'], env)}) if 'within' in look else data
+        hit = _locate(scope, _sub(look['match'], env)) if scope is not None else None
+        if hit is None:
+            return 404, {'error': f"lookup found nothing matching {_sub(look['match'], env)}"}, 0, ''
+        env = {**env, look['save']: hit.get(id_field)}
     method, path = spec['route'].split(' ', 1)
     path = _sub(path, env, quote=True)
     body = _values(_sub(spec['body'], env), adapter.get('values', {})) if 'body' in spec else (None if method in ('GET', 'DELETE') else {})
@@ -243,6 +254,19 @@ def _call(client, adapter, name, env, token):
         data = next((r for r in _as_list(data, adapter) if isinstance(r, dict) and r.get(adapter.get('id_field', 'id')) == want), None)
         status = status if data is not None else 404
     return status, data, ms, cookie
+
+
+def _locate(data, match: dict):
+    """The first object in a response, at any depth, whose fields equal match's."""
+    if isinstance(data, dict):
+        if all(_same(data.get(k), v) for k, v in match.items()):
+            return data
+        children = data.values()
+    elif isinstance(data, list):
+        children = data
+    else:
+        return None
+    return next((hit for c in children if (hit := _locate(c, match)) is not None), None)
 
 
 def _token(adapter, status, data, cookie):

@@ -179,7 +179,7 @@
             "vars": {
               "amount": 12.5,
               "category": "food",
-              "date": "2026-11-01",
+              "date": "{past4}",
               "note": "Lunch"
             },
             "save": {
@@ -193,7 +193,7 @@
             "vars": {
               "amount": 100,
               "category": "travel",
-              "date": "2026-11-03",
+              "date": "{past2}",
               "note": "Train"
             },
             "save": {
@@ -207,7 +207,7 @@
             "vars": {
               "amount": 7.5,
               "category": "food",
-              "date": "2026-11-02",
+              "date": "{past3}",
               "note": ""
             },
             "save": {
@@ -223,7 +223,7 @@
               "fields": {
                 "amount": 12.5,
                 "category": "food",
-                "date": "2026-11-01",
+                "date": "{past4}",
                 "note": "Lunch"
               }
             }
@@ -287,7 +287,7 @@
               "expense_id": "{x1}",
               "amount": 15,
               "category": "food",
-              "date": "2026-11-01",
+              "date": "{past4}",
               "note": "Lunch"
             }
           },
@@ -350,7 +350,7 @@
             "vars": {
               "amount": 0,
               "category": "food",
-              "date": "2026-11-04",
+              "date": "{past1}",
               "note": ""
             },
             "check": {
@@ -364,7 +364,7 @@
             "vars": {
               "amount": -5,
               "category": "food",
-              "date": "2026-11-04",
+              "date": "{past1}",
               "note": ""
             },
             "check": {
@@ -378,7 +378,7 @@
             "vars": {
               "amount": 10000.01,
               "category": "food",
-              "date": "2026-11-04",
+              "date": "{past1}",
               "note": ""
             },
             "check": {
@@ -392,7 +392,7 @@
             "vars": {
               "amount": 10000,
               "category": "other",
-              "date": "2026-11-04",
+              "date": "{past1}",
               "note": ""
             }
           }
@@ -409,7 +409,7 @@
             "vars": {
               "amount": 10,
               "category": "rent",
-              "date": "2026-11-04",
+              "date": "{past1}",
               "note": ""
             },
             "check": {

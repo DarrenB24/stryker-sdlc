@@ -1,0 +1,45 @@
+{
+  "description": "Drives the recipe-box build of Nov 1 (fresh run on the current code, factory parallel 4): camelCase fields (prepTimeMinutes, averageRating), search at /api/recipes/search?ingredient=, ratings posted as {value}.",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json"
+    },
+    "ready": "GET /api/health"
+  },
+  "id_field": "id",
+  "list_keys": [
+    "recipes"
+  ],
+  "fields": {
+    "prep_minutes": "prepTimeMinutes",
+    "average_rating": "averageRating"
+  },
+  "calls": {
+    "create_recipe": {
+      "route": "POST /api/recipes",
+      "body": {
+        "title": "{title}",
+        "ingredients": "{ingredients}",
+        "prepTimeMinutes": "{prep_minutes}"
+      }
+    },
+    "get_recipe": {
+      "route": "GET /api/recipes/{recipe_id}"
+    },
+    "search_ingredient": {
+      "route": "GET /api/recipes/search?ingredient={ingredient}"
+    },
+    "rate_recipe": {
+      "route": "POST /api/recipes/{recipe_id}/ratings",
+      "body": {
+        "value": "{stars}"
+      }
+    }
+  }
+}

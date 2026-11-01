@@ -55,7 +55,7 @@
         },
         "reopen sets status back to open": {
           "all": [
-            "reopen|re-open",
+            "reopen|re-open|(done|completed) task[^.]{0,80}\\bto open\\b",
             "\\bopen\\b"
           ],
           "in": "criteria"
@@ -84,7 +84,7 @@
         },
         "title over 200 characters rejected": {
           "all": [
-            "(longer|more) than 200|\\b201\\b|exceed[^.]{0,30}200|> ?200",
+            "(longer|more) than 200|over 200|\\b201\\b|exceed[^.]{0,30}200|> ?200",
             "reject|refus|error|\\b4\\d\\d\\b|not (created|accepted|allowed|saved|recorded)"
           ],
           "in": "criteria"
@@ -157,7 +157,7 @@
             "expect": "2xx",
             "vars": {
               "title": "Write report",
-              "due_date": "2026-11-10"
+              "due_date": "{day9}"
             },
             "save": {
               "t1": "id"
@@ -183,7 +183,7 @@
               "item": "{t1}",
               "fields": {
                 "title": "Write report",
-                "due_date": "2026-11-10",
+                "due_date": "{day9}",
                 "status": "open"
               }
             }

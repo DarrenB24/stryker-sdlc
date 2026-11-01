@@ -101,6 +101,13 @@ def test_a_command_line_run_on_a_workspace_project_shows_in_the_evals_tab(client
     assert saved['settings'] == {'rubric': 'scoops-reviews.json', 'adapter': '', 'static_only': True}
 
 
+def test_an_fr_may_depend_on_its_feature_heading():
+    spec = {'items': [{'id': 'FEAT-01', 'title': 'FEATURE: Tasks', 'depends_on': []},
+                      {'id': 'FR-001', 'title': 'FR: Add a task', 'depends_on': ['FEAT-01']},
+                      {'id': 'FR-002', 'title': 'FR: List tasks', 'depends_on': ['FEAT-09']}]}
+    assert spec_checks.structure([], spec, {})['failures'] == ['FR-002 depends on unknown FEAT-09']
+
+
 def test_feature_headings_are_not_scored_as_requirements():
     spec = {'items': [{'id': 'FEAT-01', 'title': 'FEATURE: Reviews', 'requirement_ids': []},
                       {'id': 'FR-001', 'title': 'FR: Members rate a flavor from 1 to 5', 'requirement_ids': ['UR-005'],
@@ -201,6 +208,25 @@ def test_a_screen_layout_states_facets_for_the_requirements_of_the_frs_it_serves
     assert spec_checks.facet_coverage([], {**spec, 'screens': []}, rubric)['passed'] == 1
 
 
+def test_an_adapter_lookup_finds_an_id_the_rubric_does_not_know():
+    # Cancel Ana's RSVP by its RSVP id, read from the event list first.
+    class Client:
+        def __init__(self): self.sent = []
+        def request(self, method, path, body, token):
+            self.sent.append(f'{method} {path}')
+            if method == 'GET':
+                return 200, {'events': [{'id': 'e1', 'attendees': [{'id': 'r1', 'attendeeName': 'Ana'}]},
+                                        {'id': 'e2', 'attendees': [{'id': 'r2', 'attendeeName': 'Ana'}]}]}, 1, ''
+            return 200, {'success': True}, 1, ''
+    adapter = {'calls': {'list_events': {'route': 'GET /api/events'},
+                         'cancel_rsvp': {'route': 'DELETE /api/rsvps/{rsvp_id}', 'lookup': {
+                             'call': 'list_events', 'within': '{event_id}', 'match': {'attendeeName': '{name}'}, 'save': 'rsvp_id'}}}}
+    client = Client()
+    assert probe._call(client, adapter, 'cancel_rsvp', {'event_id': 'e2', 'name': 'Ana'}, None)[0] == 200
+    assert client.sent[-1] == 'DELETE /api/rsvps/r2'
+    assert probe._call(client, adapter, 'cancel_rsvp', {'event_id': 'e1', 'name': 'Cy'}, None)[0] == 404
+
+
 def test_scenario_values_compare_however_the_build_spells_them():
     adapter = {'id_field': 'id', 'list_keys': []}
     assert probe._check({'fields': {'status': 'out_of_service'}}, 200, {'status': 'Out of service'}, 0, {}, adapter) == ''
@@ -235,6 +261,10 @@ def test_screen_checks_find_unreachable_frs_and_thin_screens(tmp_path):
     a9 = spec_checks.screen_coverage(reqs, spec, {})
     assert (a9['passed'], a9['total'], a9['failures']) == (1, 2, ['FR-002 (FR: List tasks) is on no screen'])
     assert spec_checks.screen_detail(reqs, spec, {})['failures'] == ['tasks lacks: error state']
+    # A list without an empty state fails; a form-only screen (sign-in) needs none.
+    lists = {'id': 'board', 'layout': ['List: Tasks — title, due'], 'states': ['Error: could not load']}
+    form = {'id': 'signin', 'layout': ['Form: Sign in — Email, Password [Sign in]'], 'states': ['Error: wrong password']}
+    assert spec_checks.screen_detail(reqs, {**spec, 'screens': [lists, form]}, {})['failures'] == ['board lacks: empty state']
     assert spec_checks.screen_coverage(reqs, {**spec, 'screens': []}, {})['status'] == 'skipped'
     (tmp_path / 'public' / 'features').mkdir(parents=True)
     (tmp_path / 'public' / 'screens.json').write_text('[{"id": "tasks"}]')

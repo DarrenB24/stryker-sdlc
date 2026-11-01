@@ -1,0 +1,48 @@
+{
+  "description": "Drives the ledger build of Nov 1 (fresh run on the current code, factory parallel 4): resource routes at /api/expenses (?category= filter, total alongside the list), PUT and DELETE /api/expenses/:id.",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json"
+    },
+    "ready": "GET /api/health"
+  },
+  "id_field": "id",
+  "list_keys": [
+    "expenses"
+  ],
+  "calls": {
+    "create_expense": {
+      "route": "POST /api/expenses",
+      "body": {
+        "amount": "{amount}",
+        "category": "{category}",
+        "date": "{date}",
+        "note": "{note}"
+      }
+    },
+    "list_expenses": {
+      "route": "GET /api/expenses"
+    },
+    "filter_food": {
+      "route": "GET /api/expenses?category=food"
+    },
+    "update_expense": {
+      "route": "PUT /api/expenses/{expense_id}",
+      "body": {
+        "amount": "{amount}",
+        "category": "{category}",
+        "date": "{date}",
+        "note": "{note}"
+      }
+    },
+    "delete_expense": {
+      "route": "DELETE /api/expenses/{expense_id}"
+    }
+  }
+}
