@@ -29,5 +29,8 @@ the workspace's CLI calls record tokens, not dollars. Scores are from the evalua
 - The Scoops rerun at parallel 4 ran mostly while the Mac slept (lid closed from 18:50, progress only in brief dark
   wakes): agent calls failed with "went to sleep mid-response" and "Can't reach the API server", most tasks took 3
   attempts, and its time, agent-minutes and cost are inflated. Parallel 4 still needs a clean comparison.
+- From Nov 1 the code score counts the build's own tests (B1) half and multiplies by the share of requirements
+  delivered (all their scenarios pass), squared. Re-scored from the saved reports, every row above is unchanged except
+  LabLoan, 0.97 → 0.96 (its B4 misses weigh slightly more). The planted-bug taskboard copy drops from 0.89 to 0.57.
 | 2026-10-29 | LabLoan | sonnet via Claude CLI, factory parallel 2, worker 3 | Interface agent lays out the screens (4a0c83b); CLI timeout 30 min (db7267c); task 1 escalated twice (startup required seed config) and was answered by hand | 6/6 merged | 10 / 12.9 / 105.4 | 176 | 21.38M / 1209k | 23.42 | 0.94 | 0.97 (21/21) |
 | 2026-10-29 | Scoops | sonnet via Claude CLI, factory parallel 4, worker 3 | Full rerun: spec rewritten with the interface agent attaching added FRs to screens (1edf028), factory parallel 4; Mac asleep (lid closed) from 18:50, so coding time is not comparable | 5/5 merged | 6 / 6.2 / 388.0 | 109 | 8.44M / 338k | 8.78 | 0.99 | 1.00 (17/17) |

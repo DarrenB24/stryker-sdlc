@@ -67,7 +67,8 @@ This writes `report.json` and `report.md`: a score per part, every failure with 
 requirement. It also runs from the Evals tab in the app.
 
 **Example.** A copy of the taskboard build with a planted bug that throws away due dates still passes its own tests.
-Scenario 1 fails with "due_date is None, expected 2026-11-10", and the code score drops from 1.00 to 0.89.
+Scenario 1 fails with "due_date is None, expected 2026-11-10", so 1 of the 5 requirements isn't delivered, and the
+code score drops from 1.00 to 0.57.
 
 **Controls** check the rubric itself. The evaluator plants a fault and confirms that some check then fails:
 
@@ -96,7 +97,7 @@ The example column is the taskboard rebuild of Oct 28–29, which scored 1.00 on
 | A6 | Spec | Every FR has acceptance criteria and a verification method | Gate | 6/6 |
 | A8 | Spec | Item IDs are unique and dependencies resolve without cycles | Gate | 1/1 |
 | A10 | Spec | Every screen has a layout, an empty state and an error state | Gate | 1/1 |
-| B1 | Code | The build's own test suite passes | Scored ×1 | 52/52 |
+| B1 | Code | The build's own test suite passes | Scored ×0.5 | 52/52 |
 | B4 | Code | Every capability in the URS has an API route (regex over `METHOD /path`) | Scored ×1 | 4/4 |
 | B6 | Code | No out-of-scope term appears in the source | Scored ×1 | 2/2 |
 | B7 | Code | The running app passes the rubric's scenarios over HTTP | **Scored ×3** | 6/6 |
@@ -107,6 +108,10 @@ The example column is the taskboard rebuild of Oct 28–29, which scored 1.00 on
 
 **Spec score** = (A1 + A2 + A7 + A9) ÷ 4, or (A1 + A2 + A7) ÷ 3 for a spec without screens.
 
-**Code score** = (B1 + B4 + B6 + 3 × B7) ÷ 6. For the planted-bug copy above, that's (0.85 + 1 + 1 + 3 × 0.83) ÷ 6 = 0.89.
+**Code score** = (0.5 × B1 + B4 + B6 + 3 × B7) ÷ 5.5 × D², where D is the share of requirements **delivered**: those
+whose scenarios all pass. A build's own tests pass almost always, so they count for little; a missing requirement costs
+far more than its share. For the planted-bug copy above, the mean is (0.5 × 0.85 + 1 + 1 + 3 × 0.83) ÷ 5.5 = 0.89, and
+4 of 5 requirements are delivered, so the score is 0.89 × 0.8² = 0.57. Failing every one of its own tests alone would
+cost a build 0.09.
 
 How to write a rubric or an adapter for another URS: `evals/AUTHORING.md`.

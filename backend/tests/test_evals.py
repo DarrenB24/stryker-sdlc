@@ -142,7 +142,20 @@ def test_gates_stay_out_of_the_score_and_behaviour_counts_triple():
         return {'id': cid, 'score': score, 'status': 'pass' if score == 1 else 'fail'}
     assert report.chunk_score([c('A1', 1), c('A3', 0), c('A6', 0)]) == 1.0
     assert report.gates([c('A1', 1), c('A3', 0), c('A6', 1)]) == {'passed': 1, 'total': 2, 'failed': ['A3']}
-    assert report.chunk_score([c('B1', 1), c('B7', 0.5), c('B2', 0)]) == 0.625
+    # Own tests count half, behaviour three times.
+    assert report.chunk_score([c('B1', 1), c('B7', 0.5), c('B2', 0)]) == round(2 / 3.5, 3)
+
+
+def test_a_build_missing_one_requirement_in_five_loses_far_more_than_a_fifth():
+    scenarios = [{'id': f's{i}', 'requirement': f'UR-00{i}', 'status': 'fail' if i == 5 else 'pass'} for i in range(1, 6)]
+    b7 = {'id': 'B7', 'score': 0.8, 'status': 'fail', 'scenarios': scenarios}
+    checks = [{'id': 'B1', 'score': 1, 'status': 'pass'}, {'id': 'B4', 'score': 0.8, 'status': 'fail'},
+              {'id': 'B6', 'score': 1, 'status': 'pass'}, b7]
+    assert report.delivered(checks) == {'passed': 4, 'total': 5, 'missing': ['UR-005']}
+    assert report.code_score(checks) < 0.6
+    # Failing every one of its own tests costs far less than one missing requirement.
+    assert report.code_score([{**checks[0], 'score': 0, 'status': 'fail'}, {**checks[1], 'score': 1}, checks[2],
+                              {**b7, 'score': 1, 'scenarios': [{**s, 'status': 'pass'} for s in scenarios]}]) > 0.9
 
 
 def test_scenario_checks_compare_values_order_and_names():

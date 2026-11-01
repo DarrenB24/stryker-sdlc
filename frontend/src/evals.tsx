@@ -7,7 +7,7 @@ import type {AgentProps} from './agents';
 // Chunk A scores the URS -> implementation spec; chunk B scores the spec -> built code. Rubrics and adapters are
 // the JSON files under evals/golden and evals/adapters; evals/AUTHORING.md explains how to add one.
 type Check={id:string;name:string;score:number;passed:number;total:number;status:'pass'|'fail'|'skipped';failures:string[];scenarios?:{id:string;requirement:string;status:string;detail:string}[];controls?:{control:string;caught:boolean;by:string[];measurable:boolean}[]};
-type Chunk={score:number;checks:Check[];gates?:{passed:number;total:number;failed:string[]}};
+type Chunk={score:number;checks:Check[];gates?:{passed:number;total:number;failed:string[]};delivered?:{passed:number;total:number;missing:string[]}|null};
 type SpecItem={id:string;title:string;requirement_ids:string[];description:string;acceptance_criteria:string};
 type Report={sample:string;inputs:{spec:string;repo:string};spec:Chunk;spec_items?:SpecItem[];code?:Chunk;by_requirement:{[id:string]:{spec?:string;static?:string;behaviour?:string}};rubric_requirements_not_in_urs:string[];settings?:{rubric:string;adapter:string;static_only:boolean}};
 type Options={rubrics:{file:string;sample:string;description:string;requirements:string[]}[];adapters:{file:string;description:string}[];fixtures:string[];stages:string[];repo:boolean};
@@ -25,6 +25,7 @@ function ChunkPanel({title,intro,chunk}:{title:string;intro:string;chunk?:Chunk}
  return <section className="panel eval-chunk">
   <div className="section-intro"><div><h2>{title}</h2><p className="muted">{intro}</p></div><span className={'eval-score '+tone(chunk.score)}>{pct(chunk.score)}</span></div>
   {chunk.gates&&<p className="muted">Gates (must pass, not in the score): {chunk.gates.passed}/{chunk.gates.total}{chunk.gates.failed.length?' · failed: '+chunk.gates.failed.join(', '):''}</p>}
+  {chunk.delivered&&<p className="muted">Requirements delivered (every scenario passes): {chunk.delivered.passed}/{chunk.delivered.total}{chunk.delivered.missing.length?' · missing: '+chunk.delivered.missing.join(', '):''}. The score is the weighted mean of the checks times this share squared.</p>}
   {chunk.checks.map(c=><details key={c.id} className="eval-check" open={c.status==='fail'&&c.failures.length<=6}>
    <summary><span className="req-id">{c.id}</span><span className="eval-check-name">{c.name}</span>{chunk.gates&&isGate(c)&&<span className="badge">Gate</span>}
     {c.status==='skipped'?<span className="badge">Skipped</span>:<span className={'badge '+tone(c.score)}>{c.passed}/{c.total}</span>}</summary>

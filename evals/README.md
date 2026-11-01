@@ -50,8 +50,11 @@ The report goes to `evals/out/<sample>/report.{json,md}`.
 
 ## Scores, gates and controls
 
-A chunk's score is the mean of its scored checks: A1, A2 and A7 for the spec; B1, B4, B6 and B7 for the code, with
-B7 counted three times, since what the running app does is the strongest evidence. A3–A6, A8, B2, B3 and B5 are
+A chunk's score is the weighted mean of its scored checks: A1, A2 and A7 for the spec; B1, B4, B6 and B7 for the code,
+with B7 counted three times, since what the running app does is the strongest evidence, and B1 (the build's own tests)
+counted half, since they pass almost always. The code score is then multiplied by the share of requirements
+**delivered** (every one of their scenarios passes), squared: a build missing 1 requirement in 5 keeps at most 0.64 of
+its score. A3–A6, A8, B2, B3 and B5 are
 **gates**: format and hygiene the pipeline produces by construction. They must pass and are reported as
 "Gates n/m", but they stay out of the score, because averaging them in pulled every score toward 1.
 

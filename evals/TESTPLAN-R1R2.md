@@ -18,10 +18,11 @@ Out-of-scope features found in the spec or the code count against the score.
 - Every rubric's controls are all caught. A control plants a known fault; it is caught when the suite's score drops.
 - Scoring the same run twice gives identical reports, apart from timings.
 
-The spec and code scores are each the weighted mean of that part's scored checks (section 10).
+The spec score is the weighted mean of its scored checks. The code score is the weighted mean of its checks times the
+share of requirements delivered, squared (section 10).
 
 **4. Current status:** In progress. Ten runs have been scored on 7 URSs:
-- Mean code score 0.997 (95% CI 0.990–1.004), which meets the threshold.
+- Mean code score 0.996, which meets the threshold.
 - Mean spec score 0.94 (95% CI 0.87–1.00), which does not yet meet it. The two misses are Ledger (0.75) and the first Scoops run (0.74). Both specs were written before screens cited FRs by ID, so A9 scored 0. A rerun of Scoops with the interface agent scored 0.99.
 
 The evaluator changed during these runs: rubrics were tightened and A9, A10 and B8 were added on Oct 29. The formal trial (section 8) therefore freezes the evaluator first and re-scores every run with it.
@@ -113,7 +114,8 @@ Self-checks (controls) plant faults in the spec and in the app's responses, to s
 
 - **Per run:**
   - Spec score = (A1 + A2 + A7 + A9) ÷ 4, or (A1 + A2 + A7) ÷ 3 when the spec has no screens.
-  - Code score = (B1 + B4 + B6 + 3 × B7) ÷ 6.
+  - Code score = (0.5 × B1 + B4 + B6 + 3 × B7) ÷ 5.5 × D², where D is the share of requirements whose scenarios all
+    pass. Own tests count little; one requirement missing in five cuts the score by at least a third.
   - Gates are reported as pass/fail, not averaged in.
 - **Across runs:** the mean, minimum and 95% confidence interval (t-distribution) of each score.
   - Compare the means with the 0.95 threshold, and report every run below it with its failing checks.

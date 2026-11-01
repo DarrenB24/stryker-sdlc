@@ -32,14 +32,33 @@ def scope_hits(terms: dict, texts: list[tuple[str, str]]) -> list[tuple[str, str
 # Gates: format and hygiene the pipeline produces by construction (IDs resolve, items have criteria, the spec cites
 # its IDs). They must pass, but averaging them in only pulled every score toward 1, so they are reported apart.
 GATES = {'A3', 'A4', 'A5', 'A6', 'A8', 'A10', 'B2', 'B3', 'B5', 'B8'}
-# What the running app does is the strongest evidence a build meets its URS.
-WEIGHTS = {'B7': 3}
+# What the running app does is the strongest evidence a build meets its URS; a build's own tests pass almost always,
+# so they count for little.
+WEIGHTS = {'B1': 0.5, 'B7': 3}
 
 
 def chunk_score(checks: list[dict]) -> float:
     scored = [c for c in checks if c['status'] != 'skipped' and c['id'] not in GATES]
     weight = sum(WEIGHTS.get(c['id'], 1) for c in scored)
     return round(sum(c['score'] * WEIGHTS.get(c['id'], 1) for c in scored) / weight, 3) if weight else 0.0
+
+
+def delivered(checks: list[dict]) -> dict | None:
+    """The URS requirements whose scenarios all pass (B7), counted per requirement: one failing scenario fails it."""
+    b7 = next((c for c in checks if c['id'] == 'B7' and c['status'] != 'skipped'), None)
+    if not b7 or not b7.get('scenarios'):
+        return None
+    ok = {}
+    for s in b7['scenarios']:
+        ok[s['requirement']] = ok.get(s['requirement'], True) and s['status'] == 'pass'
+    return {'passed': sum(ok.values()), 'total': len(ok), 'missing': [r for r, v in ok.items() if not v]}
+
+
+def code_score(checks: list[dict]) -> float:
+    """The weighted mean of the scored checks times the share of requirements delivered, squared: a build missing
+    1 requirement in 5 keeps at most 0.64 of its score."""
+    d = delivered(checks)
+    return round(chunk_score(checks) * (d['passed'] / d['total']) ** 2, 3) if d else chunk_score(checks)
 
 
 def gates(checks: list[dict]) -> dict:
@@ -56,7 +75,12 @@ def render_markdown(report: dict) -> str:
         if not chunk:
             continue
         g = chunk.get('gates') or gates(chunk['checks'])
+        d = chunk.get('delivered')
         out += [f"## {title} — score {chunk['score']:.2f}", '',
+                *([f"Requirements delivered (all their scenarios pass): {d['passed']}/{d['total']}"
+                   + (f" — missing: {', '.join(d['missing'])}" if d['missing'] else '')
+                   + f"; score = weighted mean {chunk_score(chunk['checks']):.2f} × ({d['passed']}/{d['total']})²", '']
+                  if d else []),
                 f"Gates (must pass, not in the score): {g['passed']}/{g['total']}" + (f" — failed: {', '.join(g['failed'])}" if g['failed'] else ''),
                 '', '| Check | Result | Score |', '|---|---|---|']
         for c in chunk['checks']:

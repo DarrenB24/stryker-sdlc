@@ -19,7 +19,7 @@ import argparse, json, sys
 from pathlib import Path
 
 from . import code_checks, loaders, spec_checks
-from .report import chunk_score, gates, render_markdown
+from .report import chunk_score, code_score, delivered, gates, render_markdown
 
 
 def by_requirement(rubric, spec_result, code_result) -> dict:
@@ -65,7 +65,8 @@ def evaluate(urs: dict, spec: dict, repo: Path | None, rubric: dict, adapter: di
     code_result = None
     if repo:
         code_result = code_checks.run(repo, spec, rubric, adapter, execute=execute)
-        report['code'] = {'score': chunk_score(code_result), 'gates': gates(code_result), 'checks': code_result}
+        report['code'] = {'score': code_score(code_result), 'delivered': delivered(code_result), 'gates': gates(code_result),
+                          'checks': code_result}
     report['by_requirement'] = by_requirement(rubric, spec_result, code_result)
     return report
 
