@@ -108,6 +108,52 @@ def test_an_fr_may_depend_on_its_feature_heading():
     assert spec_checks.structure([], spec, {})['failures'] == ['FR-002 depends on unknown FEAT-09']
 
 
+def test_a_written_adapter_may_only_use_routes_the_build_registers():
+    from evals import adapter_gen
+    routes = ['GET /api/flavors', 'GET /api/flavors/:id', 'POST /api/flavors/:flavorId/reviews', 'DELETE /api/reviews/:id']
+    assert adapter_gen.route_exists('POST /api/flavors/{flavor_id}/reviews', routes)
+    assert adapter_gen.route_exists('GET /api/flavors?search={query}', routes)
+    assert not adapter_gen.route_exists('POST /api/reviews/{review_id}/hide', routes)
+    calls = {'list_flavors': {}, 'create_review': {}, 'hide_review': {}, 'remove_review': {}}
+    written = {'start': {'cmd': ['node', 'server.js']}, 'calls': {
+        'list_flavors': {'route': 'GET /api/flavors'},
+        'create_review': {'route': 'POST /api/flavors/{flavor_id}/reviews', 'body': {'rating': '{rating}'}},
+        'hide_review': {'route': 'DELETE /api/reviews/{review_id}'},           # a near miss is allowed only if it exists
+        'remove_review': {'route': 'POST /api/reviews/{review_id}/remove'},    # not a route of this build
+        'register': {'route': 'POST /api/members'}}}                           # not a call the rubric makes
+    adapter, notes = adapter_gen.validate(written, routes, calls)
+    assert adapter['calls']['remove_review'] is None and 'register' not in adapter['calls']
+    assert adapter['calls']['create_review']['route'].startswith('POST')
+    assert any('remove_review' in n and 'not a route' in n for n in notes)
+
+
+def test_an_inline_spelling_map_becomes_the_adapters_values():
+    from evals import adapter_gen
+    written = {'start': {'cmd': ['node', 'server.js']}, 'calls': {'record_calibration': {
+        'route': 'POST /api/calibrations', 'body': {'result': {'{result}': {'pass': 'Pass', 'fail': 'Fail'}}, 'date': '{date}'}}}}
+    adapter, notes = adapter_gen.validate(written, ['POST /api/calibrations'], {'record_calibration': {}})
+    assert adapter['calls']['record_calibration']['body'] == {'result': '{result}', 'date': '{date}'}
+    assert adapter['values'] == {'pass': 'Pass', 'fail': 'Fail'} and notes
+
+
+def test_the_adapter_writer_sees_calls_and_values_but_not_the_checks():
+    from evals import adapter_gen
+    seen = adapter_gen.rubric_calls(RUBRIC)
+    assert 'create_review' in seen['calls'] and 'rating' in seen['calls']['create_review']['vars']
+    assert 'check' not in json.dumps(seen) and 'expect' not in json.dumps(seen)
+    assert all('password' not in u for u in seen['users'].values())
+
+
+def test_only_request_shaped_failures_go_back_to_the_adapter_writer():
+    from evals import adapter_gen
+    code = {'checks': [{'id': 'B7', 'scenarios': [
+        {'id': 'a', 'status': 'blocked', 'detail': 'step 1 (hide_review): the build has no "hide_review" capability'},
+        {'id': 'b', 'status': 'fail', 'detail': 'step 2 (create_review): got 400, expected 2xx {"error": "Missing required field: stars"}'},
+        {'id': 'c', 'status': 'fail', 'detail': 'step 3 (list_reviews): r1 still in the list'},
+        {'id': 'd', 'status': 'pass', 'detail': ''}]}]}
+    assert [p.split(':')[0] for p in adapter_gen.request_problems(code)] == ['a', 'b']
+
+
 def test_feature_headings_are_not_scored_as_requirements():
     spec = {'items': [{'id': 'FEAT-01', 'title': 'FEATURE: Reviews', 'requirement_ids': []},
                       {'id': 'FR-001', 'title': 'FR: Members rate a flavor from 1 to 5', 'requirement_ids': ['UR-005'],

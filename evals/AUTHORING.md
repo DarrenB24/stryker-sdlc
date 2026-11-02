@@ -184,6 +184,15 @@ probably too broad: delete the sentence it should match from the spec JSON and r
 
 ## 2. The adapter
 
+**Or let the evaluator write it.** `--adapter auto` (or "Write one for this build" in the Evals tab) has a model read
+the build's route table, server code, environment variables and session cookie, plus the rubric's calls and the values
+they send (never the checks or expected results), and write the adapter. `evals/adapter_gen.py` then checks it
+mechanically: a call may only use a route the build registers, so a missing capability stays blocked instead of being
+pointed at a near-miss route. If the first scoring shows failures that are about how a call was made (a blocked call,
+a 404, a missing or malformed field, a response it could not read), the adapter is revised once with those details.
+The adapter used is saved next to the report and in it, and reused while the build's commit is unchanged, so
+re-scoring calls no model. Writing one by hand, below, remains the reference.
+
 Read the build's route files, or the B4 `routes` list in a static-only report, then map every `call` the rubric's
 scenarios use:
 
@@ -214,6 +223,8 @@ scenarios use:
 | `staff` | A user the build treats as staff, e.g. an email in its staff allowlist. If the build has a sign-up route, the evaluator registers this user before signing in. |
 | `id_field` | The field that holds a record's ID |
 | `list_keys` | Envelope keys to look in when a list endpoint returns `{"items": [...]}` rather than a bare list |
+| `fields` | The build's name for a response field the rubric reads under another name, e.g. `{"average_rating": "averageRating"}`. It applies to every response, so map a field only when the build spells that same field differently |
+| `values` | The build's spelling of an enumerated value the rubric writes its own way, e.g. `{"pass": "Pass", "in_progress": "In progress"}`. Applied to request bodies; responses are compared ignoring case, spaces and underscores |
 | `calls` | Maps each scenario action to `"METHOD /path?query"` plus an optional JSON `body`. Placeholders are filled from the step's `vars` and are URL-encoded in the path. **Map an action to `null` when the build lacks it.** Don't point it at a near-miss route: B7 should report the gap. |
 | `calls.<action>.pick` | For a build with no single-item route: call the list route and keep the item whose ID equals this value, e.g. `"pick": "{event_id}"` |
 | `calls.<action>.lookup` | For a build that acts on an ID the rubric doesn't know: read it from another call's response first. `{"call": "list_events", "within": "{event_id}", "match": {"attendeeName": "{name}"}, "save": "rsvp_id"}` finds Ana's RSVP inside event `{event_id}` and fills `{rsvp_id}` in the route. Nothing found reports a 404. |

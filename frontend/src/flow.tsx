@@ -8,7 +8,7 @@ import {api,type Context,type Project,type Question,type StageDraft,type StageIt
 // backend/workspace/flow.py. Nothing on this path needs a separate approval click: answers, the functional spec and
 // the build plan are accepted as they are produced, and the user steers by answering and editing in place.
 export type FlowProps={project:Project;ctx:Context;prefix:string;busy:boolean;aiReady:boolean;act:(fn:()=>Promise<void>)=>void;refresh:()=>Promise<void>;toast:(message:string)=>void;go:(page:string)=>void};
-export const flowSteps=[['sources','URS'],['constraints','Constraints'],['grill','Grill-down'],['spec','Functional spec'],['factory','Build']] as const;
+export const flowSteps=[['sources','URS'],['constraints','Constraints'],['grill','Grill-down'],['spec','Functional spec'],['plan','Build plan'],['factory','Build']] as const;
 const slotInfo:{[slot:string]:[string,string]}={
  stack:['Technology stack','Languages, runtimes and frameworks the code must use.'],
  frontend:['Frontend','How the user interface is built and delivered.'],
@@ -32,6 +32,7 @@ export function stepDone(step:string,project:Project,ctx:Context){
  if(step==='constraints')return !!ctx.constraints;
  if(step==='grill')return !!flow?.grill_done&&!grillQuestions(ctx).some(q=>q.status==='open');
  if(step==='spec')return !!spec&&spec.status==='accepted'&&!spec.stale;
+ if(step==='plan')return ctx.artifacts.some(a=>a.stage==='code'&&a.status!=='rejected');
  return latestJob(ctx,'build')?.status==='completed';
 }
 
@@ -39,7 +40,8 @@ export function stepDone(step:string,project:Project,ctx:Context){
 export function NextStep({project,ctx,go}:{project:Project;ctx:Context;go:(page:string)=>void}){
  const open=grillQuestions(ctx).filter(q=>q.status==='open').length;
  const building=['queued','running'].includes(latestJob(ctx,'build')?.status||'');
- const step=building?'factory':flowSteps.map(([id])=>id as string).find(id=>!stepDone(id,project,ctx));
+ // The build plan is written by the Build step, so it is never the next thing to do.
+ const step=building?'factory':flowSteps.map(([id])=>id as string).find(id=>id!=='plan'&&!stepDone(id,project,ctx));
  const [eyebrow,title,body,label]:[string,string,string,string]=
   step==='sources'?['Step 1','Upload the URS','The customer\'s approved URS, as Word, PDF, Markdown or text. It is imported exactly as written.','Upload the URS']:
   step==='constraints'?['Step 2','Pick the constraints','The stack, storage, auth and rules every agent builds within. Skipping uses the Node web app modules.','Pick the constraints']:

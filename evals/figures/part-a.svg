@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="600" viewBox="0 0 960 600" font-family="-apple-system, Helvetica Neue, Arial, sans-serif">
+<rect width="960" height="600" fill="#fcfcfb"/>
+<text x="70" y="34" font-size="20" font-weight="600" fill="#0b0b0b">Part A: spec score per URS</text>
+<text x="70" y="58" font-size="14" fill="#52514e">7 fresh runs, Nov 1 2026, commit 0b02281. Spec score = (A1 + A2 + A7 + A9) ÷ 4.</text>
+<rect x="70" y="78" width="14" height="14" rx="3" fill="#0ca30c"/>
+<text x="90" y="90" font-size="13" fill="#0b0b0b">Meets 0.95, all gates pass</text>
+<rect x="305.20000000000005" y="78" width="14" height="14" rx="3" fill="#fab219" stroke="#a86f00" stroke-width="1"/>
+<text x="325.20000000000005" y="90" font-size="13" fill="#0b0b0b">Meets 0.95, a gate failed</text>
+<rect x="533.2" y="78" width="14" height="14" rx="3" fill="#d03b3b"/>
+<text x="553.2" y="90" font-size="13" fill="#0b0b0b">Below 0.95</text>
+<line x1="70" x2="810" y1="450.0" y2="450.0" stroke="#e4e3df" stroke-width="1"/>
+<text x="60" y="454.0" font-size="12" fill="#52514e" text-anchor="end">0.00</text>
+<line x1="70" x2="810" y1="370.5" y2="370.5" stroke="#e4e3df" stroke-width="1"/>
+<text x="60" y="374.5" font-size="12" fill="#52514e" text-anchor="end">0.25</text>
+<line x1="70" x2="810" y1="291.0" y2="291.0" stroke="#e4e3df" stroke-width="1"/>
+<text x="60" y="295.0" font-size="12" fill="#52514e" text-anchor="end">0.50</text>
+<line x1="70" x2="810" y1="211.5" y2="211.5" stroke="#e4e3df" stroke-width="1"/>
+<text x="60" y="215.5" font-size="12" fill="#52514e" text-anchor="end">0.75</text>
+<line x1="70" x2="810" y1="132.0" y2="132.0" stroke="#e4e3df" stroke-width="1"/>
+<text x="60" y="136.0" font-size="12" fill="#52514e" text-anchor="end">1.00</text>
+<text x="18" y="291" font-size="13" fill="#52514e" text-anchor="middle" transform="rotate(-90 18 291)">Spec score</text>
+<line x1="70" x2="810" y1="147.9" y2="147.9" stroke="#0b0b0b" stroke-width="1.5" stroke-dasharray="7 5"/>
+<line x1="70" x2="810" y1="137.5" y2="137.5" stroke="#0b0b0b" stroke-width="1.5" stroke-dasharray="2 4"/>
+<path d="M93.3,450.0 V136.0 Q93.3,132.0 97.3,132.0 H148.5 Q152.5,132.0 152.5,136.0 V450.0 Z" fill="#0ca30c"/>
+<text x="122.9" y="154.0" font-size="14" font-weight="600" fill="#ffffff" text-anchor="middle">1.00</text>
+<text x="122.9" y="472.0" font-size="14" fill="#0b0b0b" text-anchor="middle">Taskboard</text>
+<text x="122.9" y="490.0" font-size="12" fill="#52514e" text-anchor="middle">5 reqs</text>
+<path d="M199.0,450.0 V136.0 Q199.0,132.0 203.0,132.0 H254.2 Q258.2,132.0 258.2,136.0 V450.0 Z" fill="#0ca30c"/>
+<text x="228.6" y="154.0" font-size="14" font-weight="600" fill="#ffffff" text-anchor="middle">1.00</text>
+<text x="228.6" y="472.0" font-size="14" fill="#0b0b0b" text-anchor="middle">Recipe Box</text>
+<text x="228.6" y="490.0" font-size="12" fill="#52514e" text-anchor="middle">5 reqs</text>
+<path d="M304.7,450.0 V136.0 Q304.7,132.0 308.7,132.0 H359.9 Q363.9,132.0 363.9,136.0 V450.0 Z" fill="#0ca30c"/>
+<text x="334.3" y="154.0" font-size="14" font-weight="600" fill="#ffffff" text-anchor="middle">1.00</text>
+<text x="334.3" y="472.0" font-size="14" fill="#0b0b0b" text-anchor="middle">Gather</text>
+<text x="334.3" y="490.0" font-size="12" fill="#52514e" text-anchor="middle">6 reqs</text>
+<path d="M410.4,450.0 V136.0 Q410.4,132.0 414.4,132.0 H465.6 Q469.6,132.0 469.6,136.0 V450.0 Z" fill="#0ca30c"/>
+<text x="440.0" y="154.0" font-size="14" font-weight="600" fill="#ffffff" text-anchor="middle">1.00</text>
+<text x="440.0" y="472.0" font-size="14" fill="#0b0b0b" text-anchor="middle">Ledger</text>
+<text x="440.0" y="490.0" font-size="12" fill="#52514e" text-anchor="middle">6 reqs</text>
+<path d="M516.1,450.0 V155.7 Q516.1,151.7 520.1,151.7 H571.3 Q575.3,151.7 575.3,155.7 V450.0 Z" fill="#d03b3b"/>
+<text x="545.7" y="173.7" font-size="14" font-weight="600" fill="#ffffff" text-anchor="middle">0.938</text>
+<text x="545.7" y="472.0" font-size="14" fill="#0b0b0b" text-anchor="middle">Roomly</text>
+<text x="545.7" y="490.0" font-size="12" fill="#52514e" text-anchor="middle">6 reqs</text>
+<text x="545.7" y="512.0" font-size="11.5" fill="#52514e" text-anchor="middle">A2 9/12</text>
+<path d="M621.8,450.0 V138.5 Q621.8,134.5 625.8,134.5 H677.0 Q681.0,134.5 681.0,138.5 V450.0 Z" fill="#0ca30c"/>
+<text x="651.4" y="156.5" font-size="14" font-weight="600" fill="#ffffff" text-anchor="middle">0.992</text>
+<text x="651.4" y="472.0" font-size="14" fill="#0b0b0b" text-anchor="middle">Scoops</text>
+<text x="651.4" y="490.0" font-size="12" fill="#52514e" text-anchor="middle">11 reqs</text>
+<text x="651.4" y="512.0" font-size="11.5" fill="#52514e" text-anchor="middle">A2 31/32</text>
+<path d="M727.5,450.0 V152.5 Q727.5,148.5 731.5,148.5 H782.7 Q786.7,148.5 786.7,152.5 V450.0 Z" fill="#d03b3b"/>
+<text x="757.1" y="170.5" font-size="14" font-weight="600" fill="#ffffff" text-anchor="middle">0.948</text>
+<text x="757.1" y="472.0" font-size="14" fill="#0b0b0b" text-anchor="middle">LabLoan</text>
+<text x="757.1" y="490.0" font-size="12" fill="#52514e" text-anchor="middle">24 reqs</text>
+<text x="757.1" y="512.0" font-size="11.5" fill="#52514e" text-anchor="middle">A2 49/57</text>
+<text x="757.1" y="528.0" font-size="11.5" fill="#52514e" text-anchor="middle">A9 27/29</text>
+<text x="820" y="137.7" font-size="12.5" fill="#0b0b0b">Batch mean 0.983</text>
+<text x="820" y="155.7" font-size="12.5" fill="#0b0b0b">Pass line 0.95</text>
+</svg>

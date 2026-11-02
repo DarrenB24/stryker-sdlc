@@ -9,7 +9,7 @@ import type {AgentProps} from './agents';
 type Check={id:string;name:string;score:number;passed:number;total:number;status:'pass'|'fail'|'skipped';failures:string[];scenarios?:{id:string;requirement:string;status:string;detail:string}[];controls?:{control:string;caught:boolean;by:string[];measurable:boolean}[]};
 type Chunk={score:number;checks:Check[];gates?:{passed:number;total:number;failed:string[]};delivered?:{passed:number;total:number;missing:string[]}|null};
 type SpecItem={id:string;title:string;requirement_ids:string[];description:string;acceptance_criteria:string};
-type Report={sample:string;inputs:{spec:string;repo:string};spec:Chunk;spec_items?:SpecItem[];code?:Chunk;by_requirement:{[id:string]:{spec?:string;static?:string;behaviour?:string}};rubric_requirements_not_in_urs:string[];settings?:{rubric:string;adapter:string;static_only:boolean}};
+type Report={sample:string;inputs:{spec:string;repo:string};spec:Chunk;spec_items?:SpecItem[];code?:Chunk;by_requirement:{[id:string]:{spec?:string;static?:string;behaviour?:string}};rubric_requirements_not_in_urs:string[];adapter?:{description?:string;calls:{[call:string]:{route:string}|null};generated?:{by:string;revision:boolean;validation:string[];first_attempt_problems?:string[]}};settings?:{rubric:string;adapter:string;static_only:boolean}};
 type Options={rubrics:{file:string;sample:string;description:string;requirements:string[]}[];adapters:{file:string;description:string}[];fixtures:string[];stages:string[];repo:boolean};
 type Source='project'|'fixture';
 
@@ -58,7 +58,7 @@ export function EvalsPage({busy,act,toast,projectId}:AgentProps&{projectId:strin
     :<label className="field"><span>Example</span><select value={fixture} onChange={e=>setFixture(e.target.value)}>{opts.fixtures.map(f=><option key={f}>{f}</option>)}</select></label>}
     <label className="field"><span>Rubric (what the URS demands)</span><select value={rubric} onChange={e=>setRubric(e.target.value)}>{opts.rubrics.map(r=><option key={r.file} value={r.file}>{r.sample}</option>)}</select>
      {chosen&&<small>{chosen.requirements.length} requirements · {chosen.description}</small>}</label>
-    <label className="field"><span>Adapter (how this build is driven)</span><select value={adapter} onChange={e=>setAdapter(e.target.value)}><option value="">None: skip black-box scenarios</option>{opts.adapters.map(a=><option key={a.file} value={a.file}>{a.file.replace(/\.json$/,'')}</option>)}</select></label>
+    <label className="field"><span>Adapter (how this build is driven)</span><select value={adapter} onChange={e=>setAdapter(e.target.value)}><option value="">None: skip black-box scenarios</option><option value="auto">Write one for this build (model, then checked against its routes)</option>{opts.adapters.map(a=><option key={a.file} value={a.file}>{a.file.replace(/\.json$/,'')}</option>)}</select></label>
    </div>
    <label className="check"><input type="checkbox" checked={staticOnly} onChange={e=>setStaticOnly(e.target.checked)}/>Static checks only (don't run the build's tests or start the app)</label>
    <div className="actions"><button className="primary" disabled={busy||!canRun} onClick={run}>{running?<><RefreshCw size={14} className="spin"/>Scoring…</>:<><Play size={14}/>Run evaluation</>}</button></div>
@@ -70,6 +70,12 @@ export function EvalsPage({busy,act,toast,projectId}:AgentProps&{projectId:strin
     <table className="experiment-table eval-table"><thead><tr><th>ID</th><th>Item</th><th>Traces to</th><th>Acceptance criteria</th></tr></thead>
      <tbody>{report.spec_items.map(it=><tr key={it.id}><td><span className="req-id">{it.id}</span></td><td><strong>{it.title.replace(/^(FEATURE|FR|EPIC|US):\s*/,'')}</strong>{it.description&&<small className="eval-spec-desc">{it.description}</small>}</td><td>{(it.requirement_ids||[]).join(', ')||'–'}</td><td className="prewrap">{it.acceptance_criteria||'–'}</td></tr>)}</tbody></table></details></section>}
    <ChunkPanel title="B · Implementation spec → code" intro={'Code: '+report.inputs.repo} chunk={report.code}/>
+   {report.adapter?.generated&&<section className="panel"><h2>Adapter written by the evaluator</h2>
+    <p className="muted">Written by {report.adapter.generated.by} from this build's routes and code{report.adapter.generated.revision?', then revised once for request problems in its first run':''}. Every call was checked against the routes the build registers; a call it cannot make is blocked, never pointed at another route.</p>
+    <table className="eval-table"><thead><tr><th>Rubric call</th><th>This build's route</th></tr></thead>
+     <tbody>{Object.entries(report.adapter.calls).map(([call,spec])=><tr key={call}><td><code>{call}</code></td><td>{spec?<code>{spec.route}</code>:<span className="badge red">blocked: no route</span>}</td></tr>)}</tbody></table>
+    {report.adapter.generated.validation.length>0&&<><h3>Changed by the route check</h3><ul className="eval-failures">{report.adapter.generated.validation.map(n=><li key={n}>{n}</li>)}</ul></>}
+   </section>}
    <section className="panel"><h2>By requirement</h2><p className="muted">Spec: share of the rubric's facets the traced items state. Code: required routes and source anchors found; black-box scenarios passed.</p>
     <table className="experiment-table eval-table"><thead><tr><th>Requirement</th><th>Spec facets</th><th>Routes + anchors</th><th>Behaviour</th></tr></thead>
      <tbody>{Object.entries(report.by_requirement).map(([id,row])=><tr key={id}><td><span className="req-id">{id}</span></td><td>{row.spec??'–'}</td><td>{row.static??'–'}</td><td>{row.behaviour??'–'}</td></tr>)}</tbody></table>

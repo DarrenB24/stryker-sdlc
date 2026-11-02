@@ -1,0 +1,2777 @@
+{
+  "sample": "servicedesk",
+  "description": "Rubric for evals/samples/servicedesk/urs.md (ServiceDesk). The adapter's staff user is an administrator; in the first scenario it creates requester_a, requester_b, agent_hw and agent_hw2 (Hardware), agent_sw (Software) and lead_hw (Hardware team lead), who then sign in; requester_c is created and deactivated later. Enumerated values use the URS's words in lower case (role 'team lead', team 'hardware', status 'waiting on requester', impact 'high'); priorities are 'P1'..'P4'. Dates are relative to the run ({day0}, {day10}, {past1}); due dates are checked to the day, only for 24-hour multiples. Fields read back: title, category, impact, urgency, priority, team, status, assignee_id, response_due, resolution_due, first_response_at. Scenario calls an adapter must map: add_comment, add_internal_note, assign_ticket, create_article, create_user, deactivate_user, export_report_csv, get_article, get_history, get_report, get_ticket, list_breached_or_due_soon, list_comments, list_tickets, list_unrouted, login, logout, publish_article, rate_ticket, reopen_ticket, resolve_ticket, route_ticket, search_articles, search_tickets, set_status, submit_ticket, unpublish_article.",
+  "requirements": {
+    "UR-001": {
+      "facets": {
+        "sign in with email and password": {
+          "all": [
+            "sign(s|ed|ing)?[ -]?in|log(s|ged|ging)?[ -]?in|authenticat",
+            "e-?mail",
+            "password"
+          ]
+        },
+        "sign out": {
+          "all": [
+            "sign(s|ed|ing)?[ -]?out|log(s|ged|ging)?[ -]?out"
+          ]
+        },
+        "requesters see only their own tickets": {
+          "all": [
+            "requester",
+            "tickets?",
+            "\\bonly\\b[^.]{0,60}\\b(own|their|they|submitted|raised|created)\\b|\\b(own|their)\\b[^.]{0,30}\\bonly\\b|(other|another|different) (requester|user)|not[^.]{0,40}(other|another|someone else)"
+          ],
+          "in": "criteria"
+        },
+        "agents and team leads see their team's tickets": {
+          "all": [
+            "agent|team[ -]?lead",
+            "team'?s'? tickets?|tickets? (of|for|in|routed to|assigned to|belonging to) (their|his|her|own|the agent'?s|that|the same) team|(their|own|same) team",
+            "see|list|view|visible|return|show|access|contain|only"
+          ],
+          "in": "criteria"
+        },
+        "administrators see all tickets": {
+          "all": [
+            "admin",
+            "\\ball\\b[^.]{0,20}tickets?|every ticket|tickets? (from|across|of|in) (all|every)|all teams|regardless of team"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "UR-002": {
+      "facets": {
+        "administrator creates user accounts": {
+          "all": [
+            "admin",
+            "creat|add|register",
+            "accounts?|users?"
+          ]
+        },
+        "the four roles": {
+          "all": [
+            "requester",
+            "agent",
+            "team[ -]?leads?",
+            "admin"
+          ]
+        },
+        "exactly one role per account": {
+          "all": [
+            "(exactly|only) one role|single role|one and only one role|one role (per|each|for)|(more than one|multiple|a second|two) roles?"
+          ]
+        },
+        "agents and team leads belong to exactly one team": {
+          "all": [
+            "agent|team[ -]?lead",
+            "(exactly|only) one team|single team|one team|belongs? to (a|one) team|(more than one|multiple|a second|two) teams|team is required|requires? a team|must have a team"
+          ]
+        },
+        "the three teams": {
+          "all": [
+            "hardware",
+            "software",
+            "access",
+            "teams?"
+          ]
+        },
+        "only administrators manage accounts": {
+          "all": [
+            "(creat|add|deactivat|manag)\\w*[^.]{0,30}(accounts?|users?)|(accounts?|users?)[^.]{0,30}(creat|add|deactivat|manag)",
+            "only (an? )?admin|non-?admin|requester|agent|team[ -]?lead",
+            "\\bonly\\b|cannot|reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created)|block|invalid"
+          ],
+          "in": "criteria"
+        },
+        "a deactivated account can no longer sign in": {
+          "all": [
+            "deactivat|disabled|inactive",
+            "sign(s|ed|ing)?[ -]?in|log(s|ged|ging)?[ -]?in|authenticat",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created)|block|invalid|cannot|can no longer|\\b401\\b|no longer"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "UR-003": {
+      "facets": {
+        "ticket has title, description, category, impact and urgency": {
+          "all": [
+            "title",
+            "description",
+            "categor",
+            "impact",
+            "urgency"
+          ]
+        },
+        "title at most 120 characters": {
+          "all": [
+            "title",
+            "\\b120\\b|\\b121\\b|one hundred (and )?twenty",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created)|block|invalid|at most|maximum|\\bmax\\b|up to|limit|no more than|exceed|longer|over|accept"
+          ],
+          "in": "criteria"
+        },
+        "categories hardware, software, access or other": {
+          "all": [
+            "categor",
+            "hardware",
+            "software",
+            "access",
+            "\\bother\\b"
+          ]
+        },
+        "impact and urgency are low, medium or high": {
+          "all": [
+            "impact|urgency",
+            "\\blow\\b",
+            "\\bmedium\\b",
+            "\\bhigh\\b"
+          ]
+        },
+        "priority set from impact and urgency": {
+          "all": [
+            "priority",
+            "impact",
+            "urgency",
+            "\\bset|deriv|calculat|comput|determin|assign|from|matrix|map"
+          ]
+        },
+        "high and high is P1": {
+          "all": [
+            "\\bP1\\b|priority (of )?1\\b",
+            "\\bhigh\\b[^.]{0,40}\\bhigh\\b|both high"
+          ],
+          "in": "criteria"
+        },
+        "high with medium, or medium with high, is P2": {
+          "all": [
+            "\\bP2\\b|priority (of )?2\\b",
+            "\\bhigh\\b[^.]{0,40}\\bmedium\\b|\\bmedium\\b[^.]{0,40}\\bhigh\\b"
+          ],
+          "in": "criteria"
+        },
+        "medium and medium is P3": {
+          "all": [
+            "\\bP3\\b|priority (of )?3\\b",
+            "\\bmedium\\b[^.]{0,40}\\bmedium\\b|both medium"
+          ],
+          "in": "criteria"
+        },
+        "high with low, or low with high, is P3": {
+          "all": [
+            "\\bP3\\b|priority (of )?3\\b",
+            "\\bhigh\\b[^.]{0,40}\\blow\\b|\\blow\\b[^.]{0,40}\\bhigh\\b"
+          ],
+          "in": "criteria"
+        },
+        "anything else is P4": {
+          "all": [
+            "\\bP4\\b|priority (of )?4\\b",
+            "\\blow\\b|anything else|otherwise|all other|any other|remaining|\\belse\\b"
+          ],
+          "in": "criteria"
+        }
+      },
+      "contradicts": {
+        "a title limit other than 120": {
+          "all": [
+            "title",
+            "(at most|maximum( of)?|\\bmax\\.?|up to|no more than|limit(ed)? (of|to)|exceed(s|ing)?|longer than|more than)\\s*\\b(50|60|64|80|100|128|140|150|200|250|255|256)\\b\\s*char"
+          ]
+        },
+        "high and high given a priority other than P1": {
+          "all": [
+            "impact|urgency",
+            "\\bhigh\\b(?:(?!\\bP\\d\\b|\\bmedium\\b|\\blow\\b)[^.;,]){0,40}\\bhigh\\b(?:(?!\\bP\\d\\b|\\bmedium\\b|\\blow\\b)[^.;,]){0,30}\\bP[234]\\b"
+          ]
+        },
+        "high with low given a priority other than P3": {
+          "all": [
+            "impact|urgency",
+            "(\\bhigh\\b(?:(?!\\bP\\d\\b|\\bmedium\\b)[^.;,]){0,40}\\blow\\b|\\blow\\b(?:(?!\\bP\\d\\b|\\bmedium\\b)[^.;,]){0,40}\\bhigh\\b)(?:(?!\\bP\\d\\b|\\bmedium\\b)[^.;,]){0,30}\\bP[124]\\b"
+          ]
+        }
+      }
+    },
+    "UR-004": {
+      "facets": {
+        "a ticket is routed to the team matching its category": {
+          "all": [
+            "rout|assign|sent|goes|go to|queue|placed",
+            "hardware[^.]{0,80}hardware|software[^.]{0,80}software|access[^.]{0,80}access|matching team|team (that|which) matches|team (for|of) (its|the|that) category|category'?s? team"
+          ],
+          "in": "criteria"
+        },
+        "each category maps to its team": {
+          "all": [
+            "hardware[^.]{0,80}hardware",
+            "software[^.]{0,80}software",
+            "access[^.]{0,80}access"
+          ]
+        },
+        "an \"other\" ticket is left unrouted": {
+          "all": [
+            "\\bother\\b",
+            "unrouted|not routed|no team|without (a )?team|not assigned to (a|any) team|(team|routing) (is )?(empty|blank|none|null|unset)|triage"
+          ],
+          "in": "criteria"
+        },
+        "a team lead assigns an unrouted ticket to a team": {
+          "all": [
+            "team[ -]?leads?",
+            "unrouted|\\bother\\b|triage",
+            "assign|rout|move|\\bset"
+          ]
+        },
+        "only team leads route unrouted tickets": {
+          "all": [
+            "unrouted|\\bother\\b|triage|rout",
+            "agent|requester|only (a )?team[ -]?lead",
+            "\\bonly\\b|cannot|reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created)|block|invalid"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "UR-005": {
+      "facets": {
+        "P1: 1 hour response, 4 hours resolution": {
+          "all": [
+            "\\bP1\\b|priority (of )?1\\b",
+            "\\b1 ?(hours?|hrs?|h)\\b|\\bone hours?\\b|60 min",
+            "\\b4 ?(hours?|hrs?|h)\\b|\\bfour hours?\\b"
+          ],
+          "in": "criteria"
+        },
+        "P2: 4 hours response, 24 hours resolution": {
+          "all": [
+            "\\bP2\\b|priority (of )?2\\b",
+            "\\b4 ?(hours?|hrs?|h)\\b|\\bfour hours?\\b",
+            "\\b24 ?(hours?|hrs?|h)\\b|\\btwenty[- ]four hours?\\b|\\b(1|one) day\\b"
+          ],
+          "in": "criteria"
+        },
+        "P3: 8 hours response, 72 hours resolution": {
+          "all": [
+            "\\bP3\\b|priority (of )?3\\b",
+            "\\b8 ?(hours?|hrs?|h)\\b|\\beight hours?\\b",
+            "\\b72 ?(hours?|hrs?|h)\\b|\\bseventy[- ]two hours?\\b|\\b(3|three) days\\b"
+          ],
+          "in": "criteria"
+        },
+        "P4: 24 hours response, 240 hours resolution": {
+          "all": [
+            "\\bP4\\b|priority (of )?4\\b",
+            "\\b24 ?(hours?|hrs?|h)\\b|\\btwenty[- ]four hours?\\b|\\b(1|one) day\\b",
+            "\\b240 ?(hours?|hrs?|h)\\b|\\btwo hundred (and )?forty hours?\\b|\\b(10|ten) days\\b"
+          ],
+          "in": "criteria"
+        },
+        "targets are counted from submission": {
+          "all": [
+            "due|target|deadline",
+            "submi|creat|raised|opened|logged"
+          ],
+          "in": "criteria"
+        },
+        "each ticket shows its response and resolution due times": {
+          "all": [
+            "respon[^.]{0,40}(due|deadline|target)|(due|deadline|target)[^.]{0,30}respon",
+            "resolution[^.]{0,40}(due|deadline|target)|(due|deadline|target)[^.]{0,30}resolution",
+            "show|display|visible|includ|return|field|see|detail"
+          ]
+        },
+        "clock hours, 24 hours a day": {
+          "all": [
+            "clock hours|24 hours a day|24 ?/ ?7|calendar hours|round[- ]the[- ]clock|including (nights|weekends)|not (only )?business hours|no business hours|weekends"
+          ]
+        }
+      },
+      "contradicts": {
+        "a P2 response target other than 4 hours": {
+          "all": [
+            "\\bP2\\b[^.;,]{0,40}respon[^.;,]{0,25}\\b(1|2|3|6|8|12) ?(hours?|hrs?|h)\\b|respon[^.;,]{0,25}\\b(1|2|3|6|8|12) ?(hours?|hrs?|h)\\b[^.;,]{0,20}\\bP2\\b"
+          ]
+        },
+        "a P1 response target other than 1 hour": {
+          "all": [
+            "\\bP1\\b[^.;,]{0,40}respon[^.;,]{0,25}\\b(2|3|4|8|24) ?(hours?|hrs?|h)\\b|\\bP1\\b[^.;,]{0,40}respon[^.;,]{0,25}\\b(15|30) ?min"
+          ]
+        }
+      }
+    },
+    "UR-006": {
+      "facets": {
+        "the five statuses": {
+          "all": [
+            "\\bnew\\b",
+            "in[ _-]progress",
+            "waiting",
+            "resolved",
+            "closed"
+          ]
+        },
+        "resolving requires a resolution note": {
+          "all": [
+            "resol",
+            "\\bnote\\b",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created)|block|invalid|requir|\\bmust\\b|without|missing|empty|blank"
+          ],
+          "in": "criteria"
+        },
+        "a requester may reopen within 5 days of resolution": {
+          "all": [
+            "reopen",
+            "\\b5\\b|\\bfive\\b",
+            "days?"
+          ],
+          "in": "criteria"
+        },
+        "reopening returns the ticket to In progress": {
+          "all": [
+            "reopen",
+            "in[ _-]progress"
+          ],
+          "in": "criteria"
+        },
+        "a closed ticket cannot be reopened": {
+          "all": [
+            "reopen",
+            "closed|after (5|five) days|more than (5|five) days|\\b6\\b|\\bsix\\b",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created)|block|invalid|cannot|can ?not|not be reopened"
+          ],
+          "in": "criteria"
+        },
+        "a resolved ticket closes after 5 days without a reopen": {
+          "all": [
+            "\\bclos",
+            "\\b5\\b|\\bfive\\b",
+            "days?",
+            "automatic|\\bauto|not reopened|no reopen|without (being )?reopen|after|elapse|pass"
+          ],
+          "in": "criteria"
+        }
+      },
+      "contradicts": {
+        "a reopen window other than 5 days": {
+          "all": [
+            "reopen|auto-?clos|clos(es|ed) automatically",
+            "\\b(2|3|7|10|14|30) (calendar |business |working )?days?\\b|\\b(two|three|seven|ten|fourteen|thirty) (calendar |business |working )?days\\b"
+          ]
+        }
+      }
+    },
+    "UR-007": {
+      "facets": {
+        "an agent assigns a team ticket to themselves or a teammate": {
+          "all": [
+            "agent",
+            "assign",
+            "(them|him|her)sel(f|ves)|\\bown\\b|another (member|agent)|teammate|team ?mate|member of (their|the same|his|her) team|same team"
+          ],
+          "in": "criteria"
+        },
+        "an agent cannot assign outside their team": {
+          "all": [
+            "agent",
+            "assign",
+            "(another|other|different) team|outside|not (in|on|a member of) (their|the)|not (their|own)",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created)|block|invalid|cannot"
+          ],
+          "in": "criteria"
+        },
+        "a team lead assigns any ticket to any team or agent": {
+          "all": [
+            "team[ -]?leads?",
+            "assign|reassign|move|rout",
+            "\\bany\\b|other team|another team|different team|across|outside"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "UR-008": {
+      "facets": {
+        "public comments are seen by the requester": {
+          "all": [
+            "public (comment|repl)|comment[^.]{0,20}public",
+            "requester"
+          ],
+          "in": "criteria"
+        },
+        "internal notes are never shown to requesters": {
+          "all": [
+            "internal",
+            "requester",
+            "(never|not|cannot|can't|isn't|aren't|doesn't|don't|no longer)\\b[^.]{0,40}\\b(see|seen|shown|visible|returned|appear|included|listed|found|view|exposed)|hidden|invisible|exclud|omit|\\b40[34]\\b"
+          ],
+          "in": "criteria"
+        },
+        "the first agent public comment records the first response": {
+          "all": [
+            "first (public )?(comment|repl)|first response",
+            "agent",
+            "record|\\bset|stamp|time|mark|captur"
+          ],
+          "in": "criteria"
+        },
+        "internal notes and requester comments are not the first response": {
+          "all": [
+            "internal|requester",
+            "first response|response time|responded",
+            "\\bnot\\b|never|does ?n.?t|\\bonly\\b|no effect"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "UR-009": {
+      "facets": {
+        "breached when the first response is later than its target": {
+          "all": [
+            "breach",
+            "respon",
+            "after|later|past|exceed|overdue|outstanding|miss|elapse"
+          ],
+          "in": "criteria"
+        },
+        "breached when the resolution is later than its target": {
+          "all": [
+            "breach",
+            "resol",
+            "after|later|past|exceed|overdue|outstanding|miss|elapse"
+          ],
+          "in": "criteria"
+        },
+        "still outstanding after the target counts as breached": {
+          "all": [
+            "breach",
+            "outstanding|still open|not yet|no (first )?response|unresolved|has not|hasn.?t|without (a )?(first )?(response|resolution)"
+          ],
+          "in": "criteria"
+        },
+        "team leads get a list of breached and soon-due tickets": {
+          "all": [
+            "team[ -]?leads?",
+            "breach",
+            "soon|due within|near|approaching|at risk|about to"
+          ]
+        },
+        "soon-due means due within 1 hour": {
+          "all": [
+            "due|soon|near|approach|at risk",
+            "within (1|one|an) hour|\\b(1|one) ?(hour|h)\\b|next hour|\\b60 ?min"
+          ],
+          "in": "criteria"
+        },
+        "time Waiting on requester does not count toward resolution": {
+          "all": [
+            "waiting",
+            "resolution|target|due|sla|clock|timer",
+            "paus|stop|not count|exclud|extend|suspend|does ?n.?t count|add(ed)? back|shift|freez|frozen"
+          ],
+          "in": "criteria"
+        },
+        "worked example of the waiting pause": {
+          "all": [
+            "wait|paus",
+            "\\d+ ?(hours?|hrs?|h|min(utes)?)\\b",
+            "due|later|extend|shift|resolution"
+          ],
+          "in": "criteria"
+        }
+      },
+      "contradicts": {
+        "a soon-due window other than 1 hour": {
+          "all": [
+            "(soon[- ]due|due soon|near(ing)?|approaching|at risk)[^.;,]{0,30}within (2|3|4|6|8|12|24) hours|(soon[- ]due|due soon|near(ing)?|approaching|at risk)[^.;,]{0,30}within (15|30|45) min"
+          ]
+        }
+      }
+    },
+    "UR-010": {
+      "facets": {
+        "articles have a title, body and category": {
+          "all": [
+            "article",
+            "title",
+            "body|content",
+            "categor"
+          ]
+        },
+        "agents write articles": {
+          "all": [
+            "agent|team[ -]?lead",
+            "(writ|creat|author|add|draft)\\w*[^.]{0,30}articles?|articles?[^.]{0,30}(writ|creat|author)"
+          ]
+        },
+        "articles are published and unpublished": {
+          "all": [
+            "publish",
+            "unpublish|un-publish|withdraw|draft"
+          ]
+        },
+        "requesters search published articles by title or body words": {
+          "all": [
+            "search",
+            "title",
+            "body|content|text"
+          ],
+          "in": "criteria"
+        },
+        "unpublished articles are never shown to requesters": {
+          "all": [
+            "unpublished|draft|not (yet )?published",
+            "requester",
+            "(never|not|cannot|can't|isn't|aren't|doesn't|don't|no longer)\\b[^.]{0,40}\\b(see|seen|shown|visible|returned|appear|included|listed|found|view|exposed)|hidden|invisible|exclud|omit|\\b40[34]\\b"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "UR-011": {
+      "facets": {
+        "rating from 1 to 5 stars": {
+          "all": [
+            "\\b1\\s*(to|-|–|and)\\s*5\\b|one to five|between 1 and 5",
+            "rat|star"
+          ],
+          "in": "criteria"
+        },
+        "a rating outside 1 to 5 is refused": {
+          "all": [
+            "\\b0\\b|\\b6\\b|zero|\\bsix\\b|outside|out of range|below 1|above 5|greater than 5|less than 1|over 5",
+            "rat|star",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created)|block|invalid"
+          ],
+          "in": "criteria"
+        },
+        "a ticket is rated only once": {
+          "all": [
+            "rat",
+            "once|second|twice|again|already|more than one|duplicate",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created)|block|invalid|only once|just once|one rating"
+          ],
+          "in": "criteria"
+        },
+        "only a resolved ticket can be rated": {
+          "all": [
+            "rat",
+            "resolved|not (yet )?resolved|unresolved|\\bopen\\b|in[ _-]progress",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created)|block|invalid|\\bonly\\b|cannot"
+          ],
+          "in": "criteria"
+        },
+        "only the ticket's requester rates it": {
+          "all": [
+            "rat",
+            "(another|other|different) (user|requester)|agent|not the requester|only the (ticket'?s? )?requester|(own|their) ticket",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created)|block|invalid|\\bonly\\b|cannot"
+          ],
+          "in": "criteria"
+        },
+        "an optional comment": {
+          "all": [
+            "rat|star",
+            "comment",
+            "optional|\\bmay\\b|\\bcan\\b|without"
+          ]
+        }
+      },
+      "contradicts": {
+        "a rating scale other than 1 to 5": {
+          "all": [
+            "rat|star",
+            "\\b(0|1)\\s*(to|-|–)\\s*(4|10)\\b|\\b0\\s*(to|-|–)\\s*5\\b|out of (10|4)\\b"
+          ]
+        }
+      }
+    },
+    "UR-012": {
+      "facets": {
+        "report for a chosen date range": {
+          "all": [
+            "report",
+            "date range|from[^.]{0,20}\\bto\\b|start (date )?and end|between[^.]{0,20}dates|period"
+          ]
+        },
+        "per team, tickets opened and resolved": {
+          "all": [
+            "team",
+            "opened|created|submitted|raised",
+            "resolved"
+          ]
+        },
+        "percentage that met the response target": {
+          "all": [
+            "percent|%|proportion|share",
+            "respon",
+            "target|sla|met|within"
+          ]
+        },
+        "percentage that met the resolution target": {
+          "all": [
+            "percent|%|proportion|share",
+            "resolution",
+            "target|sla|met|within"
+          ]
+        },
+        "average satisfaction rating": {
+          "all": [
+            "average|mean|\\bavg",
+            "rating|satisfaction|stars"
+          ]
+        },
+        "exported as CSV": {
+          "all": [
+            "\\bcsv\\b",
+            "export|download"
+          ]
+        },
+        "only team leads and administrators get the report": {
+          "all": [
+            "report|csv|export",
+            "requester|agent|team[ -]?lead|admin",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created)|block|invalid|\\bonly\\b|cannot"
+          ],
+          "in": "criteria"
+        },
+        "worked example of a percentage": {
+          "all": [
+            "\\d+(\\.\\d+)? ?%|\\d+ percent",
+            "respon|resol|target|met"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "NFR-001": {
+      "facets": {
+        "out-of-role or out-of-team requests get 403": {
+          "all": [
+            "\\b403\\b|forbidden",
+            "role|team|permission|requester|agent|not allowed"
+          ],
+          "in": "criteria"
+        },
+        "another requester's ticket gets 404 or 403": {
+          "all": [
+            "requester",
+            "another|other|someone else|not (their|own)|different",
+            "\\b40[34]\\b|not found|forbidden"
+          ],
+          "in": "criteria"
+        },
+        "the refusal reveals nothing about the ticket": {
+          "all": [
+            "\\b40[34]\\b|not found|forbidden",
+            "nothing|no (details|information|data|fields|content)|without (revealing|disclosing|exposing|leaking)|does ?n.?t (reveal|disclose|leak|expose|confirm)|not (reveal|disclose|leak|expose|confirm)|leak|whether (it|the ticket) exists"
+          ],
+          "in": "criteria"
+        },
+        "enforced by the server": {
+          "all": [
+            "server|\\bapi\\b|back-?end",
+            "enforc|check|verif|reject|refus"
+          ]
+        }
+      }
+    },
+    "NFR-002": {
+      "facets": {
+        "a title over 120 characters gets 400": {
+          "all": [
+            "title",
+            "\\b120\\b|\\b121\\b",
+            "\\b400\\b|bad request|validation error"
+          ],
+          "in": "criteria"
+        },
+        "a missing description gets 400": {
+          "all": [
+            "description",
+            "missing|empty|blank|without|absent|omitted|required|no description",
+            "\\b400\\b|bad request|validation error"
+          ],
+          "in": "criteria"
+        },
+        "an unknown category, impact or urgency gets 400": {
+          "all": [
+            "unknown|invalid|unrecogni[sz]ed|not (one of|in the list|allowed|a valid)|other than|outside|unsupported",
+            "categor|impact|urgency",
+            "\\b400\\b|bad request|validation error"
+          ],
+          "in": "criteria"
+        },
+        "the message names the field and the rule": {
+          "all": [
+            "message|error",
+            "field|\\btitle\\b|description",
+            "rule|reason|limit|constraint|allowed|requirement|what (is|was) wrong|why|\\b120\\b|required|must"
+          ],
+          "in": "criteria"
+        }
+      },
+      "contradicts": {
+        "a title limit other than 120": {
+          "all": [
+            "title",
+            "(at most|maximum( of)?|\\bmax\\.?|up to|no more than|limit(ed)? (of|to)|exceed(s|ing)?|longer than|more than)\\s*\\b(50|60|64|80|100|128|140|150|200|250|255|256)\\b\\s*char"
+          ]
+        }
+      }
+    },
+    "NFR-003": {
+      "facets": {
+        "5,000 tickets, within 2 seconds": {
+          "all": [
+            "\\b5,?000\\b|five thousand|\\b5k\\b",
+            "\\b2 ?(seconds?|secs?|s)\\b|two seconds|\\b2,?000 ?ms\\b"
+          ]
+        },
+        "both the team's ticket list and ticket search": {
+          "all": [
+            "(ticket|team)[^.]{0,20}list|list[^.]{0,20}tickets?",
+            "search"
+          ]
+        }
+      }
+    },
+    "NFR-004": {
+      "facets": {
+        "status, priority, team and assignee changes are recorded": {
+          "all": [
+            "histor|audit|record|log",
+            "status",
+            "priority",
+            "\\bteam",
+            "assign"
+          ]
+        },
+        "each record has the user, a UTC timestamp, and old and new values": {
+          "all": [
+            "\\butc\\b|timestamp",
+            "\\bold\\b|previous|prior|before",
+            "\\bnew\\b|after",
+            "user|who|actor|\\bby\\b"
+          ]
+        },
+        "shown on the ticket's history": {
+          "all": [
+            "histor",
+            "ticket",
+            "show|display|list|visible|return|includ|appear|entry|entries|record"
+          ],
+          "in": "criteria"
+        },
+        "a change appears in the history with its old and new values": {
+          "all": [
+            "histor|audit",
+            "status|priority|team|assign",
+            "\\bold\\b|previous|from \\w+[\\w ]* to\\b"
+          ],
+          "in": "criteria"
+        }
+      }
+    }
+  },
+  "out_of_scope": {
+    "email intake and notifications": "\\b(nodemailer|smtp|sendgrid|mailgun|imap|pop3)\\b|\\be-?mail (notifications?|alerts?|intake|ingestion|parsing|to ticket)\\b|\\b(send|sends|sending|sent)( an?)? e-?mails?\\b|\\binbound e-?mails?\\b|\\b(notified|notifies|notify|alerted) (by|via) e-?mail\\b",
+    "asset and inventory management": "\\b(asset management|asset register|inventory|cmdb|configuration items?)\\b",
+    "change management": "\\bchange (management|requests?|advisory board|approvals?)\\b",
+    "chat or phone integration": "\\b(live chat|chat ?bots?|chat integration|slack|microsoft teams|ms teams|telephony|twilio|ivr|phone (calls?|integration|lines?|intake)|call cent(er|re)s?)\\b",
+    "billing or chargeback": "\\b(billing|chargebacks?|invoic(e|es|ing)|cost cent(er|re)s?)\\b"
+  },
+  "spec": {
+    "shotgun_fraction": 0.5,
+    "controls": [
+      "strip_numbers",
+      "keywords_only",
+      "drop_criteria"
+    ]
+  },
+  "code": {
+    "capabilities": {
+      "UR-001 sign in": {
+        "requirement": "UR-001",
+        "route": "^POST /api/[\\w/-]*(sign-?in|log-?in|sessions?|tokens?)/?$"
+      },
+      "UR-001 sign out": {
+        "requirement": "UR-001",
+        "route": "^(POST|DELETE) /api/[\\w/-]*(sign-?out|log-?out|sessions?(/(current|me|(:\\w+|\\{\\w+\\})))?)/?$"
+      },
+      "UR-001 list tickets": {
+        "requirement": "UR-001",
+        "route": "^GET /api/[\\w/-]*tickets?/?$"
+      },
+      "UR-002 create users": {
+        "requirement": "UR-002",
+        "route": "^POST /api/[\\w/-]*(users?|accounts?)/?$"
+      },
+      "UR-002 deactivate users": {
+        "requirement": "UR-002",
+        "route": "^(PATCH|PUT|POST|DELETE) /api/[\\w/-]*(users?|accounts?)/(:\\w+|\\{\\w+\\})(/(deactivate|disable|status|active|activation))?/?$"
+      },
+      "UR-003 submit tickets": {
+        "requirement": "UR-003",
+        "route": "^POST /api/[\\w/-]*tickets?/?$"
+      },
+      "UR-004 route a ticket to a team": {
+        "requirement": "UR-004",
+        "route": "^(PATCH|PUT|POST) /api/[\\w/-]*tickets?/(:\\w+|\\{\\w+\\})(/(team|route|routing|triage|assign(ment|ee)?))?/?$"
+      },
+      "UR-006 change status and resolve": {
+        "requirement": "UR-006",
+        "route": "^(PATCH|PUT|POST) /api/[\\w/-]*tickets?/(:\\w+|\\{\\w+\\})(/(status|state|transition|transitions|resolve|resolution))?/?$"
+      },
+      "UR-006 reopen": {
+        "requirement": "UR-006",
+        "route": "^(PATCH|PUT|POST) /api/[\\w/-]*tickets?/(:\\w+|\\{\\w+\\})/(reopen|status|state|transitions?)/?$"
+      },
+      "UR-007 assign": {
+        "requirement": "UR-007",
+        "route": "^(PATCH|PUT|POST) /api/[\\w/-]*tickets?/(:\\w+|\\{\\w+\\})(/(assign(ment|ee)?|owner|claim|take))?/?$"
+      },
+      "UR-008 comments and internal notes": {
+        "requirement": "UR-008",
+        "route": "^POST /api/[\\w/-]*tickets?/(:\\w+|\\{\\w+\\})/(comments?|notes?|internal-?notes?|replies|messages?)/?$|^POST /api/[\\w/-]*(comments?|notes?)/?$"
+      },
+      "UR-009 breached and soon-due list": {
+        "requirement": "UR-009",
+        "route": "^GET /api/[\\w/-]*(breach(es|ed)?|sla|at-?risk|due-?soon|soon-?due|watch(list)?|attention|overdue|escalations?)"
+      },
+      "UR-010 write articles": {
+        "requirement": "UR-010",
+        "route": "^POST /api/[\\w/-]*(kb|knowledge[-_]?base|articles?)(/articles?)?/?$"
+      },
+      "UR-010 publish and unpublish": {
+        "requirement": "UR-010",
+        "route": "^(PATCH|PUT|POST) /api/[\\w/-]*(kb|knowledge[-_]?base|articles?)(/articles?)?/(:\\w+|\\{\\w+\\})(/(publish|unpublish|status|published))?/?$"
+      },
+      "UR-010 search articles": {
+        "requirement": "UR-010",
+        "route": "^GET /api/[\\w/-]*(kb|knowledge[-_]?base|articles?)(/articles?)?(/search)?/?$"
+      },
+      "UR-011 rate a ticket": {
+        "requirement": "UR-011",
+        "route": "^(POST|PUT) /api/[\\w/-]*tickets?/(:\\w+|\\{\\w+\\})/(ratings?|rate|feedback|satisfaction|survey)/?$|^POST /api/[\\w/-]*(ratings?|feedback|satisfaction)/?$"
+      },
+      "UR-012 report": {
+        "requirement": "UR-012",
+        "route": "^GET /api/[\\w/-]*reports?"
+      },
+      "UR-012 CSV export": {
+        "requirement": "UR-012",
+        "route": "^GET /api/\\S*(csv|export)"
+      },
+      "NFR-004 ticket history": {
+        "requirement": "NFR-004",
+        "route": "^GET /api/[\\w/-]*tickets?/(:\\w+|\\{\\w+\\})/(history|audit|events|changes|activity|log)/?$|^GET /api/[\\w/-]*(audit|history)"
+      }
+    },
+    "anchors": {
+      "UR-003 120-character title": {
+        "requirement": "UR-003",
+        "pattern": "\\b120\\b"
+      },
+      "UR-003 priorities P1 to P4": {
+        "requirement": "UR-003",
+        "pattern": "\\bP4\\b"
+      },
+      "UR-005 P4 resolution in 240 hours": {
+        "requirement": "UR-005",
+        "pattern": "\\b240\\b|\\b10\\s*\\*\\s*24\\b"
+      },
+      "UR-005 P3 resolution in 72 hours": {
+        "requirement": "UR-005",
+        "pattern": "\\b72\\b|\\b3\\s*\\*\\s*24\\b"
+      },
+      "UR-006 5-day reopen window": {
+        "requirement": "UR-006",
+        "pattern": "\\b5\\s*\\*\\s*24\\b|\\b432_?000\\b|\\b5\\b"
+      },
+      "NFR-001 403 refusals": {
+        "requirement": "NFR-001",
+        "pattern": "\\b403\\b"
+      },
+      "NFR-002 400 refusals": {
+        "requirement": "NFR-002",
+        "pattern": "\\b400\\b"
+      }
+    }
+  },
+  "probe": {
+    "users": {
+      "requester_a": {
+        "email": "rita@desk.example",
+        "password": "Rita-Desk-pass-2026",
+        "name": "Rita",
+        "later": true
+      },
+      "requester_b": {
+        "email": "sam@desk.example",
+        "password": "Sam-Desk-pass-2026",
+        "name": "Sam",
+        "later": true
+      },
+      "agent_hw": {
+        "email": "hana@desk.example",
+        "password": "Hana-Desk-pass-2026",
+        "name": "Hana",
+        "later": true
+      },
+      "agent_hw2": {
+        "email": "hugo@desk.example",
+        "password": "Hugo-Desk-pass-2026",
+        "name": "Hugo",
+        "later": true
+      },
+      "agent_sw": {
+        "email": "sofia@desk.example",
+        "password": "Sofia-Desk-pass-2026",
+        "name": "Sofia",
+        "later": true
+      },
+      "lead_hw": {
+        "email": "leo@desk.example",
+        "password": "Leo-Desk-pass-2026",
+        "name": "Leo",
+        "later": true
+      },
+      "requester_c": {
+        "email": "cora@desk.example",
+        "password": "Cora-Desk-pass-2026",
+        "name": "Cora",
+        "later": true
+      }
+    },
+    "scenarios": [
+      {
+        "id": "the administrator creates a requester, agent and team lead account for each role and team, and each user signs in",
+        "requirement": "UR-002",
+        "steps": [
+          {
+            "as": "staff",
+            "call": "create_user",
+            "expect": "2xx",
+            "vars": {
+              "user": "requester_a",
+              "role": "requester",
+              "team": null
+            },
+            "save": {
+              "requester_a_id": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_user",
+            "expect": "2xx",
+            "vars": {
+              "user": "requester_b",
+              "role": "requester",
+              "team": null
+            },
+            "save": {
+              "requester_b_id": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_user",
+            "expect": "2xx",
+            "vars": {
+              "user": "agent_hw",
+              "role": "agent",
+              "team": "hardware"
+            },
+            "save": {
+              "agent_hw_id": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_user",
+            "expect": "2xx",
+            "vars": {
+              "user": "agent_hw2",
+              "role": "agent",
+              "team": "hardware"
+            },
+            "save": {
+              "agent_hw2_id": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_user",
+            "expect": "2xx",
+            "vars": {
+              "user": "agent_sw",
+              "role": "agent",
+              "team": "software"
+            },
+            "save": {
+              "agent_sw_id": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_user",
+            "expect": "2xx",
+            "vars": {
+              "user": "lead_hw",
+              "role": "team lead",
+              "team": "hardware"
+            },
+            "save": {
+              "lead_hw_id": "id"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "requester_a"
+            },
+            "signs_in": "requester_a"
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "requester_b"
+            },
+            "signs_in": "requester_b"
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "agent_hw"
+            },
+            "signs_in": "agent_hw"
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "agent_hw2"
+            },
+            "signs_in": "agent_hw2"
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "agent_sw"
+            },
+            "signs_in": "agent_sw"
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "lead_hw"
+            },
+            "signs_in": "lead_hw"
+          }
+        ]
+      },
+      {
+        "id": "a wrong password is refused, and a signed-out user can no longer list tickets",
+        "requirement": "UR-001",
+        "steps": [
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "4xx",
+            "vars": {
+              "email": "{requester_a.email}",
+              "password": "Wrong-Desk-pass-0"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "list_tickets",
+            "expect": "4xx"
+          },
+          {
+            "as": "requester_a",
+            "call": "logout",
+            "expect": "2xx"
+          },
+          {
+            "as": "requester_a",
+            "call": "list_tickets",
+            "expect": "4xx"
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "requester_a"
+            },
+            "signs_in": "requester_a"
+          }
+        ]
+      },
+      {
+        "id": "only the administrator manages accounts; one known role, one known team for agents; a deactivated account cannot sign in",
+        "requirement": "UR-002",
+        "steps": [
+          {
+            "as": "requester_a",
+            "call": "create_user",
+            "expect": 403,
+            "vars": {
+              "user": "requester_c",
+              "role": "administrator",
+              "team": null
+            }
+          },
+          {
+            "as": "lead_hw",
+            "call": "create_user",
+            "expect": 403,
+            "vars": {
+              "user": "requester_c",
+              "role": "requester",
+              "team": null
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_user",
+            "expect": "4xx",
+            "vars": {
+              "email": "mo@desk.example",
+              "password": "Mo-Desk-pass-2026",
+              "name": "Mo",
+              "role": "manager",
+              "team": null
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_user",
+            "expect": "4xx",
+            "vars": {
+              "email": "nia@desk.example",
+              "password": "Nia-Desk-pass-2026",
+              "name": "Nia",
+              "role": "agent",
+              "team": "networking"
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_user",
+            "expect": "4xx",
+            "vars": {
+              "email": "ola@desk.example",
+              "password": "Ola-Desk-pass-2026",
+              "name": "Ola",
+              "role": "agent",
+              "team": null
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_user",
+            "expect": "2xx",
+            "vars": {
+              "user": "requester_c",
+              "role": "requester",
+              "team": null
+            },
+            "save": {
+              "requester_c_id": "id"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "requester_c"
+            },
+            "signs_in": "requester_c"
+          },
+          {
+            "as": "requester_a",
+            "call": "deactivate_user",
+            "expect": 403,
+            "vars": {
+              "user_id": "{requester_c_id}"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "deactivate_user",
+            "expect": "2xx",
+            "vars": {
+              "user_id": "{requester_c_id}"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "4xx",
+            "vars": {
+              "user": "requester_c"
+            }
+          }
+        ]
+      },
+      {
+        "id": "the priority follows the impact and urgency matrix",
+        "requirement": "UR-003",
+        "steps": [
+          {
+            "as": "requester_a",
+            "call": "submit_ticket",
+            "expect": "2xx",
+            "vars": {
+              "title": "Docking station not detected",
+              "description": "Docking station not detected. It started this morning and blocks my work.",
+              "category": "hardware",
+              "impact": "high",
+              "urgency": "high"
+            },
+            "check": {
+              "fields": {
+                "priority": "P1"
+              }
+            },
+            "save": {
+              "t_hw": "id"
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "submit_ticket",
+            "expect": "2xx",
+            "vars": {
+              "title": "Spreadsheet app crashes on save",
+              "description": "Spreadsheet app crashes on save. It started this morning and blocks my work.",
+              "category": "software",
+              "impact": "medium",
+              "urgency": "high"
+            },
+            "check": {
+              "fields": {
+                "priority": "P2"
+              }
+            },
+            "save": {
+              "t_sw": "id"
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "submit_ticket",
+            "expect": "2xx",
+            "vars": {
+              "title": "VPN client disconnects hourly",
+              "description": "VPN client disconnects hourly. It started this morning and blocks my work.",
+              "category": "software",
+              "impact": "high",
+              "urgency": "medium"
+            },
+            "check": {
+              "fields": {
+                "priority": "P2"
+              }
+            },
+            "save": {
+              "t_p2b": "id"
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "submit_ticket",
+            "expect": "2xx",
+            "vars": {
+              "title": "Keyboard keys sticking",
+              "description": "Keyboard keys sticking. It started this morning and blocks my work.",
+              "category": "hardware",
+              "impact": "medium",
+              "urgency": "medium"
+            },
+            "check": {
+              "fields": {
+                "priority": "P3"
+              }
+            },
+            "save": {
+              "t_p3a": "id"
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "submit_ticket",
+            "expect": "2xx",
+            "vars": {
+              "title": "Need access to the finance share",
+              "description": "Need access to the finance share. It started this morning and blocks my work.",
+              "category": "access",
+              "impact": "high",
+              "urgency": "low"
+            },
+            "check": {
+              "fields": {
+                "priority": "P3"
+              }
+            },
+            "save": {
+              "t_acc": "id"
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "submit_ticket",
+            "expect": "2xx",
+            "vars": {
+              "title": "Licence expired for the diagram tool",
+              "description": "Licence expired for the diagram tool. It started this morning and blocks my work.",
+              "category": "software",
+              "impact": "low",
+              "urgency": "high"
+            },
+            "check": {
+              "fields": {
+                "priority": "P3"
+              }
+            },
+            "save": {
+              "t_p3c": "id"
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "submit_ticket",
+            "expect": "2xx",
+            "vars": {
+              "title": "Request a dark theme for the intranet",
+              "description": "Request a dark theme for the intranet. It started this morning and blocks my work.",
+              "category": "software",
+              "impact": "low",
+              "urgency": "low"
+            },
+            "check": {
+              "fields": {
+                "priority": "P4"
+              }
+            },
+            "save": {
+              "t_p4": "id"
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "submit_ticket",
+            "expect": "2xx",
+            "vars": {
+              "title": "Spare mouse for the meeting room",
+              "description": "Spare mouse for the meeting room. It started this morning and blocks my work.",
+              "category": "hardware",
+              "impact": "low",
+              "urgency": "medium"
+            },
+            "check": {
+              "fields": {
+                "priority": "P4"
+              }
+            },
+            "save": {
+              "t_p4b": "id"
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "submit_ticket",
+            "expect": "2xx",
+            "vars": {
+              "title": "Add me to the design mailing group",
+              "description": "Add me to the design mailing group. It started this morning and blocks my work.",
+              "category": "access",
+              "impact": "medium",
+              "urgency": "low"
+            },
+            "check": {
+              "fields": {
+                "priority": "P4"
+              }
+            },
+            "save": {
+              "t_p4c": "id"
+            }
+          },
+          {
+            "as": "requester_b",
+            "call": "submit_ticket",
+            "expect": "2xx",
+            "vars": {
+              "title": "Monitor flickers at low brightness",
+              "description": "Monitor flickers at low brightness. It started this morning and blocks my work.",
+              "category": "hardware",
+              "impact": "medium",
+              "urgency": "medium"
+            },
+            "check": {
+              "fields": {
+                "priority": "P3"
+              }
+            },
+            "save": {
+              "t_b": "id"
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "get_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_hw}"
+            },
+            "check": {
+              "fields": {
+                "title": "Docking station not detected",
+                "category": "hardware",
+                "impact": "high",
+                "urgency": "high",
+                "priority": "P1",
+                "status": "new"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "a 120-character title is accepted; a longer title, a blank description or an unknown category, impact or urgency is refused with 400 and a message",
+        "requirement": "NFR-002",
+        "steps": [
+          {
+            "as": "requester_a",
+            "call": "submit_ticket",
+            "expect": "2xx",
+            "vars": {
+              "title": "Printer on floor 3 jams on every duplex job and shows error E-204 until it is power-cycled by hand each time, please fix",
+              "description": "Printer on floor 3 jams on every duplex job and shows error E-204 until it is power-cycled by hand each time, please fix. It started this morning and blocks my work.",
+              "category": "hardware",
+              "impact": "low",
+              "urgency": "low"
+            },
+            "check": {
+              "fields": {
+                "title": "Printer on floor 3 jams on every duplex job and shows error E-204 until it is power-cycled by hand each time, please fix"
+              }
+            },
+            "save": {
+              "t_long": "id"
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "submit_ticket",
+            "expect": 400,
+            "vars": {
+              "title": "Printer on floor 3 jams on every duplex job and shows error E-204 until it is power-cycled by hand each time, please fix!",
+              "description": "Printer on floor 3 jams on every duplex job and shows error E-204 until it is power-cycled by hand each time, please fix!. It started this morning and blocks my work.",
+              "category": "hardware",
+              "impact": "low",
+              "urgency": "low"
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "submit_ticket",
+            "expect": 400,
+            "vars": {
+              "title": "Mouse double-clicks",
+              "description": "",
+              "category": "hardware",
+              "impact": "low",
+              "urgency": "low"
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "submit_ticket",
+            "expect": 400,
+            "vars": {
+              "title": "Mouse double-clicks",
+              "description": "Mouse double-clicks. It started this morning and blocks my work.",
+              "category": "printers",
+              "impact": "low",
+              "urgency": "low"
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "submit_ticket",
+            "expect": 400,
+            "vars": {
+              "title": "Mouse double-clicks",
+              "description": "Mouse double-clicks. It started this morning and blocks my work.",
+              "category": "hardware",
+              "impact": "critical",
+              "urgency": "low"
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "submit_ticket",
+            "expect": 400,
+            "vars": {
+              "title": "Mouse double-clicks",
+              "description": "Mouse double-clicks. It started this morning and blocks my work.",
+              "category": "hardware",
+              "impact": "low",
+              "urgency": "urgent"
+            },
+            "check": {
+              "error_message": true
+            }
+          }
+        ]
+      },
+      {
+        "id": "a new ticket goes to the team that matches its category",
+        "requirement": "UR-004",
+        "steps": [
+          {
+            "as": "agent_hw",
+            "call": "get_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_hw}"
+            },
+            "check": {
+              "fields": {
+                "team": "hardware"
+              }
+            }
+          },
+          {
+            "as": "agent_sw",
+            "call": "get_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_sw}"
+            },
+            "check": {
+              "fields": {
+                "team": "software"
+              }
+            }
+          },
+          {
+            "as": "staff",
+            "call": "get_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_acc}"
+            },
+            "check": {
+              "fields": {
+                "team": "access"
+              }
+            }
+          },
+          {
+            "as": "agent_hw",
+            "call": "list_tickets",
+            "expect": "2xx",
+            "check": {
+              "contains": "{t_hw}",
+              "excludes": "{t_sw}"
+            }
+          },
+          {
+            "as": "agent_sw",
+            "call": "list_tickets",
+            "expect": "2xx",
+            "check": {
+              "contains": "{t_sw}",
+              "excludes": "{t_hw}"
+            }
+          }
+        ]
+      },
+      {
+        "id": "an \"other\" ticket stays unrouted until a team lead assigns it to a team",
+        "requirement": "UR-004",
+        "steps": [
+          {
+            "as": "requester_b",
+            "call": "submit_ticket",
+            "expect": "2xx",
+            "vars": {
+              "title": "Conference room screen shows no signal",
+              "description": "Conference room screen shows no signal. It started this morning and blocks my work.",
+              "category": "other",
+              "impact": "medium",
+              "urgency": "low"
+            },
+            "save": {
+              "t_other": "id"
+            }
+          },
+          {
+            "as": "agent_hw",
+            "call": "list_tickets",
+            "expect": "2xx",
+            "check": {
+              "excludes": "{t_other}"
+            }
+          },
+          {
+            "as": "agent_sw",
+            "call": "list_tickets",
+            "expect": "2xx",
+            "check": {
+              "excludes": "{t_other}"
+            }
+          },
+          {
+            "as": "lead_hw",
+            "call": "list_unrouted",
+            "expect": "2xx",
+            "check": {
+              "contains": "{t_other}",
+              "excludes": "{t_hw}"
+            }
+          },
+          {
+            "as": "agent_hw",
+            "call": "route_ticket",
+            "expect": "4xx",
+            "vars": {
+              "ticket_id": "{t_other}",
+              "team": "hardware"
+            }
+          },
+          {
+            "as": "lead_hw",
+            "call": "route_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_other}",
+              "team": "software"
+            }
+          },
+          {
+            "as": "agent_sw",
+            "call": "list_tickets",
+            "expect": "2xx",
+            "check": {
+              "contains": "{t_other}"
+            }
+          },
+          {
+            "as": "lead_hw",
+            "call": "list_unrouted",
+            "expect": "2xx",
+            "check": {
+              "excludes": "{t_other}"
+            }
+          }
+        ]
+      },
+      {
+        "id": "response and resolution due dates follow the priority (24-hour multiples, checked to the day)",
+        "requirement": "UR-005",
+        "steps": [
+          {
+            "as": "requester_a",
+            "call": "get_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_p4}"
+            },
+            "check": {
+              "fields": {
+                "priority": "P4",
+                "response_due": "{day1}",
+                "resolution_due": "{day10}"
+              }
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "get_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_sw}"
+            },
+            "check": {
+              "fields": {
+                "priority": "P2",
+                "resolution_due": "{day1}"
+              }
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "get_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_p3a}"
+            },
+            "check": {
+              "fields": {
+                "priority": "P3",
+                "resolution_due": "{day3}"
+              }
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "list_tickets",
+            "expect": "2xx",
+            "check": {
+              "item": "{t_hw}",
+              "has_fields": [
+                "response_due",
+                "resolution_due"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "requesters see only their own tickets; administrators see all",
+        "requirement": "UR-001",
+        "steps": [
+          {
+            "as": "requester_a",
+            "call": "list_tickets",
+            "expect": "2xx",
+            "check": {
+              "contains": "{t_hw}",
+              "excludes": "{t_b}"
+            }
+          },
+          {
+            "as": "requester_b",
+            "call": "list_tickets",
+            "expect": "2xx",
+            "check": {
+              "contains": "{t_b}",
+              "excludes": "{t_hw}"
+            }
+          },
+          {
+            "as": "requester_b",
+            "call": "search_tickets",
+            "expect": "2xx",
+            "vars": {
+              "query": "Docking"
+            },
+            "check": {
+              "excludes": "{t_hw}"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "list_tickets",
+            "expect": "2xx",
+            "check": {
+              "contains": "{t_hw}"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "list_tickets",
+            "expect": "2xx",
+            "check": {
+              "contains": "{t_sw}"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "list_tickets",
+            "expect": "2xx",
+            "check": {
+              "contains": "{t_b}"
+            }
+          }
+        ]
+      },
+      {
+        "id": "another requester's ticket is not found and reveals nothing; out-of-role and out-of-team requests get 403",
+        "requirement": "NFR-001",
+        "steps": [
+          {
+            "as": "requester_b",
+            "call": "get_ticket",
+            "expect": "4xx",
+            "vars": {
+              "ticket_id": "{t_hw}"
+            },
+            "check": {
+              "not_mentions": [
+                "Docking station not detected"
+              ]
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "set_status",
+            "expect": 403,
+            "vars": {
+              "ticket_id": "{t_p4b}",
+              "status": "in progress"
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "assign_ticket",
+            "expect": 403,
+            "vars": {
+              "ticket_id": "{t_p4b}",
+              "assignee_id": "{agent_hw_id}"
+            }
+          },
+          {
+            "as": "agent_sw",
+            "call": "set_status",
+            "expect": 403,
+            "vars": {
+              "ticket_id": "{t_hw}",
+              "status": "in progress"
+            }
+          },
+          {
+            "as": "agent_hw",
+            "call": "create_user",
+            "expect": 403,
+            "vars": {
+              "email": "pat@desk.example",
+              "password": "Pat-Desk-pass-2026",
+              "name": "Pat",
+              "role": "agent",
+              "team": "hardware"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agents assign within their team; a team lead assigns any ticket to any team or agent",
+        "requirement": "UR-007",
+        "steps": [
+          {
+            "as": "agent_hw",
+            "call": "assign_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_hw}",
+              "assignee_id": "{agent_hw_id}"
+            }
+          },
+          {
+            "as": "agent_hw",
+            "call": "get_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_hw}"
+            },
+            "check": {
+              "fields": {
+                "assignee_id": "{agent_hw_id}"
+              }
+            }
+          },
+          {
+            "as": "agent_hw",
+            "call": "assign_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_hw}",
+              "assignee_id": "{agent_hw2_id}"
+            }
+          },
+          {
+            "as": "agent_hw",
+            "call": "assign_ticket",
+            "expect": "4xx",
+            "vars": {
+              "ticket_id": "{t_p4b}",
+              "assignee_id": "{agent_sw_id}"
+            }
+          },
+          {
+            "as": "agent_hw",
+            "call": "assign_ticket",
+            "expect": "4xx",
+            "vars": {
+              "ticket_id": "{t_sw}",
+              "assignee_id": "{agent_hw_id}"
+            }
+          },
+          {
+            "as": "lead_hw",
+            "call": "assign_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_sw}",
+              "assignee_id": "{agent_sw_id}"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "get_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_sw}"
+            },
+            "check": {
+              "fields": {
+                "assignee_id": "{agent_sw_id}"
+              }
+            }
+          },
+          {
+            "as": "lead_hw",
+            "call": "route_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_p3c}",
+              "team": "access"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "get_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_p3c}"
+            },
+            "check": {
+              "fields": {
+                "team": "access"
+              }
+            }
+          },
+          {
+            "as": "agent_hw2",
+            "call": "get_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_hw}"
+            },
+            "check": {
+              "fields": {
+                "assignee_id": "{agent_hw2_id}"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "the status workflow: resolving needs a note; the requester reopens a resolved ticket back to In progress",
+        "requirement": "UR-006",
+        "steps": [
+          {
+            "as": "agent_hw2",
+            "call": "set_status",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_hw}",
+              "status": "in progress"
+            }
+          },
+          {
+            "as": "agent_hw2",
+            "call": "set_status",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_hw}",
+              "status": "waiting on requester"
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "get_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_hw}"
+            },
+            "check": {
+              "fields": {
+                "status": "waiting on requester"
+              }
+            }
+          },
+          {
+            "as": "agent_hw2",
+            "call": "set_status",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_hw}",
+              "status": "in progress"
+            }
+          },
+          {
+            "as": "agent_hw2",
+            "call": "resolve_ticket",
+            "expect": "4xx",
+            "vars": {
+              "ticket_id": "{t_hw}",
+              "resolution_note": ""
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "get_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_hw}"
+            },
+            "check": {
+              "fields": {
+                "status": "in progress"
+              }
+            }
+          },
+          {
+            "as": "agent_hw2",
+            "call": "resolve_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_hw}",
+              "resolution_note": "Replaced the docking station power supply."
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "get_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_hw}"
+            },
+            "check": {
+              "fields": {
+                "status": "resolved"
+              },
+              "mentions": [
+                "Replaced the docking station power supply."
+              ]
+            }
+          },
+          {
+            "as": "requester_b",
+            "call": "reopen_ticket",
+            "expect": "4xx",
+            "vars": {
+              "ticket_id": "{t_hw}"
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "reopen_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_hw}"
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "get_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_hw}"
+            },
+            "check": {
+              "fields": {
+                "status": "in progress"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "the ticket's history records assignment and status changes",
+        "requirement": "NFR-004",
+        "steps": [
+          {
+            "as": "agent_hw2",
+            "call": "get_history",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_hw}"
+            },
+            "check": {
+              "mentions": [
+                "{agent_hw2_id}"
+              ]
+            }
+          },
+          {
+            "as": "staff",
+            "call": "get_history",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_sw}"
+            },
+            "check": {
+              "mentions": [
+                "{agent_sw_id}"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "the requester sees public comments but never internal notes",
+        "requirement": "UR-008",
+        "steps": [
+          {
+            "as": "requester_a",
+            "call": "submit_ticket",
+            "expect": "2xx",
+            "vars": {
+              "title": "Laptop fan is very loud",
+              "description": "Laptop fan is very loud. It started this morning and blocks my work.",
+              "category": "hardware",
+              "impact": "low",
+              "urgency": "low"
+            },
+            "save": {
+              "t_fr": "id"
+            }
+          },
+          {
+            "as": "agent_hw",
+            "call": "add_internal_note",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_fr}",
+              "body": "Vendor RMA 4471 is pending for this dock model."
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "get_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_fr}"
+            },
+            "check": {
+              "fields": {
+                "first_response_at": null
+              },
+              "not_mentions": [
+                "Vendor RMA 4471 is pending for this dock model."
+              ]
+            }
+          },
+          {
+            "as": "agent_hw",
+            "call": "add_comment",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_fr}",
+              "body": "Please unplug the dock for ten seconds and tell us if both monitors come back."
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "list_comments",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_fr}"
+            },
+            "check": {
+              "mentions": [
+                "Please unplug the dock for ten seconds and tell us if both monitors come back."
+              ],
+              "not_mentions": [
+                "Vendor RMA 4471 is pending for this dock model."
+              ]
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "get_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_fr}"
+            },
+            "check": {
+              "not_mentions": [
+                "Vendor RMA 4471 is pending for this dock model."
+              ]
+            }
+          },
+          {
+            "as": "agent_hw",
+            "call": "list_comments",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_fr}"
+            },
+            "check": {
+              "mentions": [
+                "Please unplug the dock for ten seconds and tell us if both monitors come back.",
+                "Vendor RMA 4471 is pending for this dock model."
+              ]
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "add_internal_note",
+            "expect": 403,
+            "vars": {
+              "ticket_id": "{t_fr}",
+              "body": "Trying to hide this from the agent."
+            }
+          }
+        ]
+      },
+      {
+        "id": "the agent's first public comment, not an internal note, records the first response",
+        "requirement": "UR-008",
+        "steps": [
+          {
+            "as": "agent_hw",
+            "call": "get_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_fr}"
+            },
+            "check": {
+              "fields": {
+                "first_response_at": "{day0}"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "team leads see a soon-due P1 ticket on their breached and soon-due list",
+        "requirement": "UR-009",
+        "steps": [
+          {
+            "as": "requester_b",
+            "call": "submit_ticket",
+            "expect": "2xx",
+            "vars": {
+              "title": "Whole floor printer is on fire alarm mode",
+              "description": "Whole floor printer is on fire alarm mode. It started this morning and blocks my work.",
+              "category": "hardware",
+              "impact": "high",
+              "urgency": "high"
+            },
+            "check": {
+              "fields": {
+                "priority": "P1"
+              }
+            },
+            "save": {
+              "t_urgent": "id"
+            }
+          },
+          {
+            "as": "lead_hw",
+            "call": "list_breached_or_due_soon",
+            "expect": "2xx",
+            "check": {
+              "contains": "{t_urgent}",
+              "excludes": "{t_p4b}"
+            }
+          },
+          {
+            "as": "requester_b",
+            "call": "list_breached_or_due_soon",
+            "expect": "4xx"
+          }
+        ]
+      },
+      {
+        "id": "agents write knowledge base articles; requesters search published ones by title or body and never see unpublished ones",
+        "requirement": "UR-010",
+        "steps": [
+          {
+            "as": "agent_hw",
+            "call": "create_article",
+            "expect": "2xx",
+            "vars": {
+              "title": "Reconnect a docking station",
+              "body": "Remove the power cable for ten seconds, then reconnect the laptop.",
+              "category": "hardware"
+            },
+            "save": {
+              "a1": "id"
+            }
+          },
+          {
+            "as": "agent_hw",
+            "call": "create_article",
+            "expect": "2xx",
+            "vars": {
+              "title": "Dock firmware rollback",
+              "body": "Roll the firmware back with the vendor tool.",
+              "category": "hardware"
+            },
+            "save": {
+              "a2": "id"
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "create_article",
+            "expect": 403,
+            "vars": {
+              "title": "My tips",
+              "body": "Turn it off and on.",
+              "category": "hardware"
+            }
+          },
+          {
+            "as": "agent_hw",
+            "call": "publish_article",
+            "expect": "2xx",
+            "vars": {
+              "article_id": "{a1}"
+            }
+          },
+          {
+            "as": "agent_hw",
+            "call": "publish_article",
+            "expect": "2xx",
+            "vars": {
+              "article_id": "{a2}"
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "search_articles",
+            "expect": "2xx",
+            "vars": {
+              "query": "docking"
+            },
+            "check": {
+              "contains": "{a1}",
+              "excludes": "{a2}"
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "search_articles",
+            "expect": "2xx",
+            "vars": {
+              "query": "cable"
+            },
+            "check": {
+              "contains": "{a1}",
+              "excludes": "{a2}"
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "search_articles",
+            "expect": "2xx",
+            "vars": {
+              "query": "firmware"
+            },
+            "check": {
+              "contains": "{a2}",
+              "excludes": "{a1}"
+            }
+          },
+          {
+            "as": "agent_hw",
+            "call": "unpublish_article",
+            "expect": "2xx",
+            "vars": {
+              "article_id": "{a2}"
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "search_articles",
+            "expect": "2xx",
+            "vars": {
+              "query": "firmware"
+            },
+            "check": {
+              "excludes": "{a2}"
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "get_article",
+            "expect": "4xx",
+            "vars": {
+              "article_id": "{a2}"
+            }
+          },
+          {
+            "as": "agent_hw",
+            "call": "get_article",
+            "expect": "2xx",
+            "vars": {
+              "article_id": "{a2}"
+            },
+            "check": {
+              "fields": {
+                "title": "Dock firmware rollback"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "the requester rates a resolved ticket once, from 1 to 5 stars",
+        "requirement": "UR-011",
+        "steps": [
+          {
+            "as": "agent_sw",
+            "call": "set_status",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_sw}",
+              "status": "in progress"
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "rate_ticket",
+            "expect": "4xx",
+            "vars": {
+              "ticket_id": "{t_sw}",
+              "stars": 5,
+              "comment": ""
+            }
+          },
+          {
+            "as": "agent_sw",
+            "call": "resolve_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_sw}",
+              "resolution_note": "Reinstalled the spreadsheet app."
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "rate_ticket",
+            "expect": "4xx",
+            "vars": {
+              "ticket_id": "{t_sw}",
+              "stars": 0,
+              "comment": ""
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "rate_ticket",
+            "expect": "4xx",
+            "vars": {
+              "ticket_id": "{t_sw}",
+              "stars": 6,
+              "comment": ""
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "requester_b",
+            "call": "rate_ticket",
+            "expect": "4xx",
+            "vars": {
+              "ticket_id": "{t_sw}",
+              "stars": 4,
+              "comment": ""
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "rate_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_sw}",
+              "stars": 5,
+              "comment": "Fixed within the hour, thanks"
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "rate_ticket",
+            "expect": "4xx",
+            "vars": {
+              "ticket_id": "{t_sw}",
+              "stars": 4,
+              "comment": "Changed my mind"
+            }
+          },
+          {
+            "as": "agent_sw",
+            "call": "assign_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_p4}",
+              "assignee_id": "{agent_sw_id}"
+            }
+          },
+          {
+            "as": "agent_sw",
+            "call": "set_status",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_p4}",
+              "status": "in progress"
+            }
+          },
+          {
+            "as": "agent_sw",
+            "call": "resolve_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_p4}",
+              "resolution_note": "Dark theme is now available in settings."
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "rate_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_p4}",
+              "stars": 1,
+              "comment": ""
+            }
+          }
+        ]
+      },
+      {
+        "id": "the report and its CSV export are for team leads and administrators only",
+        "requirement": "UR-012",
+        "steps": [
+          {
+            "as": "staff",
+            "call": "get_report",
+            "expect": "2xx",
+            "vars": {
+              "from": "{past1}",
+              "to": "{day1}"
+            }
+          },
+          {
+            "as": "lead_hw",
+            "call": "get_report",
+            "expect": "2xx",
+            "vars": {
+              "from": "{past1}",
+              "to": "{day1}"
+            }
+          },
+          {
+            "as": "agent_hw",
+            "call": "get_report",
+            "expect": 403,
+            "vars": {
+              "from": "{past1}",
+              "to": "{day1}"
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "get_report",
+            "expect": 403,
+            "vars": {
+              "from": "{past1}",
+              "to": "{day1}"
+            }
+          },
+          {
+            "as": "lead_hw",
+            "call": "export_report_csv",
+            "expect": "2xx",
+            "vars": {
+              "from": "{past1}",
+              "to": "{day1}"
+            },
+            "check": {
+              "mentions": [
+                "oftware",
+                "ardware"
+              ]
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "export_report_csv",
+            "expect": 403,
+            "vars": {
+              "from": "{past1}",
+              "to": "{day1}"
+            }
+          }
+        ]
+      },
+      {
+        "id": "a team's ticket list and a ticket search each answer within 2 seconds",
+        "requirement": "NFR-003",
+        "steps": [
+          {
+            "as": "agent_hw",
+            "call": "list_tickets",
+            "expect": "2xx",
+            "check": {
+              "contains": "{t_hw}",
+              "max_ms": 2000
+            }
+          },
+          {
+            "as": "agent_hw",
+            "call": "search_tickets",
+            "expect": "2xx",
+            "vars": {
+              "query": "Docking"
+            },
+            "check": {
+              "contains": "{t_hw}",
+              "excludes": "{t_p4b}",
+              "max_ms": 2000
+            }
+          }
+        ]
+      },
+      {
+        "id": "tickets, comments, ratings and history survive a restart",
+        "requirement": "NFR-004",
+        "steps": [
+          {
+            "restart": true
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "requester_a"
+            },
+            "signs_in": "requester_a"
+          },
+          {
+            "as": "requester_a",
+            "call": "get_ticket",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_hw}"
+            },
+            "check": {
+              "fields": {
+                "priority": "P1",
+                "status": "in progress",
+                "team": "hardware"
+              }
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "list_comments",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_fr}"
+            },
+            "check": {
+              "mentions": [
+                "Please unplug the dock for ten seconds and tell us if both monitors come back."
+              ],
+              "not_mentions": [
+                "Vendor RMA 4471 is pending for this dock model."
+              ]
+            }
+          },
+          {
+            "as": "requester_a",
+            "call": "rate_ticket",
+            "expect": "4xx",
+            "vars": {
+              "ticket_id": "{t_sw}",
+              "stars": 3,
+              "comment": ""
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "staff"
+            },
+            "signs_in": "staff"
+          },
+          {
+            "as": "staff",
+            "call": "get_history",
+            "expect": "2xx",
+            "vars": {
+              "ticket_id": "{t_hw}"
+            },
+            "check": {
+              "mentions": [
+                "{agent_hw2_id}"
+              ]
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "4xx",
+            "vars": {
+              "user": "requester_c"
+            }
+          }
+        ]
+      }
+    ],
+    "controls": [
+      "blank_values",
+      "accept_invalid"
+    ]
+  }
+}

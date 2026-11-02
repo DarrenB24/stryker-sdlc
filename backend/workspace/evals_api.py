@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from . import db
 
 sys.path.insert(0, str(db.ROOT))
-from evals import loaders, run as evals_run  # noqa: E402
+from evals import adapter_gen, loaders, run as evals_run  # noqa: E402
 
 EVALS = db.ROOT / 'evals'
 router = APIRouter(prefix='/api/evals')
@@ -62,7 +62,8 @@ def last(source: Literal['project', 'fixture'], name: str):
 @router.post('/run')
 def run(value: EvalRunInput):
     rubric = _pick('golden', value.rubric)
-    adapter = _pick('adapters', value.adapter) if value.adapter else None
+    auto = value.adapter == 'auto'
+    adapter = _pick('adapters', value.adapter) if value.adapter and not auto else None
     if value.source == 'project':
         from . import code_factory
         with db.connect() as c:
@@ -77,8 +78,15 @@ def run(value: EvalRunInput):
         urs = loaders.load_urs(next(p for p in (folder / 'urs.json', folder / 'urs.md') if p.exists()))
         spec = json.loads(loaders.spec_file(folder).read_text())
         repo, name, label = folder / 'repo', value.fixture, f'fixture {value.fixture}'
-    report = evals_run.evaluate(urs, spec, repo if repo.exists() else None, rubric, adapter, execute=not value.static_only,
-                                inputs={'spec': label, 'repo': str(repo) if repo.exists() else 'none'})
+    score = lambda a: evals_run.evaluate(urs, spec, repo if repo.exists() else None, rubric, a, execute=not value.static_only,
+                                         inputs={'spec': label, 'repo': str(repo) if repo.exists() else 'none'})
+    if auto and repo.exists() and not value.static_only:
+        # The evaluator writes this build's adapter (evals/adapter_gen.py), kept per project and reused while the
+        # build's commit is unchanged.
+        adapter, report = adapter_gen.auto(repo, rubric, score, cache=db.data_dir() / 'evals' / 'adapters' / f'{_key(value.source, name)}.json')
+        report['adapter'] = adapter
+    else:
+        report = score(adapter)
     report['settings'] = {'rubric': value.rubric, 'adapter': value.adapter, 'static_only': value.static_only}
     out = db.data_dir() / 'evals'
     out.mkdir(exist_ok=True)

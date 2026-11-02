@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="560" viewBox="0 0 960 560" font-family="-apple-system, Helvetica Neue, Arial, sans-serif">
+<rect width="960" height="560" fill="#fcfcfb"/>
+<text x="80" y="34" font-size="20" font-weight="600" fill="#0b0b0b">Tokens per URS requirement</text>
+<text x="80" y="58" font-size="14" fill="#52514e">Nov 1 2026 batch, factory parallel 4, sonnet. Ordered by URS size. Source: evals/RUNLOG.md.</text>
+<rect x="80" y="74" width="14" height="14" rx="3" fill="#0ca30c"/>
+<text x="100" y="86" font-size="13" fill="#0b0b0b">Within the limit (500k)</text>
+<rect x="293.6" y="74" width="14" height="14" rx="3" fill="#d03b3b"/>
+<text x="313.6" y="86" font-size="13" fill="#0b0b0b">Over the limit</text>
+<line x1="80" x2="810" y1="430.0" y2="430.0" stroke="#e4e3df" stroke-width="1"/>
+<text x="70" y="434.0" font-size="12" fill="#52514e" text-anchor="end">0k</text>
+<line x1="80" x2="810" y1="350.5" y2="350.5" stroke="#e4e3df" stroke-width="1"/>
+<text x="70" y="354.5" font-size="12" fill="#52514e" text-anchor="end">250k</text>
+<line x1="80" x2="810" y1="271.0" y2="271.0" stroke="#e4e3df" stroke-width="1"/>
+<text x="70" y="275.0" font-size="12" fill="#52514e" text-anchor="end">500k</text>
+<line x1="80" x2="810" y1="191.5" y2="191.5" stroke="#e4e3df" stroke-width="1"/>
+<text x="70" y="195.5" font-size="12" fill="#52514e" text-anchor="end">750k</text>
+<line x1="80" x2="810" y1="112.0" y2="112.0" stroke="#e4e3df" stroke-width="1"/>
+<text x="70" y="116.0" font-size="12" fill="#52514e" text-anchor="end">1000k</text>
+<text x="20" y="271" font-size="13" fill="#52514e" text-anchor="middle" transform="rotate(-90 20 271)">Tokens per requirement (in + out)</text>
+<line x1="80" x2="810" y1="271.0" y2="271.0" stroke="#0b0b0b" stroke-width="1.5" stroke-dasharray="7 5"/>
+<text x="820" y="275.0" font-size="12.5" fill="#0b0b0b">Limit 500k</text>
+<path d="M102.9,430.0 V266.7 Q102.9,262.7 106.9,262.7 H157.3 Q161.3,262.7 161.3,266.7 V430.0 Z" fill="#d03b3b"/>
+<text x="132.1" y="284.7" font-size="14" font-weight="600" fill="#ffffff" text-anchor="middle">526k</text>
+<text x="132.1" y="452.0" font-size="14" fill="#0b0b0b" text-anchor="middle">Taskboard</text>
+<text x="132.1" y="470.0" font-size="12" fill="#52514e" text-anchor="middle">5 reqs</text>
+<path d="M207.2,430.0 V156.6 Q207.2,152.6 211.2,152.6 H261.6 Q265.6,152.6 265.6,156.6 V430.0 Z" fill="#d03b3b"/>
+<text x="236.4" y="174.6" font-size="14" font-weight="600" fill="#ffffff" text-anchor="middle">872k</text>
+<text x="236.4" y="452.0" font-size="14" fill="#0b0b0b" text-anchor="middle">Recipe Box</text>
+<text x="236.4" y="470.0" font-size="12" fill="#52514e" text-anchor="middle">5 reqs</text>
+<text x="236.4" y="492.0" font-size="11.5" fill="#52514e" text-anchor="middle">Lid closed</text>
+<text x="236.4" y="508.0" font-size="11.5" fill="#52514e" text-anchor="middle">mid-build</text>
+<path d="M311.5,430.0 V339.4 Q311.5,335.4 315.5,335.4 H365.9 Q369.9,335.4 369.9,339.4 V430.0 Z" fill="#0ca30c"/>
+<text x="340.7" y="357.4" font-size="14" font-weight="600" fill="#ffffff" text-anchor="middle">298k</text>
+<text x="340.7" y="452.0" font-size="14" fill="#0b0b0b" text-anchor="middle">Gather</text>
+<text x="340.7" y="470.0" font-size="12" fill="#52514e" text-anchor="middle">6 reqs</text>
+<path d="M415.8,430.0 V271.8 Q415.8,267.8 419.8,267.8 H470.2 Q474.2,267.8 474.2,271.8 V430.0 Z" fill="#d03b3b"/>
+<text x="445.0" y="289.8" font-size="14" font-weight="600" fill="#ffffff" text-anchor="middle">510k</text>
+<text x="445.0" y="452.0" font-size="14" fill="#0b0b0b" text-anchor="middle">Ledger</text>
+<text x="445.0" y="470.0" font-size="12" fill="#52514e" text-anchor="middle">6 reqs</text>
+<path d="M520.1,430.0 V329.1 Q520.1,325.1 524.1,325.1 H574.5 Q578.5,325.1 578.5,329.1 V430.0 Z" fill="#0ca30c"/>
+<text x="549.3" y="347.1" font-size="14" font-weight="600" fill="#ffffff" text-anchor="middle">330k</text>
+<text x="549.3" y="452.0" font-size="14" fill="#0b0b0b" text-anchor="middle">Roomly</text>
+<text x="549.3" y="470.0" font-size="12" fill="#52514e" text-anchor="middle">6 reqs</text>
+<path d="M624.4,430.0 V150.0 Q624.4,146.0 628.4,146.0 H678.8 Q682.8,146.0 682.8,150.0 V430.0 Z" fill="#d03b3b"/>
+<text x="653.6" y="168.0" font-size="14" font-weight="600" fill="#ffffff" text-anchor="middle">893k</text>
+<text x="653.6" y="452.0" font-size="14" fill="#0b0b0b" text-anchor="middle">Scoops</text>
+<text x="653.6" y="470.0" font-size="12" fill="#52514e" text-anchor="middle">11 reqs</text>
+<text x="653.6" y="492.0" font-size="11.5" fill="#52514e" text-anchor="middle">2 hand answers,</text>
+<text x="653.6" y="508.0" font-size="11.5" fill="#52514e" text-anchor="middle">1 task escalated</text>
+<path d="M728.7,430.0 V331.6 Q728.7,327.6 732.7,327.6 H783.1 Q787.1,327.6 787.1,331.6 V430.0 Z" fill="#0ca30c"/>
+<text x="757.9" y="349.6" font-size="14" font-weight="600" fill="#ffffff" text-anchor="middle">322k</text>
+<text x="757.9" y="452.0" font-size="14" fill="#0b0b0b" text-anchor="middle">LabLoan</text>
+<text x="757.9" y="470.0" font-size="12" fill="#52514e" text-anchor="middle">24 reqs</text>
+</svg>

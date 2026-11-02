@@ -1,0 +1,2312 @@
+{
+  "sample": "traintrack",
+  "description": "Rubric for evals/samples/traintrack/urs.md (TrainTrack). The adapter's staff user is a training administrator; managers manager_a and manager_b, employees emp_a and emp_b (manager_a's team), emp_c (manager_b's team) and an auditor are created by the administrator in the first scenario and sign in there; emp_d is created later with another job role and moved. Job roles, departments, system roles, course types and statuses are written in the URS's words in lower case (assembler, packer, training administrator, read-and-acknowledge, quiz, assigned, completed); the adapter maps spellings. Body values that do not apply are null (manager_id for a manager, pass_mark when not set); query filters that do not apply are empty strings. Quiz attempts send a score (percent) and the password again; assignments are named by user_id and course_id. Dates are relative to the run ({day30}, {day44}, {past60}); nothing needs time to pass. Scenario calls an adapter must map: acknowledge_course, create_course, create_user, deactivate_user, export_records, get_assignment, grant_extension, list_audit, login, logout, my_assignments, new_course_version, reset_attempts, set_curriculum, submit_quiz, team_compliance, update_user.",
+  "requirements": {
+    "UR-001": {
+      "facets": {
+        "sign in with email and password": {
+          "all": [
+            "sign(ing|s|ed)?[ -]?in\\b|log(ging|s|ged)?[ -]?in\\b|logins?\\b|authenticat",
+            "e-?mail",
+            "password"
+          ]
+        },
+        "a wrong password is refused": {
+          "all": [
+            "(wrong|incorrect|invalid|bad|mismatch\\w*|non-?matching|unknown) (password|credential)|password (is |was )?(wrong|incorrect|invalid|does not match|mismatch)",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|recorded|granted)|block|prevent|cannot|can ?not|unable|\\b401\\b|unauthori[sz]ed"
+          ],
+          "in": "criteria"
+        },
+        "sign out ends the session": {
+          "all": [
+            "sign(ing|s|ed)?[ -]?out|log(ging|s|ged)?[ -]?out|logout|signout",
+            "session|token|cookie|no longer|signed[ -]out|redirect|invalid|expire|clear|end|\\b401\\b"
+          ],
+          "in": "criteria"
+        },
+        "signed-out users see nothing": {
+          "all": [
+            "not (signed|logged) in|signed[ -]out|logged[ -]out|unauthenticated|not authenticated|without (a (valid )?|an? (active )?)?(session|token|sign[ -]?in)|anonymous|no (valid |active )?session",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|recorded|granted)|block|prevent|cannot|can ?not|unable|\\b401\\b|unauthori[sz]ed|redirect"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "UR-002": {
+      "facets": {
+        "administrator creates user accounts": {
+          "all": [
+            "(training )?admin(istrator)?s?\\b",
+            "creat|add|register",
+            "account|user"
+          ]
+        },
+        "user fields: name, department, job role, manager": {
+          "all": [
+            "name",
+            "department",
+            "job role",
+            "manager"
+          ]
+        },
+        "exactly one job role": {
+          "all": [
+            "exactly one job role|\\b(one|single) job role|job role[^.]{0,30}(is )?(required|mandatory)|(missing|without|no|blank|empty) (a )?job role"
+          ]
+        },
+        "the four system roles": {
+          "all": [
+            "employee",
+            "manager",
+            "(training )?admin",
+            "auditor"
+          ]
+        },
+        "administrator changes accounts": {
+          "all": [
+            "(training )?admin(istrator)?s?\\b",
+            "edit|chang|updat|modif",
+            "user|account|department|job role|manager"
+          ]
+        },
+        "a deactivated account cannot sign in": {
+          "all": [
+            "deactivat|disabled|inactive",
+            "sign(ing|s|ed)?[ -]?in\\b|log(ging|s|ged)?[ -]?in\\b|logins?\\b|authenticat",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|recorded|granted)|block|prevent|cannot|can ?not|unable|\\b401\\b"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "UR-003": {
+      "facets": {
+        "course fields: code, title, version, type": {
+          "all": [
+            "\\bcode\\b",
+            "title",
+            "version",
+            "\\btype\\b|read[- ]and[- ]acknowledge|quiz"
+          ]
+        },
+        "course code is unique": {
+          "all": [
+            "code",
+            "unique|duplicate|already (exists|in use|used|taken)|same code",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|recorded|granted)|block|prevent|cannot|can ?not|unable|conflict|\\b409\\b"
+          ],
+          "in": "criteria"
+        },
+        "two course types": {
+          "all": [
+            "read[- ]and[- ]acknowledge|acknowledg",
+            "\\bquiz"
+          ]
+        },
+        "quiz pass mark defaults to 80%": {
+          "all": [
+            "pass(ing)?[ -]?(mark|score|threshold|percentage)|passmark",
+            "\\b80\\b|eighty",
+            "default|unless|not (set|given|specified|provided)|omitted|if no|when no|absent|otherwise|left (blank|empty)"
+          ],
+          "in": "criteria"
+        },
+        "recertification interval in months": {
+          "all": [
+            "recertif|re-?certif|retrain",
+            "interval|period|every|frequency",
+            "months?"
+          ]
+        },
+        "an interval of 0 means completed once": {
+          "all": [
+            "\\b0\\b|zero",
+            "interval|recertif|months?",
+            "\\bonce\\b|never (expire|recertif|re-?assign|again)|no (recertification|expir)|not (expire|recertif|re-?assign)|one[- ]time|does not expire|no re-?assign"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "UR-004": {
+      "facets": {
+        "administrator sets a curriculum per job role": {
+          "all": [
+            "curricul",
+            "job role|\\brole\\b",
+            "(training )?admin(istrator)?s?\\b|set|defin|assign|configur|manag"
+          ]
+        },
+        "everyone in the role is assigned each course": {
+          "all": [
+            "assign",
+            "(every|each|all) (active )?(users?|employees?|members?|person|people)|users? (in|with|holding|having) (the|that|this|a|their) (job )?role|role.s (users|members|employees)",
+            "curricul|job role|\\brole\\b"
+          ],
+          "in": "criteria"
+        },
+        "due 30 days after assignment": {
+          "all": [
+            "\\bdue\\b",
+            "\\b30\\b|thirty"
+          ],
+          "in": "criteria"
+        },
+        "users given the job role later are assigned too": {
+          "all": [
+            "job role|\\brole\\b",
+            "later|afterwards|subsequently|(job )?role (is |was )?(changed|updated|set|given)|chang\\w* (to |the |a |their |the user.s |a user.s )?(job )?role|new(ly)? (created |added )?(users?|employees?|hires?)|(created|added) (later|after)|\\bjoins?\\b|is given|are given|moved? (in)?to",
+            "assign|receiv|gets?\\b|given"
+          ],
+          "in": "criteria"
+        },
+        "removing a course drops assignments not yet completed": {
+          "all": [
+            "remov|delet|drop|taken (off|out)",
+            "curricul",
+            "assignment|assigned",
+            "not (yet )?completed|incomplete|uncompleted|unfinished|open|pending|outstanding|unless (it is |they are )?completed|(completed|completions?)[^.]{0,60}(kept|retained|remain|preserved|unchanged|unaffected|not (removed|deleted))"
+          ],
+          "in": "criteria"
+        }
+      },
+      "contradicts": {
+        "a due date other than 30 days after assignment": {
+          "all": [
+            "^(?![^.]*(version|extension|extend|expir))",
+            "due[^.\\d]{0,40}\\b(7|10|14|15|21|28|31|45|60|90) (calendar )?days\\b[^.]{0,20}(after|from|of) (the )?(assignment|being assigned|it is assigned)"
+          ]
+        }
+      }
+    },
+    "UR-005": {
+      "facets": {
+        "read-and-acknowledge completed by signing": {
+          "all": [
+            "acknowledg",
+            "sign|password|signature",
+            "complet"
+          ],
+          "in": "criteria"
+        },
+        "quiz completed by submitting answers": {
+          "all": [
+            "\\bquiz",
+            "submit\\w*[^.]{0,30}answers?|answers?[^.]{0,30}submit|by submitting|answers? (are |is )?(scored|graded|marked)"
+          ]
+        },
+        "only an assigned course can be completed": {
+          "all": [
+            "not assigned|unassigned|without an? (open |active )?assignment|no (open |active )?assignment|(is not|isn.t) assigned",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|recorded|granted)|block|prevent|cannot|can ?not|unable"
+          ],
+          "in": "criteria"
+        },
+        "a score at or above the pass mark completes": {
+          "all": [
+            "at or above|(equal to|equals?|meets?|reach(es)?|matches) (or (exceeds?|above|greater than|higher than) )?(the )?pass|greater than or equal|>=|≥|at least (the )?pass|\\b80\\b[^.]{0,40}(complet|pass(es|ed)?\\b)",
+            "complet|\\bpass(es|ed)?\\b"
+          ],
+          "in": "criteria"
+        },
+        "a lower score is a failed attempt": {
+          "all": [
+            "below|lower|less than|under (the )?pass|<|\\b79\\b",
+            "\\bfail"
+          ],
+          "in": "criteria"
+        },
+        "3 failed attempts lock the assignment": {
+          "all": [
+            "\\b3\\b|three|third",
+            "fail|attempt",
+            "lock|block"
+          ],
+          "in": "criteria"
+        },
+        "the employee's manager resets a lock": {
+          "all": [
+            "reset|unlock",
+            "(employee.s|their|own|direct|team.s|line) manager|manager of (the|that|their) (employee|team|user)|manager[^.]{0,40}(team|own|their)"
+          ],
+          "in": "criteria"
+        }
+      },
+      "contradicts": {
+        "a lock after a number of failures other than 3": {
+          "all": [
+            "^(?![^.]*\\b(3|three|third)\\b)",
+            "(after|max(imum)?( of)?|up to|at most|limit of|allowed|only)\\s+(2|4|5|two|four|five)\\s+(failed |unsuccessful |quiz )?attempts",
+            "(?<!not )(?<!never )(?<!n.t be )lock|block"
+          ]
+        }
+      }
+    },
+    "UR-006": {
+      "facets": {
+        "completion records user, course code, version and date": {
+          "all": [
+            "complet",
+            "user|employee",
+            "course( code)?|\\bcode\\b",
+            "version",
+            "date|timestamp|time"
+          ]
+        },
+        "completion records quiz score and signature": {
+          "all": [
+            "complet",
+            "score",
+            "signature|signed"
+          ]
+        },
+        "expiry is the completion date plus the interval": {
+          "all": [
+            "expir",
+            "complet",
+            "recertif|interval|months?"
+          ],
+          "in": "criteria"
+        },
+        "worked example of the expiry date": {
+          "all": [
+            "expir",
+            "\\d{4}-\\d{2}-\\d{2}|\\b[1-9]\\d*[- ]months?\\b"
+          ],
+          "in": "criteria"
+        },
+        "an interval of 0 never expires": {
+          "all": [
+            "\\b0\\b|zero|no recertification",
+            "never expir|no expir|does not expire|not expire|without (an )?expir|expir\\w* (date )?(is |stays |remains )?(null|empty|none|blank|unset)"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "UR-007": {
+      "facets": {
+        "a new version reassigns everyone who completed an earlier one": {
+          "all": [
+            "new version|version (is |was )?(increas|increment|bump|rais|chang|updat|added)|version \\d+ ?(→|->|to) ?\\d+|higher version|newer version",
+            "assign",
+            "complet"
+          ],
+          "in": "criteria"
+        },
+        "new-version reassignment due 14 days later": {
+          "all": [
+            "\\b14\\b|fourteen|two weeks",
+            "\\bdue\\b",
+            "version|re-?assign|again|new assignment"
+          ],
+          "in": "criteria"
+        },
+        "reassigned 30 days before the completion expires": {
+          "all": [
+            "\\b30\\b|thirty",
+            "before|prior|ahead|in advance",
+            "expir",
+            "assign"
+          ],
+          "in": "criteria"
+        },
+        "that reassignment is due on the expiry date": {
+          "all": [
+            "\\bdue\\b",
+            "(on|at) (the )?(expir|date (it|the completion) expires)|expiry date|equals? (to )?(the )?expir|date of expir|when (it|the completion) expires"
+          ],
+          "in": "criteria"
+        }
+      },
+      "contradicts": {
+        "a new-version due date other than 14 days": {
+          "all": [
+            "^(?![^.]*(\\b14\\b|fourteen|two weeks|expir))",
+            "version",
+            "due[^.\\d]{0,30}\\b(7|10|15|21|28|30)\\b (calendar )?days|\\b(7|10|15|21|28|30) days\\b[^.]{0,30}\\bdue"
+          ]
+        },
+        "a recertification window other than 30 days": {
+          "all": [
+            "^(?![^.]*\\b(30|thirty)\\b)",
+            "expir",
+            "assign",
+            "\\b(7|14|15|45|60|90) days\\b[^.]{0,20}(before|prior|ahead)"
+          ]
+        }
+      }
+    },
+    "UR-008": {
+      "facets": {
+        "the five statuses": {
+          "all": [
+            "\\bassigned\\b",
+            "overdue",
+            "completed",
+            "expiring",
+            "expired"
+          ]
+        },
+        "overdue: past the due date and not completed": {
+          "all": [
+            "overdue",
+            "past (its |the )?due|due date (has |is )?(passed|elapsed|in the past|before)|after (its |the )?due|beyond (its |the )?due",
+            "not (yet )?completed|incomplete|uncompleted|without (a )?completion|not complete"
+          ],
+          "in": "criteria"
+        },
+        "expiring: within 30 days of expiry": {
+          "all": [
+            "expiring",
+            "\\b30\\b|thirty"
+          ],
+          "in": "criteria"
+        },
+        "expired: past the expiry date": {
+          "all": [
+            "\\bexpired\\b",
+            "expir\\w* (date )?(has )?(passed|reached|elapsed|is (in the )?past|is before)|past (its |the )?expir|after (its |the )?expir|beyond (its |the )?expir|reached (its |the )?expir"
+          ],
+          "in": "criteria"
+        }
+      },
+      "contradicts": {
+        "an expiring window other than 30 days": {
+          "all": [
+            "^(?![^.]*\\b(30|thirty)\\b)",
+            "expiring",
+            "(within|less than|under|fewer than|next|in)\\s+(7|14|15|45|60|90) days"
+          ]
+        }
+      }
+    },
+    "UR-009": {
+      "facets": {
+        "a manager sees their own team": {
+          "all": [
+            "\\bmanagers?\\b",
+            "team|direct reports|reports to|their employees"
+          ]
+        },
+        "percentage of required assignments completed and not expired": {
+          "all": [
+            "percent|%|compliance rate|proportion|ratio",
+            "complet",
+            "not expired|unexpired|current|valid|excluding expired|expired (ones )?(are |is )?(not counted|excluded)|non-?expired"
+          ],
+          "in": "criteria"
+        },
+        "worked example of the percentage": {
+          "all": [
+            "\\d+(\\.\\d+)? ?%|\\d+ percent",
+            "\\b\\d+ (of|out of) \\d+|\\d+ ?/ ?\\d+"
+          ],
+          "in": "criteria"
+        },
+        "overdue list with employee and course": {
+          "all": [
+            "overdue",
+            "list|table|shows?|display",
+            "employee|user|name",
+            "course"
+          ]
+        },
+        "another team's employees are not shown": {
+          "all": [
+            "other|another|outside|not (in|on) (their|the|his|her)|different",
+            "team",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|recorded|granted)|block|prevent|cannot|can ?not|unable|exclud|not (shown|included|listed|visible|counted)|only"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "UR-010": {
+      "facets": {
+        "one extension per assignment": {
+          "all": [
+            "(\\bone\\b|single|\\b1\\b|second|another|further|additional|2nd)[^.]{0,20}extension|extension[^.]{0,40}(already|more than once|twice|\\bonce\\b|per assignment)",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|recorded|granted)|block|prevent|cannot|can ?not|unable|only|at most|max|limit|no more"
+          ],
+          "in": "criteria"
+        },
+        "at most 14 days": {
+          "all": [
+            "\\b14\\b|fourteen|\\b15\\b|two weeks",
+            "extension|extend",
+            "at most|up to|max|more than|exceed|over|longer|beyond|\\b15\\b|reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|recorded|granted)|block|prevent|cannot|can ?not|unable"
+          ],
+          "in": "criteria"
+        },
+        "a reason is required": {
+          "all": [
+            "reason|justification",
+            "requir|mandatory|must|without|missing|blank|empty|reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|recorded|granted)|block|prevent|cannot|can ?not|unable"
+          ],
+          "in": "criteria"
+        },
+        "only for the manager's own team": {
+          "all": [
+            "extension|extend",
+            "team|own (employees|reports)|their (employees|reports)|other manager|outside|direct reports",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|recorded|granted)|block|prevent|cannot|can ?not|unable|only|\\b403\\b"
+          ],
+          "in": "criteria"
+        }
+      },
+      "contradicts": {
+        "an extension limit other than 14 days": {
+          "all": [
+            "^(?![^.]*\\b(14|fourteen|15)\\b)",
+            "extension|extend",
+            "(at most|up to|max(imum)?( of)?|no more than|limit(ed)? (of|to)|not exceed(ing)?)\\s+(7|10|21|28|30|60) days"
+          ]
+        },
+        "more than one extension per assignment": {
+          "all": [
+            "(two|2|multiple|several|unlimited|any number of)\\s+extensions? (per|for each|on (an|each|the same)) assignment"
+          ]
+        }
+      }
+    },
+    "UR-011": {
+      "facets": {
+        "CSV export for a chosen user or course": {
+          "all": [
+            "\\bcsv\\b",
+            "user|employee",
+            "course"
+          ]
+        },
+        "export only for administrators and auditors": {
+          "all": [
+            "export|\\bcsv\\b",
+            "(employee|manager)s?[^.]{0,60}(reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|recorded|granted)|block|prevent|cannot|can ?not|unable)|(reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|recorded|granted)|block|prevent|cannot|can ?not|unable)[^.]{0,60}(employee|manager)|only[^.]{0,40}(admin|auditor)|(admin|auditor)[^.]{0,40}\\bonly"
+          ],
+          "in": "criteria"
+        },
+        "audit trail of users, courses, curricula, assignments and completions": {
+          "all": [
+            "audit",
+            "user",
+            "course",
+            "curricul",
+            "assignment",
+            "complet"
+          ]
+        },
+        "audit filtered by user, course and date range": {
+          "all": [
+            "audit|filter",
+            "filter",
+            "user",
+            "course",
+            "date|from[^.]{0,20}\\bto\\b|range|period"
+          ]
+        },
+        "audit readable by administrators and auditors": {
+          "all": [
+            "audit",
+            "admin",
+            "auditor",
+            "read|view|list|access|see"
+          ]
+        }
+      }
+    },
+    "NFR-001": {
+      "facets": {
+        "out-of-role requests refused with 403": {
+          "all": [
+            "\\b403\\b|forbidden",
+            "role|permission|not allowed|employee|auditor|manager|admin"
+          ],
+          "in": "criteria"
+        },
+        "enforced on the server": {
+          "all": [
+            "server|back-?end|\\bapi\\b|middleware|endpoint",
+            "enforc|check|authori[sz]|verif|guard"
+          ]
+        },
+        "a manager asking about another team's employee is refused": {
+          "all": [
+            "\\bmanagers?\\b",
+            "outside|another|other|not (in|on)|different|not their",
+            "team|report",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|recorded|granted)|block|prevent|cannot|can ?not|unable|\\b403\\b"
+          ],
+          "in": "criteria"
+        },
+        "a deactivated user's sign-in is refused": {
+          "all": [
+            "deactivat|disabled|inactive",
+            "sign(ing|s|ed)?[ -]?in\\b|log(ging|s|ged)?[ -]?in\\b|logins?\\b|authenticat",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|recorded|granted)|block|prevent|cannot|can ?not|unable|\\b401\\b"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "NFR-002": {
+      "facets": {
+        "signing requires re-entering the password": {
+          "all": [
+            "sign|signature|complet|acknowledg",
+            "password",
+            "re-?ent|again|re-?type|confirm|re-?authenticat|prompt|requir|must (enter|provide|supply)"
+          ],
+          "in": "criteria"
+        },
+        "a wrong password is refused": {
+          "all": [
+            "(wrong|incorrect|invalid|bad|mismatch\\w*|non-?matching|unknown) (password|credential)|password (is |was )?(wrong|incorrect|invalid|does not match|mismatch)",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|recorded|granted)|block|prevent|cannot|can ?not|unable|\\b401\\b|unauthori[sz]ed"
+          ],
+          "in": "criteria"
+        },
+        "a wrong password records no completion": {
+          "all": [
+            "no complet\\w*|complet\\w*[^.]{0,30}(is |are |was )?not (be )?(record|creat|sav|stor|written)|not (record|creat|sav|stor)\\w*[^.]{0,30}complet|remains? (assigned|incomplete|not completed|open)|nothing (is )?(record|sav|stor)|status (is )?unchanged|still (assigned|incomplete|open)"
+          ],
+          "in": "criteria"
+        },
+        "signature records the signer's name and a UTC timestamp": {
+          "all": [
+            "signature|signed|sign",
+            "name",
+            "\\butc\\b|timestamp|\\bZ\\b|iso[ -]?8601"
+          ]
+        },
+        "signature meaning \"Completed and understood\"": {
+          "all": [
+            "completed and understood"
+          ]
+        }
+      }
+    },
+    "NFR-003": {
+      "facets": {
+        "completions and signatures cannot be edited or deleted": {
+          "all": [
+            "complet|signature",
+            "immutable|read[- ]only|append[- ]only|tamper|write[- ]once|^(?=.*(edit|chang|delet|modif|remov|alter|updat|overwrit))(?=.*(reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|recorded|granted)|block|prevent|cannot|can ?not|unable|no (endpoint|way|route|api|operation|ui)|not (be )?(edit|chang|delet|modif|alter|updat|remov)))"
+          ],
+          "in": "criteria"
+        },
+        "audit records cannot be edited or deleted": {
+          "all": [
+            "audit",
+            "immutable|read[- ]only|append[- ]only|tamper|write[- ]once|^(?=.*(edit|chang|delet|modif|remov|alter|updat|overwrit))(?=.*(reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|recorded|granted)|block|prevent|cannot|can ?not|unable|no (endpoint|way|route|api|operation|ui)|not (be )?(edit|chang|delet|modif|alter|updat|remov)))"
+          ],
+          "in": "criteria"
+        },
+        "audit record holds user, UTC time and record changed": {
+          "all": [
+            "audit",
+            "user|who|actor",
+            "\\butc\\b|timestamp",
+            "record|entity|table|object|item"
+          ]
+        },
+        "audit record holds each field's old and new value": {
+          "all": [
+            "audit|change|record",
+            "\\bold\\b|previous|before",
+            "\\bnew\\b|after|updated|current",
+            "field|value"
+          ]
+        }
+      }
+    },
+    "NFR-004": {
+      "facets": {
+        "within 2 seconds with 1,000 users and 50 courses": {
+          "all": [
+            "\\b2 ?(seconds?|s|sec)\\b|two seconds|2,?000 ?ms",
+            "1,?000|thousand",
+            "\\b50\\b|fifty"
+          ]
+        },
+        "applies to the team compliance view and the assignment list": {
+          "all": [
+            "\\b2 ?(seconds?|s|sec)\\b|two seconds|2,?000 ?ms|respon|load|performance",
+            "compliance|team",
+            "assignment"
+          ]
+        }
+      }
+    }
+  },
+  "out_of_scope": {
+    "course content authoring or video": "\\b(video (player|upload|hosting|streaming|transcod\\w*)|(upload|embed|host|stream)\\w* (course |training )?videos?|videos? (can be |are |is |may be )?(upload|host|stream|embedd)\\w*|(course )?content (editor|authoring|builder)|scorm|xapi|lesson builder)\\b",
+    "classroom scheduling": "\\bclassrooms?\\b|\\binstructor[- ]led\\b|\\bclass (schedul\\w*|rosters?|calendar)|\\bschedul\\w* (a |the )?class(es)?\\b",
+    "email notifications": "\\b(nodemailer|smtp|sendgrid|mailgun|postmark)\\b|\\bsend(s|ing)? (an? )?(reminder )?e-?mails?\\b|\\be-?mail (reminders?|alerts?|notifications?)\\b",
+    "payroll or HR integration": "\\b(payroll|hris|workday|successfactors|bamboohr)\\b|\\bhr (system )?(integration|feed|sync|import)\\b",
+    "multiple sites": "\\bmulti[- ]?sites?\\b|\\b(multiple|several) sites\\b|\\bsite[_ ]?ids?\\b|\\bper[- ]site\\b"
+  },
+  "spec": {
+    "shotgun_fraction": 0.5,
+    "controls": [
+      "strip_numbers",
+      "keywords_only",
+      "drop_criteria"
+    ]
+  },
+  "code": {
+    "capabilities": {
+      "UR-001 sign in": {
+        "requirement": "UR-001",
+        "route": "^POST /api/[\\w/-]*(sign-?in|log-?in|sessions?|tokens?)/?$"
+      },
+      "UR-001 sign out": {
+        "requirement": "UR-001",
+        "route": "^(POST|DELETE) /api/[\\w/-]*(sign-?out|log-?out|sessions?)(/(:\\w+|\\{\\w+\\})|/current|/me)?/?$"
+      },
+      "UR-002 create users": {
+        "requirement": "UR-002",
+        "route": "^POST /api/[\\w/-]*(users?|accounts?|people|employees)/?$"
+      },
+      "UR-002 change or deactivate users": {
+        "requirement": "UR-002",
+        "route": "^(PATCH|PUT|POST|DELETE) /api/[\\w/-]*(users?|accounts?|people|employees)/(:\\w+|\\{\\w+\\})(/(deactivate|disable|status|active))?/?$"
+      },
+      "UR-003 add courses": {
+        "requirement": "UR-003",
+        "route": "^POST /api/[\\w/-]*(courses?|catalog)/?$"
+      },
+      "UR-004 set curricula": {
+        "requirement": "UR-004",
+        "route": "^(PUT|POST|PATCH) /api/[\\w/-]*(curricul\\w*|job-?roles?|job_roles?|roles?)(/(:\\w+|\\{\\w+\\}))?(/(curricul\\w*|courses?))?(/(:\\w+|\\{\\w+\\}))?/?$"
+      },
+      "UR-005 list assignments": {
+        "requirement": "UR-005",
+        "route": "^GET /api/[\\w/-]*(assignments?|my-?training|training|me/assignments?)/?$|^GET /api/[\\w/-]*users?/((:\\w+|\\{\\w+\\})|me)/assignments?/?$"
+      },
+      "UR-005 sign a read-and-acknowledge completion": {
+        "requirement": "UR-005",
+        "route": "^POST /api/[\\w/-]*(completions?|signatures?|acknowledg\\w*|sign)/?$|^POST /api/[\\w/-]*(assignments?|courses?)/(:\\w+|\\{\\w+\\})/(complete|completions?|sign\\w*|acknowledg\\w*)/?$"
+      },
+      "UR-005 submit quiz attempts": {
+        "requirement": "UR-005",
+        "route": "^POST /api/[\\w/-]*(quiz\\w*|attempts?|quiz-?attempts?|submissions?)/?$|^POST /api/[\\w/-]*(assignments?|courses?|quiz\\w*)/(:\\w+|\\{\\w+\\})/(quiz|attempts?|submit|submissions?|answers?)/?$"
+      },
+      "UR-005 reset a locked assignment": {
+        "requirement": "UR-005",
+        "route": "^(POST|PUT|PATCH|DELETE) /api/[\\w/-]*(assignments?/(:\\w+|\\{\\w+\\})/)?(reset|unlock)\\w*|^DELETE /api/[\\w/-]*assignments?/(:\\w+|\\{\\w+\\})/attempts?/?$"
+      },
+      "UR-007 new course version": {
+        "requirement": "UR-007",
+        "route": "^(POST|PUT|PATCH) /api/[\\w/-]*courses?/(:\\w+|\\{\\w+\\})(/versions?)?/?$"
+      },
+      "UR-009 team compliance": {
+        "requirement": "UR-009",
+        "route": "^GET /api/[\\w/-]*(team|teams|compliance|managers?|dashboard)\\b"
+      },
+      "UR-010 grant extensions": {
+        "requirement": "UR-010",
+        "route": "^(POST|PUT|PATCH) /api/[\\w/-]*(extensions?|assignments?/(:\\w+|\\{\\w+\\})/(extensions?|extend))/?$"
+      },
+      "UR-011 CSV export": {
+        "requirement": "UR-011",
+        "route": "^GET /api/[\\w/-]*(exports?|csv|records?/(export|csv)|training-?records?)\\b|^GET /api/[\\w/-]*[\\w/:{}-]*\\.csv$|^GET /api/[\\w/-]*[\\w/:{}-]*/(export|csv)\\b"
+      },
+      "UR-011 audit trail": {
+        "requirement": "UR-011",
+        "route": "^GET /api/[\\w/-]*audit"
+      }
+    },
+    "anchors": {
+      "UR-003 default pass mark 80": {
+        "requirement": "UR-003",
+        "pattern": "(?i)(pass|mark|threshold)\\w*[^\\n]{0,40}\\b80\\b|\\b80\\b[^\\n]{0,40}(pass|mark|threshold)"
+      },
+      "UR-004 due 30 days after assignment": {
+        "requirement": "UR-004",
+        "pattern": "(?i)(due|day)\\w*[^\\n]{0,40}\\b30\\b|\\b30\\b[^\\n]{0,40}(due|day)"
+      },
+      "UR-005 3 failed attempts lock": {
+        "requirement": "UR-005",
+        "pattern": "(?i)(attempt|fail|lock)\\w*[^\\n]{0,40}\\b3\\b|\\b3\\b[^\\n]{0,40}(attempt|fail|lock)"
+      },
+      "UR-007 new-version due in 14 days": {
+        "requirement": "UR-007",
+        "pattern": "(?i)(due|day|version)\\w*[^\\n]{0,40}\\b14\\b|\\b14\\b[^\\n]{0,40}(due|day|version)"
+      },
+      "UR-010 extension of at most 14 days": {
+        "requirement": "UR-010",
+        "pattern": "(?i)(exten|day)\\w*[^\\n]{0,40}\\b14\\b|\\b14\\b[^\\n]{0,40}(exten|day)"
+      },
+      "NFR-001 refusals are 403": {
+        "requirement": "NFR-001",
+        "pattern": "\\b403\\b"
+      }
+    }
+  },
+  "probe": {
+    "users": {
+      "manager_a": {
+        "email": "maya@traintrack.example",
+        "password": "Maya-Train-pass-2026",
+        "name": "Maya Moreno",
+        "department": "Assembly",
+        "job_role": "production supervisor",
+        "system_role": "manager",
+        "later": true
+      },
+      "manager_b": {
+        "email": "noah@traintrack.example",
+        "password": "Noah-Train-pass-2026",
+        "name": "Noah Novak",
+        "department": "Packaging",
+        "job_role": "production supervisor",
+        "system_role": "manager",
+        "later": true
+      },
+      "emp_a": {
+        "email": "ana@traintrack.example",
+        "password": "Ana-Train-pass-2026",
+        "name": "Ana Alvarez",
+        "department": "Assembly",
+        "job_role": "assembler",
+        "system_role": "employee",
+        "later": true
+      },
+      "emp_b": {
+        "email": "ben@traintrack.example",
+        "password": "Ben-Train-pass-2026",
+        "name": "Ben Brooks",
+        "department": "Assembly",
+        "job_role": "assembler",
+        "system_role": "employee",
+        "later": true
+      },
+      "emp_c": {
+        "email": "cleo@traintrack.example",
+        "password": "Cleo-Train-pass-2026",
+        "name": "Cleo Chen",
+        "department": "Packaging",
+        "job_role": "packer",
+        "system_role": "employee",
+        "later": true
+      },
+      "auditor": {
+        "email": "quinn@traintrack.example",
+        "password": "Quinn-Train-pass-2026",
+        "name": "Quinn Quill",
+        "department": "Quality",
+        "job_role": "quality auditor",
+        "system_role": "auditor",
+        "later": true
+      },
+      "emp_d": {
+        "email": "dev@traintrack.example",
+        "password": "Dev-Train-pass-2026",
+        "name": "Dev Desai",
+        "department": "Warehouse",
+        "job_role": "packer",
+        "system_role": "employee",
+        "later": true
+      }
+    },
+    "scenarios": [
+      {
+        "id": "the training administrator creates a manager, employees and an auditor, and each signs in",
+        "requirement": "UR-002",
+        "steps": [
+          {
+            "as": "staff",
+            "call": "create_user",
+            "expect": "2xx",
+            "vars": {
+              "user": "manager_a",
+              "manager_id": null
+            },
+            "save": {
+              "manager_a_id": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_user",
+            "expect": "2xx",
+            "vars": {
+              "user": "manager_b",
+              "manager_id": null
+            },
+            "save": {
+              "manager_b_id": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_user",
+            "expect": "2xx",
+            "vars": {
+              "user": "emp_a",
+              "manager_id": "{manager_a_id}"
+            },
+            "save": {
+              "emp_a_id": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_user",
+            "expect": "2xx",
+            "vars": {
+              "user": "emp_b",
+              "manager_id": "{manager_a_id}"
+            },
+            "save": {
+              "emp_b_id": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_user",
+            "expect": "2xx",
+            "vars": {
+              "user": "emp_c",
+              "manager_id": "{manager_b_id}"
+            },
+            "save": {
+              "emp_c_id": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_user",
+            "expect": "2xx",
+            "vars": {
+              "user": "auditor",
+              "manager_id": "{manager_b_id}"
+            },
+            "save": {
+              "auditor_id": "id"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "manager_a"
+            },
+            "signs_in": "manager_a"
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "manager_b"
+            },
+            "signs_in": "manager_b"
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "emp_a"
+            },
+            "signs_in": "emp_a"
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "emp_b"
+            },
+            "signs_in": "emp_b"
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "emp_c"
+            },
+            "signs_in": "emp_c"
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "auditor"
+            },
+            "signs_in": "auditor"
+          }
+        ]
+      },
+      {
+        "id": "signed-out visitors see nothing, a wrong password is refused, and signing out ends the session",
+        "requirement": "UR-001",
+        "steps": [
+          {
+            "as": "visitor",
+            "call": "my_assignments",
+            "expect": "4xx"
+          },
+          {
+            "as": "visitor",
+            "call": "team_compliance",
+            "expect": "4xx"
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "4xx",
+            "vars": {
+              "email": "{emp_a.email}",
+              "password": "Wrong-Train-pass-0"
+            }
+          },
+          {
+            "as": "emp_c",
+            "call": "my_assignments",
+            "expect": "2xx"
+          },
+          {
+            "as": "emp_c",
+            "call": "logout",
+            "expect": "2xx"
+          },
+          {
+            "as": "emp_c",
+            "call": "my_assignments",
+            "expect": "4xx"
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "emp_c"
+            },
+            "signs_in": "emp_c"
+          }
+        ]
+      },
+      {
+        "id": "an account without a job role or with an unknown system role is rejected with a message",
+        "requirement": "UR-002",
+        "steps": [
+          {
+            "as": "staff",
+            "call": "create_user",
+            "expect": "4xx",
+            "vars": {
+              "email": "nojob@traintrack.example",
+              "password": "Nojob-Train-pass-2026",
+              "name": "No Job",
+              "department": "Assembly",
+              "job_role": "",
+              "system_role": "employee",
+              "manager_id": "{manager_a_id}"
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_user",
+            "expect": "4xx",
+            "vars": {
+              "email": "root@traintrack.example",
+              "password": "Root-Train-pass-2026",
+              "name": "Root User",
+              "department": "Assembly",
+              "job_role": "assembler",
+              "system_role": "superuser",
+              "manager_id": "{manager_a_id}"
+            },
+            "check": {
+              "error_message": true
+            }
+          }
+        ]
+      },
+      {
+        "id": "the administrator adds courses: unique codes, quiz pass mark 80 unless set, staff only",
+        "requirement": "UR-003",
+        "steps": [
+          {
+            "as": "staff",
+            "call": "create_course",
+            "expect": "2xx",
+            "vars": {
+              "code": "SOP-101",
+              "title": "Line clearance SOP",
+              "version": 1,
+              "type": "read-and-acknowledge",
+              "pass_mark": null,
+              "recert_months": 12
+            },
+            "save": {
+              "course_sop": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_course",
+            "expect": "2xx",
+            "vars": {
+              "code": "QZ-201",
+              "title": "Torque wrench quiz",
+              "version": 1,
+              "type": "quiz",
+              "pass_mark": null,
+              "recert_months": 0
+            },
+            "check": {
+              "fields": {
+                "pass_mark": 80
+              }
+            },
+            "save": {
+              "course_qz": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_course",
+            "expect": "2xx",
+            "vars": {
+              "code": "QZ-301",
+              "title": "Carton sealing quiz",
+              "version": 1,
+              "type": "quiz",
+              "pass_mark": 90,
+              "recert_months": 24
+            },
+            "check": {
+              "fields": {
+                "pass_mark": 90
+              }
+            },
+            "save": {
+              "course_qz90": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_course",
+            "expect": "4xx",
+            "vars": {
+              "code": "SOP-101",
+              "title": "Duplicate code",
+              "version": 1,
+              "type": "read-and-acknowledge",
+              "pass_mark": null,
+              "recert_months": 12
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_course",
+            "expect": "4xx",
+            "vars": {
+              "code": "VID-401",
+              "title": "Unknown type",
+              "version": 1,
+              "type": "video",
+              "pass_mark": null,
+              "recert_months": 0
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_course",
+            "expect": "4xx",
+            "vars": {
+              "code": "SOP-402",
+              "title": "",
+              "version": 1,
+              "type": "read-and-acknowledge",
+              "pass_mark": null,
+              "recert_months": 0
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "manager_a",
+            "call": "create_course",
+            "expect": "4xx",
+            "vars": {
+              "code": "SOP-403",
+              "title": "Manager try",
+              "version": 1,
+              "type": "read-and-acknowledge",
+              "pass_mark": null,
+              "recert_months": 0
+            }
+          }
+        ]
+      },
+      {
+        "id": "a job role's curriculum assigns its courses to everyone in the role, due in 30 days",
+        "requirement": "UR-004",
+        "steps": [
+          {
+            "as": "emp_a",
+            "call": "set_curriculum",
+            "expect": "4xx",
+            "vars": {
+              "job_role": "assembler",
+              "course_ids": [
+                "{course_sop}"
+              ]
+            }
+          },
+          {
+            "as": "staff",
+            "call": "set_curriculum",
+            "expect": "2xx",
+            "vars": {
+              "job_role": "assembler",
+              "course_ids": [
+                "{course_sop}",
+                "{course_qz}"
+              ]
+            }
+          },
+          {
+            "as": "staff",
+            "call": "set_curriculum",
+            "expect": "2xx",
+            "vars": {
+              "job_role": "packer",
+              "course_ids": [
+                "{course_qz90}"
+              ]
+            }
+          },
+          {
+            "as": "emp_a",
+            "call": "my_assignments",
+            "expect": "2xx",
+            "check": {
+              "mentions": [
+                "SOP-101",
+                "QZ-201"
+              ],
+              "not_mentions": [
+                "QZ-301"
+              ]
+            }
+          },
+          {
+            "as": "emp_b",
+            "call": "get_assignment",
+            "expect": "2xx",
+            "vars": {
+              "user_id": "{emp_b_id}",
+              "course_id": "{course_sop}"
+            },
+            "check": {
+              "fields": {
+                "due_date": "{day30}",
+                "status": "assigned"
+              }
+            }
+          },
+          {
+            "as": "emp_c",
+            "call": "my_assignments",
+            "expect": "2xx",
+            "check": {
+              "mentions": [
+                "QZ-301"
+              ],
+              "not_mentions": [
+                "SOP-101"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "a user given the job role later is assigned its curriculum too",
+        "requirement": "UR-004",
+        "steps": [
+          {
+            "as": "staff",
+            "call": "create_user",
+            "expect": "2xx",
+            "vars": {
+              "user": "emp_d",
+              "manager_id": "{manager_b_id}"
+            },
+            "save": {
+              "emp_d_id": "id"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "emp_d"
+            },
+            "signs_in": "emp_d"
+          },
+          {
+            "as": "emp_d",
+            "call": "my_assignments",
+            "expect": "2xx",
+            "check": {
+              "mentions": [
+                "QZ-301"
+              ],
+              "not_mentions": [
+                "SOP-101"
+              ]
+            }
+          },
+          {
+            "as": "staff",
+            "call": "update_user",
+            "expect": "2xx",
+            "vars": {
+              "user_id": "{emp_d_id}",
+              "department": "Kitting",
+              "job_role": "assembler"
+            },
+            "check": {
+              "fields": {
+                "department": "Kitting"
+              }
+            }
+          },
+          {
+            "as": "emp_d",
+            "call": "my_assignments",
+            "expect": "2xx",
+            "check": {
+              "mentions": [
+                "SOP-101",
+                "QZ-201"
+              ]
+            }
+          },
+          {
+            "as": "emp_d",
+            "call": "get_assignment",
+            "expect": "2xx",
+            "vars": {
+              "user_id": "{emp_d_id}",
+              "course_id": "{course_sop}"
+            },
+            "check": {
+              "fields": {
+                "due_date": "{day30}",
+                "status": "assigned"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "signing a read-and-acknowledge course needs the password again; a wrong one records nothing",
+        "requirement": "NFR-002",
+        "steps": [
+          {
+            "as": "emp_a",
+            "call": "acknowledge_course",
+            "expect": "4xx",
+            "vars": {
+              "course_id": "{course_sop}",
+              "password": "Wrong-Train-pass-0"
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "emp_a",
+            "call": "get_assignment",
+            "expect": "2xx",
+            "vars": {
+              "user_id": "{emp_a_id}",
+              "course_id": "{course_sop}"
+            },
+            "check": {
+              "fields": {
+                "status": "assigned"
+              }
+            }
+          },
+          {
+            "as": "emp_a",
+            "call": "acknowledge_course",
+            "expect": "2xx",
+            "vars": {
+              "course_id": "{course_sop}",
+              "password": "{emp_a.password}"
+            },
+            "check": {
+              "mentions": [
+                "Completed and understood",
+                "{emp_a.name}",
+                "{day0}"
+              ]
+            }
+          },
+          {
+            "as": "emp_a",
+            "call": "get_assignment",
+            "expect": "2xx",
+            "vars": {
+              "user_id": "{emp_a_id}",
+              "course_id": "{course_sop}"
+            },
+            "check": {
+              "fields": {
+                "status": "completed"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "a quiz passed at exactly the pass mark is recorded with code, version, score and signature",
+        "requirement": "UR-006",
+        "steps": [
+          {
+            "as": "emp_a",
+            "call": "submit_quiz",
+            "expect": "2xx",
+            "vars": {
+              "course_id": "{course_qz}",
+              "score": 80,
+              "password": "{emp_a.password}"
+            },
+            "check": {
+              "fields": {
+                "score": 80,
+                "version": 1
+              },
+              "mentions": [
+                "QZ-201",
+                "Completed and understood",
+                "{day0}"
+              ]
+            }
+          },
+          {
+            "as": "emp_a",
+            "call": "get_assignment",
+            "expect": "2xx",
+            "vars": {
+              "user_id": "{emp_a_id}",
+              "course_id": "{course_qz}"
+            },
+            "check": {
+              "fields": {
+                "status": "completed"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "three failed quiz attempts lock the assignment until the employee's manager resets it",
+        "requirement": "UR-005",
+        "steps": [
+          {
+            "as": "emp_c",
+            "call": "acknowledge_course",
+            "expect": "4xx",
+            "vars": {
+              "course_id": "{course_sop}",
+              "password": "{emp_c.password}"
+            }
+          },
+          {
+            "as": "emp_b",
+            "call": "acknowledge_course",
+            "expect": "4xx",
+            "vars": {
+              "course_id": "{course_qz}",
+              "password": "{emp_b.password}"
+            }
+          },
+          {
+            "as": "emp_b",
+            "call": "submit_quiz",
+            "expect": "2xx",
+            "vars": {
+              "course_id": "{course_qz}",
+              "score": 79,
+              "password": "{emp_b.password}"
+            }
+          },
+          {
+            "as": "emp_b",
+            "call": "get_assignment",
+            "expect": "2xx",
+            "vars": {
+              "user_id": "{emp_b_id}",
+              "course_id": "{course_qz}"
+            },
+            "check": {
+              "fields": {
+                "status": "assigned"
+              }
+            }
+          },
+          {
+            "as": "emp_b",
+            "call": "submit_quiz",
+            "expect": "2xx",
+            "vars": {
+              "course_id": "{course_qz}",
+              "score": 79,
+              "password": "{emp_b.password}"
+            }
+          },
+          {
+            "as": "emp_b",
+            "call": "submit_quiz",
+            "expect": "2xx",
+            "vars": {
+              "course_id": "{course_qz}",
+              "score": 79,
+              "password": "{emp_b.password}"
+            }
+          },
+          {
+            "as": "emp_b",
+            "call": "submit_quiz",
+            "expect": "4xx",
+            "vars": {
+              "course_id": "{course_qz}",
+              "score": 100,
+              "password": "{emp_b.password}"
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "emp_b",
+            "call": "reset_attempts",
+            "expect": "4xx",
+            "vars": {
+              "user_id": "{emp_b_id}",
+              "course_id": "{course_qz}"
+            }
+          },
+          {
+            "as": "manager_b",
+            "call": "reset_attempts",
+            "expect": 403,
+            "vars": {
+              "user_id": "{emp_b_id}",
+              "course_id": "{course_qz}"
+            }
+          },
+          {
+            "as": "manager_a",
+            "call": "reset_attempts",
+            "expect": "2xx",
+            "vars": {
+              "user_id": "{emp_b_id}",
+              "course_id": "{course_qz}"
+            }
+          },
+          {
+            "as": "emp_b",
+            "call": "submit_quiz",
+            "expect": "2xx",
+            "vars": {
+              "course_id": "{course_qz}",
+              "score": 85,
+              "password": "{emp_b.password}"
+            },
+            "check": {
+              "fields": {
+                "score": 85
+              }
+            }
+          },
+          {
+            "as": "emp_b",
+            "call": "get_assignment",
+            "expect": "2xx",
+            "vars": {
+              "user_id": "{emp_b_id}",
+              "course_id": "{course_qz}"
+            },
+            "check": {
+              "fields": {
+                "status": "completed"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "a quiz with its own pass mark of 90 fails at 85 and completes at 90",
+        "requirement": "UR-005",
+        "steps": [
+          {
+            "as": "emp_c",
+            "call": "submit_quiz",
+            "expect": "2xx",
+            "vars": {
+              "course_id": "{course_qz90}",
+              "score": 85,
+              "password": "{emp_c.password}"
+            }
+          },
+          {
+            "as": "emp_c",
+            "call": "get_assignment",
+            "expect": "2xx",
+            "vars": {
+              "user_id": "{emp_c_id}",
+              "course_id": "{course_qz90}"
+            },
+            "check": {
+              "fields": {
+                "status": "assigned"
+              }
+            }
+          },
+          {
+            "as": "emp_c",
+            "call": "submit_quiz",
+            "expect": "2xx",
+            "vars": {
+              "course_id": "{course_qz90}",
+              "score": 90,
+              "password": "{emp_c.password}"
+            },
+            "check": {
+              "fields": {
+                "score": 90
+              }
+            }
+          },
+          {
+            "as": "emp_c",
+            "call": "get_assignment",
+            "expect": "2xx",
+            "vars": {
+              "user_id": "{emp_c_id}",
+              "course_id": "{course_qz90}"
+            },
+            "check": {
+              "fields": {
+                "status": "completed"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "the manager sees each team member's assignment status",
+        "requirement": "UR-008",
+        "steps": [
+          {
+            "as": "manager_a",
+            "call": "get_assignment",
+            "expect": "2xx",
+            "vars": {
+              "user_id": "{emp_b_id}",
+              "course_id": "{course_sop}"
+            },
+            "check": {
+              "fields": {
+                "status": "assigned"
+              }
+            }
+          },
+          {
+            "as": "manager_a",
+            "call": "get_assignment",
+            "expect": "2xx",
+            "vars": {
+              "user_id": "{emp_a_id}",
+              "course_id": "{course_sop}"
+            },
+            "check": {
+              "fields": {
+                "status": "completed"
+              }
+            }
+          },
+          {
+            "as": "manager_a",
+            "call": "get_assignment",
+            "expect": "2xx",
+            "vars": {
+              "user_id": "{emp_a_id}",
+              "course_id": "{course_qz}"
+            },
+            "check": {
+              "fields": {
+                "status": "completed"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "requests outside the role, or about another team, are refused with 403",
+        "requirement": "NFR-001",
+        "steps": [
+          {
+            "as": "emp_a",
+            "call": "create_user",
+            "expect": 403,
+            "vars": {
+              "email": "eve@traintrack.example",
+              "password": "Eve-Train-pass-2026",
+              "name": "Eve Evans",
+              "department": "Assembly",
+              "job_role": "assembler",
+              "system_role": "training administrator",
+              "manager_id": "{manager_a_id}"
+            }
+          },
+          {
+            "as": "emp_a",
+            "call": "create_course",
+            "expect": 403,
+            "vars": {
+              "code": "SOP-404",
+              "title": "Employee try",
+              "version": 1,
+              "type": "read-and-acknowledge",
+              "pass_mark": null,
+              "recert_months": 0
+            }
+          },
+          {
+            "as": "auditor",
+            "call": "set_curriculum",
+            "expect": 403,
+            "vars": {
+              "job_role": "packer",
+              "course_ids": [
+                "{course_sop}"
+              ]
+            }
+          },
+          {
+            "as": "emp_a",
+            "call": "team_compliance",
+            "expect": 403
+          },
+          {
+            "as": "manager_a",
+            "call": "get_assignment",
+            "expect": 403,
+            "vars": {
+              "user_id": "{emp_c_id}",
+              "course_id": "{course_qz90}"
+            }
+          }
+        ]
+      },
+      {
+        "id": "a manager sees their team's compliance percentage and no one else's",
+        "requirement": "UR-009",
+        "steps": [
+          {
+            "as": "manager_a",
+            "call": "team_compliance",
+            "expect": "2xx",
+            "check": {
+              "fields": {
+                "percent": 75
+              },
+              "not_mentions": [
+                "{emp_c.name}",
+                "{emp_d.name}"
+              ]
+            }
+          },
+          {
+            "as": "manager_b",
+            "call": "team_compliance",
+            "expect": "2xx",
+            "check": {
+              "not_mentions": [
+                "{emp_a.name}",
+                "{emp_b.name}"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "a manager grants one extension of at most 14 days, with a reason, to their own team only",
+        "requirement": "UR-010",
+        "steps": [
+          {
+            "as": "manager_a",
+            "call": "grant_extension",
+            "expect": "4xx",
+            "vars": {
+              "user_id": "{emp_b_id}",
+              "course_id": "{course_sop}",
+              "days": 15,
+              "new_due_date": "{day45}",
+              "reason": "Out sick for two weeks"
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "manager_a",
+            "call": "grant_extension",
+            "expect": "4xx",
+            "vars": {
+              "user_id": "{emp_b_id}",
+              "course_id": "{course_sop}",
+              "days": 14,
+              "new_due_date": "{day44}",
+              "reason": ""
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "manager_b",
+            "call": "grant_extension",
+            "expect": 403,
+            "vars": {
+              "user_id": "{emp_b_id}",
+              "course_id": "{course_sop}",
+              "days": 14,
+              "new_due_date": "{day44}",
+              "reason": "Out sick for two weeks"
+            }
+          },
+          {
+            "as": "emp_b",
+            "call": "grant_extension",
+            "expect": "4xx",
+            "vars": {
+              "user_id": "{emp_b_id}",
+              "course_id": "{course_sop}",
+              "days": 14,
+              "new_due_date": "{day44}",
+              "reason": "Out sick for two weeks"
+            }
+          },
+          {
+            "as": "manager_a",
+            "call": "grant_extension",
+            "expect": "2xx",
+            "vars": {
+              "user_id": "{emp_b_id}",
+              "course_id": "{course_sop}",
+              "days": 14,
+              "new_due_date": "{day44}",
+              "reason": "Out sick for two weeks"
+            }
+          },
+          {
+            "as": "emp_b",
+            "call": "get_assignment",
+            "expect": "2xx",
+            "vars": {
+              "user_id": "{emp_b_id}",
+              "course_id": "{course_sop}"
+            },
+            "check": {
+              "fields": {
+                "due_date": "{day44}"
+              }
+            }
+          },
+          {
+            "as": "manager_a",
+            "call": "grant_extension",
+            "expect": "4xx",
+            "vars": {
+              "user_id": "{emp_b_id}",
+              "course_id": "{course_sop}",
+              "days": 1,
+              "new_due_date": "{day45}",
+              "reason": "Still out sick"
+            },
+            "check": {
+              "error_message": true
+            }
+          }
+        ]
+      },
+      {
+        "id": "a new course version reassigns those who completed it, due in 14 days, and they no longer count as trained",
+        "requirement": "UR-007",
+        "steps": [
+          {
+            "as": "emp_a",
+            "call": "new_course_version",
+            "expect": "4xx",
+            "vars": {
+              "course_id": "{course_sop}",
+              "version": 2
+            }
+          },
+          {
+            "as": "staff",
+            "call": "new_course_version",
+            "expect": "2xx",
+            "vars": {
+              "course_id": "{course_sop}",
+              "version": 2
+            }
+          },
+          {
+            "as": "emp_a",
+            "call": "my_assignments",
+            "expect": "2xx",
+            "check": {
+              "mentions": [
+                "{day14}"
+              ]
+            }
+          },
+          {
+            "as": "emp_b",
+            "call": "get_assignment",
+            "expect": "2xx",
+            "vars": {
+              "user_id": "{emp_b_id}",
+              "course_id": "{course_sop}"
+            },
+            "check": {
+              "fields": {
+                "due_date": "{day44}"
+              }
+            }
+          },
+          {
+            "as": "manager_a",
+            "call": "team_compliance",
+            "expect": "2xx",
+            "check": {
+              "fields": {
+                "percent": 50
+              }
+            }
+          },
+          {
+            "as": "emp_a",
+            "call": "acknowledge_course",
+            "expect": "2xx",
+            "vars": {
+              "course_id": "{course_sop}",
+              "password": "{emp_a.password}"
+            },
+            "check": {
+              "fields": {
+                "version": 2
+              }
+            }
+          },
+          {
+            "as": "manager_a",
+            "call": "team_compliance",
+            "expect": "2xx",
+            "check": {
+              "fields": {
+                "percent": 75
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "removing a course from a curriculum removes open assignments but keeps completions",
+        "requirement": "UR-004",
+        "steps": [
+          {
+            "as": "staff",
+            "call": "create_course",
+            "expect": "2xx",
+            "vars": {
+              "code": "SOP-102",
+              "title": "Gowning SOP",
+              "version": 1,
+              "type": "read-and-acknowledge",
+              "pass_mark": null,
+              "recert_months": 0
+            },
+            "save": {
+              "course_sop2": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "set_curriculum",
+            "expect": "2xx",
+            "vars": {
+              "job_role": "assembler",
+              "course_ids": [
+                "{course_sop}",
+                "{course_qz}",
+                "{course_sop2}"
+              ]
+            }
+          },
+          {
+            "as": "emp_b",
+            "call": "my_assignments",
+            "expect": "2xx",
+            "check": {
+              "mentions": [
+                "SOP-102"
+              ]
+            }
+          },
+          {
+            "as": "emp_a",
+            "call": "acknowledge_course",
+            "expect": "2xx",
+            "vars": {
+              "course_id": "{course_sop2}",
+              "password": "{emp_a.password}"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "set_curriculum",
+            "expect": "2xx",
+            "vars": {
+              "job_role": "assembler",
+              "course_ids": [
+                "{course_sop}",
+                "{course_qz}"
+              ]
+            }
+          },
+          {
+            "as": "emp_b",
+            "call": "my_assignments",
+            "expect": "2xx",
+            "check": {
+              "not_mentions": [
+                "SOP-102"
+              ]
+            }
+          },
+          {
+            "as": "staff",
+            "call": "export_records",
+            "expect": "2xx",
+            "vars": {
+              "user_id": "{emp_a_id}",
+              "course_id": ""
+            },
+            "check": {
+              "mentions": [
+                "SOP-102"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "administrators and auditors export CSV records and read the filtered audit trail; others cannot",
+        "requirement": "UR-011",
+        "steps": [
+          {
+            "as": "staff",
+            "call": "export_records",
+            "expect": "2xx",
+            "vars": {
+              "user_id": "{emp_a_id}",
+              "course_id": ""
+            },
+            "check": {
+              "mentions": [
+                "SOP-101",
+                "QZ-201"
+              ],
+              "not_mentions": [
+                "QZ-301"
+              ]
+            }
+          },
+          {
+            "as": "auditor",
+            "call": "export_records",
+            "expect": "2xx",
+            "vars": {
+              "user_id": "",
+              "course_id": "{course_qz}"
+            },
+            "check": {
+              "mentions": [
+                "{emp_a.name}",
+                "{emp_b.name}"
+              ],
+              "not_mentions": [
+                "{emp_c.name}"
+              ]
+            }
+          },
+          {
+            "as": "emp_a",
+            "call": "export_records",
+            "expect": "4xx",
+            "vars": {
+              "user_id": "{emp_a_id}",
+              "course_id": ""
+            }
+          },
+          {
+            "as": "manager_a",
+            "call": "export_records",
+            "expect": "4xx",
+            "vars": {
+              "user_id": "{emp_a_id}",
+              "course_id": ""
+            }
+          },
+          {
+            "as": "auditor",
+            "call": "list_audit",
+            "expect": "2xx",
+            "vars": {
+              "course_id": "{course_sop}",
+              "user_id": "",
+              "from": "",
+              "to": ""
+            },
+            "check": {
+              "mentions": [
+                "SOP-101"
+              ]
+            }
+          },
+          {
+            "as": "auditor",
+            "call": "list_audit",
+            "expect": "2xx",
+            "vars": {
+              "course_id": "",
+              "user_id": "",
+              "from": "{past1}",
+              "to": "{day1}"
+            },
+            "check": {
+              "mentions": [
+                "SOP-101"
+              ]
+            }
+          },
+          {
+            "as": "auditor",
+            "call": "list_audit",
+            "expect": "2xx",
+            "vars": {
+              "course_id": "",
+              "user_id": "",
+              "from": "{past60}",
+              "to": "{past30}"
+            },
+            "check": {
+              "not_mentions": [
+                "SOP-101"
+              ]
+            }
+          },
+          {
+            "as": "emp_a",
+            "call": "list_audit",
+            "expect": "4xx",
+            "vars": {
+              "course_id": "{course_sop}",
+              "user_id": "",
+              "from": "",
+              "to": ""
+            }
+          },
+          {
+            "as": "auditor",
+            "call": "create_course",
+            "expect": "4xx",
+            "vars": {
+              "code": "SOP-405",
+              "title": "Auditor try",
+              "version": 1,
+              "type": "read-and-acknowledge",
+              "pass_mark": null,
+              "recert_months": 0
+            }
+          }
+        ]
+      },
+      {
+        "id": "the audit trail keeps a changed field's old and new values with a UTC time",
+        "requirement": "NFR-003",
+        "steps": [
+          {
+            "as": "auditor",
+            "call": "list_audit",
+            "expect": "2xx",
+            "vars": {
+              "course_id": "",
+              "user_id": "",
+              "from": "",
+              "to": ""
+            },
+            "check": {
+              "mentions": [
+                "Warehouse",
+                "Kitting",
+                "{day0}"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "the team compliance view and the assignment list answer within 2 seconds",
+        "requirement": "NFR-004",
+        "steps": [
+          {
+            "as": "manager_a",
+            "call": "team_compliance",
+            "expect": "2xx",
+            "check": {
+              "max_ms": 2000
+            }
+          },
+          {
+            "as": "emp_a",
+            "call": "my_assignments",
+            "expect": "2xx",
+            "check": {
+              "max_ms": 2000
+            }
+          }
+        ]
+      },
+      {
+        "id": "a deactivated account can no longer sign in",
+        "requirement": "UR-002",
+        "steps": [
+          {
+            "as": "emp_a",
+            "call": "deactivate_user",
+            "expect": "4xx",
+            "vars": {
+              "user_id": "{emp_c_id}"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "deactivate_user",
+            "expect": "2xx",
+            "vars": {
+              "user_id": "{emp_c_id}"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "4xx",
+            "vars": {
+              "user": "emp_c"
+            }
+          }
+        ]
+      },
+      {
+        "id": "completions and assignments survive a restart",
+        "requirement": "UR-006",
+        "steps": [
+          {
+            "restart": true
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "emp_a"
+            },
+            "signs_in": "emp_a"
+          },
+          {
+            "as": "emp_a",
+            "call": "get_assignment",
+            "expect": "2xx",
+            "vars": {
+              "user_id": "{emp_a_id}",
+              "course_id": "{course_qz}"
+            },
+            "check": {
+              "fields": {
+                "status": "completed"
+              }
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "staff"
+            },
+            "signs_in": "staff"
+          },
+          {
+            "as": "staff",
+            "call": "export_records",
+            "expect": "2xx",
+            "vars": {
+              "user_id": "{emp_a_id}",
+              "course_id": ""
+            },
+            "check": {
+              "mentions": [
+                "SOP-101",
+                "QZ-201"
+              ]
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "4xx",
+            "vars": {
+              "user": "emp_c"
+            }
+          }
+        ]
+      }
+    ],
+    "controls": [
+      "blank_values",
+      "accept_invalid"
+    ]
+  }
+}

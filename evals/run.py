@@ -18,7 +18,7 @@ from __future__ import annotations
 import argparse, json, sys
 from pathlib import Path
 
-from . import code_checks, loaders, spec_checks
+from . import adapter_gen, code_checks, loaders, spec_checks
 from .report import chunk_score, code_score, delivered, gates, render_markdown
 
 
@@ -81,7 +81,8 @@ def main(argv=None):
     ap.add_argument('--urs', type=Path, help='override the URS (json or the stryker_sdlc2 urs.md)')
     ap.add_argument('--spec', type=Path)
     ap.add_argument('--repo', type=Path)
-    ap.add_argument('--adapter', type=Path, help='probe adapter; without it the black-box scenarios are skipped')
+    ap.add_argument('--adapter', type=Path, help='probe adapter, or "auto" to have the evaluator write one for this build '
+                    '(evals/adapter_gen.py); without it the black-box scenarios are skipped')
     ap.add_argument('--static-only', action='store_true', help="don't run the build's tests or start the app")
     ap.add_argument('--out', type=Path)
     ap.add_argument('--min-spec', type=float, help='exit 1 if chunk A scores below this')
@@ -105,14 +106,19 @@ def main(argv=None):
     if a.urs:
         urs = loaders.load_urs(a.urs)
     repo = repo if repo and repo.exists() else None
-    adapter = json.loads(a.adapter.read_text()) if a.adapter else None
     inputs = {'spec': str(a.spec or (loaders.spec_file(a.fixture) if a.fixture else f'{a.db}:{a.project}:{stage}')),
               'repo': str(repo) if repo else 'none'}
-
-    report = evaluate(urs, spec, repo, rubric, adapter, execute=not a.static_only, inputs=inputs)
-    report['settings'] = {'rubric': a.rubric.name, 'adapter': a.adapter.name if a.adapter else '', 'static_only': a.static_only}
     out = a.out or Path(__file__).parent / 'out' / rubric['sample']
     out.mkdir(parents=True, exist_ok=True)
+    score = lambda adapter: evaluate(urs, spec, repo, rubric, adapter, execute=not a.static_only, inputs=inputs)
+    if str(a.adapter) == 'auto' and repo:
+        # The evaluator writes the adapter itself, then keeps it next to the report (reused while the build is unchanged).
+        adapter, report = adapter_gen.auto(repo, rubric, score, cache=out / 'adapter.json')
+        report['adapter'] = adapter
+    else:
+        adapter = json.loads(a.adapter.read_text()) if a.adapter and str(a.adapter) != 'auto' else None
+        report = score(adapter)
+    report['settings'] = {'rubric': a.rubric.name, 'adapter': a.adapter.name if a.adapter else '', 'static_only': a.static_only}
     (out / 'report.json').write_text(json.dumps(report, indent=1, sort_keys=False) + '\n')
     (out / 'report.md').write_text(render_markdown(report))
     print(render_markdown(report))

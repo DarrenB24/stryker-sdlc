@@ -1,5 +1,5 @@
 {
-  "description": "Drives the LabLoan build of Nov 1 (fresh run on the current code, factory parallel 4): sid cookie; the first lab manager seeded from LABLOAN_SEED_EMAIL/PASSWORD; sign-in at /api/auth/signin; bookings {itemId, startAt, endAt}; calibrations and maintenance tickets as top-level resources; tickets listed per item; enumerated values in title case. No all-tickets route: list_tickets reads the damaged item's tickets ({eq2}, saved by the rubric).",
+  "description": "Drives the LabLoan build of Nov 1 (fresh run on the current code, factory parallel 4): sid cookie; the first lab manager seeded from LABLOAN_SEED_EMAIL/PASSWORD; sign-in at /api/auth/signin; bookings {itemId, startAt, endAt}; calibrations and maintenance tickets as top-level resources; tickets listed per item; enumerated values in title case. No all-tickets route: list_tickets reads the named item's tickets.",
   "start": {
     "cmd": [
       "node",
@@ -134,7 +134,7 @@
       }
     },
     "list_tickets": {
-      "route": "GET /api/equipment/{eq2}/maintenance-tickets"
+      "route": "GET /api/equipment/{equipment_id}/maintenance-tickets"
     },
     "update_ticket": {
       "route": "PATCH /api/maintenance-tickets/{ticket_id}/status",

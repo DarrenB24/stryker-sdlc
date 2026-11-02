@@ -1,0 +1,3251 @@
+{
+  "sample": "steriletrack",
+  "description": "Rubric for evals/samples/steriletrack/urs.md (SterileTrack). The adapter's staff user is a supervisor; it creates tech_a, tech_b and tech_c (technicians), coordinator (OR coordinator) and auditor in the first scenario, and each signs in there. New trays start in Decontamination. Release is its own call (release_load), separate from recording results; a held implant load's biological indicator is recorded later with record_bi. Records are referred to by the id saved from their create call (vars tray, load, case, user_id); tray_id is the human 'TR-#####' code. Enumerated values use the URS's words in lower case (steam, low-temperature, wrap, rigid container, pass, fail, pending, needs repair, or coordinator). Dates are relative to the run ({day1}, {day30}, {past1}); none is fixed. Scenario calls an adapter must map: assemble_tray, audit_by_date, audit_by_load, change_role, create_case, create_load, create_tray, create_user, dashboard, deactivate_user, filter_service_line, filter_status, get_tray, issue_tray, list_audit, login, logout, recall_load, record_bi, record_results, release_load, return_tray, search_trays, tray_history, update_tray.",
+  "requirements": {
+    "UR-001": {
+      "facets": {
+        "sign in with email and password": {
+          "all": [
+            "sign(s|ed|ing)?[ -]?in|log(s|ged|ging)?[ -]?in",
+            "e-?mail",
+            "password"
+          ]
+        },
+        "sign out ends the session": {
+          "all": [
+            "sign(s|ed|ing)?[ -]?out|log(s|ged|ging)?[ -]?out",
+            "session|token|no longer|\\b401\\b|invalidat|must sign in|signed[ -]out|redirect|reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow"
+          ],
+          "in": "criteria"
+        },
+        "signed-out users see nothing": {
+          "all": [
+            "not (signed|logged)[ -]in|signed[ -]out|unauthenticated|without (a )?(session|signing in|token)|anonymous|no session|no (valid )?token|visitor",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow|\\b401\\b|redirect"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "UR-002": {
+      "facets": {
+        "supervisor creates user accounts": {
+          "all": [
+            "supervisor",
+            "creat|add",
+            "account|user"
+          ]
+        },
+        "the four roles": {
+          "all": [
+            "technician",
+            "coordinator",
+            "supervisor",
+            "auditor"
+          ]
+        },
+        "exactly one role per account": {
+          "all": [
+            "role",
+            "exactly one|only one|one role|single role|one and only one"
+          ]
+        },
+        "supervisor changes a role": {
+          "all": [
+            "supervisor",
+            "chang|updat|edit|reassign|modif|switch",
+            "\\brole"
+          ]
+        },
+        "a deactivated account cannot sign in": {
+          "all": [
+            "deactivat|disabled|inactive",
+            "sign(s|ed|ing)?[ -]?in|log(s|ged|ging)?[ -]?in",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "UR-003": {
+      "facets": {
+        "tray catalog fields": {
+          "all": [
+            "tray[ _-]?(ID|id|identifier|number|code)|\\bTR-",
+            "name",
+            "service line",
+            "implant"
+          ]
+        },
+        "sterilization method steam or low-temperature": {
+          "all": [
+            "steam",
+            "low[ -]?temp"
+          ]
+        },
+        "wrapping wrap or rigid container": {
+          "all": [
+            "\\bwrap",
+            "rigid"
+          ]
+        },
+        "list of instruments with a count of each": {
+          "all": [
+            "instrument",
+            "count|quantit|how many|number of"
+          ]
+        },
+        "supervisor adds and edits trays": {
+          "all": [
+            "supervisor",
+            "edit|updat|modif|chang",
+            "tray"
+          ]
+        },
+        "tray ID is unique": {
+          "all": [
+            "tray[ _-]?(ID|id|identifier|number|code)|\\bTR-",
+            "unique|duplicate|already (exists|in use|used|taken)",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow|\\b409\\b"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "UR-004": {
+      "facets": {
+        "technician enters the count found for every instrument": {
+          "all": [
+            "assembl",
+            "count",
+            "instrument"
+          ]
+        },
+        "only a tray in Decontamination is assembled": {
+          "all": [
+            "assembl",
+            "decontamination",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow|only"
+          ],
+          "in": "criteria"
+        },
+        "all counts match: Assembled": {
+          "all": [
+            "match|equal|same as|agree|correct|expected",
+            "\\bassembled\\b"
+          ],
+          "in": "criteria"
+        },
+        "missing or damaged: Needs repair": {
+          "all": [
+            "missing|damaged|short|fewer|less than|lower than|mismatch|does not match|do not match|differ",
+            "needs[ _-]?repair"
+          ],
+          "in": "criteria"
+        },
+        "a Needs repair tray cannot be put in a load": {
+          "all": [
+            "needs[ _-]?repair",
+            "\\bload",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow|only"
+          ],
+          "in": "criteria"
+        },
+        "worked example of a short count": {
+          "all": [
+            "\\b\\d+\\b[^.]{0,80}\\b\\d+\\b",
+            "needs[ _-]?repair"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "UR-005": {
+      "facets": {
+        "load fields: number, sterilizer, cycle type, trays": {
+          "all": [
+            "load number",
+            "sterilizer",
+            "cycle"
+          ]
+        },
+        "load number is unique": {
+          "all": [
+            "load number",
+            "unique|duplicate|already (exists|in use|used|taken)",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow|\\b409\\b"
+          ],
+          "in": "criteria"
+        },
+        "at most 12 trays": {
+          "all": [
+            "\\b12\\b|twelve",
+            "tray",
+            "at most|maximum|\\bmax\\b|up to|no more than|limit|exceed|more than|over|capacity"
+          ],
+          "in": "criteria"
+        },
+        "a 13th tray is refused": {
+          "all": [
+            "\\b13(th)?\\b|thirteen|more than (12|twelve)|exceed\\w*[^.]{0,30}\\b(12|twelve)\\b|over (12|twelve)",
+            "tray",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow"
+          ],
+          "in": "criteria"
+        },
+        "every tray must match the load's cycle type": {
+          "all": [
+            "(method|cycle type|cycle)[^.]{0,80}(match|same|differ|mismatch|equal)|(match|same|differ|mismatch)\\w*[^.]{0,80}(method|cycle type)|low[ -]?temp\\w*[^.]{0,80}steam|steam[^.]{0,80}low[ -]?temp",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow|only|must"
+          ],
+          "in": "criteria"
+        },
+        "only Assembled trays go in a load": {
+          "all": [
+            "\\bassembled\\b",
+            "\\bload",
+            "only|not|must|reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow"
+          ],
+          "in": "criteria"
+        },
+        "a tray is in only one unreleased, unfailed load": {
+          "all": [
+            "already (in|on|assigned to) (an?|another)( open| active)? load|another (open |active |unreleased |pending )?load|more than one (open |active |unreleased )?load|only one (open |active |unreleased )?load|(open|active|unreleased|pending) load|second load|not (yet )?(been )?released (or|nor) failed",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow|only"
+          ],
+          "in": "criteria"
+        },
+        "adding a tray sets it In load": {
+          "all": [
+            "\\bin[ _-]load\\b",
+            "add|status|set|becomes|moves|chang|marked"
+          ],
+          "in": "criteria"
+        }
+      },
+      "contradicts": {
+        "a load limit other than 12 trays": {
+          "all": [
+            "(at most|maximum( of)?|max\\.?|up to|no more than|limit of|capacity( of)?|holds?)[^.\\d]{0,15}\\b(6|8|10|15|16|20|24|25|30|50)\\b[^.]{0,10}trays"
+          ]
+        }
+      }
+    },
+    "UR-006": {
+      "facets": {
+        "physical parameters and chemical indicator, pass or fail": {
+          "all": [
+            "physical",
+            "chemical",
+            "pass|fail"
+          ]
+        },
+        "biological indicator for a steam load with implants": {
+          "all": [
+            "biological indicator|\\bBI\\b",
+            "implant",
+            "steam"
+          ]
+        },
+        "biological indicator can be pending": {
+          "all": [
+            "biological indicator|\\bBI\\b",
+            "pending"
+          ]
+        },
+        "released only when every required result has passed": {
+          "all": [
+            "releas",
+            "pass",
+            "\\ball\\b|every|each|only|unless|\\bany\\b|until|\\bnot\\b|reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow"
+          ],
+          "in": "criteria"
+        },
+        "an implant steam load is held until its BI passes": {
+          "all": [
+            "implant|biological indicator|\\bBI\\b",
+            "held|hold|until|while|pending|wait|once|only (when|if|after)",
+            "releas"
+          ],
+          "in": "criteria"
+        },
+        "the load's creator cannot release it": {
+          "all": [
+            "releas",
+            "(same|different|another|second|other) (user|technician|person|staff)|two[ -]person|who (created|built)|creator|own load|their own|four[ -]eyes|by its creator|created (it|the load)",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow|different|another|other than"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "UR-007": {
+      "facets": {
+        "a failed load's trays all become Needs reprocessing": {
+          "all": [
+            "\\bfail",
+            "\\ball\\b|every|each",
+            "needs[ _-]?reprocess"
+          ],
+          "in": "criteria"
+        },
+        "any failed result fails the load": {
+          "all": [
+            "physical|chemical|biological|\\bBI\\b|indicator|parameter|result",
+            "\\bfail",
+            "needs[ _-]?reprocess|load (is |becomes |as )?(marked )?failed|fails the load|load fails"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "UR-008": {
+      "facets": {
+        "released trays become Sterile with an expiry date": {
+          "all": [
+            "releas",
+            "sterile",
+            "expir"
+          ],
+          "in": "criteria"
+        },
+        "wrap shelf life 30 days": {
+          "all": [
+            "\\b30\\b|thirty",
+            "\\bwrap",
+            "day"
+          ],
+          "in": "criteria"
+        },
+        "rigid container shelf life 180 days": {
+          "all": [
+            "\\b180\\b|one hundred (and )?eighty",
+            "rigid",
+            "day"
+          ],
+          "in": "criteria"
+        },
+        "expiry = release date + shelf life, worked example": {
+          "all": [
+            "releas",
+            "expir",
+            "\\d{4}-\\d{2}-\\d{2}|\\bday \\d+|\\b\\d+ days? (after|from|later)|\\+ ?\\d|plus \\d"
+          ],
+          "in": "criteria"
+        },
+        "past expiry shows Expired": {
+          "all": [
+            "past|after|passed|reached|beyond|exceed|older|elapsed|lapsed",
+            "expir",
+            "\\bexpired\\b"
+          ],
+          "in": "criteria"
+        },
+        "an expired tray cannot be issued": {
+          "all": [
+            "\\bexpired\\b|past (its |the )?expir|after (its |the )?expir",
+            "issu",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow"
+          ],
+          "in": "criteria"
+        }
+      },
+      "contradicts": {
+        "a wrap shelf life other than 30 days": {
+          "all": [
+            "\\bwrap(ped)?\\b(?:(?!rigid|and\\b|or\\b)[^.\\d]){0,30}\\b(7|14|60|90|180|365)[- ]days?|\\b(7|14|60|90|365)[- ]days? (for|with|in|when) (a |the )?(trays? in )?wrap\\b"
+          ]
+        },
+        "a rigid container shelf life other than 180 days": {
+          "all": [
+            "rigid[ -]containers?(?:(?!wrap|and\\b|or\\b)[^.\\d]){0,30}\\b(30|60|90|365|360)[- ]days?|\\b(30|60|90|365|360)[- ]days? (for|with|in|when) (a |the )?(trays? in )?rigid"
+          ]
+        }
+      }
+    },
+    "UR-009": {
+      "facets": {
+        "coordinator requests trays with case number, date and time, operating room": {
+          "all": [
+            "coordinator|case",
+            "case number",
+            "operating room|\\broom\\b",
+            "date|time"
+          ]
+        },
+        "coordinator requests the trays needed": {
+          "all": [
+            "coordinator",
+            "request",
+            "tray"
+          ]
+        },
+        "technician issues trays to the case": {
+          "all": [
+            "technician",
+            "issu",
+            "case"
+          ]
+        },
+        "only Sterile trays can be issued": {
+          "all": [
+            "issu|given|assign",
+            "(not|non)[ -]?sterile|only sterile|status (is not|other than) sterile|not in (the )?sterile|that is not sterile|must be sterile",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow|only|must"
+          ],
+          "in": "criteria"
+        },
+        "a tray is issued to one case at a time": {
+          "all": [
+            "issu",
+            "(another|second|other|different) case|already issued|more than one case|only one case|one case at a time",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow|only|one case at a time"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "UR-010": {
+      "facets": {
+        "return sets the tray to Decontamination": {
+          "all": [
+            "return",
+            "decontamination"
+          ],
+          "in": "criteria"
+        },
+        "only an issued tray can be returned": {
+          "all": [
+            "return",
+            "issued",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow|only"
+          ],
+          "in": "criteria"
+        },
+        "history lists assembly, load, result, case and return": {
+          "all": [
+            "history|timeline",
+            "assembl",
+            "\\bload",
+            "result|indicator",
+            "case|issu",
+            "return"
+          ]
+        },
+        "history newest first": {
+          "all": [
+            "history|events?|timeline",
+            "newest[ -]first|most recent (first|at the top)|reverse[ -]chronological|descending|latest first|newest (at the )?top|newest to oldest"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "UR-011": {
+      "facets": {
+        "a supervisor recalls a load": {
+          "all": [
+            "supervisor",
+            "recall",
+            "\\bload"
+          ]
+        },
+        "the recall lists every case the trays were issued to": {
+          "all": [
+            "recall",
+            "case",
+            "list|show|return|includ|report|identif|every|all"
+          ],
+          "in": "criteria"
+        },
+        "the recall lists trays still on the shelf": {
+          "all": [
+            "recall",
+            "shelf|in storage|not (yet )?(been )?issued|still sterile|unissued|on hand"
+          ],
+          "in": "criteria"
+        },
+        "shelf trays become Quarantined": {
+          "all": [
+            "recall",
+            "quarantin",
+            "shelf|sterile|not (yet )?(been )?issued|storage|unissued|remaining|every|all"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "UR-012": {
+      "facets": {
+        "search by tray ID or name": {
+          "all": [
+            "search",
+            "tray[ _-]?(ID|id|identifier|number|code)|\\bTR-|\\bname"
+          ],
+          "in": "criteria"
+        },
+        "filter by status and service line": {
+          "all": [
+            "filter",
+            "status",
+            "service line"
+          ]
+        },
+        "any signed-in user can search": {
+          "all": [
+            "any (signed[- ]in |authenticated |logged[- ]in )?(user|role)|all (signed[- ]in |authenticated )?(users|roles)|every (role|user)|each role",
+            "search|filter"
+          ]
+        }
+      }
+    },
+    "UR-013": {
+      "facets": {
+        "supervisor dashboard for a chosen date range": {
+          "all": [
+            "dashboard",
+            "date range|from[^.]{0,20}\\bto\\b|start and end|period|between"
+          ]
+        },
+        "number of loads run": {
+          "all": [
+            "number of loads|loads? run|count of loads|loads? (processed|completed)|total loads|loads count"
+          ]
+        },
+        "percentage of loads failed": {
+          "all": [
+            "percent|%|rate|proportion|ratio",
+            "fail",
+            "load"
+          ]
+        },
+        "worked example of the failure percentage": {
+          "all": [
+            "percent|%",
+            "fail",
+            "\\d"
+          ],
+          "in": "criteria"
+        },
+        "number of trays sent to reprocessing": {
+          "all": [
+            "number|count|how many|total",
+            "reprocess"
+          ]
+        },
+        "Sterile trays expiring within 7 days": {
+          "all": [
+            "\\b7\\b|seven",
+            "day",
+            "expir"
+          ],
+          "in": "criteria"
+        },
+        "only supervisors see the dashboard": {
+          "all": [
+            "dashboard",
+            "only supervisors?|supervisors? only|technician|coordinator|non-supervisor",
+            "\\b403\\b|forbidden|reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow|only"
+          ],
+          "in": "criteria"
+        }
+      },
+      "contradicts": {
+        "an expiry window other than 7 days": {
+          "all": [
+            "(expir\\w*|due)[^.\\d]{0,30}within (the next )?\\b(3|5|10|14|30)\\b days|within (the next )?\\b(3|5|10|14|30)\\b days[^.]{0,20}expir"
+          ]
+        }
+      }
+    },
+    "UR-014": {
+      "facets": {
+        "audit covers trays, loads, results, cases and recalls": {
+          "all": [
+            "audit",
+            "tray",
+            "load",
+            "case",
+            "recall"
+          ]
+        },
+        "who, when, old and new values": {
+          "all": [
+            "audit|record|entry",
+            "\\bold\\b",
+            "\\bnew\\b",
+            "who|user",
+            "when|time|date"
+          ]
+        },
+        "supervisors and auditors read it": {
+          "all": [
+            "audit",
+            "supervisor",
+            "auditor"
+          ]
+        },
+        "filtered by tray, load and date range": {
+          "all": [
+            "audit|filter",
+            "filter",
+            "tray",
+            "load",
+            "date"
+          ]
+        },
+        "nobody can change or delete it": {
+          "all": [
+            "audit",
+            "edit|chang|delet|modif|remov|alter|updat",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow|no (endpoint|way|route|api|operation)|immutable|append[ -]only|read[ -]only|\\b405\\b|\\b404\\b"
+          ],
+          "in": "criteria"
+        },
+        "other roles cannot read it": {
+          "all": [
+            "audit",
+            "technician|coordinator",
+            "\\b403\\b|forbidden|reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "NFR-001": {
+      "facets": {
+        "out-of-role requests refused with 403": {
+          "all": [
+            "\\b403\\b|forbidden",
+            "role|technician|coordinator|auditor|supervisor"
+          ],
+          "in": "criteria"
+        },
+        "refusals recorded in the audit trail": {
+          "all": [
+            "\\b403\\b|refus|denied|forbidden|unauthori[sz]ed|rejected",
+            "audit"
+          ]
+        },
+        "enforced by the server": {
+          "all": [
+            "server[- ]side|on the server|by the server|backend|\\bapi\\b|middleware|every (request|route|endpoint)",
+            "role|permission|authori[sz]"
+          ]
+        },
+        "a deactivated user cannot sign in": {
+          "all": [
+            "deactivat|disabled|inactive",
+            "sign(s|ed|ing)?[ -]?in|log(s|ged|ging)?[ -]?in",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "NFR-002": {
+      "facets": {
+        "no way to edit or delete an audit record": {
+          "all": [
+            "audit",
+            "edit|delet|alter|modif|chang|remov|updat",
+            "no (endpoint|way|route|api|operation|ui)|not (be )?(possible|allowed|offered|exposed|provided)|cannot|can ?not|\\b405\\b|\\b404\\b|immutable|append[ -]only|read[ -]only|reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow"
+          ],
+          "in": "criteria"
+        },
+        "each record holds user, UTC timestamp, old and new values": {
+          "all": [
+            "user|who|actor",
+            "\\butc\\b|iso[ -]?8601",
+            "\\bold\\b",
+            "\\bnew\\b"
+          ]
+        },
+        "each record names the record changed": {
+          "all": [
+            "audit|entry|record",
+            "(record|entity|object|item|target)[ _-]?(changed|type|id|affected|identifier)|which record|record (that was )?changed|entity"
+          ]
+        },
+        "each changed field's old and new value": {
+          "all": [
+            "field",
+            "\\bold\\b",
+            "\\bnew\\b"
+          ]
+        }
+      }
+    },
+    "NFR-003": {
+      "facets": {
+        "tray ID is TR- and 5 digits": {
+          "all": [
+            "TR-",
+            "\\b5\\b|five|\\d{5}|\\\\d\\{5\\}|#####",
+            "digit|format|pattern|must|reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow"
+          ],
+          "in": "criteria"
+        },
+        "a malformed tray ID is refused with 400": {
+          "all": [
+            "tray[ _-]?(ID|id|identifier|number|code)|\\bTR-",
+            "invalid|malformed|format|pattern|not match|does not|\\b(4|6)\\b digits|four|six|letters",
+            "\\b400\\b|reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow"
+          ],
+          "in": "criteria"
+        },
+        "tray ID is unique": {
+          "all": [
+            "tray[ _-]?(ID|id|identifier|number|code)|\\bTR-",
+            "unique|duplicate|already (exists|in use|used|taken)",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow|\\b409\\b"
+          ],
+          "in": "criteria"
+        },
+        "load number is unique": {
+          "all": [
+            "load number",
+            "unique|duplicate|already (exists|in use|used|taken)",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow|\\b409\\b"
+          ],
+          "in": "criteria"
+        },
+        "instrument counts are whole numbers of 0 or more": {
+          "all": [
+            "count",
+            "whole|integer|negative|non-negative|\\b0 or (more|greater)|zero or (more|greater)|>= ?0|fraction|decimal",
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow|must|only"
+          ],
+          "in": "criteria"
+        },
+        "refusals are 400 with a message naming the field and rule": {
+          "all": [
+            "\\b400\\b",
+            "message|error",
+            "field"
+          ],
+          "in": "criteria"
+        }
+      }
+    },
+    "NFR-004": {
+      "facets": {
+        "within 2 seconds at 2,000 trays and 50,000 events": {
+          "all": [
+            "\\b2 ?(seconds|s|sec)\\b|two seconds|2,?000 ?ms",
+            "2,?000 trays|50,?000"
+          ]
+        },
+        "tray search and tray history both": {
+          "all": [
+            "search",
+            "history",
+            "\\b2 ?(seconds|s|sec)\\b|two seconds|2,?000 ?ms"
+          ]
+        }
+      }
+    },
+    "NFR-005": {
+      "facets": {
+        "never hard-deleted": {
+          "all": [
+            "never[^.]{0,30}delet|soft[- ]?delet|no (hard[- ])?delet|cannot be deleted|not (be )?(hard[- ]|physically )?deleted|no delete"
+          ]
+        },
+        "kept and retrievable for at least 10 years": {
+          "all": [
+            "\\b10\\b|\\bten\\b",
+            "year",
+            "retain|retriev|kept|keep|stored|available|accessible|retention"
+          ]
+        },
+        "covers trays, loads, results, cases, recalls and audit records": {
+          "all": [
+            "tray",
+            "load",
+            "result",
+            "case",
+            "recall",
+            "audit"
+          ]
+        }
+      }
+    },
+    "NFR-006": {
+      "facets": {
+        "passwords of at least 12 characters": {
+          "all": [
+            "\\b12\\b|twelve",
+            "password",
+            "character|\\bchars?\\b|length"
+          ]
+        },
+        "stored only as salted hashes": {
+          "all": [
+            "hash",
+            "salt|bcrypt|scrypt|argon|pbkdf"
+          ]
+        },
+        "5 failed sign-ins lock the account for 15 minutes": {
+          "all": [
+            "\\b5\\b|five|fifth",
+            "lock",
+            "\\b15 ?min|fifteen"
+          ],
+          "in": "criteria"
+        }
+      },
+      "contradicts": {
+        "a password minimum other than 12": {
+          "all": [
+            "(at least|minimum( of)?|min\\.?|minimum length( of)?)[^.\\d]{0,10}\\b(6|8|10|14|16)\\b[^.]{0,10}char|\\b(6|8|10|14|16)[- ]char\\w* (minimum|or more|or longer)"
+          ]
+        },
+        "a lockout other than 5 attempts": {
+          "all": [
+            "\\b(3|4|6|10)\\b (failed|unsuccessful|consecutive|wrong|invalid|incorrect)[^.]{0,30}(sign|log|attempt)"
+          ]
+        },
+        "a lockout other than 15 minutes": {
+          "all": [
+            "lock\\w*[^.\\d]{0,30}\\b(5|10|30|60)\\b ?min"
+          ]
+        }
+      }
+    }
+  },
+  "out_of_scope": {
+    "washer or sterilizer integration": "\\b(sterili[sz]er|washer|autoclave)s?[ _-]?(integration|interface|connector|driver|feed|data ?feed|api|protocol|import)\\b|\\b(modbus|serialport|serial port|opc[ -]?ua|hl7)\\b",
+    "barcode or RFID hardware": "\\brfid\\b|\\bbarcode[ _-]?(scanner|reader|printer|hardware|label|scanning)s?\\b|\\bscanner (hardware|device)",
+    "operating room scheduling": "\\boperating[ -]room schedul|\\bsurgery schedul|\\bsurgical schedul|\\bschedul(e|es|ing) (the )?(operating rooms|surgeries|surgeons|or time|or blocks)\\b|\\bblock schedul|\\bor[ -]schedul(er|ing)\\b",
+    "purchasing and repair vendors": "\\bpurchas(e|ing)[ _-]?orders?\\b|\\bprocurement\\b|\\b(repair )?vendors?\\b(?! prefix)|\\bsuppliers?\\b|\\brepair (order|ticket|request)s?\\b|\\bpurchasing\\b",
+    "billing": "\\b(billing|invoic(e|es|ing)|chargebacks?|charge ?master|cpt codes?|reimbursement)\\b",
+    "more than one hospital": "\\bmulti[- ]?(hospital|site|facility|tenant|tenancy)\\b|\\b(hospital|facility|tenant)[ _]?id\\b|\\b(multiple|several|other|each) (hospitals|facilities)\\b"
+  },
+  "spec": {
+    "shotgun_fraction": 0.5,
+    "controls": [
+      "strip_numbers",
+      "keywords_only",
+      "drop_criteria"
+    ]
+  },
+  "code": {
+    "capabilities": {
+      "UR-001 sign in": {
+        "requirement": "UR-001",
+        "route": "^POST /api/[\\w/-]*(sign-?in|log-?in|sessions?|auth)/?$"
+      },
+      "UR-001 sign out": {
+        "requirement": "UR-001",
+        "route": "^POST /api/[\\w/-]*(sign-?out|log-?out)/?$|^DELETE /api/[\\w/-]*(sessions?|auth|log-?in)(/(:\\w+|\\{\\w+\\}))?/?$"
+      },
+      "UR-002 create users": {
+        "requirement": "UR-002",
+        "route": "^POST /api/[\\w/-]*(users?|accounts?)/?$"
+      },
+      "UR-002 change role or deactivate": {
+        "requirement": "UR-002",
+        "route": "^(PATCH|PUT|POST|DELETE) /api/[\\w/-]*(users?|accounts?)/(:\\w+|\\{\\w+\\})(/(roles?|deactivate|status|disable|active))?/?$"
+      },
+      "UR-003 add trays": {
+        "requirement": "UR-003",
+        "route": "^POST /api/[\\w/-]*trays?/?$"
+      },
+      "UR-003 edit trays": {
+        "requirement": "UR-003",
+        "route": "^(PATCH|PUT) /api/[\\w/-]*trays?/(:\\w+|\\{\\w+\\})/?$"
+      },
+      "UR-004 record assembly": {
+        "requirement": "UR-004",
+        "route": "^(POST|PUT|PATCH) /api/[\\w/-]*(trays?/(:\\w+|\\{\\w+\\})/)?(assembl\\w*|counts?)/?$"
+      },
+      "UR-005 create loads": {
+        "requirement": "UR-005",
+        "route": "^POST /api/[\\w/-]*(loads?|sterilizer-?loads?)/?$"
+      },
+      "UR-006 record results": {
+        "requirement": "UR-006",
+        "route": "^(POST|PUT|PATCH) /api/[\\w/-]*(loads?/(:\\w+|\\{\\w+\\})/)?(results?|indicators?|bi|biological\\w*)/?$"
+      },
+      "UR-006 release a load": {
+        "requirement": "UR-006",
+        "route": "^(POST|PUT|PATCH) /api/[\\w/-]*loads?/(:\\w+|\\{\\w+\\})/releas\\w*/?$|^POST /api/[\\w/-]*releases?/?$"
+      },
+      "UR-009 request a case": {
+        "requirement": "UR-009",
+        "route": "^POST /api/[\\w/-]*(cases?|surgical-?cases?|tray-?requests?|requests?)/?$"
+      },
+      "UR-009 issue trays": {
+        "requirement": "UR-009",
+        "route": "^(POST|PUT|PATCH) /api/[\\w/-]*(\\w+/(:\\w+|\\{\\w+\\})/)?(issue\\w*|issuances?)(/(:\\w+|\\{\\w+\\}))?/?$"
+      },
+      "UR-010 return trays": {
+        "requirement": "UR-010",
+        "route": "^(POST|PUT|PATCH) /api/[\\w/-]*(\\w+/(:\\w+|\\{\\w+\\})/)?returns?(/(:\\w+|\\{\\w+\\}))?/?$"
+      },
+      "UR-010 tray history": {
+        "requirement": "UR-010",
+        "route": "^GET /api/[\\w/-]*trays?/(:\\w+|\\{\\w+\\})/(history|events|timeline)/?$"
+      },
+      "UR-011 recall a load": {
+        "requirement": "UR-011",
+        "route": "^POST /api/[\\w/-]*(loads?/(:\\w+|\\{\\w+\\})/)?recalls?/?$"
+      },
+      "UR-012 search trays": {
+        "requirement": "UR-012",
+        "route": "^GET /api/[\\w/-]*trays?(/search)?/?$"
+      },
+      "UR-013 dashboard": {
+        "requirement": "UR-013",
+        "route": "^GET /api/[\\w/-]*(dashboard|reports?|stats|statistics|metrics)"
+      },
+      "UR-014 audit trail": {
+        "requirement": "UR-014",
+        "route": "^GET /api/[\\w/-]*audit"
+      }
+    },
+    "anchors": {
+      "UR-005 at most 12 trays per load": {
+        "requirement": "UR-005",
+        "pattern": "\\b12\\b"
+      },
+      "UR-008 30-day wrap shelf life": {
+        "requirement": "UR-008",
+        "pattern": "\\b30\\b"
+      },
+      "UR-008 180-day rigid container shelf life": {
+        "requirement": "UR-008",
+        "pattern": "\\b180\\b"
+      },
+      "UR-013 expiring within 7 days": {
+        "requirement": "UR-013",
+        "pattern": "\\b7\\b"
+      },
+      "NFR-003 tray ID is TR- and 5 digits": {
+        "requirement": "NFR-003",
+        "pattern": "TR-(\\\\d|\\[0-9\\]|\\[\\\\d\\])\\{5\\}|TR-\\\\d\\\\d\\\\d\\\\d\\\\d"
+      },
+      "NFR-006 12-character passwords": {
+        "requirement": "NFR-006",
+        "pattern": "\\b12\\b"
+      },
+      "NFR-006 15-minute lockout": {
+        "requirement": "NFR-006",
+        "pattern": "\\b15\\b"
+      }
+    }
+  },
+  "probe": {
+    "users": {
+      "tech_a": {
+        "email": "ana@spd.example",
+        "password": "Ana-Sterile-pass-26",
+        "name": "Ana",
+        "later": true
+      },
+      "tech_b": {
+        "email": "ben@spd.example",
+        "password": "Ben-Sterile-pass-26",
+        "name": "Ben",
+        "later": true
+      },
+      "tech_c": {
+        "email": "cole@spd.example",
+        "password": "Cole-Sterile-pass-26",
+        "name": "Cole",
+        "later": true
+      },
+      "coordinator": {
+        "email": "ola@spd.example",
+        "password": "Ola-Sterile-pass-26",
+        "name": "Ola",
+        "later": true
+      },
+      "auditor": {
+        "email": "quinn@spd.example",
+        "password": "Quinn-Sterile-pass-26",
+        "name": "Quinn",
+        "later": true
+      }
+    },
+    "scenarios": [
+      {
+        "id": "the supervisor creates an account for each role and each user signs in",
+        "requirement": "UR-002",
+        "steps": [
+          {
+            "as": "staff",
+            "call": "create_user",
+            "expect": "2xx",
+            "vars": {
+              "user": "tech_a",
+              "role": "technician"
+            },
+            "save": {
+              "tech_a_id": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_user",
+            "expect": "2xx",
+            "vars": {
+              "user": "tech_b",
+              "role": "technician"
+            },
+            "save": {
+              "tech_b_id": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_user",
+            "expect": "2xx",
+            "vars": {
+              "user": "tech_c",
+              "role": "technician"
+            },
+            "save": {
+              "tech_c_id": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_user",
+            "expect": "2xx",
+            "vars": {
+              "user": "coordinator",
+              "role": "or coordinator"
+            },
+            "save": {
+              "coordinator_id": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_user",
+            "expect": "2xx",
+            "vars": {
+              "user": "auditor",
+              "role": "auditor"
+            },
+            "save": {
+              "auditor_id": "id"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "tech_a"
+            },
+            "signs_in": "tech_a"
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "tech_b"
+            },
+            "signs_in": "tech_b"
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "tech_c"
+            },
+            "signs_in": "tech_c"
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "coordinator"
+            },
+            "signs_in": "coordinator"
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "auditor"
+            },
+            "signs_in": "auditor"
+          }
+        ]
+      },
+      {
+        "id": "signed-out visitors see nothing, and signing out ends the session",
+        "requirement": "UR-001",
+        "steps": [
+          {
+            "as": "visitor",
+            "call": "search_trays",
+            "expect": "4xx",
+            "vars": {
+              "query": "TR"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "4xx",
+            "vars": {
+              "email": "{tech_a.email}",
+              "password": "Wrong-password-0"
+            }
+          },
+          {
+            "as": "tech_c",
+            "call": "search_trays",
+            "expect": "2xx",
+            "vars": {
+              "query": "TR"
+            }
+          },
+          {
+            "as": "tech_c",
+            "call": "logout",
+            "expect": "2xx"
+          },
+          {
+            "as": "tech_c",
+            "call": "search_trays",
+            "expect": "4xx",
+            "vars": {
+              "query": "TR"
+            }
+          }
+        ]
+      },
+      {
+        "id": "only the supervisor manages accounts; a changed role takes effect",
+        "requirement": "UR-002",
+        "steps": [
+          {
+            "as": "tech_a",
+            "call": "create_user",
+            "expect": 403,
+            "vars": {
+              "email": "eve@spd.example",
+              "password": "Eve-Sterile-pass-26",
+              "name": "Eve",
+              "role": "supervisor"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "change_role",
+            "expect": "2xx",
+            "vars": {
+              "user_id": "{tech_c_id}",
+              "role": "auditor"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "tech_c"
+            },
+            "signs_in": "tech_c"
+          },
+          {
+            "as": "tech_c",
+            "call": "audit_by_date",
+            "expect": "2xx",
+            "vars": {
+              "from": "{past1}",
+              "to": "{day1}"
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "audit_by_date",
+            "expect": 403,
+            "vars": {
+              "from": "{past1}",
+              "to": "{day1}"
+            }
+          }
+        ]
+      },
+      {
+        "id": "passwords under 12 characters are refused with a message; 12 are accepted",
+        "requirement": "NFR-006",
+        "steps": [
+          {
+            "as": "staff",
+            "call": "create_user",
+            "expect": "4xx",
+            "vars": {
+              "email": "short@spd.example",
+              "password": "Eleven-ch1!",
+              "name": "Short",
+              "role": "technician"
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_user",
+            "expect": "2xx",
+            "vars": {
+              "email": "twelve@spd.example",
+              "password": "Twelve-chr1!",
+              "name": "Twelve",
+              "role": "technician"
+            }
+          }
+        ]
+      },
+      {
+        "id": "the supervisor adds and edits trays; tray IDs are unique; other roles cannot",
+        "requirement": "UR-003",
+        "steps": [
+          {
+            "as": "staff",
+            "call": "create_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray_id": "TR-10001",
+              "name": "Basic laparotomy",
+              "service_line": "general surgery",
+              "method": "steam",
+              "wrapping": "wrap",
+              "implants": false,
+              "instruments": [
+                {
+                  "name": "mayo scissors",
+                  "count": 2
+                },
+                {
+                  "name": "needle holder",
+                  "count": 4
+                }
+              ]
+            },
+            "save": {
+              "t1": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray_id": "TR-10002",
+              "name": "Hip implant set",
+              "service_line": "orthopedics",
+              "method": "steam",
+              "wrapping": "rigid container",
+              "implants": true,
+              "instruments": [
+                {
+                  "name": "broach",
+                  "count": 3
+                }
+              ]
+            },
+            "save": {
+              "t2": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray_id": "TR-10003",
+              "name": "Laparoscopy set",
+              "service_line": "general surgery",
+              "method": "low-temperature",
+              "wrapping": "wrap",
+              "implants": false,
+              "instruments": [
+                {
+                  "name": "trocar",
+                  "count": 3
+                }
+              ]
+            },
+            "save": {
+              "t3": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray_id": "TR-10004",
+              "name": "Minor procedures",
+              "service_line": "plastics",
+              "method": "steam",
+              "wrapping": "wrap",
+              "implants": false,
+              "instruments": [
+                {
+                  "name": "forceps",
+                  "count": 6
+                },
+                {
+                  "name": "retractor",
+                  "count": 2
+                }
+              ]
+            },
+            "save": {
+              "t4": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray_id": "TR-10005",
+              "name": "Arthroscopy set",
+              "service_line": "orthopedics",
+              "method": "low-temperature",
+              "wrapping": "wrap",
+              "implants": false,
+              "instruments": [
+                {
+                  "name": "shaver",
+                  "count": 1
+                }
+              ]
+            },
+            "save": {
+              "t5": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray_id": "TR-20001",
+              "name": "Basin set 1",
+              "service_line": "general surgery",
+              "method": "steam",
+              "wrapping": "wrap",
+              "implants": false,
+              "instruments": [
+                {
+                  "name": "basin",
+                  "count": 1
+                }
+              ]
+            },
+            "save": {
+              "b01": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray_id": "TR-20002",
+              "name": "Basin set 2",
+              "service_line": "general surgery",
+              "method": "steam",
+              "wrapping": "wrap",
+              "implants": false,
+              "instruments": [
+                {
+                  "name": "basin",
+                  "count": 1
+                }
+              ]
+            },
+            "save": {
+              "b02": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray_id": "TR-20003",
+              "name": "Basin set 3",
+              "service_line": "general surgery",
+              "method": "steam",
+              "wrapping": "wrap",
+              "implants": false,
+              "instruments": [
+                {
+                  "name": "basin",
+                  "count": 1
+                }
+              ]
+            },
+            "save": {
+              "b03": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray_id": "TR-20004",
+              "name": "Basin set 4",
+              "service_line": "general surgery",
+              "method": "steam",
+              "wrapping": "wrap",
+              "implants": false,
+              "instruments": [
+                {
+                  "name": "basin",
+                  "count": 1
+                }
+              ]
+            },
+            "save": {
+              "b04": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray_id": "TR-20005",
+              "name": "Basin set 5",
+              "service_line": "general surgery",
+              "method": "steam",
+              "wrapping": "wrap",
+              "implants": false,
+              "instruments": [
+                {
+                  "name": "basin",
+                  "count": 1
+                }
+              ]
+            },
+            "save": {
+              "b05": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray_id": "TR-20006",
+              "name": "Basin set 6",
+              "service_line": "general surgery",
+              "method": "steam",
+              "wrapping": "wrap",
+              "implants": false,
+              "instruments": [
+                {
+                  "name": "basin",
+                  "count": 1
+                }
+              ]
+            },
+            "save": {
+              "b06": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray_id": "TR-20007",
+              "name": "Basin set 7",
+              "service_line": "general surgery",
+              "method": "steam",
+              "wrapping": "wrap",
+              "implants": false,
+              "instruments": [
+                {
+                  "name": "basin",
+                  "count": 1
+                }
+              ]
+            },
+            "save": {
+              "b07": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray_id": "TR-20008",
+              "name": "Basin set 8",
+              "service_line": "general surgery",
+              "method": "steam",
+              "wrapping": "wrap",
+              "implants": false,
+              "instruments": [
+                {
+                  "name": "basin",
+                  "count": 1
+                }
+              ]
+            },
+            "save": {
+              "b08": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray_id": "TR-20009",
+              "name": "Basin set 9",
+              "service_line": "general surgery",
+              "method": "steam",
+              "wrapping": "wrap",
+              "implants": false,
+              "instruments": [
+                {
+                  "name": "basin",
+                  "count": 1
+                }
+              ]
+            },
+            "save": {
+              "b09": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray_id": "TR-20010",
+              "name": "Basin set 10",
+              "service_line": "general surgery",
+              "method": "steam",
+              "wrapping": "wrap",
+              "implants": false,
+              "instruments": [
+                {
+                  "name": "basin",
+                  "count": 1
+                }
+              ]
+            },
+            "save": {
+              "b10": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray_id": "TR-20011",
+              "name": "Basin set 11",
+              "service_line": "general surgery",
+              "method": "steam",
+              "wrapping": "wrap",
+              "implants": false,
+              "instruments": [
+                {
+                  "name": "basin",
+                  "count": 1
+                }
+              ]
+            },
+            "save": {
+              "b11": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray_id": "TR-20012",
+              "name": "Basin set 12",
+              "service_line": "general surgery",
+              "method": "steam",
+              "wrapping": "wrap",
+              "implants": false,
+              "instruments": [
+                {
+                  "name": "basin",
+                  "count": 1
+                }
+              ]
+            },
+            "save": {
+              "b12": "id"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_tray",
+            "expect": "4xx",
+            "vars": {
+              "tray_id": "TR-10001",
+              "name": "Duplicate",
+              "service_line": "general surgery",
+              "method": "steam",
+              "wrapping": "wrap",
+              "implants": false,
+              "instruments": [
+                {
+                  "name": "basin",
+                  "count": 1
+                }
+              ]
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "create_tray",
+            "expect": 403,
+            "vars": {
+              "tray_id": "TR-19999",
+              "name": "Rogue",
+              "service_line": "general surgery",
+              "method": "steam",
+              "wrapping": "wrap",
+              "implants": false,
+              "instruments": [
+                {
+                  "name": "basin",
+                  "count": 1
+                }
+              ]
+            }
+          },
+          {
+            "as": "staff",
+            "call": "update_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{t1}",
+              "name": "Basic laparotomy tray"
+            }
+          },
+          {
+            "as": "auditor",
+            "call": "get_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{t1}"
+            },
+            "check": {
+              "fields": {
+                "name": "Basic laparotomy tray",
+                "tray_id": "TR-10001",
+                "status": "decontamination"
+              }
+            }
+          },
+          {
+            "as": "auditor",
+            "call": "get_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{t2}"
+            },
+            "check": {
+              "fields": {
+                "method": "steam",
+                "wrapping": "rigid container",
+                "implants": true
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "a malformed tray ID and a negative or fractional count are refused with 400 and a message",
+        "requirement": "NFR-003",
+        "steps": [
+          {
+            "as": "staff",
+            "call": "create_tray",
+            "expect": 400,
+            "vars": {
+              "tray_id": "TR-1234",
+              "name": "Four digits",
+              "service_line": "general surgery",
+              "method": "steam",
+              "wrapping": "wrap",
+              "implants": false,
+              "instruments": [
+                {
+                  "name": "basin",
+                  "count": 1
+                }
+              ]
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_tray",
+            "expect": 400,
+            "vars": {
+              "tray_id": "TR-123456",
+              "name": "Six digits",
+              "service_line": "general surgery",
+              "method": "steam",
+              "wrapping": "wrap",
+              "implants": false,
+              "instruments": [
+                {
+                  "name": "basin",
+                  "count": 1
+                }
+              ]
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_tray",
+            "expect": 400,
+            "vars": {
+              "tray_id": "XX-12345",
+              "name": "Wrong prefix",
+              "service_line": "general surgery",
+              "method": "steam",
+              "wrapping": "wrap",
+              "implants": false,
+              "instruments": [
+                {
+                  "name": "basin",
+                  "count": 1
+                }
+              ]
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "staff",
+            "call": "create_tray",
+            "expect": 400,
+            "vars": {
+              "tray_id": "TR-10009",
+              "name": "Negative count",
+              "service_line": "general surgery",
+              "method": "steam",
+              "wrapping": "wrap",
+              "implants": false,
+              "instruments": [
+                {
+                  "name": "basin",
+                  "count": -1
+                }
+              ]
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "assemble_tray",
+            "expect": 400,
+            "vars": {
+              "tray": "{t4}",
+              "counts": [
+                {
+                  "name": "forceps",
+                  "count": -1
+                },
+                {
+                  "name": "retractor",
+                  "count": 2
+                }
+              ]
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "assemble_tray",
+            "expect": 400,
+            "vars": {
+              "tray": "{t4}",
+              "counts": [
+                {
+                  "name": "forceps",
+                  "count": 5.5
+                },
+                {
+                  "name": "retractor",
+                  "count": 2
+                }
+              ]
+            },
+            "check": {
+              "error_message": true
+            }
+          }
+        ]
+      },
+      {
+        "id": "matching counts make a tray Assembled; a short count makes it Needs repair",
+        "requirement": "UR-004",
+        "steps": [
+          {
+            "as": "coordinator",
+            "call": "assemble_tray",
+            "expect": 403,
+            "vars": {
+              "tray": "{t1}",
+              "counts": [
+                {
+                  "name": "mayo scissors",
+                  "count": 2
+                },
+                {
+                  "name": "needle holder",
+                  "count": 4
+                }
+              ]
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "assemble_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{t1}",
+              "counts": [
+                {
+                  "name": "mayo scissors",
+                  "count": 2
+                },
+                {
+                  "name": "needle holder",
+                  "count": 4
+                }
+              ]
+            },
+            "save": {
+              "t1_asm1": "id"
+            }
+          },
+          {
+            "as": "auditor",
+            "call": "get_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{t1}"
+            },
+            "check": {
+              "fields": {
+                "status": "assembled"
+              }
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "assemble_tray",
+            "expect": "4xx",
+            "vars": {
+              "tray": "{t1}",
+              "counts": [
+                {
+                  "name": "mayo scissors",
+                  "count": 2
+                },
+                {
+                  "name": "needle holder",
+                  "count": 4
+                }
+              ]
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "assemble_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{t4}",
+              "counts": [
+                {
+                  "name": "forceps",
+                  "count": 5
+                },
+                {
+                  "name": "retractor",
+                  "count": 2
+                }
+              ]
+            }
+          },
+          {
+            "as": "auditor",
+            "call": "get_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{t4}"
+            },
+            "check": {
+              "fields": {
+                "status": "needs repair"
+              }
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "assemble_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{t2}",
+              "counts": [
+                {
+                  "name": "broach",
+                  "count": 3
+                }
+              ]
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "assemble_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{t3}",
+              "counts": [
+                {
+                  "name": "trocar",
+                  "count": 3
+                }
+              ]
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "assemble_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{t5}",
+              "counts": [
+                {
+                  "name": "shaver",
+                  "count": 1
+                }
+              ]
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "assemble_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{b01}",
+              "counts": [
+                {
+                  "name": "basin",
+                  "count": 1
+                }
+              ]
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "assemble_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{b02}",
+              "counts": [
+                {
+                  "name": "basin",
+                  "count": 1
+                }
+              ]
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "assemble_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{b03}",
+              "counts": [
+                {
+                  "name": "basin",
+                  "count": 1
+                }
+              ]
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "assemble_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{b04}",
+              "counts": [
+                {
+                  "name": "basin",
+                  "count": 1
+                }
+              ]
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "assemble_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{b05}",
+              "counts": [
+                {
+                  "name": "basin",
+                  "count": 1
+                }
+              ]
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "assemble_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{b06}",
+              "counts": [
+                {
+                  "name": "basin",
+                  "count": 1
+                }
+              ]
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "assemble_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{b07}",
+              "counts": [
+                {
+                  "name": "basin",
+                  "count": 1
+                }
+              ]
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "assemble_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{b08}",
+              "counts": [
+                {
+                  "name": "basin",
+                  "count": 1
+                }
+              ]
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "assemble_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{b09}",
+              "counts": [
+                {
+                  "name": "basin",
+                  "count": 1
+                }
+              ]
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "assemble_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{b10}",
+              "counts": [
+                {
+                  "name": "basin",
+                  "count": 1
+                }
+              ]
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "assemble_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{b11}",
+              "counts": [
+                {
+                  "name": "basin",
+                  "count": 1
+                }
+              ]
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "assemble_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{b12}",
+              "counts": [
+                {
+                  "name": "basin",
+                  "count": 1
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "a load holds at most 12 Assembled trays of its cycle type, each in one open load only",
+        "requirement": "UR-005",
+        "steps": [
+          {
+            "as": "tech_a",
+            "call": "create_load",
+            "expect": "4xx",
+            "vars": {
+              "load_number": "L-1001",
+              "sterilizer_id": "STER-1",
+              "cycle_type": "steam",
+              "trays": [
+                "{t1}",
+                "{b01}",
+                "{b02}",
+                "{b03}",
+                "{b04}",
+                "{b05}",
+                "{b06}",
+                "{b07}",
+                "{b08}",
+                "{b09}",
+                "{b10}",
+                "{b11}",
+                "{b12}"
+              ]
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "create_load",
+            "expect": "4xx",
+            "vars": {
+              "load_number": "L-1001",
+              "sterilizer_id": "STER-1",
+              "cycle_type": "steam",
+              "trays": [
+                "{t4}"
+              ]
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "create_load",
+            "expect": "2xx",
+            "vars": {
+              "load_number": "L-1001",
+              "sterilizer_id": "STER-1",
+              "cycle_type": "steam",
+              "trays": [
+                "{t1}",
+                "{b01}",
+                "{b02}",
+                "{b03}",
+                "{b04}",
+                "{b05}",
+                "{b06}",
+                "{b07}",
+                "{b08}",
+                "{b09}",
+                "{b10}",
+                "{b11}"
+              ]
+            },
+            "save": {
+              "l1": "id"
+            }
+          },
+          {
+            "as": "auditor",
+            "call": "get_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{t1}"
+            },
+            "check": {
+              "fields": {
+                "status": "in load"
+              }
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "create_load",
+            "expect": "4xx",
+            "vars": {
+              "load_number": "L-1002",
+              "sterilizer_id": "STER-1",
+              "cycle_type": "steam",
+              "trays": [
+                "{t1}"
+              ]
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "create_load",
+            "expect": "4xx",
+            "vars": {
+              "load_number": "L-1002",
+              "sterilizer_id": "STER-1",
+              "cycle_type": "steam",
+              "trays": [
+                "{t3}"
+              ]
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "create_load",
+            "expect": "4xx",
+            "vars": {
+              "load_number": "L-1001",
+              "sterilizer_id": "STER-1",
+              "cycle_type": "steam",
+              "trays": [
+                "{b12}"
+              ]
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "create_load",
+            "expect": "2xx",
+            "vars": {
+              "load_number": "L-1002",
+              "sterilizer_id": "STER-1",
+              "cycle_type": "steam",
+              "trays": [
+                "{b12}",
+                "{t2}"
+              ]
+            },
+            "save": {
+              "l2": "id"
+            }
+          },
+          {
+            "as": "tech_b",
+            "call": "create_load",
+            "expect": "2xx",
+            "vars": {
+              "load_number": "L-1003",
+              "sterilizer_id": "LT-1",
+              "cycle_type": "low-temperature",
+              "trays": [
+                "{t3}"
+              ]
+            },
+            "save": {
+              "l3": "id"
+            }
+          },
+          {
+            "as": "tech_b",
+            "call": "create_load",
+            "expect": "2xx",
+            "vars": {
+              "load_number": "L-1004",
+              "sterilizer_id": "LT-1",
+              "cycle_type": "low-temperature",
+              "trays": [
+                "{t5}"
+              ]
+            },
+            "save": {
+              "l4": "id"
+            }
+          }
+        ]
+      },
+      {
+        "id": "a load is released only by a technician other than its creator",
+        "requirement": "UR-006",
+        "steps": [
+          {
+            "as": "tech_a",
+            "call": "record_results",
+            "expect": "2xx",
+            "vars": {
+              "load": "{l1}",
+              "physical": "pass",
+              "chemical": "pass"
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "release_load",
+            "expect": "4xx",
+            "vars": {
+              "load": "{l1}"
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "tech_b",
+            "call": "release_load",
+            "expect": "2xx",
+            "vars": {
+              "load": "{l1}"
+            }
+          },
+          {
+            "as": "auditor",
+            "call": "get_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{t1}"
+            },
+            "check": {
+              "fields": {
+                "status": "sterile"
+              }
+            }
+          },
+          {
+            "as": "tech_b",
+            "call": "record_results",
+            "expect": "2xx",
+            "vars": {
+              "load": "{l4}",
+              "physical": "pass",
+              "chemical": "pass"
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "release_load",
+            "expect": "2xx",
+            "vars": {
+              "load": "{l4}"
+            }
+          }
+        ]
+      },
+      {
+        "id": "a released wrap tray is Sterile with an expiry of release date + 30 days",
+        "requirement": "UR-008",
+        "steps": [
+          {
+            "as": "auditor",
+            "call": "get_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{t1}"
+            },
+            "check": {
+              "fields": {
+                "status": "sterile",
+                "expiry_date": "{day30}"
+              }
+            }
+          },
+          {
+            "as": "auditor",
+            "call": "get_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{t5}"
+            },
+            "check": {
+              "fields": {
+                "status": "sterile",
+                "expiry_date": "{day30}"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "a steam load with an implant tray is held while its biological indicator is pending",
+        "requirement": "UR-006",
+        "steps": [
+          {
+            "as": "tech_a",
+            "call": "record_results",
+            "expect": "2xx",
+            "vars": {
+              "load": "{l2}",
+              "physical": "pass",
+              "chemical": "pass",
+              "biological": "pending"
+            }
+          },
+          {
+            "as": "tech_b",
+            "call": "release_load",
+            "expect": "4xx",
+            "vars": {
+              "load": "{l2}"
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "staff",
+            "call": "release_load",
+            "expect": "4xx",
+            "vars": {
+              "load": "{l2}"
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "auditor",
+            "call": "get_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{t2}"
+            },
+            "check": {
+              "fields": {
+                "status": "in load"
+              }
+            }
+          },
+          {
+            "as": "tech_b",
+            "call": "record_bi",
+            "expect": "2xx",
+            "vars": {
+              "load": "{l2}",
+              "biological": "pass"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "release_load",
+            "expect": "2xx",
+            "vars": {
+              "load": "{l2}"
+            }
+          },
+          {
+            "as": "auditor",
+            "call": "get_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{t2}"
+            },
+            "check": {
+              "fields": {
+                "status": "sterile"
+              },
+              "not_mentions": [
+                "{day30}"
+              ]
+            }
+          },
+          {
+            "as": "auditor",
+            "call": "get_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{b12}"
+            },
+            "check": {
+              "fields": {
+                "status": "sterile",
+                "expiry_date": "{day30}"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "a failed load is not released and its trays need reprocessing",
+        "requirement": "UR-007",
+        "steps": [
+          {
+            "as": "tech_b",
+            "call": "record_results",
+            "expect": "2xx",
+            "vars": {
+              "load": "{l3}",
+              "physical": "pass",
+              "chemical": "fail"
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "release_load",
+            "expect": "4xx",
+            "vars": {
+              "load": "{l3}"
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "auditor",
+            "call": "get_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{t3}"
+            },
+            "check": {
+              "fields": {
+                "status": "needs reprocessing"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "a coordinator requests trays; a technician issues only Sterile trays, to one case at a time",
+        "requirement": "UR-009",
+        "steps": [
+          {
+            "as": "coordinator",
+            "call": "create_case",
+            "expect": "2xx",
+            "vars": {
+              "case_number": "C-1001",
+              "date": "{day1}",
+              "time": "08:00",
+              "operating_room": "OR 3",
+              "trays": [
+                "{t1}"
+              ]
+            },
+            "save": {
+              "case1": "id"
+            }
+          },
+          {
+            "as": "coordinator",
+            "call": "create_case",
+            "expect": "2xx",
+            "vars": {
+              "case_number": "C-1002",
+              "date": "{day1}",
+              "time": "08:00",
+              "operating_room": "OR 3",
+              "trays": [
+                "{t1}",
+                "{t5}"
+              ]
+            },
+            "save": {
+              "case2": "id"
+            }
+          },
+          {
+            "as": "auditor",
+            "call": "create_case",
+            "expect": 403,
+            "vars": {
+              "case_number": "C-1099",
+              "date": "{day1}",
+              "time": "08:00",
+              "operating_room": "OR 3",
+              "trays": [
+                "{t5}"
+              ]
+            }
+          },
+          {
+            "as": "coordinator",
+            "call": "issue_tray",
+            "expect": 403,
+            "vars": {
+              "case": "{case1}",
+              "tray": "{t1}"
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "issue_tray",
+            "expect": "2xx",
+            "vars": {
+              "case": "{case1}",
+              "tray": "{t1}"
+            }
+          },
+          {
+            "as": "auditor",
+            "call": "get_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{t1}"
+            },
+            "check": {
+              "fields": {
+                "status": "issued"
+              }
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "issue_tray",
+            "expect": "4xx",
+            "vars": {
+              "case": "{case2}",
+              "tray": "{t1}"
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "issue_tray",
+            "expect": "4xx",
+            "vars": {
+              "case": "{case2}",
+              "tray": "{t3}"
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "issue_tray",
+            "expect": "4xx",
+            "vars": {
+              "case": "{case2}",
+              "tray": "{t4}"
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "issue_tray",
+            "expect": "2xx",
+            "vars": {
+              "case": "{case2}",
+              "tray": "{t5}"
+            }
+          }
+        ]
+      },
+      {
+        "id": "a returned tray goes to Decontamination; its history is newest first",
+        "requirement": "UR-010",
+        "steps": [
+          {
+            "as": "tech_a",
+            "call": "return_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{t1}"
+            }
+          },
+          {
+            "as": "auditor",
+            "call": "get_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{t1}"
+            },
+            "check": {
+              "fields": {
+                "status": "decontamination"
+              }
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "return_tray",
+            "expect": "4xx",
+            "vars": {
+              "tray": "{t1}"
+            },
+            "check": {
+              "error_message": true
+            }
+          },
+          {
+            "as": "tech_b",
+            "call": "assemble_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{t1}",
+              "counts": [
+                {
+                  "name": "mayo scissors",
+                  "count": 2
+                },
+                {
+                  "name": "needle holder",
+                  "count": 4
+                }
+              ]
+            },
+            "save": {
+              "t1_asm2": "id"
+            }
+          },
+          {
+            "as": "auditor",
+            "call": "tray_history",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{t1}"
+            },
+            "check": {
+              "mentions": [
+                "L-1001",
+                "C-1001"
+              ],
+              "order": [
+                "{t1_asm2}",
+                "{t1_asm1}"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "the supervisor dashboard counts loads run, the failure percentage and trays sent to reprocessing",
+        "requirement": "UR-013",
+        "steps": [
+          {
+            "as": "staff",
+            "call": "dashboard",
+            "expect": "2xx",
+            "vars": {
+              "from": "{past1}",
+              "to": "{day1}"
+            },
+            "check": {
+              "fields": {
+                "loads_run": 4,
+                "failed_percent": 25,
+                "trays_reprocessing": 1
+              }
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "dashboard",
+            "expect": 403,
+            "vars": {
+              "from": "{past1}",
+              "to": "{day1}"
+            }
+          },
+          {
+            "as": "coordinator",
+            "call": "dashboard",
+            "expect": 403,
+            "vars": {
+              "from": "{past1}",
+              "to": "{day1}"
+            }
+          }
+        ]
+      },
+      {
+        "id": "a recall lists the cases its trays went to and quarantines the trays still on the shelf",
+        "requirement": "UR-011",
+        "steps": [
+          {
+            "as": "tech_a",
+            "call": "recall_load",
+            "expect": 403,
+            "vars": {
+              "load": "{l1}"
+            }
+          },
+          {
+            "as": "staff",
+            "call": "recall_load",
+            "expect": "2xx",
+            "vars": {
+              "load": "{l1}"
+            },
+            "check": {
+              "mentions": [
+                "C-1001",
+                "TR-20001",
+                "TR-20011"
+              ],
+              "not_mentions": [
+                "C-1002"
+              ]
+            }
+          },
+          {
+            "as": "auditor",
+            "call": "get_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{b01}"
+            },
+            "check": {
+              "fields": {
+                "status": "quarantined"
+              }
+            }
+          },
+          {
+            "as": "auditor",
+            "call": "get_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{b11}"
+            },
+            "check": {
+              "fields": {
+                "status": "quarantined"
+              }
+            }
+          },
+          {
+            "as": "auditor",
+            "call": "get_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{t1}"
+            },
+            "check": {
+              "fields": {
+                "status": "assembled"
+              }
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "issue_tray",
+            "expect": "4xx",
+            "vars": {
+              "case": "{case2}",
+              "tray": "{b01}"
+            },
+            "check": {
+              "error_message": true
+            }
+          }
+        ]
+      },
+      {
+        "id": "any signed-in user searches by tray ID or name and filters by status and service line",
+        "requirement": "UR-012",
+        "steps": [
+          {
+            "as": "coordinator",
+            "call": "search_trays",
+            "expect": "2xx",
+            "vars": {
+              "query": "TR-1000"
+            },
+            "check": {
+              "contains": "{t1}",
+              "excludes": "{b01}"
+            }
+          },
+          {
+            "as": "auditor",
+            "call": "search_trays",
+            "expect": "2xx",
+            "vars": {
+              "query": "laparotomy"
+            },
+            "check": {
+              "contains": "{t1}",
+              "excludes": "{t3}"
+            }
+          },
+          {
+            "as": "tech_b",
+            "call": "filter_status",
+            "expect": "2xx",
+            "vars": {
+              "status": "needs repair"
+            },
+            "check": {
+              "contains": "{t4}",
+              "excludes": "{t1}"
+            }
+          },
+          {
+            "as": "coordinator",
+            "call": "filter_service_line",
+            "expect": "2xx",
+            "vars": {
+              "service_line": "orthopedics"
+            },
+            "check": {
+              "contains": "{t2}",
+              "excludes": "{t1}"
+            }
+          }
+        ]
+      },
+      {
+        "id": "the audit trail is filtered by tray and load and readable by supervisors and auditors only",
+        "requirement": "UR-014",
+        "steps": [
+          {
+            "as": "staff",
+            "call": "list_audit",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{t1}"
+            },
+            "check": {
+              "mentions": [
+                "TR-10001",
+                "Basic laparotomy tray"
+              ],
+              "not_mentions": [
+                "TR-10003"
+              ]
+            }
+          },
+          {
+            "as": "auditor",
+            "call": "audit_by_load",
+            "expect": "2xx",
+            "vars": {
+              "load": "{l3}"
+            },
+            "check": {
+              "mentions": [
+                "L-1003"
+              ],
+              "not_mentions": [
+                "L-1004"
+              ]
+            }
+          },
+          {
+            "as": "tech_b",
+            "call": "list_audit",
+            "expect": 403,
+            "vars": {
+              "tray": "{t1}"
+            }
+          },
+          {
+            "as": "coordinator",
+            "call": "list_audit",
+            "expect": 403,
+            "vars": {
+              "tray": "{t1}"
+            }
+          }
+        ]
+      },
+      {
+        "id": "an auditor changes nothing; out-of-role requests get 403",
+        "requirement": "NFR-001",
+        "steps": [
+          {
+            "as": "auditor",
+            "call": "create_tray",
+            "expect": 403,
+            "vars": {
+              "tray_id": "TR-18888",
+              "name": "Auditor try",
+              "service_line": "general surgery",
+              "method": "steam",
+              "wrapping": "wrap",
+              "implants": false,
+              "instruments": [
+                {
+                  "name": "basin",
+                  "count": 1
+                }
+              ]
+            }
+          },
+          {
+            "as": "auditor",
+            "call": "release_load",
+            "expect": 403,
+            "vars": {
+              "load": "{l3}"
+            }
+          },
+          {
+            "as": "coordinator",
+            "call": "create_load",
+            "expect": 403,
+            "vars": {
+              "load_number": "L-1098",
+              "sterilizer_id": "STER-1",
+              "cycle_type": "steam",
+              "trays": [
+                "{t1}"
+              ]
+            }
+          },
+          {
+            "as": "tech_b",
+            "call": "create_user",
+            "expect": 403,
+            "vars": {
+              "email": "mal@spd.example",
+              "password": "Mal-Sterile-pass-26",
+              "name": "Mal",
+              "role": "supervisor"
+            }
+          }
+        ]
+      },
+      {
+        "id": "a tray search and a tray history each answer within 2 seconds",
+        "requirement": "NFR-004",
+        "steps": [
+          {
+            "as": "coordinator",
+            "call": "search_trays",
+            "expect": "2xx",
+            "vars": {
+              "query": "TR-1000"
+            },
+            "check": {
+              "contains": "{t1}",
+              "max_ms": 2000
+            }
+          },
+          {
+            "as": "auditor",
+            "call": "tray_history",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{t1}"
+            },
+            "check": {
+              "max_ms": 2000
+            }
+          }
+        ]
+      },
+      {
+        "id": "a deactivated user cannot sign in",
+        "requirement": "NFR-001",
+        "steps": [
+          {
+            "as": "staff",
+            "call": "deactivate_user",
+            "expect": "2xx",
+            "vars": {
+              "user_id": "{tech_c_id}"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "4xx",
+            "vars": {
+              "user": "tech_c"
+            }
+          }
+        ]
+      },
+      {
+        "id": "five failed sign-ins lock the account, even for the right password",
+        "requirement": "NFR-006",
+        "steps": [
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "4xx",
+            "vars": {
+              "email": "{coordinator.email}",
+              "password": "Wrong-password-0"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "4xx",
+            "vars": {
+              "email": "{coordinator.email}",
+              "password": "Wrong-password-0"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "4xx",
+            "vars": {
+              "email": "{coordinator.email}",
+              "password": "Wrong-password-0"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "4xx",
+            "vars": {
+              "email": "{coordinator.email}",
+              "password": "Wrong-password-0"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "4xx",
+            "vars": {
+              "email": "{coordinator.email}",
+              "password": "Wrong-password-0"
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "4xx",
+            "vars": {
+              "user": "coordinator"
+            }
+          }
+        ]
+      },
+      {
+        "id": "trays, loads, cases, recalls and the audit trail survive a restart",
+        "requirement": "NFR-005",
+        "steps": [
+          {
+            "restart": true
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "tech_a"
+            },
+            "signs_in": "tech_a"
+          },
+          {
+            "as": "tech_a",
+            "call": "search_trays",
+            "expect": "2xx",
+            "vars": {
+              "query": "TR-1000"
+            },
+            "check": {
+              "contains": "{t1}"
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "get_tray",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{b01}"
+            },
+            "check": {
+              "fields": {
+                "status": "quarantined"
+              }
+            }
+          },
+          {
+            "as": "tech_a",
+            "call": "tray_history",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{t1}"
+            },
+            "check": {
+              "mentions": [
+                "L-1001",
+                "C-1001"
+              ]
+            }
+          },
+          {
+            "as": "visitor",
+            "call": "login",
+            "expect": "2xx",
+            "vars": {
+              "user": "staff"
+            },
+            "signs_in": "staff"
+          },
+          {
+            "as": "staff",
+            "call": "list_audit",
+            "expect": "2xx",
+            "vars": {
+              "tray": "{t1}"
+            },
+            "check": {
+              "mentions": [
+                "TR-10001"
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "controls": [
+      "reverse_lists",
+      "blank_values",
+      "accept_invalid"
+    ]
+  }
+}

@@ -548,3 +548,16 @@ input[type=checkbox]{accent-color:#171717}
 .wf-message{background:var(--soft);font-size:11px;color:var(--muted)}
 .wf-notes{font-size:12px}.wf-notes p{margin:0 0 10px;font-size:12px}.wf-notes strong{display:block;font-size:11px;margin:10px 0 4px}.wf-notes p strong{display:inline;margin:0 6px 0 0}.wf-notes ul{margin:0;padding-left:16px}.wf-notes li{font-size:12px;line-height:1.6}.wf-notes .badge{margin-right:4px}
 @media (max-width:900px){.wireframes{grid-template-columns:1fr}}
+/* Build plan (plan.tsx): the task DAG laid out in waves, and one card per task */
+.plan-stats{display:flex;flex-wrap:wrap;align-items:center;gap:22px;margin:4px 0 18px;font-size:12px;color:var(--muted)}.plan-stats strong{font-size:18px;color:var(--ink);margin-right:4px}
+.plan-dag{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:#fafaf8;padding:10px 0}.plan-dag svg{display:block}
+.plan-waves{display:flex;padding:0 16px;font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted)}
+.plan-node{cursor:pointer}.plan-node rect{fill:#fff;stroke:#c9cdc5;stroke-width:1.5}.plan-node:hover rect,.plan-node:focus rect{stroke:var(--ink)}.plan-node:focus{outline:none}
+.plan-node.green rect{fill:#e8f1e4;stroke:#6b9a5f}.plan-node.blue rect{fill:#e6f0fb;stroke:#4a85c8}.plan-node.amber rect{fill:#fff3d0;stroke:#c99a1a}.plan-node.red rect{fill:#fbe4e1;stroke:#c0544a}
+.plan-node-id{font:600 11px ui-monospace,SFMono-Regular,Menlo,monospace;fill:#393a36}.plan-node-state{font-size:10.5px;fill:#62635e}.plan-node-title{font-size:12px;fill:#181818}
+.plan-legend{display:flex;flex-wrap:wrap;gap:16px;margin-top:12px;font-size:11px;color:var(--muted)}.plan-legend span{display:inline-flex;align-items:center;gap:6px}
+.plan-swatch{display:inline-block;width:12px;height:12px;border-radius:3px;border:1.5px solid #c9cdc5;background:#fff}.plan-swatch.green{background:#e8f1e4;border-color:#6b9a5f}.plan-swatch.blue{background:#e6f0fb;border-color:#4a85c8}.plan-swatch.amber{background:#fff3d0;border-color:#c99a1a}.plan-swatch.red{background:#fbe4e1;border-color:#c0544a}
+.plan-task{scroll-margin-top:16px}.plan-task-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.plan-task-head h3{margin:0;flex:1;min-width:200px}
+.plan-facts{display:grid;grid-template-columns:96px 1fr;gap:8px 14px;margin:16px 0;font-size:12px}.plan-facts dt{color:var(--muted)}.plan-facts dd{margin:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.plan-facts code{background:#f1f1ee;padding:2px 6px;border-radius:4px;font-size:11px}
+.link-chip{padding:2px 8px!important;font:600 11px ui-monospace,SFMono-Regular,Menlo,monospace!important}
+.plan-task details{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}.plan-task summary{cursor:pointer;font-size:12px;color:var(--muted)}.plan-description{font-size:12px}
