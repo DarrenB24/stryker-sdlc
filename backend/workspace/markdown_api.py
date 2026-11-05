@@ -4,6 +4,7 @@ import re
 from fastapi import APIRouter
 from fastapi.responses import PlainTextResponse
 from . import db, specdocs
+from .models import RunReport
 
 router=APIRouter(prefix='/api/projects/{pid}')
 
@@ -105,7 +106,7 @@ def trace_csv(pid:str):
     with db.connect() as c:text=trace.matrix_csv(trace.matrix(c,pid))
     return PlainTextResponse(text,media_type='text/csv',headers={'Content-Disposition':'attachment; filename="trace.csv"'})
 
-@router.get('/run-report')
+@router.get('/run-report',response_model=RunReport)
 def run_report_json(pid:str):
     from . import trace
     with db.connect() as c:db.project(c,pid)

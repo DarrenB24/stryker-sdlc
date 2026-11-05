@@ -187,11 +187,32 @@ def cli_usage(stdout: str) -> dict:
     if not isinstance(payload, dict) or not payload:
         return {}
     usage = payload.get('usage') or {}
+    # input_tokens keeps counting cached prompt reads and writes, as every report so far has; the two cache fields
+    # say how much of it was cache (DarrenB24/stryker_sdlc2's run report splits them the same way), and models names
+    # what actually answered, where the agent's model setting may be an alias such as 'sonnet'.
     return {'input_tokens': usage.get('input_tokens', 0)
             + usage.get('cache_creation_input_tokens', 0) + usage.get('cache_read_input_tokens', 0),
             'output_tokens': usage.get('output_tokens', 0),
+            'cache_read_tokens': usage.get('cache_read_input_tokens', 0),
+            'cache_write_tokens': usage.get('cache_creation_input_tokens', 0),
+            'models': sorted(payload.get('modelUsage') or {}),
             'cost_usd': payload.get('total_cost_usd', 0), 'turns': payload.get('num_turns', 0),
             'duration_ms': payload.get('duration_ms', 0)}
+
+
+_CLI_VERSION: dict = {}
+
+def cli_version() -> str:
+    """The Claude Code CLI's version ('2.1.309 (Claude Code)'), asked once per process, so a run's tokens and times
+    can be compared knowing which CLI produced them. '' when it can't be read."""
+    if 'v' not in _CLI_VERSION:
+        try:
+            import subprocess
+            out = subprocess.run([claude_cli_path(), '--version'], capture_output=True, text=True, timeout=15)
+            _CLI_VERSION['v'] = out.stdout.strip() if out.returncode == 0 else ''
+        except Exception:
+            _CLI_VERSION['v'] = ''
+    return _CLI_VERSION['v']
 
 class UsageLimitReached(RuntimeError):
     """The Claude plan's usage limit stopped a call before it did any work; retry_after is the seconds until it
@@ -297,6 +318,8 @@ class ClaudeCLIBackend(DelegatingBackend):
         stdout, stderr = stdout.decode(), stderr.decode()
         # A failed or limited call still prints its result with the usage it spent, so that is kept before raising.
         call['usage'] = cli_usage(stdout)
+        if call['usage']:
+            call['usage']['cli_version'] = cli_version()
         if proc.returncode != 0:
             message, kind = cli_failure(stdout, stderr)
             _raise_if_limited(message, kind)

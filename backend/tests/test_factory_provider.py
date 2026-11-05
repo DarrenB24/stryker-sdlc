@@ -213,3 +213,14 @@ def test_every_claude_cli_call_is_recorded_in_provenance_even_when_it_fails(cfg_
     with db.connect() as conn:
         [row] = [dict(r) for r in conn.execute('SELECT * FROM provenance WHERE run_id=?', (failed_run,))]
     assert 'Invalid model' in row['error'] and row['prompt'] == 'Check task 2.' and json_module.loads(row['token_counts'])['input_tokens'] == 3
+
+
+def test_cli_usage_splits_out_cached_tokens_and_names_the_model():
+    from factory import provider
+    out = json.dumps({'usage': {'input_tokens': 12, 'cache_read_input_tokens': 9000, 'cache_creation_input_tokens': 800,
+                                'output_tokens': 300}, 'modelUsage': {'claude-sonnet-5-5': {}}, 'total_cost_usd': 0.1,
+                      'num_turns': 4, 'duration_ms': 2500})
+    usage = provider.cli_usage(out)
+    # input_tokens keeps including cache, as every earlier report counted it; the cache fields say how much.
+    assert usage['input_tokens'] == 9812 and usage['cache_read_tokens'] == 9000 and usage['cache_write_tokens'] == 800
+    assert usage['models'] == ['claude-sonnet-5-5'] and usage['output_tokens'] == 300

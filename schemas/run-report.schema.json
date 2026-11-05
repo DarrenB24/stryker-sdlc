@@ -1,0 +1,310 @@
+{
+  "$defs": {
+    "RunEscalation": {
+      "additionalProperties": false,
+      "properties": {
+        "task": {
+          "title": "Task",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "status": {
+          "title": "Status",
+          "type": "string"
+        },
+        "reason": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Reason",
+          "type": "array"
+        }
+      },
+      "required": [
+        "task",
+        "title",
+        "status"
+      ],
+      "title": "RunEscalation",
+      "type": "object"
+    },
+    "RunNote": {
+      "additionalProperties": false,
+      "properties": {
+        "task": {
+          "title": "Task",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "notes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Notes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "task",
+        "title"
+      ],
+      "title": "RunNote",
+      "type": "object"
+    },
+    "RunRole": {
+      "additionalProperties": false,
+      "properties": {
+        "calls": {
+          "default": 0,
+          "title": "Calls",
+          "type": "integer"
+        },
+        "input_tokens": {
+          "default": 0,
+          "title": "Input Tokens",
+          "type": "integer"
+        },
+        "output_tokens": {
+          "default": 0,
+          "title": "Output Tokens",
+          "type": "integer"
+        },
+        "cache_read_tokens": {
+          "default": 0,
+          "title": "Cache Read Tokens",
+          "type": "integer"
+        },
+        "cache_write_tokens": {
+          "default": 0,
+          "title": "Cache Write Tokens",
+          "type": "integer"
+        },
+        "agent_seconds": {
+          "default": 0.0,
+          "title": "Agent Seconds",
+          "type": "number"
+        },
+        "role": {
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "required": [
+        "role"
+      ],
+      "title": "RunRole",
+      "type": "object"
+    },
+    "RunTask": {
+      "additionalProperties": false,
+      "properties": {
+        "calls": {
+          "default": 0,
+          "title": "Calls",
+          "type": "integer"
+        },
+        "input_tokens": {
+          "default": 0,
+          "title": "Input Tokens",
+          "type": "integer"
+        },
+        "output_tokens": {
+          "default": 0,
+          "title": "Output Tokens",
+          "type": "integer"
+        },
+        "cache_read_tokens": {
+          "default": 0,
+          "title": "Cache Read Tokens",
+          "type": "integer"
+        },
+        "cache_write_tokens": {
+          "default": 0,
+          "title": "Cache Write Tokens",
+          "type": "integer"
+        },
+        "agent_seconds": {
+          "default": 0.0,
+          "title": "Agent Seconds",
+          "type": "number"
+        },
+        "task": {
+          "title": "Task",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "outcome": {
+          "title": "Outcome",
+          "type": "string"
+        },
+        "attempts": {
+          "default": 0,
+          "title": "Attempts",
+          "type": "integer"
+        },
+        "merge_retries": {
+          "default": 0,
+          "title": "Merge Retries",
+          "type": "integer"
+        },
+        "repairs": {
+          "default": 0,
+          "title": "Repairs",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "task",
+        "title",
+        "outcome"
+      ],
+      "title": "RunTask",
+      "type": "object"
+    },
+    "RunTotals": {
+      "additionalProperties": false,
+      "properties": {
+        "tasks": {
+          "default": 0,
+          "title": "Tasks",
+          "type": "integer"
+        },
+        "merged": {
+          "default": 0,
+          "title": "Merged",
+          "type": "integer"
+        },
+        "calls": {
+          "default": 0,
+          "title": "Calls",
+          "type": "integer"
+        },
+        "input_tokens": {
+          "default": 0,
+          "title": "Input Tokens",
+          "type": "integer"
+        },
+        "output_tokens": {
+          "default": 0,
+          "title": "Output Tokens",
+          "type": "integer"
+        },
+        "cache_read_tokens": {
+          "default": 0,
+          "title": "Cache Read Tokens",
+          "type": "integer"
+        },
+        "cache_write_tokens": {
+          "default": 0,
+          "title": "Cache Write Tokens",
+          "type": "integer"
+        },
+        "repairs": {
+          "default": 0,
+          "title": "Repairs",
+          "type": "integer"
+        },
+        "retries": {
+          "default": 0,
+          "title": "Retries",
+          "type": "integer"
+        },
+        "wall_minutes": {
+          "default": 0.0,
+          "title": "Wall Minutes",
+          "type": "number"
+        },
+        "agent_minutes": {
+          "default": 0.0,
+          "title": "Agent Minutes",
+          "type": "number"
+        },
+        "parallel": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parallel"
+        },
+        "checks_minutes": {
+          "default": 0.0,
+          "title": "Checks Minutes",
+          "type": "number"
+        }
+      },
+      "title": "RunTotals",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "started": {
+      "title": "Started",
+      "type": "boolean"
+    },
+    "tasks": {
+      "items": {
+        "$ref": "#/$defs/RunTask"
+      },
+      "title": "Tasks",
+      "type": "array"
+    },
+    "totals": {
+      "$ref": "#/$defs/RunTotals"
+    },
+    "needs_a_look": {
+      "items": {
+        "$ref": "#/$defs/RunNote"
+      },
+      "title": "Needs A Look",
+      "type": "array"
+    },
+    "escalations": {
+      "items": {
+        "$ref": "#/$defs/RunEscalation"
+      },
+      "title": "Escalations",
+      "type": "array"
+    },
+    "by_role": {
+      "items": {
+        "$ref": "#/$defs/RunRole"
+      },
+      "title": "By Role",
+      "type": "array"
+    },
+    "models": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Models",
+      "type": "array"
+    },
+    "cli_versions": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Cli Versions",
+      "type": "array"
+    }
+  },
+  "required": [
+    "started"
+  ],
+  "title": "RunReport",
+  "type": "object"
+}

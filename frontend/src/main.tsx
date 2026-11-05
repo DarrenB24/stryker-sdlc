@@ -1,7 +1,7 @@
 import React,{useState,useEffect,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Layers3,GitBranch,FileText,BookOpen,FolderInput,Workflow,ListChecks,Code2,FlaskConical,NotebookText,LifeBuoy,Plus,ArrowRight,ChevronRight,Check,AlertCircle,AlertTriangle,Mic,Square,Upload,Download,RefreshCw,Save,History,LockKeyhole,Link2,X,FileCheck2,Settings2,MessageSquare,Send,Sparkles,Trash2,Cpu,Scale,Network,ExternalLink,Pencil,Ban,Compass,ShieldCheck,Hammer,Handshake,GitPullRequestArrow,Hourglass,Gauge} from 'lucide-react';
-import {api,type URS,type Project,type Context,type Health,type Requirement,type StageDraft,type StageItem,type WordWorkingCopy,type Finding,type Gate,type GateFix,type Decision} from './api';
+import {api,type URS,type Project,type Context,type Health,type Requirement,type StageDraft,type StageItem,type WordWorkingCopy,type Finding,type Gate,type GateFix,type Decision,type RunReport} from './api';
 import './style.css';
 import {registerWorkspaceTools} from './webmcp';
 import {ask,ConfirmHost} from './confirm';
@@ -115,7 +115,7 @@ function App(){
  const [chatOpen,setChatOpen]=useState(false),[chatPrompt,setChatPrompt]=useState(''),[chatTarget,setChatTarget]=useState('ask'),[chatContext,setChatContext]=useState({page:'',section:'',requirement_id:''});
  const [staleAckId,setStaleAckId]=useState(''),[stageAssistantOpen,setStageAssistantOpen]=useState(false);
  const [changeText,setChangeText]=useState('');
- const [runReport,setRunReport]=useState<null|{started:boolean;totals:{tasks?:number;merged?:number;input_tokens?:number;output_tokens?:number;repairs?:number;retries?:number;wall_minutes?:number;agent_minutes?:number;parallel?:number|null};needs_a_look:{task:string;title:string;notes:string[]}[]}>(null);
+ const [runReport,setRunReport]=useState<null|RunReport>(null);
  const [codeFactory,setCodeFactory]=useState<null|{gate:{ready:boolean;design_ready:boolean;backlog_ready:boolean;tasks_ready:boolean};started:boolean;repo_path:string;job:{status:string;error:string;kind?:string;progress?:string;finished_at?:string}|null;tasks:{id:string;backlog_text:string;status:string;phase?:string;retries:number;merged:boolean;blocking?:string[];advisory?:string[]}[]}>(null);
  const [humanItems,setHumanItems]=useState<{kind:string;task_id:string;title:string;reason:string}[]>([]);
  const [humanItemsOpen,setHumanItemsOpen]=useState(false),[humanAnswers,setHumanAnswers]=useState<Record<string,string>>({});
@@ -397,10 +397,11 @@ const plain=!question.origin,batchMore=plain&&ctx.questions.some(item=>item.stat
    {runReport?.started&&!!runReport.totals.tasks&&<div className="code-factory-report"><span>{[
      runReport.totals.wall_minutes?'Took '+runReport.totals.wall_minutes+' min':'',
      runReport.totals.parallel?runReport.totals.agent_minutes+' agent-min, '+runReport.totals.parallel+' agents at once on average':'',
-     (runReport.totals.input_tokens||runReport.totals.output_tokens)?Math.round(((runReport.totals.input_tokens||0)+(runReport.totals.output_tokens||0))/1000).toLocaleString()+'k tokens':'',
+     (runReport.totals.input_tokens||runReport.totals.output_tokens)?Math.round(((runReport.totals.input_tokens||0)+(runReport.totals.output_tokens||0))/1000).toLocaleString()+'k tokens'+(runReport.totals.cache_read_tokens?' ('+Math.round(runReport.totals.cache_read_tokens/1000).toLocaleString()+'k cached)':''):'',
+runReport.models?.length?runReport.models.join(', '):'',
      runReport.totals.repairs?runReport.totals.repairs+' repair round'+(runReport.totals.repairs===1?'':'s'):'',
      runReport.totals.retries?runReport.totals.retries+' extra attempt'+(runReport.totals.retries===1?'':'s'):''].filter(Boolean).join(' · ')}</span>
-    {runReport.needs_a_look.length>0&&<em title={runReport.needs_a_look.map(x=>x.task+' '+x.title+': '+x.notes.join('; ')).join('\n')}>Needs a look: {runReport.needs_a_look.length} merged task{runReport.needs_a_look.length===1?'':'s'} with advisory notes</em>}
+    {runReport.needs_a_look.length>0&&<em title={runReport.needs_a_look.map(x=>x.task+' '+x.title+': '+(x.notes||[]).join('; ')).join('\n')}>Needs a look: {runReport.needs_a_look.length} merged task{runReport.needs_a_look.length===1?'':'s'} with advisory notes</em>}
     <a href={'/api'+prefix+'/trace.md'} download="TRACE.md"><Download size={13}/>TRACE.md</a><a href={'/api'+prefix+'/trace.csv'} download="trace.csv"><Download size={13}/>trace.csv</a><a href={'/api'+prefix+'/run-report.md'} download="RUN-REPORT.md"><Download size={13}/>RUN-REPORT.md</a></div>}
    {codeFactory.tasks.some(t=>t.merged)&&<form className="code-factory-change" onSubmit={e=>{e.preventDefault();action(requestChange)}}>
     <label htmlFor="change-request"><strong>Request a change</strong><small>Built into this app as one more task, with tests, without planning everything again. It is also recorded as your decision, so a later rebuild keeps it.</small></label>

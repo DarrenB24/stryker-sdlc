@@ -875,3 +875,61 @@ class ContextView(Model):
     flow: FlowState = Field(default_factory=FlowState)
     constraints: Constraints | None = None
     designer: str = 'interface'  # who lays out the spec's screens: the interface agent, or the platform agent (constraints.profile)
+
+
+# The Code Factory's run report (trace.run_report, GET /run-report): tokens and time per task, per agent role and in
+# total, and what needs a person. schemas/run-report.schema.json is generated from RunReport (scripts/schema.py).
+class RunTokens(Model):
+    calls: int = 0
+    input_tokens: int = 0  # includes cached prompt reads and writes
+    output_tokens: int = 0
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
+    agent_seconds: float = 0.0
+
+class RunTask(RunTokens):
+    task: str
+    title: str
+    outcome: str
+    attempts: int = 0
+    merge_retries: int = 0
+    repairs: int = 0
+
+class RunRole(RunTokens):
+    role: str
+
+class RunTotals(Model):
+    tasks: int = 0
+    merged: int = 0
+    calls: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
+    repairs: int = 0
+    retries: int = 0
+    wall_minutes: float = 0.0
+    agent_minutes: float = 0.0
+    parallel: float | None = None  # agents working at once on average: agent time over wall clock
+    checks_minutes: float = 0.0  # integration checks and other calls outside a task
+
+class RunNote(Model):
+    task: str
+    title: str
+    notes: list[str] = Field(default_factory=list)
+
+class RunEscalation(Model):
+    task: str
+    title: str
+    status: str
+    reason: list[str] = Field(default_factory=list)
+
+class RunReport(Model):
+    started: bool
+    tasks: list[RunTask] = Field(default_factory=list)
+    totals: RunTotals = Field(default_factory=RunTotals)
+    needs_a_look: list[RunNote] = Field(default_factory=list)
+    escalations: list[RunEscalation] = Field(default_factory=list)
+    by_role: list[RunRole] = Field(default_factory=list)
+    models: list[str] = Field(default_factory=list)  # what actually answered, e.g. claude-sonnet-...
+    cli_versions: list[str] = Field(default_factory=list)  # the Claude Code CLI version(s) the agents ran on

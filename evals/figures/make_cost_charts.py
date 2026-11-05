@@ -20,7 +20,7 @@ def runs():
         if not line.startswith(f'| {BATCH} |'):
             continue
         cells = [c.strip() for c in line.strip('|').split('|')]
-        app, agent_min, tokens = cells[1], float(cells[6]), cells[7]
+        app, agent_min, tokens = cells[1], float(re.match(r'[\d.]+', cells[6]).group()), cells[7]
         tin, tout = re.match(r'([\d.]+)M / ([\d.]+)k', tokens).groups()
         out.append((app, REQS[app], float(tin) * 1e6 + float(tout) * 1e3, agent_min))
     return sorted(out, key=lambda r: (r[1], list(REQS).index(r[0])))

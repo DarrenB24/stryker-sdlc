@@ -24,7 +24,9 @@ def usage_scope():
 def _record_usage(response,prompt_hash=''):
     calls=getattr(_usage,'calls',None);usage=getattr(response,'usage',None)
     if calls is not None:
-        calls.append({'input_tokens':getattr(usage,'input_tokens',0) or 0,'output_tokens':getattr(usage,'output_tokens',0) or 0,'prompt_hash':prompt_hash})
+        cached=getattr(getattr(usage,'input_tokens_details',None),'cached_tokens',0) or 0
+        calls.append({'input_tokens':getattr(usage,'input_tokens',0) or 0,'output_tokens':getattr(usage,'output_tokens',0) or 0,'cache_read_tokens':cached,
+                      'models':[getattr(response,'model','')] if getattr(response,'model','') else [],'prompt_hash':prompt_hash})
 
 def _retry_after(exc):
     headers=getattr(getattr(exc,'response',None),'headers',None) or {}
@@ -293,7 +295,9 @@ def claude_structured(system,task,payload,model):
         # A run that completed is never retried automatically, whatever its reply says.
         raise RuntimeError('The Claude CLI did not return a structured result: '+(str(result.get('result') or '').strip() or proc.stdout.strip())[-1500:])
     usage=result.get('usage') or {};calls=getattr(_usage,'calls',None)
-    if calls is not None:calls.append({'input_tokens':usage.get('input_tokens',0)+usage.get('cache_creation_input_tokens',0)+usage.get('cache_read_input_tokens',0),'output_tokens':usage.get('output_tokens',0),'prompt_hash':hashlib.sha256((system+task).encode()).hexdigest()[:16]})
+    if calls is not None:calls.append({'input_tokens':usage.get('input_tokens',0)+usage.get('cache_creation_input_tokens',0)+usage.get('cache_read_input_tokens',0),'output_tokens':usage.get('output_tokens',0),
+                                       'cache_read_tokens':usage.get('cache_read_input_tokens',0),'cache_write_tokens':usage.get('cache_creation_input_tokens',0),
+                                       'models':sorted(result.get('modelUsage') or {}),'prompt_hash':hashlib.sha256((system+task).encode()).hexdigest()[:16]})
     return model.model_validate(result['structured_output']).model_dump()
 
 def structured(task,payload,model,deployment='',system=SYSTEM):

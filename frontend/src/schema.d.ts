@@ -2927,6 +2927,17 @@ export interface components {
             /** Created At */
             created_at: string;
         };
+        /** RunEscalation */
+        RunEscalation: {
+            /** Task */
+            task: string;
+            /** Title */
+            title: string;
+            /** Status */
+            status: string;
+            /** Reason */
+            reason?: string[];
+        };
         /** RunInput */
         RunInput: {
             /**
@@ -2939,6 +2950,187 @@ export interface components {
              * @default
              */
             stage: string;
+        };
+        /** RunNote */
+        RunNote: {
+            /** Task */
+            task: string;
+            /** Title */
+            title: string;
+            /** Notes */
+            notes?: string[];
+        };
+        /** RunReport */
+        RunReport: {
+            /** Started */
+            started: boolean;
+            /** Tasks */
+            tasks?: components["schemas"]["RunTask"][];
+            totals?: components["schemas"]["RunTotals"];
+            /** Needs A Look */
+            needs_a_look?: components["schemas"]["RunNote"][];
+            /** Escalations */
+            escalations?: components["schemas"]["RunEscalation"][];
+            /** By Role */
+            by_role?: components["schemas"]["RunRole"][];
+            /** Models */
+            models?: string[];
+            /** Cli Versions */
+            cli_versions?: string[];
+        };
+        /** RunRole */
+        RunRole: {
+            /**
+             * Calls
+             * @default 0
+             */
+            calls: number;
+            /**
+             * Input Tokens
+             * @default 0
+             */
+            input_tokens: number;
+            /**
+             * Output Tokens
+             * @default 0
+             */
+            output_tokens: number;
+            /**
+             * Cache Read Tokens
+             * @default 0
+             */
+            cache_read_tokens: number;
+            /**
+             * Cache Write Tokens
+             * @default 0
+             */
+            cache_write_tokens: number;
+            /**
+             * Agent Seconds
+             * @default 0
+             */
+            agent_seconds: number;
+            /** Role */
+            role: string;
+        };
+        /** RunTask */
+        RunTask: {
+            /**
+             * Calls
+             * @default 0
+             */
+            calls: number;
+            /**
+             * Input Tokens
+             * @default 0
+             */
+            input_tokens: number;
+            /**
+             * Output Tokens
+             * @default 0
+             */
+            output_tokens: number;
+            /**
+             * Cache Read Tokens
+             * @default 0
+             */
+            cache_read_tokens: number;
+            /**
+             * Cache Write Tokens
+             * @default 0
+             */
+            cache_write_tokens: number;
+            /**
+             * Agent Seconds
+             * @default 0
+             */
+            agent_seconds: number;
+            /** Task */
+            task: string;
+            /** Title */
+            title: string;
+            /** Outcome */
+            outcome: string;
+            /**
+             * Attempts
+             * @default 0
+             */
+            attempts: number;
+            /**
+             * Merge Retries
+             * @default 0
+             */
+            merge_retries: number;
+            /**
+             * Repairs
+             * @default 0
+             */
+            repairs: number;
+        };
+        /** RunTotals */
+        RunTotals: {
+            /**
+             * Tasks
+             * @default 0
+             */
+            tasks: number;
+            /**
+             * Merged
+             * @default 0
+             */
+            merged: number;
+            /**
+             * Calls
+             * @default 0
+             */
+            calls: number;
+            /**
+             * Input Tokens
+             * @default 0
+             */
+            input_tokens: number;
+            /**
+             * Output Tokens
+             * @default 0
+             */
+            output_tokens: number;
+            /**
+             * Cache Read Tokens
+             * @default 0
+             */
+            cache_read_tokens: number;
+            /**
+             * Cache Write Tokens
+             * @default 0
+             */
+            cache_write_tokens: number;
+            /**
+             * Repairs
+             * @default 0
+             */
+            repairs: number;
+            /**
+             * Retries
+             * @default 0
+             */
+            retries: number;
+            /**
+             * Wall Minutes
+             * @default 0
+             */
+            wall_minutes: number;
+            /**
+             * Agent Minutes
+             * @default 0
+             */
+            agent_minutes: number;
+            /** Parallel */
+            parallel?: number | null;
+            /**
+             * Checks Minutes
+             * @default 0
+             */
+            checks_minutes: number;
         };
         /** RunView */
         RunView: {
@@ -3648,7 +3840,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["RunReport"];
                 };
             };
             /** @description Validation Error */
