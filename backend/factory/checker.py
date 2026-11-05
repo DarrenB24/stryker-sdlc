@@ -1,6 +1,6 @@
 import re
 from pydantic import BaseModel, Field
-from . import db, agent, jsonreply, review_policy, verdict as verdict_module
+from . import db, agent, jsonreply, review_policy, gates as gates_module, verdict as verdict_module
 
 class CheckerFinding(BaseModel):
     criterion: str
@@ -118,7 +118,7 @@ async def check(run_id: str, config, task_row, diff_text: str, gate_results: dic
               f"Requirement IDs: {', '.join(db.decode(task_row['req_ids']) or []) or 'none'}\n\n"
               f"Interface contract:\n{contracts or '(none supplied)'}\n\n"
               f"Gate results: {gate_results}\n\n"
-              + (f"Test command: {test_command}\nTest output (tail):\n{test_output[-6000:]}\n\n" if tests_run
+              + (f"Test command: {test_command}\nTest output:\n{gates_module.failure_report(test_output)}\n\n" if tests_run
                  else "Tests were not executed for this task.\n\n")
               + f"Diff:\n{_review_diff(diff_text)}\n\nCheck this diff against the task.")
     system = SYSTEM + review_policy.checker_instructions(config)

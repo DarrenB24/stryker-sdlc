@@ -213,3 +213,40 @@ def test_a_committed_secret_and_an_edited_contract_document_block(web_repo):
     kinds = {f['criterion']: f['kind'] for f in gates.findings_from_gates(results, raw)}
     assert kinds['No secret or credential committed'] == 'contract_violation'
     assert all(f['severity'] == 'blocking' for f in gates.findings_from_gates(results, raw))
+
+
+TAP = ''.join(f'# Subtest: passes {n}\nok {n} - passes {n}\n  ---\n  duration_ms: 0.1\n  ...\n' for n in range(1, 60)) + (
+    "# Subtest: FR-001 does not create a duplicate administrator\n"
+    "not ok 60 - FR-001 does not create a duplicate administrator\n"
+    "  ---\n  duration_ms: 47.9\n  location: '/repo/tests/auth.test.js:70:1'\n  failureType: 'testCodeFailure'\n"
+    "  error: |-\n    Expected values to be strictly equal:\n\n    2 !== 1\n\n  expected: 1\n  actual: 2\n  ...\n"
+) + ''.join(f'# Subtest: later {n}\nok {n} - later {n}\n  ---\n  duration_ms: 0.1\n  ...\n' for n in range(61, 250)) + '1..249\n# tests 249\n# pass 248\n# fail 1\n'
+
+
+def test_a_failing_node_test_is_named_even_when_the_output_tail_misses_it():
+    from factory import gates
+    assert 'FR-001' not in TAP[-6000:]  # what the checker and the coder used to see
+    assert [f['name'] for f in gates.failed_tests(TAP)] == ['FR-001 does not create a duplicate administrator']
+    report = gates.failure_report(TAP)
+    assert report.startswith('FAILED: FR-001 does not create a duplicate administrator (/repo/tests/auth.test.js:70:1)')
+    assert '2 !== 1' in report and report.endswith('# fail 1\n') and len(report) <= 6000
+    finding, = gates.findings_from_gates({'tests': 'fail'}, {'tests': TAP})
+    assert finding['location'] == '/repo/tests/auth.test.js:70:1' and 'actual: 2' in finding['observed']
+
+
+def test_unittest_and_pytest_failures_are_named():
+    from factory import gates
+    unittest_out = ('..F\n======================================================================\n'
+                    'FAIL: test_major_over_500 (tests.test_risk.RiskTest)\n'
+                    '----------------------------------------------------------------------\n'
+                    "AssertionError: 'Minor' != 'Major'\n\n"
+                    '----------------------------------------------------------------------\nRan 3 tests\n\nFAILED (failures=1)\n')
+    assert [f['name'] for f in gates.failed_tests(unittest_out)] == ['tests.test_risk.RiskTest.test_major_over_500']
+    assert "'Minor' != 'Major'" in gates.failure_report(unittest_out).split('Output (tail)')[0]
+    pytest_out = 'FAILED tests/test_risk.py::test_major - assert 1 == 2\n1 failed, 4 passed\n'
+    assert [f['name'] for f in gates.failed_tests(pytest_out)] == ['tests/test_risk.py::test_major']
+
+
+def test_output_without_named_failures_falls_back_to_the_tail():
+    from factory import gates
+    assert gates.failure_report('x' * 9000) == 'x' * 6000

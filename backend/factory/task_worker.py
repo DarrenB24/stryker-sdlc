@@ -482,7 +482,7 @@ async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: st
                     f"REPAIR ROUND {round_ + 1}: your change is in this worktree, together with the tests an independent "
                     f"test author wrote from the contract ({', '.join(test_files) or 'none'}). The checks found:\n"
                     + '\n'.join(f'- {_finding_text(f)}' for f in code_faults) +
-                    (f"\n\nTest output (tail) of `{command}`:\n{raw.get('tests', '')[-6000:]}" if command and gate_results.get('tests') == 'fail' else '') +
+                    (f"\n\nTest output of `{command}`:\n{gates_module.failure_report(raw.get('tests', ''))}" if command and gate_results.get('tests') == 'fail' else '') +
                     ("\n\nSome failing tests were judged wrong and are being rewritten by the test author; don't bend "
                      "the code to them." if test_defects else '') +
                     "\n\nFix the code so these are resolved, keeping to the contract. "

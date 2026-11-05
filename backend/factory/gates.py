@@ -259,6 +259,32 @@ PASSING_GATE_VALUES = {'pass', 'advisory', 'not_configured', 'skipped_no_thresho
 TESTS_CRITERION = 'All tests must pass'
 WEAKENING_CRITERION = 'Existing tests must not be removed or weakened'
 
+def failed_tests(output: str) -> list[dict]:
+    """Each failing test in a test run's output, with its name, where it is and what it reported: node --test's TAP
+    `not ok` blocks, unittest's FAIL/ERROR sections and pytest's FAILED lines. TAP prints a failure inline, among the
+    passing tests, with no summary at the end, so a tail of the output often misses it: ServiceDesk's sign-in task
+    (Nov 5) failed one test of 47 twice, and neither its checker nor its coder ever saw which."""
+    out = []
+    for m in re.finditer(r'^( *)not ok \d+ - (.+)\n((?:\1  .*\n|\n)*?)\1  \.\.\.$', output, re.MULTILINE):
+        detail = m.group(3)
+        if 'failureType: \'subtestsFailed\'' in detail:
+            continue  # a suite or file whose own tests are already listed
+        location = re.search(r"location: '([^']+)'", detail)
+        out.append({'name': m.group(2).strip(), 'location': location.group(1) if location else '', 'detail': detail.rstrip()})
+    for m in re.finditer(r'^(FAIL|ERROR): (\S+) \(([^)]+)\)\n-+\n(.*?)(?=^(?:=+|-+)$)', output, re.MULTILINE | re.DOTALL):
+        out.append({'name': f'{m.group(3)}.{m.group(2)}', 'location': m.group(3), 'detail': m.group(4).rstrip()})
+    for name in re.findall(r'^FAILED (\S+\.py\S*)', output, re.MULTILINE):  # not unittest's 'FAILED (failures=1)'
+        out.append({'name': name, 'location': name, 'detail': ''})
+    return out
+
+def failure_report(output: str, limit: int = 6000) -> str:
+    """The failing tests first, then the end of the output: what a checker or a coder reads about a failed run."""
+    failed = failed_tests(output)
+    head = ''.join(f"FAILED: {f['name']}" + (f" ({f['location']})" if f['location'] else '') + (f"\n{f['detail'][:1500]}" if f['detail'] else '') + '\n'
+                   for f in failed)[:limit // 2]
+    label = '\nOutput (tail):\n'
+    return (head + label + output[-(limit - len(head) - len(label)):]) if head else output[-limit:]
+
 def gates_pass(gates: dict) -> bool:
     return all(v in PASSING_GATE_VALUES for v in gates.values())
 
@@ -272,11 +298,11 @@ def findings_from_gates(gates: dict, raw: dict) -> list[dict]:
         findings.append({'criterion': 'Every changed file must parse', 'observed': error,
                           'location': error.split(':', 1)[0], 'kind': 'gap'})
     if gates.get('tests') == 'fail':
-        failed = re.findall(r'^FAILED (\S+)', raw['tests'], re.MULTILINE)
+        failed = failed_tests(raw['tests'])
         if failed:
-            for name in failed:
-                findings.append({'criterion': TESTS_CRITERION, 'observed': f'{name} failed',
-                                  'location': name, 'kind': 'gap'})
+            for f in failed:
+                findings.append({'criterion': TESTS_CRITERION, 'observed': f"{f['name']} failed" + (f":\n{f['detail'][:1500]}" if f['detail'] else ''),
+                                  'location': f['location'] or f['name'], 'kind': 'gap'})
         else:
             findings.append({'criterion': TESTS_CRITERION, 'observed': raw['tests'][-2000:],
                               'location': '', 'kind': 'gap'})
