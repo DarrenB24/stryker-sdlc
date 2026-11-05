@@ -602,8 +602,17 @@ class ConstraintModule(Model):
     title: str
     summary: str = ''
     scaffold: str = ''
+    designer: str = ''  # architecture modules: the design agent ('interface' or 'platform') the spec is laid out by
     text: str = ''
     path: str = ''
+
+class ConstraintSet(Model):
+    """A whole selection picked as one block (constraints/sets/<id>.md)."""
+    id: str
+    title: str
+    summary: str = ''
+    text: str = ''
+    modules: dict[str,str] = Field(default_factory=dict)
 
 class ConstraintsSelection(Model):
     modules: dict[str,str] = Field(default_factory=dict)  # slot -> module id; '' leaves an optional slot empty
@@ -617,6 +626,8 @@ class ConstraintsView(Model):
     optional: list[str]
     folder: str  # where the module files live
     hash: str = ''  # of the composed constraints: PUT /constraints?base_hash= refuses to overwrite a newer save
+    sets: list[ConstraintSet] = Field(default_factory=list)
+    designer: str = 'interface'  # the design agent the selection's architecture module picks
 
 class ProjectView(Model):
     model_config = ConfigDict(extra="ignore")
@@ -863,3 +874,4 @@ class ContextView(Model):
     # Guided flow state, polled with the rest of the context so the flow pages stay current.
     flow: FlowState = Field(default_factory=FlowState)
     constraints: Constraints | None = None
+    designer: str = 'interface'  # who lays out the spec's screens: the interface agent, or the platform agent (constraints.profile)

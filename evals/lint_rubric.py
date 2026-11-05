@@ -79,12 +79,13 @@ def lint(urs: dict, rubric: dict) -> tuple[list[str], list[str]]:
                     errors.append(f'scenario {where!r} step {n}: signs_in {st["signs_in"]!r} is not in probe.users')
                 signed.add(st['signs_in'])
             known |= set((st.get('save') or {}).keys())
-    warnings += [f'{i}: no scenario (not counted in requirements delivered)' for i in ids if i not in covered]
+    if probe:  # a rubric with no probe scores the spec only (Part A), so it has no scenarios to warn about
+        warnings += [f'{i}: no scenario (not counted in requirements delivered)' for i in ids if i not in covered]
     for c in probe.get('controls') or []:
         if c not in ('reverse_lists', 'blank_values', 'accept_invalid'):
             errors.append(f'probe control {c!r} does not exist')
     hint = 'Scenario calls an adapter must map'
-    if hint not in rubric.get('description', ''):
+    if probe and hint not in rubric.get('description', ''):
         warnings.append(f'description should end with "{hint}: {", ".join(sorted(calls))}."')
     return errors, warnings
 

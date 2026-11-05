@@ -1,6 +1,6 @@
 import {Wireframes,type SpecScreen} from './wireframe';
 import React,{useState,useEffect,useRef} from 'react';
-import {Check,ArrowRight,RefreshCw,Sparkles,Plus,Trash2,ExternalLink,Play,Square,MessageSquare,Pencil,X,Hammer,ShieldCheck,AlertTriangle,Download,Upload,FileText,FolderOpen} from 'lucide-react';
+import {Check,ArrowRight,RefreshCw,Sparkles,Plus,Trash2,ExternalLink,Play,Square,MessageSquare,Pencil,X,Hammer,ShieldCheck,AlertTriangle,Download,Upload,FileText,FolderOpen,Cloud,Monitor} from 'lucide-react';
 import {Markdown} from './markdown';
 import {api,type Context,type Project,type Question,type StageDraft,type StageItem,type ConstraintsView} from './api';
 
@@ -93,7 +93,8 @@ export function UrsPage({project,ctx,prefix,busy,act,refresh,toast,go}:FlowProps
 }
 
 // Constraints are module files (constraints/<slot>/<module>.md, backend/workspace/constraints.py): the project picks
-// one per slot, and only the pick is saved, so editing a file reaches every project that uses it.
+// one per slot, and only the pick is saved, so editing a file reaches every project that uses it. A set
+// (constraints/sets/<set>.md) picks every slot at once; the slots below it fine-tune the pick.
 export function ConstraintsPage({prefix,busy,act,refresh,toast,go}:FlowProps){
  const [view,setView]=useState<ConstraintsView|null>(null),[picked,setPicked]=useState<{[slot:string]:string}>({});
  const load=()=>api<ConstraintsView>(prefix+'/constraints').then(v=>{setView(v);setPicked({...v.selection})});
@@ -104,15 +105,24 @@ export function ConstraintsPage({prefix,busy,act,refresh,toast,go}:FlowProps){
   if(!next){toast('Constraints saved. The grill-down, the functional spec and every coding agent follow them.');return}
   await api(prefix+'/grill','POST',{});go('grill')};
  const architecture=view.catalog.architecture?.find(m=>m.id===picked.architecture);
+ const sets=(view.sets||[]).map(set=>({...set,modules:set.modules||{}})),same=(modules:{[slot:string]:string})=>view.slots.every(slot=>(modules[slot]||'')===(picked[slot]||''));
+ const current=sets.find(set=>same(set.modules)),platform=architecture?.designer==='platform';
  return <main className="page-main flow-page">
   <section className="panel">
-   <div className="section-intro"><div><span className="eyebrow">CONSTRAINTS</span><h2>What is already decided</h2><p>Pick one module per slot. The grill-down does not ask about these, the functional spec respects them, and every coding agent builds within them.</p></div>{!view.saved&&<span className="badge amber">Not saved yet · the default modules are used</span>}</div>
-   <p className="muted constraints-folder"><FolderOpen size={13}/>Modules are Markdown files in <code>{view.folder}</code>, one folder per slot. Add a file to add an option; editing a file updates every project that picked it.</p>
+   <div className="section-intro"><div><span className="eyebrow">CONSTRAINTS</span><h2>What is already decided</h2><p>Pick a set, then adjust any slot. The grill-down does not ask about these, the functional spec respects them, and every coding agent builds within them.</p></div>{!view.saved&&<span className="badge amber">Not saved yet · the default modules are used</span>}</div>
+   {!!sets.length&&<div className="constraint-sets">{sets.map(set=><button key={set.id} className={'constraint-set'+(current?.id===set.id?' selected':'')} onClick={()=>setPicked({...set.modules})}>
+    <span className="flow-preset-head">{set.modules.architecture&&view.catalog.architecture?.find(m=>m.id===set.modules.architecture)?.designer==='platform'?<Cloud size={18}/>:<Monitor size={18}/>}<strong>{set.title}</strong>{current?.id===set.id&&<Check size={15} className="right"/>}</span>
+    <small>{set.summary}</small>
+    <span className="constraint-set-modules">{view.slots.filter(slot=>set.modules[slot]).map(slot=><span className="badge" key={slot} title={slotInfo[slot]?.[0]||slot}>{view.catalog[slot]?.find(m=>m.id===set.modules[slot])?.title||set.modules[slot]}</span>)}</span></button>)}</div>}
+   <p className="muted constraint-set-note">{current?<>Using the <strong>{current.title}</strong> set.</>:'A custom mix of modules.'} {platform?'The platform agent lays out the functional spec as triggers, functions and integrations.':'The interface agent lays out the functional spec as screens.'}</p>
+   <details className="constraint-slots" open={!current}><summary>Adjust individual slots</summary>
+   <p className="muted constraints-folder"><FolderOpen size={13}/>Modules are Markdown files in <code>{view.folder}</code>, one folder per slot, and sets are in its <code>sets</code> folder. Add a file to add an option; editing a file updates every project that picked it.</p>
    {view.slots.map(slot=>{const modules=view.catalog[slot]||[],optional=view.optional.includes(slot);if(!modules.length&&!optional)return null;const [label,hint]=slotInfo[slot]||[slot,''];
     return <div className="constraint-slot" key={slot}><div><h3>{label}</h3><small>{hint}</small></div>
      <div className="flow-presets">{optional&&<button className={'flow-preset '+(!picked[slot]?'selected':'')} onClick={()=>setPicked({...picked,[slot]:''})}><span className="flow-preset-head"><strong>None</strong>{!picked[slot]&&<Check size={14} className="right"/>}</span><small>Nothing in this slot applies.</small></button>}
       {modules.map(m=><button key={m.id} className={'flow-preset '+(picked[slot]===m.id?'selected':'')} title={m.text} onClick={()=>setPicked({...picked,[slot]:m.id})}>
        <span className="flow-preset-head">{m.scaffold?<Hammer size={15}/>:<FileText size={15}/>}<strong>{m.title}</strong>{picked[slot]===m.id&&<Check size={14} className="right"/>}</span><small>{m.summary}</small></button>)}</div></div>})}
+   </details>
    {architecture&&<div className="flow-architecture"><div className="section-intro"><div><h3>Architecture diagram</h3><p className="muted">From the architecture module, committed to the build's repository as docs/ARCHITECTURE.md.</p></div>
     <a className="button" href={'/api'+prefix+'/constraints.md'} download="ARCHITECTURE.md">ARCHITECTURE.md</a></div><Markdown source={architecture.text}/></div>}
    <div className="actions flow-actions"><button disabled={busy||!dirty} onClick={()=>act(()=>save(false))}>Save</button><button className="primary" disabled={busy} onClick={()=>act(()=>save(true))}>Save & start grill-down<ArrowRight size={15}/></button></div>
@@ -167,6 +177,7 @@ type Model={data_model?:{name:string;description?:string;fields?:{name:string;ty
 
 // The functional spec: what the system will do to meet the URS, grouped by feature, with the data, API and screens.
 export function FunctionalSpecPage({ctx,prefix,busy,aiReady,act,refresh,toast,go}:FlowProps){
+ const platform=ctx.designer==='platform',agent=platform?'platform agent':'interface agent';
  const artifact=specArtifact(ctx),job=activeJob(ctx,'functional_spec'),uiJob=activeJob(ctx,'interface_spec'),failed=errorOf(latestJob(ctx,'functional_spec')),buildJob=ctx.jobs.find(j=>['build','code_factory'].includes(j.kind)&&['queued','running'].includes(j.status));
  const [editing,setEditing]=useState<number|null>(null),[draft,setDraft]=useState<StageItem|null>(null),[instruction,setInstruction]=useState('');
  const openQuestions=grillQuestions(ctx).filter(q=>q.status==='open');
@@ -181,7 +192,7 @@ export function FunctionalSpecPage({ctx,prefix,busy,aiReady,act,refresh,toast,go
  const build=()=>act(async()=>{await api(prefix+'/build','POST',{});await refresh();toast('Build started: planning tasks from the functional spec, then coding agents build them in parallel.');go('factory')});
  const addItem=(group:Group)=>{const last=group.items.length?group.items[group.items.length-1].index:group.featureIndex;const item:StageItem={id:'FR-new-'+Date.now().toString(36),title:'FR: …',description:'',requirement_ids:[],technical_requirement_ids:[],acceptance_criteria:'Given …, when …, then …',expected_result:'',execution_status:'Not run',concern:'',derived:false,rationale:'',verification_method:'test',depends_on:[],write_scope:[],checks:[]};const next=[...items];next.splice(last+1,0,item);act(async()=>{await saveItems(next,'Functional requirement added.')})};
  return <main className="page-main flow-page">
-  {uiJob&&<div className="flow-banner"><RefreshCw size={15} className="spin"/><span>The interface agent is laying out the screens from this spec: pages, layout, navigation and states, plus any UI behaviour the FRs left out. The build waits for it.</span></div>}
+  {uiJob&&<div className="flow-banner"><RefreshCw size={15} className="spin"/><span>{platform?'The platform agent is laying out how this spec runs: triggers, functions, what they read and write, and failure handling, plus any platform behaviour the FRs left out. The build waits for it.':'The interface agent is laying out the screens from this spec: pages, layout, navigation and states, plus any UI behaviour the FRs left out. The build waits for it.'}</span></div>}
   {openQuestions.length>0&&<div className="flow-banner"><AlertTriangle size={15}/><span>{openQuestions.length} question{openQuestions.length>1?'s are':' is'} waiting in grill-down{openQuestions.some(q=>q.targets?.includes('functional_spec'))?', raised while writing this spec':''}.</span><button className="text-button" onClick={()=>go('grill')}>Answer now<ArrowRight size={13}/></button></div>}
   {constraintsNewer&&!artifact?.stale&&<div className="flow-banner"><AlertTriangle size={15}/><span>The constraints changed after this spec was written.</span><button className="text-button" disabled={busy||!!job} onClick={()=>generate('Follow the current constraints.')}>Rewrite it<ArrowRight size={13}/></button></div>}
   {artifact?.stale&&<div className="flow-banner"><AlertTriangle size={15}/><span>The URS changed after this spec was written.</span><button className="text-button" disabled={busy||!!job} onClick={()=>generate()}>Rewrite it<ArrowRight size={13}/></button></div>}
@@ -201,13 +212,13 @@ export function FunctionalSpecPage({ctx,prefix,busy,aiReady,act,refresh,toast,go
       <div className="story-card-head"><strong><span className="req-id">{item.id}</span> {strip(item.title)}</strong><span className="story-card-tools"><button className="icon-button" aria-label="Edit functional requirement" title="Edit" disabled={busy} onClick={()=>{setEditing(index);setDraft({...item})}}><Pencil size={13}/></button><button className="icon-button" aria-label="Delete functional requirement" title="Delete" disabled={busy} onClick={()=>act(()=>saveItems(items.filter((_,i)=>i!==index),'Functional requirement removed.'))}><Trash2 size={13}/></button></span></div>
       {item.description&&<p>{item.description}</p>}
       {item.acceptance_criteria&&<ul className="story-criteria">{item.acceptance_criteria.split('\n').filter(line=>line.trim()).map((line,i)=><li key={i}>{line}</li>)}</ul>}
-      {(!!item.requirement_ids?.length||uiAdded.has(item.id))&&<div className="story-links">{uiAdded.has(item.id)&&<span className="badge green">Added by the interface agent</span>}{(item.requirement_ids||[]).map(id=><span className="badge" key={id}>{id}</span>)}</div>}
+      {(!!item.requirement_ids?.length||uiAdded.has(item.id))&&<div className="story-links">{uiAdded.has(item.id)&&<span className="badge green">Added by the {agent}</span>}{(item.requirement_ids||[]).map(id=><span className="badge" key={id}>{id}</span>)}</div>}
      </article>)}
     {group.feature&&<button className="text-button story-add" disabled={busy} onClick={()=>addItem(group)}><Plus size={13}/>Add a functional requirement</button>}
    </section>)}</div>
    {!!model.data_model?.length&&<details className="spec-model" open><summary>Data model · {model.data_model.length} entit{model.data_model.length===1?'y':'ies'}</summary><div className="spec-entities">{model.data_model.map(e=><article key={e.name}><strong>{e.name}</strong>{e.description&&<small>{e.description}</small>}<ul>{(e.fields||[]).map(f=><li key={f.name}><code>{f.name}</code> {f.type}{f.required?' · required':''}{f.description?' · '+f.description:''}</li>)}</ul></article>)}</div></details>}
    {!!model.operations?.length&&<details className="spec-model"><summary>API operations · {model.operations.length}</summary><table className="experiment-table"><thead><tr><th>Operation</th><th>Who</th><th>What it does</th><th>Errors</th></tr></thead><tbody>{model.operations.map(o=><tr key={o.name}><td><code>{o.name}</code> <small>{o.kind}</small></td><td>{o.actor||'–'}</td><td>{o.description}</td><td>{(o.errors||[]).map(e=>e.condition+' → '+e.response).join('; ')||'–'}</td></tr>)}</tbody></table></details>}
-   {!!model.screens?.length&&<details className="spec-model" open><summary>Screens · {model.screens.length} · {uiPass?'laid out by the interface agent':'the UI the build lays out'}</summary>{uiPass&&ctx.flow?.interface_summary&&<p className="muted">{ctx.flow.interface_summary}</p>}<Wireframes screens={model.screens}/></details>}
+   {!!model.screens?.length&&<details className="spec-model" open><summary>{platform?'Platform components':'Screens'} · {model.screens.length} · {uiPass?'laid out by the '+agent:platform?'what the build wires up':'the UI the build lays out'}</summary>{uiPass&&ctx.flow?.interface_summary&&<p className="muted">{ctx.flow.interface_summary}</p>}<Wireframes screens={model.screens} platform={platform}/></details>}
    {!!artifact.draft.assumptions?.length&&<details className="stories-assumptions"><summary>{artifact.draft.assumptions.length} assumption{artifact.draft.assumptions.length>1?'s':''} the AI made</summary><ul>{artifact.draft.assumptions.map((a,i)=><li key={i}>{a}</li>)}</ul></details>}
    <form className="stories-revise" onSubmit={event=>{event.preventDefault();if(instruction.trim())generate(instruction.trim())}}><input value={instruction} onChange={event=>setInstruction(event.target.value)} placeholder="Ask the AI to change the spec, for example “split the moderation feature” or “add CSV export”" aria-label="Instruction for rewriting the functional spec" disabled={busy||!!job}/><button disabled={busy||!!job||!aiReady||!instruction.trim()}>{job?<><RefreshCw size={13} className="spin"/>Rewriting…</>:<><Sparkles size={13}/>Rewrite</>}</button></form>
   </section>}
