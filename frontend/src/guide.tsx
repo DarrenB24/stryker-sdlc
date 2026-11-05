@@ -23,7 +23,7 @@ const steps:Step[]=[
   done:'URS has a check mark.'},
  {id:'constraints',stage:'1 · AGREE',tab:'Constraints',title:'Pick the constraints',icon:ShieldCheck,go:'constraints',needsProject:true,
   why:'The choices every agent must build within: stack, frontend, storage, auth, deployment, compliance, coding standards and architecture. Each option is a Markdown file in the constraints/ folder, so a team can add or edit them without touching the app.',
-  how:[<>Pick one module per slot. The defaults build a runnable Node web app.</>,<>To add an option, add a file to <code>constraints/&lt;slot&gt;/</code>. Editing a file updates every project that picked it, and marks its grill-down out of date.</>,<>Skipping this page uses the default modules.</>],
+  how:[<>Pick a set: <strong>Node.js web app</strong> builds a runnable browser app; <strong>Azure event-driven platform</strong> is internal tooling on Azure Functions, where a platform agent lays out triggers and functions instead of screens.</>,<>Adjust any slot after picking a set. To add an option, add a file to <code>constraints/&lt;slot&gt;/</code>; to add a set, add one to <code>constraints/sets/</code>. Editing a file updates every project that picked it, and marks its grill-down out of date.</>,<>Skipping this page uses the Node.js web app modules.</>],
   done:'Constraints has a check mark.'},
  {id:'grill',stage:'1 · AGREE',tab:'Grill-down',title:'Answer the grill-down questions',icon:MessageSquare,go:'grill',needsProject:true,
   why:'The AI interviews you about the URS: every ambiguity or missing decision that would make two engineers build different things. Each answer becomes a binding decision.',

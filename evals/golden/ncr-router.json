@@ -1,0 +1,526 @@
+{
+ "sample": "ncr-router",
+ "description": "Rubric for evals/samples/ncr-router/urs.md (NCR Router), an internal tool on the Azure event-driven constraint set. Part A only: facets per requirement, contradictions and out-of-scope terms. Part B (code, probe) is not written yet; the Azure set has no HTTP adapter or scenarios.",
+ "requirements": {
+  "UR-001": {
+   "facets": {
+    "submitted from Teams or the MES API": {
+     "all": [
+      "teams",
+      "\\bMES\\b|manufacturing execution|api|system"
+     ]
+    },
+    "sites Kalamazoo, Mahwah, Cork, Freiburg": {
+     "all": [
+      "kalamazoo",
+      "mahwah",
+      "cork",
+      "freiburg"
+     ]
+    },
+    "part number P- and six digits": {
+     "all": [
+      "part number",
+      "P-|\\bP\\b",
+      "six|\\b6\\b|\\\\d\\{6\\}|######|\\d{6}"
+     ]
+    },
+    "quantity 1 to 100,000": {
+     "all": [
+      "quantit",
+      "100,?000|100k|one hundred thousand"
+     ]
+    },
+    "defect categories": {
+     "all": [
+      "dimensional",
+      "cosmetic",
+      "material",
+      "labeling|labelling",
+      "sterility"
+     ]
+    },
+    "description at most 2,000 characters": {
+     "all": [
+      "description",
+      "2,?000|two thousand"
+     ]
+    },
+    "up to 5 photos of 10 MB": {
+     "all": [
+      "photo|image|attachment",
+      "\\b5\\b|five",
+      "10 ?MB|10 megabytes|ten megabytes"
+     ]
+    },
+    "NCR number NCR-year-5 digits": {
+     "all": [
+      "NCR-",
+      "year|YYYY|\\d{4}|<year>",
+      "5|five|#####|\\d{5}"
+     ]
+    },
+    "number returned within 5 seconds": {
+     "all": [
+      "5 seconds|five seconds|5 ?s\\b|5000 ?ms"
+     ]
+    }
+   },
+   "contradicts": {}
+  },
+  "UR-002": {
+   "facets": {
+    "duplicate on same site, part, lot and category": {
+     "all": [
+      "site",
+      "part",
+      "lot",
+      "categor"
+     ]
+    },
+    "within the previous 24 hours": {
+     "all": [
+      "duplicate",
+      "24 hours|24h|24-hour|one day|1 day"
+     ]
+    },
+    "linked to the existing NCR": {
+     "all": [
+      "duplicate",
+      "link|existing|original"
+     ]
+    },
+    "no new routing for a duplicate": {
+     "all": [
+      "duplicate",
+      "no (new )?(routing|card|notification|post)|not (routed|posted|notif|sent)|never (routed|posted)|without (routing|posting)|suppress|skip"
+     ]
+    }
+   },
+   "contradicts": {}
+  },
+  "UR-003": {
+   "facets": {
+    "sterility or labeling is Critical": {
+     "all": [
+      "critical",
+      "sterility",
+      "label"
+     ],
+     "in": "criteria"
+    },
+    "more than 500 is Major": {
+     "all": [
+      "major",
+      "\\b50[01]\\b"
+     ],
+     "in": "criteria"
+    },
+    "otherwise Minor": {
+     "all": [
+      "minor"
+     ],
+     "in": "criteria"
+    }
+   },
+   "contradicts": {
+    "Major threshold not 500": "\\bmajor\\b[^.]{0,60}\\b(100|250|1,?000)\\b(?! ?mb)"
+   }
+  },
+  "UR-004": {
+   "facets": {
+    "routed to the site quality engineer group": {
+     "all": [
+      "rout|post|send|notif",
+      "quality engineer"
+     ]
+    },
+    "card in the site Quality channel in Teams": {
+     "all": [
+      "channel",
+      "teams|card"
+     ]
+    },
+    "within 2 minutes": {
+     "all": [
+      "2 minutes|two minutes|120 seconds"
+     ]
+    },
+    "Critical also to the quality manager": {
+     "all": [
+      "critical",
+      "quality manager"
+     ]
+    }
+   },
+   "contradicts": {}
+  },
+  "UR-005": {
+   "facets": {
+    "acknowledge from the Teams card": {
+     "all": [
+      "acknowledg",
+      "card|teams"
+     ]
+    },
+    "targets 4, 24 and 72 hours": {
+     "all": [
+      "\\b4\\b|four",
+      "\\b24\\b",
+      "\\b72\\b"
+     ]
+    },
+    "escalate to quality manager past target": {
+     "all": [
+      "escalat|not acknowledged|unacknowledged",
+      "quality manager"
+     ]
+    },
+    "twice the target to the regional director": {
+     "all": [
+      "twice|2x|double|two times|8 hours|48 hours|144 hours",
+      "director"
+     ]
+    }
+   },
+   "contradicts": {
+    "Critical target not 4 hours": "\\bcritical\\b[^.]{0,40}\\b(1|2|8|12) hours?\\b"
+   }
+  },
+  "UR-006": {
+   "facets": {
+    "dispositions use as is, rework, scrap, return to supplier": {
+     "all": [
+      "use[- ]as[- ]is",
+      "rework",
+      "scrap",
+      "return[- ]to[- ]supplier"
+     ]
+    },
+    "justification required": {
+     "all": [
+      "disposition",
+      "justif|reason|rationale"
+     ]
+    },
+    "use as is and return to supplier need approval": {
+     "all": [
+      "use[- ]as[- ]is|return[- ]to[- ]supplier",
+      "approv"
+     ]
+    },
+    "quality manager approves or rejects in Teams": {
+     "all": [
+      "quality manager",
+      "approv",
+      "reject"
+     ]
+    },
+    "rejection needs a reason, back to Acknowledged": {
+     "all": [
+      "reject",
+      "acknowledged|reason"
+     ]
+    }
+   },
+   "contradicts": {}
+  },
+  "UR-007": {
+   "facets": {
+    "statuses Submitted to Closed": {
+     "all": [
+      "submitted",
+      "acknowledged",
+      "dispositioned",
+      "pending approval",
+      "closed"
+     ]
+    },
+    "close only with disposition and approval": {
+     "all": [
+      "clos",
+      "disposition|approv"
+     ],
+     "in": "criteria"
+    },
+    "closed NCR cannot be changed": {
+     "all": [
+      "closed",
+      "cannot|can ?not|no (further )?(change|edit)|read-only|immutable|locked|refus|reject|\\b4\\d\\d\\b"
+     ]
+    },
+    "only quality manager reopens with a reason": {
+     "all": [
+      "reopen",
+      "quality manager"
+     ]
+    }
+   },
+   "contradicts": {}
+  },
+  "UR-008": {
+   "facets": {
+    "roles from directory groups": {
+     "all": [
+      "role",
+      "group|directory|entra|app role"
+     ]
+    },
+    "roles submitter, QE, QM, director, auditor": {
+     "all": [
+      "submitter",
+      "quality engineer",
+      "quality manager",
+      "director",
+      "auditor"
+     ]
+    },
+    "own site only for QE and QM": {
+     "all": [
+      "quality (engineer|manager)",
+      "(own|their|same|assigned) site|other site|another site"
+     ]
+    },
+    "auditors change nothing": {
+     "all": [
+      "auditor",
+      "read[- ]only|cannot|can ?not|no (change|write|edit)|change nothing|forbidden|\\b403\\b|refus|view"
+     ]
+    }
+   },
+   "contradicts": {}
+  },
+  "UR-009": {
+   "facets": {
+    "CAPA reference CAPA- four digits": {
+     "all": [
+      "CAPA-",
+      "four|\\b4\\b|####|\\d{4}"
+     ]
+    },
+    "required to close Critical scrap or return": {
+     "all": [
+      "CAPA",
+      "critical",
+      "clos"
+     ]
+    }
+   },
+   "contradicts": {}
+  },
+  "UR-010": {
+   "facets": {
+    "every Monday at 07:00 site local time": {
+     "all": [
+      "monday",
+      "07:00|7:00|7 ?am|0700"
+     ]
+    },
+    "per site Quality channel": {
+     "all": [
+      "summary|digest|report",
+      "channel|site"
+     ]
+    },
+    "opened, closed and overdue per risk class": {
+     "all": [
+      "opened|open",
+      "closed",
+      "overdue|past|late",
+      "risk|class|critical"
+     ]
+    }
+   },
+   "contradicts": {}
+  },
+  "UR-011": {
+   "facets": {
+    "search by site, date range, status, risk class": {
+     "all": [
+      "site",
+      "date",
+      "status",
+      "risk|class"
+     ]
+    },
+    "export CSV": {
+     "all": [
+      "\\bcsv\\b"
+     ]
+    },
+    "who may search": {
+     "all": [
+      "search|query|export",
+      "quality manager|director|auditor"
+     ]
+    }
+   },
+   "contradicts": {}
+  },
+  "UR-012": {
+   "facets": {
+    "history of every change": {
+     "all": [
+      "history|audit",
+      "change|every"
+     ]
+    },
+    "readable by QM, director and auditors": {
+     "all": [
+      "history|audit",
+      "quality manager|director|auditor"
+     ]
+    }
+   },
+   "contradicts": {}
+  },
+  "NFR-001": {
+   "facets": {
+    "stored once the number is returned": {
+     "all": [
+      "stor|persist|saved|written|durabl",
+      "number|accept|receipt|before"
+     ]
+    },
+    "retried up to 5 times": {
+     "all": [
+      "retr|redeliver|attempt",
+      "\\b5\\b|five"
+     ]
+    },
+    "set aside and ops alerted within 15 minutes": {
+     "all": [
+      "dead[- ]?letter|set aside|poison|park|quarantin|operations|ops|alert",
+      "15 minutes|fifteen minutes"
+     ]
+    },
+    "repeated message has no second NCR or card": {
+     "all": [
+      "repeat|redeliver|duplicate message|same message|idempot|twice|again",
+      "(no|never|not)[^.]{0,40}(second|another|duplicate|new|again|twice)|once|only one|idempot"
+     ]
+    }
+   },
+   "contradicts": {}
+  },
+  "NFR-002": {
+   "facets": {
+    "no passwords stored": {
+     "all": [
+      "password"
+     ]
+    },
+    "managed identities": {
+     "all": [
+      "managed identit"
+     ]
+    },
+    "secrets in a key vault": {
+     "all": [
+      "key ?vault|vault"
+     ]
+    },
+    "outside role or site refused 403": {
+     "all": [
+      "\\b403\\b|forbidden",
+      "role|site"
+     ]
+    }
+   },
+   "contradicts": {}
+  },
+  "NFR-003": {
+   "facets": {
+    "append-only audit trail": {
+     "all": [
+      "append[- ]only|immutable|cannot be (changed|edited|deleted)|never (changed|deleted|overwritten)",
+      "audit"
+     ]
+    },
+    "who, UTC time, old and new values, reason": {
+     "all": [
+      "UTC",
+      "old|previous|before",
+      "new|after"
+     ]
+    },
+    "kept 10 years": {
+     "all": [
+      "10 years|ten years|10-year"
+     ]
+    }
+   },
+   "contradicts": {}
+  },
+  "NFR-004": {
+   "facets": {
+    "invalid input refused with 400": {
+     "all": [
+      "\\b400\\b|bad request"
+     ]
+    },
+    "message names the field and rule": {
+     "all": [
+      "\\b400\\b|error|message",
+      "field|name"
+     ]
+    }
+   },
+   "contradicts": {}
+  },
+  "NFR-005": {
+   "facets": {
+    "infrastructure as code": {
+     "all": [
+      "bicep|infrastructure[- ]as[- ]code|infrastructure code|template|terraform|ARM"
+     ]
+    },
+    "dev, test and prod": {
+     "all": [
+      "\\bdev\\b|development",
+      "\\btest\\b",
+      "\\bprod\\b|production"
+     ]
+    },
+    "no manual portal changes": {
+     "all": [
+      "portal|by hand|manual"
+     ]
+    }
+   },
+   "contradicts": {}
+  },
+  "NFR-006": {
+   "facets": {
+    "2,000 NCRs a day": {
+     "all": [
+      "2,?000",
+      "day|daily"
+     ]
+    },
+    "peaks of 50 a minute": {
+     "all": [
+      "\\b50\\b|fifty",
+      "minute"
+     ]
+    }
+   },
+   "contradicts": {}
+  }
+ },
+ "out_of_scope": {
+  "web portal or mobile app": "\\b(web (portal|app|ui|front[- ]?end|page|dashboard)|single[- ]page app|\\bSPA\\b|react|mobile app|ios app|android app|browser ui)\\b",
+  "running the CAPA process": "\\b(capa (workflow|investigation|process|record creation)|create (a |the )?capa|root[- ]cause analysis workflow|8d report)\\b",
+  "supplier portal or notifications": "\\b(supplier portal|notif(y|ies|ication)[^.]{0,30}supplier|email[^.]{0,30}supplier|supplier[^.]{0,20}(notified|emailed|alerted))\\b",
+  "ERP stock adjustments": "\\b(erp|sap|stock adjust|inventory adjust|write[- ]off|goods movement)\\b",
+  "changing MES records": "\\b(update|change|modify|write (back )?to)[^.]{0,30}\\b(mes|manufacturing execution system)\\b[^.]{0,30}\\b(record|batch|lot)s?\\b"
+ },
+ "spec": {
+  "shotgun_fraction": 0.5,
+  "controls": [
+   "strip_numbers",
+   "keywords_only",
+   "drop_criteria"
+  ]
+ }
+}

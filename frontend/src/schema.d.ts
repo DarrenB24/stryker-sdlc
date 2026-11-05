@@ -1745,6 +1745,11 @@ export interface components {
              */
             scaffold: string;
             /**
+             * Designer
+             * @default
+             */
+            designer: string;
+            /**
              * Text
              * @default
              */
@@ -1754,6 +1759,30 @@ export interface components {
              * @default
              */
             path: string;
+        };
+        /**
+         * ConstraintSet
+         * @description A whole selection picked as one block (constraints/sets/<id>.md).
+         */
+        ConstraintSet: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /**
+             * Summary
+             * @default
+             */
+            summary: string;
+            /**
+             * Text
+             * @default
+             */
+            text: string;
+            /** Modules */
+            modules?: {
+                [key: string]: string;
+            };
         };
         /**
          * Constraints
@@ -1850,6 +1879,13 @@ export interface components {
              * @default
              */
             hash: string;
+            /** Sets */
+            sets?: components["schemas"]["ConstraintSet"][];
+            /**
+             * Designer
+             * @default interface
+             */
+            designer: string;
         };
         /** ContextView */
         ContextView: {
@@ -1880,6 +1916,11 @@ export interface components {
             readiness?: components["schemas"]["ReadinessView"] | null;
             flow?: components["schemas"]["FlowState"];
             constraints?: components["schemas"]["Constraints"] | null;
+            /**
+             * Designer
+             * @default interface
+             */
+            designer: string;
         };
         /** DecisionAction */
         DecisionAction: {

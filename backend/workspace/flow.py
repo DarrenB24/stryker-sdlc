@@ -9,7 +9,8 @@
   with options and a recommended answer, shown together and answered in any order. Each answer becomes a binding
   user decision (the decision register). "Ask more questions" runs another pass; nothing is ever asked twice.
 - The functional spec is what grill-down produces: what the system will do to meet the URS, as features and
-  functional requirements with Given/When/Then acceptance criteria, plus the data model, API operations and screens.
+  functional requirements with Given/When/Then acceptance criteria, plus the data model, API operations and screens
+  (for a platform architecture, its components: see start_interface).
   Questions it cannot settle go back to grill-down. Writing it settles the grill-down: open questions with a
   recommendation take it, the rest are skipped.
 - The functional spec and build tasks are accepted automatically: on this path the user steers by answering
@@ -308,7 +309,9 @@ INTERFACE_KIND = 'interface_spec'
 
 
 def start_interface(conn, pid: str, aid: str, spec_payload: dict) -> str:
-    """Queue the interface agent's pass over a just-accepted functional spec (ai.INTERFACE_TASK)."""
+    """Queue the design agent's pass over a just-accepted functional spec: the interface agent (ai.INTERFACE_TASK), or
+    the platform agent (ai.PLATFORM_TASK) when the architecture module says so. Both return screens in one shape; for
+    the platform agent they are its components (triggers, functions, integrations), and the job kind stays the same."""
     row = conn.execute('SELECT version, draft FROM artifacts WHERE id=?', (aid,)).fetchone()
     draft = db.decode(row['draft'])
     payload = {k: v for k, v in spec_payload.items() if k not in ('message', 'upstream')}

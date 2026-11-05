@@ -76,7 +76,9 @@ factory's provenance table already record. `SDLC_FACTORY_PARALLEL` sets how many
 ## Rubric and adapter
 
 - `golden/<sample>.json` is written once per URS: facets per requirement, out-of-scope terms, required routes and
-  source anchors, and the behavioural scenarios. It describes what the URS demands, not any one build.
+  source anchors, and the behavioural scenarios. It describes what the URS demands, not any one build. A rubric with
+  no `code` or `probe` scores the spec only: `golden/ncr-router.json`, for the Azure event-driven sample
+  (`samples/ncr-router`), is one, since the HTTP adapter and its scenarios assume a web app.
 - `adapters/<build>.json` maps each scenario call to the route and body a particular build uses, and says how it
   holds a session and who is staff. A call the build doesn't have is `null`, and the scenarios that need it fail as
   blocked. A new build needs a new adapter (a few minutes reading its routes), never a new rubric.

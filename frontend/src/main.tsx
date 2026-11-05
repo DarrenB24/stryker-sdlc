@@ -36,7 +36,7 @@ const emptyStageItem=():StageItem=>({id:'',title:'',description:'',requirement_i
 const listKeys=['requirement_ids','technical_requirement_ids','depends_on','write_scope','checks'];
 const verificationMethods=['','test','inspection','analysis','demonstration'] as const;
 const sections=['Cover & approvals','Purpose and scope','Business process','Regulations & standards','User requirements','Non-functional requirements','Definitions','References','Version history','Attachments'];
-const emptyCtx:Context={sources:[],evidence:[],questions:[],findings:[],proposals:[],artifacts:[],jobs:[],revisions:[],chat_messages:[],decisions:[],runs:[],readiness:null};
+const emptyCtx:Context={sources:[],evidence:[],questions:[],findings:[],proposals:[],artifacts:[],jobs:[],revisions:[],chat_messages:[],decisions:[],runs:[],readiness:null,designer:'interface'};
 const copy=<T,>(x:T):T=>structuredClone(x);
 const csv=(value:string)=>value.split(',').map(part=>part.trim()).filter(Boolean);
 function Field({label,value,onChange,area=false,placeholder=''}:{label:string;value:string;onChange:(v:string)=>void;area?:boolean;placeholder?:string}){

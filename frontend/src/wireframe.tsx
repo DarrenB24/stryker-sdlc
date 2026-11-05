@@ -1,6 +1,8 @@
 // The functional spec's UI perspective: each screen drawn as a low-fidelity wireframe from its layout lines
 // ("Form: New task — Title (required), Due date (optional) [Add task]"), with its navigation and states beside it.
 // The build's app shell shows the same screens as its pages, so this is what the built app is laid out from.
+// For a platform architecture the screens are the platform agent's components (a trigger and the function that
+// handles it, "Trigger: Queue new-reports — max delivery 5"): drawn as a component card, not a browser page.
 import {useState} from 'react';
 
 export type SpecScreen={id?:string;name:string;actor?:string;purpose?:string;shows?:string[];layout?:string[];actions?:{label:string;operation?:string}[];navigation?:string[];states?:string[];serves?:string[]};
@@ -37,27 +39,32 @@ function RegionView({region}:{region:Region}){
  return <div className="wf-region wf-message"><strong>{title}</strong>{parts.length?<span>{parts.join(', ')}</span>:null}{buttonRow}</div>;
 }
 
-export function Wireframes({screens}:{screens:SpecScreen[]}){
+// One line of a platform component: its kind as a tag, then what it is and its details.
+function PlatformLine({region}:{region:Region}){
+ return <div className="wf-region wf-platform-line"><span className="badge">{region.kind}</span><strong>{region.title}</strong>{!!region.parts.length&&<span>{region.parts.join(' · ')}</span>}</div>;
+}
+
+export function Wireframes({screens,platform=false}:{screens:SpecScreen[];platform?:boolean}){
  const [open,setOpen]=useState(0);
  const screen=screens[Math.min(open,screens.length-1)];
  if(!screen)return null;
  // A screen written before screens had a layout only lists what it shows; draw that as one region.
  const regions=(screen.layout?.length?screen.layout:screen.shows?.length?['Detail: '+screen.name+' — '+screen.shows.join(', ')]:[]).map(parseRegion);
  return <div className="wireframes">
-  <div className="wf-frame">
-   <div className="wf-chrome"><span className="wf-dots"><i/><i/><i/></span><nav>{screens.map((s,i)=><button key={s.id||s.name} className={i===open?'on':''} onClick={()=>setOpen(i)}>{s.name}</button>)}</nav></div>
+  <div className={'wf-frame'+(platform?' wf-platform':'')}>
+   <div className="wf-chrome">{!platform&&<span className="wf-dots"><i/><i/><i/></span>}<nav>{screens.map((s,i)=><button key={s.id||s.name} className={i===open?'on':''} onClick={()=>setOpen(i)}>{s.name}</button>)}</nav></div>
    <div className="wf-page">
-    <h3>{screen.name}{screen.id&&<code>#/{screen.id}</code>}</h3>
+    <h3>{screen.name}{screen.id&&<code>{platform?screen.id:'#/'+screen.id}</code>}</h3>
     {screen.purpose&&<p>{screen.purpose}</p>}
-    {regions.length?regions.map((r,i)=><RegionView key={i} region={r}/>):<p className="muted">No layout in this version of the spec.</p>}
+    {regions.length?regions.map((r,i)=>platform?<PlatformLine key={i} region={r}/>:<RegionView key={i} region={r}/>):<p className="muted">No layout in this version of the spec.</p>}
    </div>
   </div>
   <aside className="wf-notes">
-   {screen.actor&&<p><strong>For</strong> {screen.actor}</p>}
+   {screen.actor&&<p><strong>{platform?'Started by':'For'}</strong> {screen.actor}</p>}
    {!!screen.serves?.length&&<p><strong>Delivers</strong> {screen.serves.map(id=><span className="badge" key={id}>{id}</span>)}</p>}
    {!!screen.actions?.length&&<><strong>Actions</strong><ul>{screen.actions.map(a=><li key={a.label}>{a.label}{a.operation&&<> → <code>{a.operation}</code></>}</li>)}</ul></>}
-   {!!screen.navigation?.length&&<><strong>Navigation</strong><ul>{screen.navigation.map(n=><li key={n}>{n}</li>)}</ul></>}
-   {!!screen.states?.length&&<><strong>States and feedback</strong><ul>{screen.states.map(s=><li key={s}>{s}</li>)}</ul></>}
+   {!!screen.navigation?.length&&<><strong>{platform?'Hands on to':'Navigation'}</strong><ul>{screen.navigation.map(n=><li key={n}>{n}</li>)}</ul></>}
+   {!!screen.states?.length&&<><strong>{platform?'Failures and feedback':'States and feedback'}</strong><ul>{screen.states.map(s=><li key={s}>{s}</li>)}</ul></>}
   </aside>
  </div>;
 }
