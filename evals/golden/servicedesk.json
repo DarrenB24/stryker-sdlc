@@ -406,7 +406,7 @@
           "all": [
             "internal",
             "requester",
-            "(never|not|cannot|can't|isn't|aren't|doesn't|don't|no longer)\\b[^.]{0,40}\\b(see|seen|shown|visible|returned|appear|included|listed|found|view|exposed)|hidden|invisible|exclud|omit|\\b40[34]\\b"
+            "(never|not|cannot|can't|isn't|aren't|doesn't|don't|no longer)\\b[^.]{0,40}\\b(see|seen|shown|visible|returned|appear|included|listed|found|view|exposed)|hidden|invisible|exclud|omit|\\b40[34]\\b|\\bno\\b[^.]{0,40}\\b(appear|shown|visible|returned|included)"
           ],
           "in": "criteria"
         },
@@ -449,7 +449,7 @@
         "still outstanding after the target counts as breached": {
           "all": [
             "breach",
-            "outstanding|still open|not yet|no (first )?response|unresolved|has not|hasn.?t|without (a )?(first )?(response|resolution)"
+            "outstanding|still open|not yet|no (first )?response|unresolved|has not|hasn.?t|without (a )?(first )?(response|resolution)|unanswered|past [^.]{0,20}due"
           ],
           "in": "criteria"
         },
@@ -568,7 +568,7 @@
         "only the ticket's requester rates it": {
           "all": [
             "rat",
-            "(another|other|different) (user|requester)|agent|not the requester|only the (ticket'?s? )?requester|(own|their) ticket",
+            "(another|other|different) (user|requester)|agent|not the requester|only the (ticket'?s? )?requester|(own|their) ticket|non-?owner",
             "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created)|block|invalid|\\bonly\\b|cannot"
           ],
           "in": "criteria"
@@ -668,7 +668,7 @@
         "the refusal reveals nothing about the ticket": {
           "all": [
             "\\b40[34]\\b|not found|forbidden",
-            "nothing|no (details|information|data|fields|content)|without (revealing|disclosing|exposing|leaking)|does ?n.?t (reveal|disclose|leak|expose|confirm)|not (reveal|disclose|leak|expose|confirm)|leak|whether (it|the ticket) exists"
+            "nothing|no (details|information|data|fields|content)|without (revealing|disclosing|exposing|leaking)|does ?n.?t (reveal|disclose|leak|expose|confirm)|not (reveal|disclose|leak|expose|confirm)|leak|whether (it|the ticket) exists|no identifying|no detail"
           ],
           "in": "criteria"
         },

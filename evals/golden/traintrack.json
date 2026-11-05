@@ -75,7 +75,7 @@
           "all": [
             "deactivat|disabled|inactive",
             "sign(ing|s|ed)?[ -]?in\\b|log(ging|s|ged)?[ -]?in\\b|logins?\\b|authenticat",
-            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|recorded|granted)|block|prevent|cannot|can ?not|unable|\\b401\\b"
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|recorded|granted)|block|prevent|cannot|can ?not|unable|\\b401\\b|no longer"
           ],
           "in": "criteria"
         }
@@ -109,7 +109,7 @@
           "all": [
             "pass(ing)?[ -]?(mark|score|threshold|percentage)|passmark",
             "\\b80\\b|eighty",
-            "default|unless|not (set|given|specified|provided)|omitted|if no|when no|absent|otherwise|left (blank|empty)"
+            "default|unless|not (set|given|specified|provided)|omitted|if no|when no|absent|otherwise|left (blank|empty)|without (specifying|setting|giving|entering)"
           ],
           "in": "criteria"
         },
@@ -220,7 +220,7 @@
         },
         "3 failed attempts lock the assignment": {
           "all": [
-            "\\b3\\b|three|third",
+            "\\b3\\b|three|third|\\b3rd\\b",
             "fail|attempt",
             "lock|block"
           ],
@@ -229,7 +229,7 @@
         "the employee's manager resets a lock": {
           "all": [
             "reset|unlock",
-            "(employee.s|their|own|direct|team.s|line) manager|manager of (the|that|their) (employee|team|user)|manager[^.]{0,40}(team|own|their)"
+            "(employee.s|their|own|direct|team.s|line) manager|manager of (the|that|their) (employee|team|user)|manager[^.]{0,40}(team|own|their)|direct reports?"
           ],
           "in": "criteria"
         }
@@ -307,7 +307,7 @@
         "reassigned 30 days before the completion expires": {
           "all": [
             "\\b30\\b|thirty",
-            "before|prior|ahead|in advance",
+            "before|prior|ahead|in advance|from (its |the )?expir",
             "expir",
             "assign"
           ],
@@ -354,7 +354,7 @@
           "all": [
             "overdue",
             "past (its |the )?due|due date (has |is )?(passed|elapsed|in the past|before)|after (its |the )?due|beyond (its |the )?due",
-            "not (yet )?completed|incomplete|uncompleted|without (a )?completion|not complete"
+            "not (yet )?completed|incomplete|uncompleted|without (a )?completion|not complete|no completion"
           ],
           "in": "criteria"
         },
@@ -395,7 +395,7 @@
           "all": [
             "percent|%|compliance rate|proportion|ratio",
             "complet",
-            "not expired|unexpired|current|valid|excluding expired|expired (ones )?(are |is )?(not counted|excluded)|non-?expired"
+            "not expired|unexpired|current|valid|excluding expired|expired (ones )?(are |is )?(not counted|excluded)|non-?expired|not[- ]expired"
           ],
           "in": "criteria"
         },
@@ -428,7 +428,7 @@
       "facets": {
         "one extension per assignment": {
           "all": [
-            "(\\bone\\b|single|\\b1\\b|second|another|further|additional|2nd)[^.]{0,20}extension|extension[^.]{0,40}(already|more than once|twice|\\bonce\\b|per assignment)",
+            "(\\bone\\b|single|\\b1\\b|second|another|further|additional|2nd)[^.]{0,20}extension|extension[^.]{0,40}(already|more than once|twice|\\bonce\\b|per assignment)|already (has|had|have) an? extension",
             "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|recorded|granted)|block|prevent|cannot|can ?not|unable|only|at most|max|limit|no more"
           ],
           "in": "criteria"
@@ -545,7 +545,7 @@
           "all": [
             "deactivat|disabled|inactive",
             "sign(ing|s|ed)?[ -]?in\\b|log(ging|s|ged)?[ -]?in\\b|logins?\\b|authenticat",
-            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|recorded|granted)|block|prevent|cannot|can ?not|unable|\\b401\\b"
+            "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|recorded|granted)|block|prevent|cannot|can ?not|unable|\\b401\\b|no longer"
           ],
           "in": "criteria"
         }
@@ -557,7 +557,7 @@
           "all": [
             "sign|signature|complet|acknowledg",
             "password",
-            "re-?ent|again|re-?type|confirm|re-?authenticat|prompt|requir|must (enter|provide|supply)"
+            "re-?ent|again|re-?type|confirm|re-?authenticat|prompt|requir|must (enter|provide|supply)|(correct|incorrect|wrong) password"
           ],
           "in": "criteria"
         },

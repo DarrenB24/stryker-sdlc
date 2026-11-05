@@ -96,7 +96,14 @@ class Client:
 
 
 def _sub(value, env: dict, quote: bool = False):
-    """Fill {name} and {user.field} placeholders. A string that is exactly one placeholder keeps the value's type."""
+    """Fill {name} and {user.field} placeholders. A string that is exactly one placeholder keeps the value's type.
+    {"each": "{instruments}", "as": {"instrument_name": "{name}"}} sends a list with each item reshaped: the template
+    is filled once per item, with the item's fields as placeholders."""
+    if isinstance(value, dict) and set(value) == {'each', 'as'}:
+        items = _sub(value['each'], env, quote)
+        if not isinstance(items, list):
+            raise Blocked(f"{value['each']} is not a list")
+        return [_sub(value['as'], {**env, **(item if isinstance(item, dict) else {'item': item})}, quote) for item in items]
     if isinstance(value, dict):
         return {k: _sub(v, env, quote) for k, v in value.items()}
     if isinstance(value, list):
@@ -106,6 +113,9 @@ def _sub(value, env: dict, quote: bool = False):
     def look(name):
         cur = env
         for part in name.split('.'):
+            if isinstance(cur, list) and part.isdigit() and int(part) < len(cur):
+                cur = cur[int(part)]  # {instruments.0.name}: an item of a list
+                continue
             if not isinstance(cur, dict) or part not in cur:
                 raise Blocked(f'needs {{{name}}}, which an earlier step did not produce')
             cur = cur[part]
@@ -229,6 +239,24 @@ def _values(value, mapping):
     return mapping.get(value, value) if isinstance(value, str) else value
 
 
+def _body(template, env):
+    """The request body: a field whose value is a single placeholder the step does not give is left out, so one
+    template serves a step that sends a field and one that doesn't (an optional field, a partial update)."""
+    if isinstance(template, dict) and set(template) != {'each', 'as'}:
+        out = {}
+        for k, v in template.items():
+            m = re.fullmatch(r'\{([\w.]+)(\|csv)?\}', v) if isinstance(v, str) else None
+            if m:
+                try:
+                    out[k] = _sub(v, env)
+                except Blocked:
+                    continue
+            else:
+                out[k] = _body(v, env)
+        return out
+    return _sub(template, env)
+
+
 def _call(client, adapter, name, env, token):
     spec = adapter['calls'].get(name)
     if not spec:
@@ -246,7 +274,7 @@ def _call(client, adapter, name, env, token):
         env = {**env, look['save']: hit.get(id_field)}
     method, path = spec['route'].split(' ', 1)
     path = _sub(path, env, quote=True)
-    body = _values(_sub(spec['body'], env), adapter.get('values', {})) if 'body' in spec else (None if method in ('GET', 'DELETE') else {})
+    body = _values(_body(spec['body'], env), adapter.get('values', {})) if 'body' in spec else (None if method in ('GET', 'DELETE') else {})
     status, data, ms, cookie = client.request(method, path, body, token)
     if 'pick' in spec and 200 <= status < 300:
         # A build without a single-item route: read the item from its list (e.g. GET /api/equipment, pick the id).
@@ -311,6 +339,12 @@ class _App:
         start = self.adapter['start']
         self.data_dir.mkdir(parents=True, exist_ok=True)
         env = {**os.environ, **{k: v.format(port=self.port, tmp=self.data_dir) for k, v in start.get('env', {}).items()}}
+        # Config files the build reads at startup (a staff allowlist, a bootstrap account), written as a deployment
+        # would: {"{tmp}/staff.json": [{"email": ..., "password": ...}]}. JSON values are written as JSON.
+        for path, content in (start.get('files') or {}).items():
+            target = Path(path.format(port=self.port, tmp=self.data_dir))
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content if isinstance(content, str) else json.dumps(content))
         self.proc = subprocess.Popen(start['cmd'], cwd=self.workdir, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         method, path = start.get('ready', 'GET /').split(' ', 1)
         for _ in range(100):

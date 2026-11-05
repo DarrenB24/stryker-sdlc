@@ -219,6 +219,7 @@ scenarios use:
 |---|---|
 | `start.cmd` / `env` | How to start the app in its temp copy. `{port}` is a free port and `{tmp}` a scratch directory: point the build's data file there so a run starts empty. |
 | `start.ready` | A request that answers once the server is up. Any status counts. |
+| `start.files` | Config files the build reads at startup, written before it starts, e.g. a staff allowlist named by an environment variable: `{"{tmp}/staff.json": [{"email": "sup@example.com", "password": "Staff-pass-2026"}]}`. Use it only for files the build's own code reads; put the same credentials in `staff` |
 | `auth` | `cookie`: the cookie name to send the session in. `header` (+ `header_prefix`, e.g. `"Bearer "`): send it as a header instead. `token`: the response field that carries the session after login. If that field is absent, the evaluator reads the cookie from `Set-Cookie`. |
 | `staff` | A user the build treats as staff, e.g. an email in its staff allowlist. If the build has a sign-up route, the evaluator registers this user before signing in. |
 | `id_field` | The field that holds a record's ID |
@@ -226,6 +227,7 @@ scenarios use:
 | `fields` | The build's name for a response field the rubric reads under another name, e.g. `{"average_rating": "averageRating"}`. It applies to every response, so map a field only when the build spells that same field differently |
 | `values` | The build's spelling of an enumerated value the rubric writes its own way, e.g. `{"pass": "Pass", "in_progress": "In progress"}`. Applied to request bodies; responses are compared ignoring case, spaces and underscores |
 | `calls` | Maps each scenario action to `"METHOD /path?query"` plus an optional JSON `body`. Placeholders are filled from the step's `vars` and are URL-encoded in the path. **Map an action to `null` when the build lacks it.** Don't point it at a near-miss route: B7 should report the gap. |
+| `{"each": "{var}", "as": {...}}` | In a body: send the list `var` with each item reshaped, e.g. `{"each": "{instruments}", "as": {"instrument_name": "{name}", "expected_count": "{count}"}}`; the item's fields are the placeholders |
 | `calls.<action>.pick` | For a build with no single-item route: call the list route and keep the item whose ID equals this value, e.g. `"pick": "{event_id}"` |
 | `calls.<action>.lookup` | For a build that acts on an ID the rubric doesn't know: read it from another call's response first. `{"call": "list_events", "within": "{event_id}", "match": {"attendeeName": "{name}"}, "save": "rsvp_id"}` finds Ana's RSVP inside event `{event_id}` and fills `{rsvp_id}` in the route. Nothing found reports a 404. |
 

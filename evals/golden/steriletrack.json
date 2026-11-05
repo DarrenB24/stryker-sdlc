@@ -20,7 +20,7 @@
         },
         "signed-out users see nothing": {
           "all": [
-            "not (signed|logged)[ -]in|signed[ -]out|unauthenticated|without (a )?(session|signing in|token)|anonymous|no session|no (valid )?token|visitor",
+            "not (signed|logged)[ -]in|signed[ -]out|unauthenticated|without (a )?(session|signing in|token)|anonymous|no session|no (valid )?token|visitor|no (valid )?session",
             "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow|\\b401\\b|redirect"
           ],
           "in": "criteria"
@@ -353,7 +353,7 @@
       "contradicts": {
         "a wrap shelf life other than 30 days": {
           "all": [
-            "\\bwrap(ped)?\\b(?:(?!rigid|and\\b|or\\b)[^.\\d]){0,30}\\b(7|14|60|90|180|365)[- ]days?|\\b(7|14|60|90|365)[- ]days? (for|with|in|when) (a |the )?(trays? in )?wrap\\b"
+            "\\bwrap(ped)?\\b(?:(?!rigid|and\\b|or\\b)[^.\\d,;]){0,30}\\b(7|14|60|90|180|365)[- ]days?|\\b(7|14|60|90|365)[- ]days? (for|with|in|when) (a |the )?(trays? in )?wrap\\b"
           ]
         },
         "a rigid container shelf life other than 180 days": {
@@ -721,7 +721,7 @@
         "refusals are 400 with a message naming the field and rule": {
           "all": [
             "\\b400\\b",
-            "message|error",
+            "message|error|naming|names the field",
             "field"
           ],
           "in": "criteria"

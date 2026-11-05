@@ -127,6 +127,29 @@ def test_a_written_adapter_may_only_use_routes_the_build_registers():
     assert any('remove_review' in n and 'not a route' in n for n in notes)
 
 
+def test_a_placeholder_can_index_into_a_list():
+    env = {'instruments': [{'name': 'Scissors', 'count': 2}]}
+    assert probe._sub('{instruments.0.name}', env) == 'Scissors'
+    assert probe._sub({'n': '{instruments.0.count}'}, env) == {'n': 2}
+    with pytest.raises(probe.Blocked):
+        probe._sub('{instruments.3.name}', env)
+
+
+def test_a_list_var_can_be_reshaped_for_the_build():
+    env = {'instruments': [{'name': 'Scissors', 'count': 2}, {'name': 'Clamp', 'count': 4}]}
+    body = {'instruments': {'each': '{instruments}', 'as': {'instrument_name': '{name}', 'expected_count': '{count}'}}}
+    assert probe._sub(body, env) == {'instruments': [{'instrument_name': 'Scissors', 'expected_count': 2},
+                                                     {'instrument_name': 'Clamp', 'expected_count': 4}]}
+
+
+def test_a_body_field_the_step_does_not_give_is_left_out():
+    template = {'result': '{result}', 'biological': '{biological}', 'note': 'set by {user_name}', 'n': {'deep': '{count}'}}
+    assert probe._body(template, {'result': 'pass', 'user_name': 'Ana', 'count': 3}) == \
+        {'result': 'pass', 'note': 'set by Ana', 'n': {'deep': 3}}
+    with pytest.raises(probe.Blocked):          # placeholders inside text are still required
+        probe._body({'note': 'set by {user_name}'}, {})
+
+
 def test_an_inline_spelling_map_becomes_the_adapters_values():
     from evals import adapter_gen
     written = {'start': {'cmd': ['node', 'server.js']}, 'calls': {'record_calibration': {

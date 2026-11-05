@@ -69,8 +69,11 @@ def rubric_calls(rubric: dict) -> dict:
             name = st.get('call')
             if name:
                 c = calls.setdefault(name, {'vars': {}, 'saved_before': set(), 'as': set()})
+                # Every distinct value a var takes (up to 6), so enumerated values like roles are all visible.
                 for k, v in (st.get('vars') or {}).items():
-                    c['vars'].setdefault(k, v)
+                    seen = c['vars'].setdefault(k, [])
+                    if v not in seen and len(seen) < 6:
+                        seen.append(v)
                 c['saved_before'] |= saved
                 c['as'].add(st.get('as', 'visitor'))
             saved |= set((st.get('save') or {}).keys())
@@ -184,15 +187,21 @@ def _prompt(f: dict, calls: dict, rules: str, previous: dict | None = None, prob
              'ENVIRONMENT VARIABLES the server reads: ' + ', '.join(f['env']),
              'COOKIES the server sets: ' + (', '.join(f['cookies']) or 'none found'),
              'package.json start script: ' + (f['start_script'] or 'none'),
-             'CALLS the rubric makes (map every one; vars are example values; saved_before are names a placeholder may use; '
+             'CALLS the rubric makes (map every one; vars lists the values each var takes across the scenarios, so map '
+             'every enumerated value the build spells differently in "values"; a var that is a list of objects whose '
+             'keys the build names differently is sent with {"each": "{var}", "as": {"build_key": "{rubric_key}"}}; '
+             'saved_before are names a placeholder may use; '
              'fields_read gives, for each response field the rubric reads, the calls whose responses it reads it from. '
              '"fields" renames a field in EVERY response, so add an entry only when the build spells that same field '
              'differently in those responses, never to point it at a different field):\n'
              + json.dumps(calls, indent=1),
              'Put {port} in PORT and {tmp}/db.json in the data-file variable so each run starts empty. If the build '
-             'seeds a staff or admin account from environment variables, set them in start.env and give the same '
-             'credentials in "staff". The scenarios sign users in through the "login" call (and "register" if the '
-             'build has sign-up).',
+             'seeds a staff or admin account from environment variables, set them in start.env; if it reads a '
+             'bootstrap or allowlist file named by an environment variable, point the variable at {tmp}/<name> and '
+             'give the file\'s content in start.files, in the format the code reads. Give the same credentials in '
+             '"staff". The scenarios sign users in through the "login" call (and "register" if the build has '
+             'sign-up). Map "create_user" only to a route that creates an account with the role it is given; a '
+             'public sign-up that ignores the role is not that call.',
              'SERVER SOURCE:\n' + f['source']]
     if previous is not None:
         parts += ['YOUR PREVIOUS ADAPTER:\n' + json.dumps(previous, indent=1),
