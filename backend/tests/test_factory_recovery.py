@@ -179,3 +179,48 @@ def test_a_different_failure_or_a_crash_still_gets_its_retry(factory_env):
                 verdict.Finding(criterion=verdict.PIPELINE_ERROR, observed='TimeoutError: Request timed out.')]))
         assert recovery.apply_retry_or_escalate(conn, 't1', cfg) == 'pending'
         assert verdict.failure_signature([{'criterion': 'x', 'observed': 'y', 'severity': 'advisory'}]) == ''
+
+def _task(conn, task_id, text, status='pending', created_at=None):
+    conn.execute(
+        "INSERT INTO tasks(id,backlog_text,req_ids,units,safety_class,status,retries,branch_base_commit,"
+        "worktree,created_at,updated_at) VALUES(?,?,'[]','[]',NULL,?,0,'','',?,?)",
+        (task_id, text, status, created_at or db.now(), db.now()))
+
+CURRICULA = ('Curricula and assignments\nBuilds job roles and their curricula.\nAcceptance criteria:\n'
+             '- FR-008: Given a course added to a curriculum, when saved, then every member gets an assignment.\n'
+             '- FR-009: Given a completion of a course with a 6-month interval, when it is recorded, then its expiry '
+             'date is the completion date plus 6 months.\n\nChecks:\n- npm test')
+
+def test_a_criterion_only_another_task_can_meet_moves_to_a_dependent(factory_env):
+    # TrainTrack, Nov 2: the curricula task got a criterion about recording completions, which the completion task
+    # builds. It failed three attempts and escalated, and everything depending on it never ran.
+    with db.connect() as conn:
+        _task(conn, 'curricula', CURRICULA, status='running', created_at='2026-01-01')
+        _task(conn, 'users', 'User management\nCreates and edits users.\nAcceptance criteria:\n- FR-002: Given ...',
+              created_at='2026-01-02')
+        _task(conn, 'completion', 'Training completion\nRecords a completion of a course and its expiry date.\n'
+              'Acceptance criteria:\n- FR-012: Given an employee passes the quiz, when submitted, then a completion '
+              'is recorded.', created_at='2026-01-03')
+        conn.execute("INSERT INTO deps(task_id, depends_on_task_id, source) VALUES('users','curricula','x')")
+        conn.execute("INSERT INTO deps(task_id, depends_on_task_id, source) VALUES('completion','users','x')")
+        findings = [{'criterion': 'FR-009: completion with a 6-month interval gets expiry = completion date + 6 months',
+                     'observed': 'Completions are created by a different task; this one never records a completion.',
+                     'kind': 'misplaced', 'severity': 'blocking'},
+                    {'criterion': 'FR-008: ...', 'observed': 'missing', 'kind': 'gap', 'severity': 'blocking'}]
+        out = recovery.hand_over_misplaced(conn, 'curricula', findings)
+        again = recovery.hand_over_misplaced(conn, 'curricula', [dict(findings[0], severity='blocking')])
+        text = {r['id']: r['backlog_text'] for r in conn.execute('SELECT id, backlog_text FROM tasks')}
+
+    assert [f['severity'] for f in out] == ['advisory', 'blocking']
+    assert out[0]['observed'].startswith('Moved to completion')
+    assert again[0]['severity'] == 'advisory'
+    assert 'FR-009' not in text['curricula'] and text['curricula'].endswith('\n\nChecks:\n- npm test')
+    assert text['completion'].endswith('then a completion is recorded.\n' + CURRICULA.split('\n')[4])
+    assert text['completion'].count('FR-009') == 1 and 'FR-009' not in text['users']
+
+def test_a_misplaced_criterion_keeps_blocking_with_no_task_left_to_take_it(factory_env):
+    with db.connect() as conn:
+        _task(conn, 'curricula', CURRICULA, status='running')
+        findings = [{'criterion': 'FR-009: ...', 'observed': 'belongs elsewhere', 'kind': 'misplaced', 'severity': 'blocking'}]
+        assert recovery.hand_over_misplaced(conn, 'curricula', findings)[0]['severity'] == 'blocking'
+        assert conn.execute("SELECT backlog_text FROM tasks WHERE id='curricula'").fetchone()['backlog_text'] == CURRICULA

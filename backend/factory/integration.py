@@ -104,6 +104,20 @@ async def _check_cohort(run_id: str, config, repo_root, cohort: list[dict],
     result = 'pass' if passed else 'fail'
 
     with db.connect() as conn:
+        if passed:
+            # The snapshot holds every earlier merge, so a pass also stands for the merged tasks a failed check
+            # left uncertified: the one it blamed and those flagged for recheck. Without this, a fix task's own
+            # check certified only the fix, and every dependent of the blamed task waited forever (a live run
+            # ended with one task never started).
+            certified = certified_task_ids(conn)
+            carried = [r['task_id'] for r in conn.execute(
+                "SELECT m.task_id FROM merges m JOIN tasks t ON t.id=m.task_id "
+                "WHERE m.queue_position<=? AND t.status IN ('merged', 'needs_recheck') ORDER BY m.queue_position",
+                (cohort[-1]['queue_position'],)) if r['task_id'] not in certified and r['task_id'] not in covered_task_ids]
+            covered_task_ids = carried + covered_task_ids
+            for task_id in carried:
+                conn.execute("UPDATE tasks SET status='merged', updated_at=? WHERE id=? AND status='needs_recheck'",
+                             (db.now(), task_id))
         conn.execute(
             'INSERT INTO integration_checks(id, snapshot_commit, covered_task_ids, result, findings, created_at) '
             'VALUES(?,?,?,?,?,?)',

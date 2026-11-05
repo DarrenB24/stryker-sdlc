@@ -37,6 +37,7 @@ def save(conn, verdict: Verdict, kind: str = 'task') -> str:
     return verdict_id
 
 TEST_DEFECT = 'test_defect'
+MISPLACED = 'misplaced'  # a criterion only another task's code can meet (recovery.hand_over_misplaced)
 
 def prior_findings(conn, task_id: str, for_tests: bool = False) -> list[str]:
     """Every finding recorded against this task from an earlier attempt —

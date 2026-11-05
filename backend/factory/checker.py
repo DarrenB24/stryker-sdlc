@@ -1,6 +1,6 @@
 import re
 from pydantic import BaseModel, Field
-from . import db, agent, jsonreply, review_policy
+from . import db, agent, jsonreply, review_policy, verdict as verdict_module
 
 class CheckerFinding(BaseModel):
     criterion: str
@@ -28,6 +28,9 @@ def _criterion_findings(criteria: list[CriterionResult]) -> list[CheckerFinding]
         if status == 'missing':
             out.append(CheckerFinding(criterion=c.criterion, observed=c.evidence or 'Not met by the diff.',
                                       kind='gap', severity='blocking'))
+        elif status == 'elsewhere':
+            out.append(CheckerFinding(criterion=c.criterion, observed=c.evidence or 'Needs code another task builds.',
+                                      kind=verdict_module.MISPLACED, severity='blocking'))
         elif status == 'untested':
             out.append(CheckerFinding(criterion=c.criterion, observed=c.evidence or 'No test exercises this.',
                                       kind='untested', severity='advisory'))
@@ -58,9 +61,14 @@ SYSTEM = (
     "had nothing to do with. A naming mismatch between the source and the test files is only a defect "
     "if the task or its contract actually fixed that name; if neither did, it is not a failure. "
     "CRITERIA: go through the task's acceptance criteria one by one (if it lists none, each behavior "
-    "the task text requires) and give each a status: 'met' when the diff implements it, 'missing' "
-    "when it doesn't or implements it wrongly, 'untested' when it is implemented but no test "
-    "exercises it. Say briefly where in the diff or tests you saw it. A missing criterion goes only "
+    "the task text requires), copy each one verbatim, and give each a status: 'met' when the diff "
+    "implements it, 'missing' when it doesn't or implements it wrongly, 'untested' when it is "
+    "implemented but no test exercises it, 'elsewhere' when only an operation, endpoint, screen or "
+    "command that the task text and contract leave to a different task can meet it (the criterion is "
+    "about what happens when something is recorded, and this task never records it). Use 'elsewhere' "
+    "only when building it here would go beyond the task, never for something the task simply left "
+    "out, and name in evidence what it needs. Say briefly where in the diff or tests you saw it. A "
+    "missing criterion goes only "
     "in criteria, not again in findings. "
     "FAILED TESTS: when the tests gate is 'fail', decide for each failure whether the code or the "
     "test is at fault. The test is at fault (kind 'test_defect') when it asserts something the "

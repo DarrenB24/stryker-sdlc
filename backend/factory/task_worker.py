@@ -1,7 +1,7 @@
 import asyncio, re, shlex, shutil, subprocess
 from pydantic import BaseModel, Field
 from . import (db, worktree, tools, agent, jsonreply, review_policy, test_author as test_author_module,
-               checker as checker_module, gates as gates_module, verdict as verdict_module)
+               checker as checker_module, gates as gates_module, verdict as verdict_module, recovery)
 
 class ChangePlan(BaseModel):
     approach: str = ''
@@ -442,6 +442,8 @@ async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: st
             # severity review_policy gave them. Only blocking findings fail the task — advisory ones
             # are saved with the verdict for a human to read.
             findings = scope_findings + merge_findings + gate_findings + [f.model_dump() for f in checker_findings]
+            with db.connect() as conn:
+                findings = recovery.hand_over_misplaced(conn, task_id, findings)
             passed = gates_module.gates_pass(gate_results) and not review_policy.blocking(findings)
             return command, gate_results, raw, findings, passed
 

@@ -125,3 +125,31 @@ def test_seeded_cross_task_defect_fails_integration_and_baseline_does_not_advanc
         certified = integration.certified_task_ids(conn)
     assert baseline['certified_commit'] == ''  # never advanced
     assert certified == set()  # neither task got certified, even t1 which was fine on its own
+
+def test_a_passing_fix_certifies_the_task_it_fixed(repo, monkeypatch):
+    # SterileTrack, Nov 2: t2's check failed and a fix task merged and passed its own check, but only the fix was
+    # certified. Everything depending on t2 then waited for a certification that never came, and the run ended
+    # with that work never started.
+    repo_root, head = repo
+    monkeypatch.setattr(ai, 'client', lambda: _fake_client(NO_FINDINGS))
+    cfg = config.load()
+    cfg.data['limits']['cohort_size'] = 1
+    _merge_independent_change(repo_root, head, 't1', 'a.txt', 'a\n')
+    assert asyncio.run(integration.maybe_run_check(asyncio.Lock(), db.uid(), cfg, repo_root,
+                                                   test_command=FULL_TEST_CMD))['result'] == 'fail'  # no calc2 yet
+    with db.connect() as conn:
+        conn.execute("UPDATE tasks SET status='merged'")
+        conn.execute("UPDATE baseline SET merges_paused=1, pending_fix_task_id='fix' WHERE id=1")
+    _merge_independent_change(repo_root, head, 'fix', 'calc2.py', 'def half(x):\n    return x / 2\n',
+                              test_command=FULL_TEST_CMD)
+    with db.connect() as conn:
+        conn.execute("UPDATE tasks SET status='merged' WHERE id='fix'")
+
+    outcome = asyncio.run(integration.check_task_now(asyncio.Lock(), db.uid(), cfg, repo_root, 'fix',
+                                                     test_command=FULL_TEST_CMD))
+
+    assert outcome['result'] == 'pass'
+    assert outcome['covered_task_ids'] == ['t1', 'fix']
+    with db.connect() as conn:
+        assert integration.certified_task_ids(conn) == {'t1', 'fix'}
+        assert conn.execute('SELECT merges_paused FROM baseline WHERE id=1').fetchone()['merges_paused'] == 0
