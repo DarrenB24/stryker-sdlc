@@ -198,9 +198,10 @@ def test_a_criterion_only_another_task_can_meet_moves_to_a_dependent(factory_env
         _task(conn, 'curricula', CURRICULA, status='running', created_at='2026-01-01')
         _task(conn, 'users', 'User management\nCreates and edits users.\nAcceptance criteria:\n- FR-002: Given ...',
               created_at='2026-01-02')
+        # Already running: started early on the curricula task's interface (contract first).
         _task(conn, 'completion', 'Training completion\nRecords a completion of a course and its expiry date.\n'
               'Acceptance criteria:\n- FR-012: Given an employee passes the quiz, when submitted, then a completion '
-              'is recorded.', created_at='2026-01-03')
+              'is recorded.', status='running', created_at='2026-01-03')
         conn.execute("INSERT INTO deps(task_id, depends_on_task_id, source) VALUES('users','curricula','x')")
         conn.execute("INSERT INTO deps(task_id, depends_on_task_id, source) VALUES('completion','users','x')")
         findings = [{'criterion': 'FR-009: completion with a 6-month interval gets expiry = completion date + 6 months',

@@ -29,6 +29,13 @@ the workspace's CLI calls record tokens, not dollars. Scores are from the evalua
 - The Scoops rerun at parallel 4 ran mostly while the Mac slept (lid closed from 18:50, progress only in brief dark
   wakes): agent calls failed with "went to sleep mid-response" and "Can't reach the API server", most tasks took 3
   attempts, and its time, agent-minutes and cost are inflated. Parallel 4 still needs a clean comparison.
+- The Nov 4 rebuilds (pipeline fixes, 02c191e) are not a fair test of those fixes. The Mac slept from about 00:35 to
+  07:20 and again on and off the next morning, so agent calls failed "mid-response" or hung past their timeout, and
+  ServiceDesk was still building (SterileTrack still queued) when the batch's 10-hour wait ran out. TrainTrack's spec
+  writer also stopped early (6 FRs, 4 of 15 requirements cited, 26k output tokens against 56k on Nov 2), and the
+  criterion hand-off never fired because the task it should move to had already started early. Both are fixed since:
+  a spec that leaves requirements uncited is rewritten once, and a criterion can move to a dependent that is already
+  running. ServiceDesk's grill-down did keep the URS's "an administrator creates every account" this time.
 - From Nov 1 the code score counts the build's own tests (B1) half and multiplies by the share of requirements
   delivered (all their scenarios pass), squared. Re-scored from the saved reports, every row above is unchanged except
   LabLoan, 0.97 → 0.96 (its B4 misses weigh slightly more). The planted-bug taskboard copy drops from 0.89 to 0.57.
@@ -44,3 +51,6 @@ the workspace's CLI calls record tokens, not dollars. Scores are from the evalua
 | 2026-11-02 | TrainTrack | sonnet via Claude CLI, factory parallel 4, worker 3 | New URS (6160910); one-module-per-screen planner rule; scored with an adapter the evaluator wrote; task 2 escalated (planner gave it another task's criterion), so tasks 4 and 6 never ran: no user or completion routes | 3/6 merged | 10 / 8.8 / 13.7 | 119 | 13.33M / 830k | 16.60 | 0.96 | 0.00 (0/21) |
 | 2026-11-02 | ServiceDesk | sonnet via Claude CLI, factory parallel 4, worker 3 | New URS (6160910); one-module-per-screen planner rule; scored with an adapter the evaluator wrote; grill-down chose self sign-up + allowlist over the URS and no first administrator can exist, so no staff role is reachable | 6/6 merged | 13 / 9.9 / 53.6 | 122 | 13.47M / 910k | 16.19 | 0.96 | 0.00 (0/21) |
 | 2026-11-02 | SterileTrack | sonnet via Claude CLI, factory parallel 4, worker 3 | New URS (6160910); one-module-per-screen planner rule; scored with an adapter the evaluator wrote; task 6 (recalls, audit) never ran (scheduler dropped it after a merge pause); scored after giving adapters start.files, list reshaping and optional body fields (first scoring 0.00, 1/23) | 6/7 merged | 9 / 8.4 / 35.2 | 104 | 15.46M / 762k | 15.79 | 0.97 | 0.27 (15/23) |
+| 2026-11-04 | TrainTrack | sonnet via Claude CLI, factory parallel 4, worker 3 | Rebuild with the pipeline fixes (02c191e): fixed tasks certify earlier merges, misplaced criteria move to a dependent, URS wins over the auth module, first-admin bootstrap; scored with an adapter the evaluator wrote | 2/4 merged | 7 / 5.6 / 17.7 | 49 | 8.31M / 350k | 7.91 | 0.60 | 0.00 (0/21) |
+| 2026-11-04 | ServiceDesk | sonnet via Claude CLI, factory parallel 4, worker 3 | Rebuild with the pipeline fixes (02c191e): fixed tasks certify earlier merges, misplaced criteria move to a dependent, URS wins over the auth module, first-admin bootstrap; scored with an adapter the evaluator wrote | 3/6 merged | 12 / 7.8 / 514.9 | 153 | 18.93M / 654k | 15.67 | 0.95 | 0.00 (0/21) |
+| 2026-11-04 | SterileTrack | sonnet via Claude CLI, factory parallel 4, worker 3 | Rebuild with the pipeline fixes (02c191e): fixed tasks certify earlier merges, misplaced criteria move to a dependent, URS wins over the auth module, first-admin bootstrap; scored with an adapter the evaluator wrote | – | 12 / – / – | 0 | 0.14M / 81k | 0.00 | 0.95 | – |

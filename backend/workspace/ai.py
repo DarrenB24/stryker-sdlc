@@ -353,11 +353,22 @@ def extract(payload):
     result['facts']=verified
     return result
 
+def uncovered(urs,draft):
+    """The UR and NFR ids no item of a functional spec draft cites."""
+    cited={i for item in draft.get('items') or [] for i in item.get('requirement_ids') or []}
+    return [r['id'] for r in (urs.get('user_requirements') or [])+(urs.get('non_functional_requirements') or []) if r['id'] not in cited]
+
 def generate(kind,payload):
     if kind in ['analyst','run_stage','critic']:return generate_agent(kind,payload)
     if kind in ['grill','functional_spec','interface_spec','build_tasks']:
         task,model,data,system=_flow_task(kind,payload)
-        return structured(task,data,model,system=system)
+        result=structured(task,data,model,system=system)
+        if kind=='functional_spec' and (missing:=uncovered(payload.get('urs') or {},result)):
+            # The writer sometimes stops early: one TrainTrack spec (Nov 4) cited 4 of its 15 requirements while its summary
+            # described all of them, and the build went ahead on it. One rewrite, naming what is missing; the fuller one wins.
+            again=structured(task+' A previous draft left these requirements uncovered: '+', '.join(missing)+'. Write the complete specification again, with FRs that cover every UR and NFR.',data,model,system=system)
+            if len(uncovered(payload.get('urs') or {},again))<len(missing):result=again
+        return result
     extraction=None
     if kind=='draft':
         extraction=extract(payload)

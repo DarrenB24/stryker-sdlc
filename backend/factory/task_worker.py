@@ -435,7 +435,11 @@ async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: st
                     'location': ', '.join(test_files), 'kind': verdict_module.TEST_DEFECT,
                     'severity': 'advisory' if detects_change == 'advisory' else 'blocking'})
             _set_phase(task_id, 'Checking the result')
-            checker_findings = await checker_module.check(run_id, config, row, _diff_text(impl_wt, base_commit),
+            # Read the task again: a criterion another task's checker handed over (recovery.hand_over_misplaced) while this
+            # one was already running is checked too.
+            with db.connect() as conn:
+                current = conn.execute('SELECT * FROM tasks WHERE id=?', (task_id,)).fetchone()
+            checker_findings = await checker_module.check(run_id, config, current, _diff_text(impl_wt, base_commit),
                                                           gate_results, contracts=interface_text,
                                                           test_command=command or '', test_output=raw.get('tests', ''))
             # Scope violations are code-detected and always block; the checker's findings carry the

@@ -180,13 +180,14 @@ def hand_over_misplaced(conn, task_id: str, findings: list[dict]) -> list[dict]:
     (TrainTrack, Nov 2: a curricula task got "a completion's expiry is set when it is recorded", which the
     completion task builds. Its checker failed all three attempts, it escalated, and the tasks depending on it
     never ran.) The criterion moves to the task still to run that builds on this one and best matches it, so that
-    task sees this one's code, and it stops blocking here. With no such task it keeps blocking: a criterion is
-    never dropped."""
+    task sees this one's code, and it stops blocking here. A dependent may already be running, started early on this
+    task's interface (contract first, as TrainTrack's was on Nov 4); its checker reads the task again, so it checks the
+    criterion too. With no such task it keeps blocking: a criterion is never dropped."""
     misplaced = [f for f in findings if f.get('kind') == verdict.MISPLACED and f.get('severity') == 'blocking']
     if not misplaced:
         return findings
     pending = [t for t in _dependents(conn, task_id)
-               if conn.execute('SELECT status FROM tasks WHERE id=?', (t,)).fetchone()['status'] == 'pending']
+               if conn.execute('SELECT status FROM tasks WHERE id=?', (t,)).fetchone()['status'] in ('pending', 'running')]
     if not pending:
         return findings
     own = conn.execute('SELECT backlog_text FROM tasks WHERE id=?', (task_id,)).fetchone()['backlog_text']
