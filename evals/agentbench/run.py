@@ -250,18 +250,40 @@ def render(cases: list[Case], live: bool) -> str:
     return '\n'.join(out) + '\n'
 
 
+def live_problem() -> str:
+    """Why a live run cannot work on this machine, or ''. Checked once up front, so a missing CLI or key does not fail
+    every case one by one. Reads .env as the workspace does (without overriding the shell)."""
+    from dotenv import load_dotenv
+    load_dotenv(ROOT / '.env', override=False)
+    claude = 'claude-cli' in (os.getenv('SDLC_AI_BACKEND', ''), os.getenv('SDLC_FACTORY_BACKEND', ''))
+    if claude:
+        if not (shutil.which('claude') or os.getenv('CLAUDE_CLI_PATH')):
+            return ('the `claude` command was not found. Install Claude Code (https://claude.com/claude-code), run '
+                    '`claude auth login`, or set CLAUDE_CLI_PATH to the CLI.')
+        return ''
+    if not os.getenv('AZURE_OPENAI_API_KEY') or 'fixture' in os.getenv('AZURE_OPENAI_API_KEY', ''):
+        return ('no AI is configured. Set SDLC_AI_BACKEND=claude-cli SDLC_FACTORY_BACKEND=claude-cli for a Claude login, '
+                'or fill in the Azure values in .env.')
+    return ''
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--live', action='store_true', help='use the configured AI and factory backend instead of the scripted agents')
     ap.add_argument('--case', action='append', help='run only this case (repeatable)')
     ap.add_argument('--keep', action='store_true', help="keep each case's workspace folder for inspection")
     ap.add_argument('--out', type=Path, default=ROOT / 'evals' / 'out' / 'agentbench')
-    a = ap.parse_args(argv)
+    argv = sys.argv[1:] if argv is None else argv
+    # `pnpm bench:agent -- --live` hands the script a literal "--" first; it separates nothing here.
+    a = ap.parse_args([x for x in argv if x != '--'])
     if not a.live:
         os.environ['SDLC_FACTORY_BACKEND'] = 'fixture'
         os.environ.setdefault('AZURE_OPENAI_ENDPOINT', 'https://fixture.invalid')
         os.environ.setdefault('AZURE_OPENAI_API_KEY', 'fixture-only')
         os.environ.setdefault('AZURE_OPENAI_GPT_MODEL', 'fixture')
+    if a.live and (problem := live_problem()):
+        print('Cannot run live: ' + problem, file=sys.stderr)
+        return 2
     specs = [json.loads(p.read_text()) for p in sorted((HERE / 'cases').glob('*.json'))]
     if a.case:
         specs = [s for s in specs if s['id'] in a.case]
