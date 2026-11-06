@@ -5,7 +5,7 @@ from .models import URS
 PROGRESS={'chat_urs':'Preparing the first draft','chat_edit':'Preparing targeted edits','chat':'Answering from project context','chat_stage':'Drafting the selected deliverable','validate_ai':'Testing the AI connection','transcribe':'Transcribing interview audio','transcribe_prompt':'Transcribing draft instructions',
  'analyst':'Deriving technical requirements','run_stage':'Drafting in parallel','critic':'Reviewing the specification','integrate_techspec':'Merging technical requirements','integrate_review':'Ranking review findings','gate':'Checking the level','code_factory':'Running the code factory',
  'grill':'Preparing grill-down questions','functional_spec':'Writing the functional spec','interface_spec':'Laying out the screens','build':'Planning the build from the functional spec',
- 'codebase_import':'Importing the codebase','codebase_baseline':'Installing and running the existing tests','codebase_analyze':'Reading the codebase'}
+ 'codebase_import':'Importing the codebase','codebase_baseline':'Installing and running the existing tests','codebase_analyze':'Reading the codebase','codebase_plan':'Planning the change on the code'}
 
 QUESTION_BUDGET=10
 
@@ -152,7 +152,7 @@ def _task(job,payload,generator):
     if kind.startswith('codebase_'):return _codebase(job,payload,generator)
     if kind=='code_factory':
         from . import code_factory
-        output={'results':code_factory.run(pid)}
+        output={'results':code_factory.run(pid,changes_only=bool(payload.get('changes_only')))}
         return lambda c:{**output,**_left_for_you(pid)}
     if kind=='validate_ai':
         output=ai.validate_text_connection();return lambda c:output
@@ -186,12 +186,13 @@ def _build(job,payload,generator):
 def _codebase(job,payload,generator):
     """An imported codebase's jobs (codebase.py): the slow part runs here, the record is written in the write step. A
     failed import is recorded on the codebase itself, so its page can say why and offer another try."""
-    from . import codebase
+    from . import codebase, contract
     kind=job['kind'];pid=job['project_id']
     if kind=='codebase_import':
         try:
             facts=codebase.import_codebase(pid,payload['origin'],payload['location'],payload.get('archive',''))
             facts['profile']=codebase.profile(codebase.repo_path(pid))
+            facts['facts']=codebase.facts_of(pid,facts)
         except Exception as exc:
             with db.connect() as c:
                 rec=codebase.record(c,pid) or {'origin':payload['origin'],'location':payload['location']}
@@ -200,18 +201,34 @@ def _codebase(job,payload,generator):
         def write(c):
             rec=codebase.record(c,pid) or {}
             codebase.save(c,pid,{**{k:v for k,v in rec.items() if k=='location'},**facts,'status':'imported','error':'','profile_confirmed':False,'baseline':None,'analysis':None})
+            contract.rebuild(c,pid)
             return {'files':facts['files'],'base_commit':facts['base_commit'],'stack':facts['profile']['stack']}
         return write
     if kind=='codebase_baseline':
         with db.connect() as c:commands=(codebase.record(c,pid).get('profile') or {}).get('commands') or {}
         result=codebase.run_baseline(pid,commands)
         def write(c):
-            rec=codebase.record(c,pid);rec['baseline']=result;codebase.save(c,pid,rec)
+            rec=codebase.record(c,pid);rec['baseline']=result;codebase.save(c,pid,rec);contract.rebuild(c,pid)
             return {'status':result['status']}
+        return write
+    if kind=='codebase_plan':
+        from . import codechanges
+        cid=payload['change_id']
+        with db.connect() as c:inputs=codechanges.plan_inputs(c,pid,cid)
+        try:result=generator('plan_change',inputs)
+        except Exception as exc:
+            with db.connect() as c:codechanges.plan_failed(c,pid,cid,str(exc))
+            raise
+        def write(c):
+            change=codechanges.store_plan(c,pid,cid,result)
+            return {'change_id':cid,'files':len(change['plan']['files_to_change'])+len(change['plan']['new_files'])}
         return write
     with db.connect() as c:inputs=codebase.analysis_inputs(c,pid)
     result=generator('analyze_codebase',inputs)
-    return lambda c:codebase.store_analysis(c,pid,inputs,result)
+    def write(c):
+        stored=codebase.store_analysis(c,pid,inputs,result);contract.rebuild(c,pid)
+        return stored
+    return write
 
 def _left_for_you(pid):
     """What the run left for a person (answered on the Build page) and the dependencies it added."""

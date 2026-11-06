@@ -487,6 +487,139 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{pid}/codebase/contract": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Contract
+         * @description The codebase contract: what the code is, its stack and conventions, and what must keep working, clause by clause.
+         */
+        get: operations["get_contract_api_projects__pid__codebase_contract_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/contract/sections/{section}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Contract Section */
+        post: operations["confirm_contract_section_api_projects__pid__codebase_contract_sections__section__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/contract/clause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Contract Clause */
+        post: operations["add_contract_clause_api_projects__pid__codebase_contract_clause_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Contract Clause
+         * @description Edit a clause (it becomes yours, confirmed), answer an open question, or confirm, reopen or remove it.
+         */
+        patch: operations["update_contract_clause_api_projects__pid__codebase_contract_clause_patch"];
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Changes */
+        get: operations["list_changes_api_projects__pid__codebase_changes_get"];
+        put?: never;
+        /**
+         * Request Change
+         * @description Describe a change; an agent plans it on the real code, and nothing is built until it is approved.
+         */
+        post: operations["request_change_api_projects__pid__codebase_changes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/changes/{cid}/revise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revise Change */
+        post: operations["revise_change_api_projects__pid__codebase_changes__cid__revise_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/changes/{cid}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Change
+         * @description The plan becomes a contract clause and one Code Factory task scoped to the files it names.
+         */
+        post: operations["approve_change_api_projects__pid__codebase_changes__cid__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/changes/{cid}/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Discard Change */
+        post: operations["discard_change_api_projects__pid__codebase_changes__cid__discard_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -1982,6 +2115,17 @@ export interface components {
             /** Request */
             request: string;
         };
+        /** ChangeTaskState */
+        ChangeTaskState: {
+            /** Status */
+            status?: string | null;
+            /** Phase */
+            phase?: string | null;
+            /** Retries */
+            retries?: number | null;
+            /** Blocking */
+            blocking?: string[] | null;
+        };
         /** ChatContext */
         ChatContext: {
             /**
@@ -2044,6 +2188,147 @@ export interface components {
             target: string;
             context?: components["schemas"]["ChatContext"];
         };
+        /** CheckedConvention */
+        CheckedConvention: {
+            /** Rule */
+            rule: string;
+            /** Evidence */
+            evidence?: components["schemas"]["CodeRef"][];
+            /**
+             * Verified
+             * @default false
+             */
+            verified: boolean;
+        };
+        /** CheckedImpact */
+        CheckedImpact: {
+            /**
+             * Clause
+             * @default
+             */
+            clause: string;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
+             * Effect
+             * @default keeps
+             * @enum {string}
+             */
+            effect: "keeps" | "changes";
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Known
+             * @default false
+             */
+            known: boolean;
+        };
+        /** CheckedPlan */
+        CheckedPlan: {
+            /**
+             * Summary
+             * @default
+             */
+            summary: string;
+            /**
+             * Approach
+             * @default
+             */
+            approach: string;
+            /** Files To Change */
+            files_to_change?: components["schemas"]["PlannedFile"][];
+            /** New Files */
+            new_files?: components["schemas"]["PlannedFile"][];
+            /** Acceptance Criteria */
+            acceptance_criteria?: string[];
+            /** Contract Impact */
+            contract_impact?: components["schemas"]["CheckedImpact"][];
+            /** Risks */
+            risks?: string[];
+            /** Questions */
+            questions?: components["schemas"]["PlanQuestion"][];
+            /** Warnings */
+            warnings?: string[];
+            /**
+             * Planned At
+             * @default
+             */
+            planned_at: string;
+        };
+        /** CodeChangeInput */
+        CodeChangeInput: {
+            /** Request */
+            request: string;
+        };
+        /** CodeChangeRevision */
+        CodeChangeRevision: {
+            /** Request */
+            request?: string | null;
+            /** Answers */
+            answers?: components["schemas"]["PlanAnswer"][];
+        };
+        /**
+         * CodeChangeView
+         * @description A change to an imported codebase (codechanges.py), from request to plan to build.
+         */
+        CodeChangeView: {
+            /** Id */
+            id: string;
+            /** Request */
+            request: string;
+            /** Answers */
+            answers?: components["schemas"]["PlanAnswer"][];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "planning" | "planned" | "failed" | "approved" | "queued" | "discarded";
+            /** State */
+            state: string;
+            /**
+             * Round
+             * @default 1
+             */
+            round: number;
+            plan?: components["schemas"]["CheckedPlan"] | null;
+            /**
+             * Error
+             * @default
+             */
+            error: string;
+            /**
+             * Created At
+             * @default
+             */
+            created_at: string;
+            /**
+             * Task Id
+             * @default
+             */
+            task_id: string;
+            task?: components["schemas"]["ChangeTaskState"] | null;
+        };
+        /** CodeRef */
+        CodeRef: {
+            /** Path */
+            path: string;
+            /**
+             * Line
+             * @default 1
+             */
+            line: number;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
         /** CodebaseAnalysis */
         CodebaseAnalysis: {
             /**
@@ -2067,6 +2352,13 @@ export interface components {
              */
             summary: string;
             /**
+             * Intent
+             * @default
+             */
+            intent: string;
+            /** Intent Evidence */
+            intent_evidence?: components["schemas"]["CodeRef"][];
+            /**
              * Purpose
              * @default
              */
@@ -2081,6 +2373,12 @@ export interface components {
              * @default
              */
             architecture: string;
+            /** Architecture Evidence */
+            architecture_evidence?: components["schemas"]["CodeRef"][];
+            /** Conventions */
+            conventions?: components["schemas"]["CheckedConvention"][];
+            /** Unclear */
+            unclear?: string[] | null;
             /**
              * Auth
              * @default
@@ -2206,6 +2504,26 @@ export interface components {
             sha: string;
             /** Subject */
             subject: string;
+        };
+        /** CodebaseContract */
+        CodebaseContract: {
+            /**
+             * Version
+             * @default 0
+             */
+            version: number;
+            /**
+             * Base Commit
+             * @default
+             */
+            base_commit: string;
+            /**
+             * Updated At
+             * @default
+             */
+            updated_at: string;
+            /** Clauses */
+            clauses?: components["schemas"]["ContractClause"][];
         };
         /** CodebaseDelivered */
         CodebaseDelivered: {
@@ -2597,6 +2915,11 @@ export interface components {
             profile_confirmed: boolean;
             baseline?: components["schemas"]["CodebaseBaseline"] | null;
             analysis?: components["schemas"]["CodebaseAnalysis"] | null;
+            /** Facts */
+            facts?: {
+                [key: string]: unknown;
+            } | null;
+            contract?: components["schemas"]["CodebaseContract"] | null;
             /**
              * Work Branch
              * @default
@@ -2798,6 +3121,136 @@ export interface components {
              * @default interface
              */
             designer: string;
+        };
+        /** ContractAddInput */
+        ContractAddInput: {
+            /**
+             * Section
+             * @enum {string}
+             */
+            section: "intent" | "stack" | "conventions" | "preserve";
+            /** Text */
+            text: string;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+        };
+        /**
+         * ContractClause
+         * @description One clause of a codebase contract (contract.py): what it says, where it came from, its review state.
+         */
+        ContractClause: {
+            /** Id */
+            id: string;
+            /**
+             * Section
+             * @enum {string}
+             */
+            section: "intent" | "stack" | "conventions" | "preserve" | "changes";
+            /** Title */
+            title: string;
+            /** Text */
+            text: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "files" | "baseline" | "docs" | "analysis" | "urs" | "you";
+            /** Refs */
+            refs?: components["schemas"]["ContractRef"][];
+            /**
+             * Check
+             * @default review
+             */
+            check: string;
+            /**
+             * Status
+             * @default proposed
+             * @enum {string}
+             */
+            status: "proposed" | "confirmed" | "removed";
+            /**
+             * Edited
+             * @default false
+             */
+            edited: boolean;
+            /** Verified */
+            verified?: boolean | null;
+            /**
+             * Open Question
+             * @default false
+             */
+            open_question: boolean;
+            /**
+             * Question
+             * @default
+             */
+            question: string;
+            /**
+             * Answer
+             * @default
+             */
+            answer: string;
+            /**
+             * Generated Text
+             * @default
+             */
+            generated_text: string;
+        };
+        /** ContractClauseInput */
+        ContractClauseInput: {
+            /** Id */
+            id: string;
+            /** Text */
+            text?: string | null;
+            /** Status */
+            status?: ("proposed" | "confirmed" | "removed") | null;
+        };
+        /** ContractRef */
+        ContractRef: {
+            /** Path */
+            path: string;
+            /**
+             * Line
+             * @default 1
+             */
+            line: number;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /** ContractSectionView */
+        ContractSectionView: {
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
+            /** Required */
+            required: boolean;
+            /** Total */
+            total: number;
+            /** Confirmed */
+            confirmed: number;
+            /** Done */
+            done: boolean;
+        };
+        /** ContractView */
+        ContractView: {
+            contract: components["schemas"]["CodebaseContract"];
+            /** Sections */
+            sections: components["schemas"]["ContractSectionView"][];
+            /** Unconfirmed */
+            unconfirmed: string[];
+            /** Checks */
+            checks: {
+                [key: string]: string;
+            };
+            /** Markdown */
+            markdown: string;
         };
         /** DecisionAction */
         DecisionAction: {
@@ -3534,12 +3987,34 @@ export interface components {
             /** Focus */
             focus?: string[];
         };
+        /** PlanAnswer */
+        PlanAnswer: {
+            /**
+             * Question
+             * @default
+             */
+            question: string;
+            /** Answer */
+            answer: string;
+        };
         /** PlanLevel */
         PlanLevel: {
             /** Level */
             level: number;
             /** Nodes */
             nodes: string[];
+        };
+        /** PlanQuestion */
+        PlanQuestion: {
+            /** Question */
+            question: string;
+            /** Options */
+            options?: string[];
+            /**
+             * Recommended
+             * @default
+             */
+            recommended: string;
         };
         /** PlanView */
         PlanView: {
@@ -3560,6 +4035,16 @@ export interface components {
             run_id: string;
             /** Notes */
             notes?: string[];
+        };
+        /** PlannedFile */
+        PlannedFile: {
+            /** Path */
+            path: string;
+            /**
+             * Why
+             * @default
+             */
+            why: string;
         };
         /** ProjectInput */
         ProjectInput: {
@@ -5528,6 +6013,305 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_contract_api_projects__pid__codebase_contract_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_contract_section_api_projects__pid__codebase_contract_sections__section__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                section: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_contract_clause_api_projects__pid__codebase_contract_clause_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContractAddInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_contract_clause_api_projects__pid__codebase_contract_clause_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContractClauseInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_changes_api_projects__pid__codebase_changes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeChangeView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_change_api_projects__pid__codebase_changes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeChangeInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeChangeView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revise_change_api_projects__pid__codebase_changes__cid__revise_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                cid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeChangeRevision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeChangeView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_change_api_projects__pid__codebase_changes__cid__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                cid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeChangeView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discard_change_api_projects__pid__codebase_changes__cid__discard_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                cid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeChangeView"];
                 };
             };
             /** @description Validation Error */

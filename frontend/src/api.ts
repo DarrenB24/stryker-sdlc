@@ -34,6 +34,9 @@ export async function api<T>(path:string,method='GET',body?:unknown):Promise<T>{
 export type Constraints=components['schemas']['Constraints'];
 export type Codebase=components['schemas']['CodebaseView'];
 export type Delivery=components['schemas']['CodebaseDelivery'];
+export type ContractClause=components['schemas']['ContractClause'];
+export type CodeChange=components['schemas']['CodeChangeView'];
+export type ContractViewT=components['schemas']['ContractView'];
 export type Feedback=components['schemas']['ReviewFeedback'];
 export type ConstraintsView=components['schemas']['ConstraintsView'];
 // The server always fills these lists and the totals (pydantic defaults), so they are never missing in a response.

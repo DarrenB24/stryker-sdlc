@@ -2,6 +2,7 @@ import {Wireframes,type SpecScreen} from './wireframe';
 import React,{useState,useEffect,useRef} from 'react';
 import {Check,ArrowRight,RefreshCw,Sparkles,Plus,Trash2,ExternalLink,Play,Square,MessageSquare,Pencil,X,Hammer,ShieldCheck,AlertTriangle,Download,Upload,FileText,FolderOpen,Cloud,Monitor} from 'lucide-react';
 import {Markdown} from './markdown';
+import {contractState} from './codebase';
 import {api,type Context,type Project,type Question,type StageDraft,type StageItem,type ConstraintsView} from './api';
 
 // The guided flow: URS (uploaded) -> constraints -> grill-down -> functional spec -> build. Mirrors
@@ -30,7 +31,7 @@ const errorOf=(job?:{status:string;error:string})=>job&&['failed','interrupted']
 
 export function stepDone(step:string,project:Project,ctx:Context){
  const flow=ctx.flow,spec=specArtifact(ctx);
- if(step==='codebase')return !!project.codebase?.analysis?.added_revision;
+ if(step==='codebase')return !!project.codebase?.analysis?.added_revision&&contractState(project.codebase).ok;
  if(step==='sources')return project.urs_approved_revision===project.revision&&!!project.urs.user_requirements?.length;
  if(step==='constraints')return !!ctx.constraints;
  if(step==='grill')return !!flow?.grill_done&&!grillQuestions(ctx).some(q=>q.status==='open');
@@ -46,7 +47,7 @@ export function NextStep({project,ctx,go}:{project:Project;ctx:Context;go:(page:
  // The build plan is written by the Build step, so it is never the next thing to do.
  const step=building?'factory':stepsFor(project).map(([id])=>id as string).find(id=>id!=='plan'&&!stepDone(id,project,ctx));
  const [eyebrow,title,body,label]:[string,string,string,string]=
-  step==='codebase'?['Step 0','Map the existing codebase','Confirm how it installs and tests, run its tests once, and let the AI write the as-is requirements it already meets.','Open the codebase']:
+  step==='codebase'?['Step 0','Map and confirm the existing codebase','Confirm how it installs and tests, run its tests once, let the AI read what it does, then confirm the contract: what the code is for, its stack and what must keep working.','Open the codebase']:
   step==='sources'&&project.codebase?['Step 1','Upload the changes','A URS with the new or changed requirements. The baseline requirements from the code stay; yours are added after them.','Upload the URS']:
   step==='sources'?['Step 1','Upload the URS','The customer\'s approved URS, as Word, PDF, Markdown or text. It is imported exactly as written.','Upload the URS']:
   step==='constraints'&&project.codebase?['Step 2','Check the constraints','The existing code settles the stack and the architecture. Add modules only for rules the changes need.','Open the constraints']:

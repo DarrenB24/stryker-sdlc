@@ -322,7 +322,7 @@ def _prepare_from_manifest(tasks: list[dict], edges: list[tuple], unit_rows: lis
         edge_objs = [factory_deps.DependencyEdge(task_id=t, depends_on_task_id=d, source='task_manifest') for t, d in edges]
         factory_deps.save(fconn, edge_objs)
 
-def run(pid: str) -> dict:
+def run(pid: str, changes_only: bool = False) -> dict:
     """Runs inside workspace/worker.py's single-job loop - blocking here is
     the same model every other job kind already uses. Real Azure calls
     throughout (factory/provider.py's AzureBackend reuses workspace/ai.py's
@@ -334,10 +334,13 @@ def run(pid: str) -> dict:
     with workspace_db.connect() as conn:
         p = workspace_db.project(conn, pid)
         gate = readiness(conn, pid)
-        if not gate['ready']:
+        # changes_only: an imported codebase's approved changes (changes.py), built without a spec or a build plan.
+        if not gate['ready'] and not changes_only:
             raise ValueError(NOT_READY)
         # An imported codebase: build on a branch of its own, with the project's own tests as the gate.
-        existing = codebase.build_check(conn, pid)
+        existing = codebase.build_check(conn, pid, 'A change' if changes_only else 'The build')
+        if changes_only and not existing:
+            raise ValueError('Planned changes are for an imported codebase.')
         suite = None
         if existing:
             existing = codebase.save(conn, pid, codebase.prepare_work(pid, existing, p['system_name']))
@@ -349,13 +352,15 @@ def run(pid: str) -> dict:
         from . import specdocs
         # The spec documents are committed into a repository the factory made; an imported one is left as it was.
         documents = {} if existing else specdocs.repo_documents(conn, pid)
-        if gate['tasks_ready']:
+        if changes_only:
+            tasks, manifest_edges = [], None
+        elif gate['tasks_ready']:
             manifest_tasks, manifest_edges, manifest_units, manifest_task_units = _load_manifest_tasks(conn, pid)
             tasks = manifest_tasks
         else:
             manifest_edges = None
             tasks = factory_backlog.load_tasks(conn, pid)
-    if not tasks:
+    if not tasks and not changes_only:
         raise ValueError('No schedulable tasks were found: the Implementation tasks manifest and the approved backlog are both empty.')
 
     root = repo_dir(pid)
@@ -379,6 +384,9 @@ def run(pid: str) -> dict:
             fconn.execute('DELETE FROM locks WHERE task_id=?', (task_id,))
 
     head = sync_repo_documents(root, head, documents)
+    if existing:
+        from . import codechanges
+        codechanges.queue_approved(pid)  # approved changes become factory tasks, scoped to the files their plan names
 
     cfg_data = json.loads(factory_config.DEFAULT_PATH.read_text())
     cfg_data['target_repo'] = {'kind': 'local_path', 'path': str(root)}
@@ -423,7 +431,7 @@ def run(pid: str) -> dict:
 
     if manifest_edges is not None:
         _prepare_from_manifest(tasks, manifest_edges, manifest_units, manifest_task_units)
-    else:
+    elif tasks:
         asyncio.run(_prepare(cfg, root, head, tasks))
     results = asyncio.run(scheduler.run_ready_tasks(cfg, root, head, build_command=None, test_command=suite, max_parallel=parallel))
     show_merged_code(root)

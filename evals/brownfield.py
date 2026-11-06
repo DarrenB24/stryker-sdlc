@@ -138,8 +138,12 @@ def _glob(path: str) -> str:
     return p
 
 
-def in_scope(repo: Path, base: str, head: str, plan: dict) -> dict:
+def in_scope(repo: Path, base: str, head: str, plan: dict, changes: dict | None = None) -> dict:
+    """Planned tasks against their write scope, and approved changes (codechanges.py, task qc-<id>) against the files
+    their plan names; a change's tests, written by a separate agent, may go beside the existing ones."""
+    from factory.test_author import is_test_file
     scopes = {'mf-' + it['id']: [_glob(s) for s in it.get('write_scope') or []] for it in plan.get('items') or [] if it.get('id')}
+    scopes.update({task: list(files) for task, files in (changes or {}).items()})
     inside = total = 0
     failures, unplanned = [], []
     for line in _git(repo, 'log', '--reverse', '--format=%H %s', f'{base}..{head}').splitlines():
@@ -151,7 +155,7 @@ def in_scope(repo: Path, base: str, head: str, plan: dict) -> dict:
             continue
         for f in files:
             total += 1
-            if any(fnmatch.fnmatch(f, g) for g in scopes[task]):
+            if any(fnmatch.fnmatch(f, g) for g in scopes[task]) or (task in (changes or {}) and is_test_file(f)):
                 inside += 1
             else:
                 failures.append(f'{task} changed {f}, outside its write scope ({", ".join(scopes[task][:4])})')
@@ -180,6 +184,11 @@ def hygiene(snap: _Snapshot, base: str, files: list[tuple[str, str]]) -> dict:
     return check('C6', 'No secret, and no change to CI configuration', 0 if failures else 1, 1, failures)
 
 
+def _change_scopes(record: dict) -> dict:
+    from workspace import codechanges
+    return codechanges.scopes(record)
+
+
 def score(checks: list[dict]) -> float:
     scored = [c for c in checks if c['status'] != 'skipped' and c['id'] in WEIGHTS]
     weight = sum(WEIGHTS[c['id']] for c in scored)
@@ -196,7 +205,7 @@ def evaluate(urs: dict, spec: dict, plan: dict, record: dict, repo: Path, execut
     files = changed(repo, base, head)
     with _Snapshot(repo, head) as snap:
         checks = [regression(snap, record, execute), tests_kept(snap, base), changes_tested(snap, urs, spec, files),
-                  in_scope(repo, base, head, plan), history(repo, record, base, head), hygiene(snap, base, files)]
+                  in_scope(repo, base, head, plan, _change_scopes(record)), history(repo, record, base, head), hygiene(snap, base, files)]
     run = [c for c in checks if c['id'] in GATES]
     notes = [f"New dependency {d['name']} in {d['manifest']}" + (f" (added by {d['task_id']})" if d.get('task_id') else '')
              for d in added_dependencies or []]

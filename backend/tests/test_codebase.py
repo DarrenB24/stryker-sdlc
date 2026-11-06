@@ -699,3 +699,176 @@ def test_the_evals_tab_scores_an_imported_project_without_a_rubric(client, tmp_p
     assert client.get(f'/api/evals/brownfield/last?project_id={pid}').json()['report']['notes']
     other = new_project(client, 'Fresh app')
     assert client.post('/api/evals/brownfield', json={'project_id': other}).status_code == 409
+
+
+# ---------------------------------------------------------------- the codebase contract (contract.py)
+
+from workspace import contract as contract_mod  # noqa: E402
+
+
+def clauses(pid, section=None):
+    view = None
+    with db.connect() as c:
+        view = codebase.record(c, pid)['contract']
+    return [cl for cl in view['clauses'] if section is None or cl['section'] == section]
+
+
+def test_the_contract_states_the_stack_and_what_must_keep_working_from_the_files(client, tmp_path):
+    pid = ready(client, git_repo(node_app(tmp_path / 'shop')))
+    stack = {c['id']: c for c in clauses(pid, 'stack')}
+    assert 'stack:module:esm@package.json' in stack and stack['stack:module:esm@package.json']['refs'][0] == {'path': 'package.json', 'line': 5, 'note': ''}
+    assert all(c['source'] == 'files' and c['status'] == 'proposed' for c in stack.values())
+    preserve = {c['id']: c for c in clauses(pid, 'preserve')}
+    assert 'GET /api/orders' in preserve['preserve:routes:routes/orders.js']['text'] and preserve['preserve:routes:routes/orders.js']['check'] == 'interfaces'
+    assert '`node --test` keeps passing' in preserve['preserve:tests']['text'] and 'all passing' in preserve['preserve:tests']['text']
+    assert not clauses(pid, 'intent'), 'intent waits for the analysis'
+    r = client.post(f'/api/projects/{pid}/build', json={})
+    assert r.status_code == 409 and 'contract confirmed first: What the code is for, Stack, What must keep working' in r.json()['detail']
+
+
+def test_intent_comes_from_a_checked_analysis_and_open_questions_need_an_answer(client, tmp_path):
+    pid = ready(client, git_repo(node_app(tmp_path / 'shop')))
+    client.post(f'/api/projects/{pid}/codebase/analyze'); drain()
+    intent = {c['id']: c for c in clauses(pid, 'intent')}
+    assert intent['intent:purpose']['verified'] and intent['intent:purpose']['refs'][0]['path']
+    question = next(c for c in intent.values() if c.get('open_question'))
+    r = client.post(f'/api/projects/{pid}/codebase/contract/sections/intent/confirm')
+    assert r.status_code == 409 and 'open question' in r.json()['detail']
+    assert all(c['status'] == 'confirmed' for c in clauses(pid, 'intent') if not c.get('open_question')), 'the rest of the section is confirmed'
+    view = client.patch(f'/api/projects/{pid}/codebase/contract/clause', json={'id': question['id'], 'text': 'Shop staff only; no sign-in.'}).json()
+    answered = next(c for c in view['contract']['clauses'] if c['id'] == question['id'])
+    assert answered['status'] == 'confirmed' and answered['answer'] == 'Shop staff only; no sign-in.' and not answered['open_question']
+    for section in ('stack', 'preserve'):
+        assert client.post(f'/api/projects/{pid}/codebase/contract/sections/{section}/confirm').status_code == 200
+    view = client.get(f'/api/projects/{pid}/codebase/contract').json()
+    assert view['unconfirmed'] == [] and 'Shop staff only' in view['markdown']
+    with db.connect() as c:
+        assert codebase.build_check(c, pid)
+        context = ai.context(c, pid, db.project(c, pid)['urs'])
+    assert 'Codebase contract' in context['existing_system'] and 'Answer: Shop staff only' in context['existing_system']
+
+    # A rebuild keeps what was confirmed and answered; what the code now says differently comes back to be confirmed.
+    with db.connect() as c:
+        contract_mod.rebuild(c, pid)
+    assert client.get(f'/api/projects/{pid}/codebase/contract').json()['unconfirmed'] == []
+    client.put(f'/api/projects/{pid}/codebase/commands', json={'install': '', 'test': 'node --test tests'})
+    client.post(f'/api/projects/{pid}/codebase/baseline'); drain()
+    view = client.get(f'/api/projects/{pid}/codebase/contract').json()
+    assert view['unconfirmed'] == ['What must keep working']
+    tests = next(c for c in view['contract']['clauses'] if c['id'] == 'preserve:tests')
+    assert tests['status'] == 'proposed' and 'node --test tests' in tests['text']
+
+
+def test_an_edited_clause_is_yours_and_survives_what_the_code_says(client, tmp_path):
+    pid = ready(client, git_repo(node_app(tmp_path / 'shop')))
+    client.post(f'/api/projects/{pid}/codebase/analyze'); drain()
+    client.patch(f'/api/projects/{pid}/codebase/contract/clause', json={'id': 'intent:purpose', 'text': 'An order desk for the shop counter.'})
+    client.post(f'/api/projects/{pid}/codebase/contract/clause', json={'section': 'preserve', 'text': 'Order numbers never change once given.'})
+    removed = client.patch(f'/api/projects/{pid}/codebase/contract/clause', json={'id': 'preserve:env', 'status': 'removed'})
+    assert removed.status_code == 200, removed.text
+    client.post(f'/api/projects/{pid}/codebase/analyze'); drain()
+    by = {c['id']: c for c in clauses(pid)}
+    assert by['intent:purpose']['text'] == 'An order desk for the shop counter.' and by['intent:purpose']['edited']
+    assert by['intent:purpose']['generated_text'] and by['intent:purpose']['status'] == 'confirmed'
+    assert by['preserve:env']['status'] == 'removed', 'a removed clause stays removed'
+    mine = next(c for c in by.values() if c['source'] == 'you')
+    assert mine['text'] == 'Order numbers never change once given.' and mine['status'] == 'confirmed'
+
+
+def test_a_reference_past_the_end_of_a_file_is_not_evidence(client, tmp_path):
+    pid = ready(client, git_repo(node_app(tmp_path / 'shop')))
+    with db.connect() as c:
+        inputs = codebase.analysis_inputs(c, pid)
+        assert 'facts' in inputs and any('orders' in r for r in inputs['facts']['routes'])
+        codebase.store_analysis(c, pid, inputs, {'summary': 's', 'intent': 'An order desk.', 'intent_evidence': [{'path': 'routes/orders.js', 'line': 999}],
+                                                  'conventions': [{'rule': 'Routes are default exports.', 'evidence': [{'path': 'routes/orders.js', 'line': 1}]}]})
+        contract_mod.rebuild(c, pid)
+    intent = next(c for c in clauses(pid, 'intent') if c['id'] == 'intent:purpose')
+    assert intent['refs'] == [] and intent['verified'] is False
+    observed = next(c for c in clauses(pid, 'conventions') if c['id'].startswith('conv:observed'))
+    assert observed['verified'] is False, 'one example is not a convention'
+
+
+# ---------------------------------------------------------------- planned changes (codechanges.py)
+
+from workspace import codechanges  # noqa: E402
+
+
+def confirmed(client, folder):
+    """Imported, baseline run, analyzed and the contract confirmed: ready for a change."""
+    pid = ready(client, folder)
+    client.post(f'/api/projects/{pid}/codebase/analyze'); drain()
+    for c in clauses(pid, 'intent'):
+        if c.get('open_question'):
+            client.patch(f'/api/projects/{pid}/codebase/contract/clause', json={'id': c['id'], 'text': 'Shop staff; no sign-in.'})
+    for section in ('intent', 'stack', 'preserve'):
+        assert client.post(f'/api/projects/{pid}/codebase/contract/sections/{section}/confirm').status_code == 200
+    return pid
+
+
+def test_a_change_waits_for_the_contract_and_is_planned_on_the_real_files(client, tmp_path):
+    pid = ready(client, git_repo(node_app(tmp_path / 'shop')))
+    r = client.post(f'/api/projects/{pid}/codebase/changes', json={'request': 'The App name is shop-tester'})
+    assert r.status_code == 409 and 'contract confirmed first' in r.json()['detail']
+    pid = confirmed(client, git_repo(node_app(tmp_path / 'shop2')))
+    change = client.post(f'/api/projects/{pid}/codebase/changes', json={'request': 'The App name is Shop Tester'}).json()
+    assert change['state'] == 'planning'
+    drain()
+    change = client.get(f'/api/projects/{pid}/codebase/changes').json()[0]
+    plan = change['plan']
+    assert change['state'] == 'planned' and plan['summary'].startswith('Rename the app to Shop Tester')
+    assert {f['path'] for f in plan['files_to_change']} >= {'public/index.html', 'package.json'} and plan['new_files'][0]['path'] == 'tests/app-name.test.js'
+    assert plan['contract_impact'] == [{'clause': 'preserve:tests', 'title': 'The existing tests', 'effect': 'keeps', 'note': 'No behaviour changes.', 'known': True}]
+    assert not any(c['section'] == 'changes' for c in clauses(pid)), 'nothing is in the contract until it is approved'
+
+
+def test_a_plan_is_checked_against_the_repository_and_the_contract(client, tmp_path):
+    folder = git_repo(node_app(tmp_path / 'shop'))
+    (folder / '.github' / 'workflows').mkdir(parents=True); (folder / '.github' / 'workflows' / 'ci.yml').write_text('on: push\n')
+    git('add', '-A', cwd=folder); git('commit', '-q', '-m', 'ci', cwd=folder)
+    pid = confirmed(client, folder)
+    with db.connect() as c:
+        change = codechanges.request(c, pid, 'Add refunds to orders')
+        stored = codechanges.store_plan(c, pid, change['id'], {
+            'summary': 'Add refunds.',
+            'files_to_change': [{'path': 'routes/orders.js', 'why': 'refund route'}, {'path': 'routes/ghost.js', 'why': 'invented'},
+                                {'path': '../../etc/passwd', 'why': 'escape'}, {'path': '.github/workflows/ci.yml', 'why': 'ci'}],
+            'new_files': [{'path': 'routes/refunds.js', 'why': 'new'}, {'path': 'server.js', 'why': 'already there'}],
+            'acceptance_criteria': ['Given an order, when I refund it, then it is marked refunded.'],
+            'contract_impact': [{'clause': 'The existing tests', 'effect': 'keeps'}, {'clause': 'Billing rules', 'effect': 'changes'}]})
+    plan = stored['plan']
+    assert [f['path'] for f in plan['files_to_change']] == ['routes/orders.js', '.github/workflows/ci.yml', 'server.js']
+    assert [f['path'] for f in plan['new_files']] == ['routes/refunds.js']
+    text = ' | '.join(plan['warnings'])
+    assert 'routes/ghost.js' in text and 'not a path inside' in text and 'protected by the contract' in text
+    assert 'server.js already exists' in text and '"Billing rules", which is not a clause' in text
+
+
+@needs_node
+def test_an_approved_change_joins_the_contract_and_is_built_inside_its_plan(client, tmp_path, monkeypatch):
+    monkeypatch.setenv('SDLC_FACTORY_BACKEND', 'fixture')
+    pid = confirmed(client, git_repo(node_app(tmp_path / 'shop')))
+    cid = client.post(f'/api/projects/{pid}/codebase/changes', json={'request': 'The App name is Shop Tester'}).json()['id']
+    drain()
+    r = client.post(f'/api/projects/{pid}/codebase/changes/{cid}/approve')
+    assert r.status_code == 200, r.text
+    clause = next(c for c in clauses(pid, 'changes'))
+    assert clause['id'] == f'change:{cid}' and clause['status'] == 'confirmed' and 'public/index.html' in clause['text']
+    drain(40)
+    change = client.get(f'/api/projects/{pid}/codebase/changes').json()[0]
+    from workspace import code_factory
+    assert change['state'] == 'built', (change, code_factory.list_human_items(pid))
+    repo = codebase.repo_path(pid)
+    head = git_out('rev-parse', 'factory-integration', cwd=repo)
+    changed = set(git_out('diff', '--name-only', record(pid)['base_commit'], head, cwd=repo).split())
+    assert changed <= {'README.md', 'package.json', 'public/index.html', 'server.js', 'tests/app-name.test.js'} and 'public/index.html' in changed
+    assert '<title>Shop Tester</title>' in git_out('show', f'{head}:public/index.html', cwd=repo)
+    rec = record(pid)
+    scored = brownfield.evaluate(db_urs(pid), {}, {}, rec, repo)
+    c4 = next(c for c in scored['checks'] if c['id'] == 'C4')
+    assert c4['status'] == 'pass' and c4['total'] >= 2, c4
+
+
+def db_urs(pid):
+    with db.connect() as c:
+        return db.project(c, pid)['urs']

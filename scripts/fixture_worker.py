@@ -4,6 +4,8 @@ FIXTURE_DELAY=<seconds> slows every fictional model call so parallel agent runs 
 SDLC_WORKER_CONCURRENCY sets the number of worker threads, as in the real worker.
 """
 import copy
+import re
+from pathlib import Path
 import json
 import os
 import threading
@@ -45,7 +47,20 @@ def analyze_codebase(payload):
         requirements.append({"kind": "UR", "description": "The system shall start as a web application that serves its pages to a browser.",
                              "acceptance_criteria": "Start the app with its start command and open it in a browser.", "category": "",
                              "evidence": [{"path": entry, "line": 1, "note": "entry point"}]})
+    readme = next((p for p in listing if p.lower().startswith("readme")), "")
+    tests = [p for p in listing if p.startswith("tests/")][:2]
+    conventions = []
+    if len(features) >= 2:
+        conventions.append({"rule": "Each feature's API lives in its own file under routes/, exporting a default register(router, store) function.",
+                            "evidence": [{"path": p, "line": 1, "note": "feature routes"} for p in features[:2]]})
+    if len(tests) >= 2:
+        conventions.append({"rule": "Tests use node:test with node:assert/strict, one file per feature under tests/.",
+                            "evidence": [{"path": p, "line": 1, "note": "test file"} for p in tests]})
     return {"summary": f"A {profile.get('stack') or 'small'} application with {len(listing)} files.",
+            "intent": f"{payload.get('system_name', 'The system')}: a small web app its developers extend one feature at a time.",
+            "intent_evidence": [{"path": readme or entry, "line": 1, "note": "what the project says it is"}] if (readme or entry) else [],
+            "architecture_evidence": [{"path": entry, "line": 1, "note": "server entry"}] if entry else [],
+            "conventions": conventions, "unclear": ["Who are the app's users, and do any of them need to sign in?"],
             "purpose": f"{payload.get('system_name', 'The system')} as it exists today, imported for change.",
             "process": "Users open the app in a browser and use its features; the server stores what they enter.",
             "architecture": "A single server process serves the pages and the API.", "auth": "No sign-in was found.",
@@ -57,9 +72,43 @@ def analyze_codebase(payload):
             "requirements": requirements}
 
 
+def plan_change(payload):
+    """A change planned offline: the files whose path or text share words with the request. Renaming the app finds
+    where its name actually lives (the page title, the package name), as an agent reading the code would."""
+    root = Path(payload["repo"])
+    request = (payload.get("request", "") + " " + " ".join(a.get("answer", "") for a in payload.get("answers") or [])).lower()
+    listing = payload.get("listing") or []
+    def text(p):
+        try:
+            return (root / p).read_text(errors="ignore")
+        except OSError:
+            return ""
+    new_name = re.search(r"(?:name|title|call(?:ed)?)\s+(?:is|to|it|as)?\s*[\"']?([\w][\w -]{1,40}?)[\"']?\s*$", payload.get("request", "").strip(), re.I)
+    if new_name and re.search(r"\b(name|title|rename|call)\b", request):
+        name = new_name.group(1).strip()
+        files = [p for p in listing if re.search(r"<title>|__APP_TITLE__|\"name\"\s*:", text(p)) and not p.startswith("tests/")][:6]
+        return {"summary": f"Rename the app to {name}: the page title and brand the browser shows" + (", and the package name" if "package.json" in files else "") + ".",
+                "approach": "Change the name where it is written; nothing reads it at runtime, so no code moves.",
+                "files_to_change": [{"path": p, "why": "holds the app's name"} for p in files],
+                "new_files": [{"path": "tests/app-name.test.js", "why": "checks the page shows the new name"}],
+                "acceptance_criteria": [f"Given the app is running, when I open it, then the page title and header say {name}.",
+                                        "Given the existing tests, when they run, then they all still pass."],
+                "contract_impact": [{"clause": "The existing tests", "effect": "keeps", "note": "No behaviour changes."}],
+                "risks": ["A test that checks the old name would need updating."], "questions": []}
+    words = {w for w in re.findall(r"[a-z][a-z0-9]{3,}", request)} - {"should", "shall", "that", "with", "from", "when", "this", "into", "show"}
+    hits = [p for p in listing if any(w in p.lower() for w in words)][:3]
+    return {"summary": "Change " + (", ".join(hits) or "the code") + " to do what the request asks.", "approach": "",
+            "files_to_change": [{"path": p, "why": "shares the request's words"} for p in hits], "new_files": [],
+            "acceptance_criteria": ["Given the change, when the tests run, then they pass."] if hits else [],
+            "contract_impact": [], "risks": [],
+            "questions": [] if hits else [{"question": "Which part of the app should change?", "options": ["The pages", "The API"], "recommended": "The pages"}]}
+
+
 def fixture(kind, payload):
     if kind == "analyze_codebase":
         return analyze_codebase(payload)
+    if kind == "plan_change":
+        return plan_change(payload)
     if kind in {"chat_urs", "draft"}:
         urs = copy.deepcopy(payload["urs"])
         text = _domain_text(payload)

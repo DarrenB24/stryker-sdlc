@@ -59,7 +59,7 @@ doing what it did. Scored between the imported commit and the delivered head, on
 | C1 | The code's own tests pass at the head, apart from those that already failed at the baseline (counts ×3) |
 | C2 | No test that existed at the import was deleted, emptied of assertions, removed or skipped (gate) |
 | C3 | Every requested change (a URS requirement not marked baseline) is traced by a spec item named in a test the change added or edited |
-| C4 | Each planned task's commit changed only files inside its planned write scope |
+| C4 | Each planned task's commit changed only files inside its planned write scope; an approved change only the files its plan names (and tests) |
 | C5 | The imported branch is where it was, and the head builds on the imported commit (gate) |
 | C6 | No secret in the change, and no edit to CI configuration (gate) |
 

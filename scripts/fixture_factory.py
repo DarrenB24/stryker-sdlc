@@ -25,6 +25,24 @@ CONTRACTS = {
 CHANGES = {'request_counts': ('how many', 'count')}
 
 
+RENAME_RE = re.compile(r'Rename the app to ([^:\n]+?)(?::|\.|,| and )')
+
+
+def _rename(prompt):
+    """A planned change to an imported codebase that renames the app (workspace/codechanges.py): (new name, files)."""
+    task = prompt.split('Task (verbatim):', 1)[-1]
+    m = RENAME_RE.search(task)
+    if not m or 'Plan (approved by the developer):' not in task:
+        return None
+    block = task.split('Files to change:', 1)[-1].split('\n\n', 1)[0].split('New files:', 1)[0] if 'Files to change:' in task else ''
+    files = re.findall(r'^- ([^:\n]+):', block, re.M)
+    return m.group(1).strip(), files
+
+
+def _slug(name):
+    return re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')
+
+
 def _feature(prompt):
     task = prompt.split('Task (verbatim):', 1)[-1]
     if task.lstrip().startswith('Change:'):
@@ -46,6 +64,9 @@ def _copy(cwd, relative):
 
 class FixtureFactoryBackend(DelegatingBackend):
     async def run(self, cwd, task):
+        rename = _rename(task)
+        if rename:
+            return self._rename(cwd, *rename)
         feature = _feature(task)
         if self.system.startswith('You are a task worker planning'):
             if not feature:
@@ -67,6 +88,35 @@ class FixtureFactoryBackend(DelegatingBackend):
         if self.system.startswith('You check one backlog task'):
             return _fence({'criteria': [], 'findings': []})
         return _fence({'findings': []})
+
+
+def _rename_impl(self, cwd, name, files):
+    if self.system.startswith('You are a task worker planning'):
+        return _fence({'approach': f'Write {name} wherever the app names itself.', 'files_to_change': files,
+                       'contracts': f'public/index.html shows {name} in its <title> and header.', 'test_command': 'node --test tests/app-name.test.js',
+                       'needs_change_request': False, 'change_request_reason': ''})
+    if self.system.startswith('Implement exactly'):
+        for rel in files:
+            target = Path(cwd) / rel
+            text = target.read_text()
+            text = text.replace('__APP_TITLE__', name).replace('__APP_SLUG__', _slug(name))
+            text = re.sub(r'<title>[^<]*</title>', f'<title>{name}</title>', text)
+            if rel.endswith('package.json'):
+                text = re.sub(r'("name"\s*:\s*)"[^"]*"', lambda m: m.group(1) + json.dumps(_slug(name)), text, count=1)
+            target.write_text(text)
+        return f'Renamed the app to {name} in ' + ', '.join(files) + '.'
+    if self.system.startswith('You write tests'):
+        target = Path(cwd) / 'tests' / 'app-name.test.js'
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { readFile } from 'node:fs/promises';\n\n"
+                          f"test('the page is titled {name}', async () => {{\n"
+                          "  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');\n"
+                          f"  assert.match(html, /<title>{re.escape(name)}<\\/title>/);\n}});\n")
+        return 'Wrote tests/app-name.test.js.'
+    return _fence({'criteria': [], 'findings': []}) if self.system.startswith('You check one backlog task') else _fence({'findings': []})
+
+
+FixtureFactoryBackend._rename = _rename_impl
 
 
 def register():

@@ -380,10 +380,19 @@ def uncovered(urs,draft):
 ANALYZE_SYSTEM=('You analyze an existing codebase so a team can change it safely. Read the code; never guess about code you have not '
  'read. Describe only what the code actually does today, not what it should do. Never invent features, numbers, products or '
  'standards, and say so plainly when something is unclear.')
-ANALYZE_TASK=('Map this codebase and write its as-is requirements. Start from the README, the manifests and the entry points, then '
- 'follow the routes, screens, data models and integrations. Return: summary (2-4 sentences: what the system is and who uses it); '
+ANALYZE_TASK=('Map this codebase and write its as-is requirements. facts holds what was read exactly from the files: the stack '
+ 'and versions, lint and format settings, the team\'s own instruction files, HTTP routes, data models and environment variables, '
+ 'each with its file and line. Take them as given: do not restate, contradict or re-derive them; explain them. Read the team\'s '
+ 'instruction files (facts.instructions) and the README first, then the manifests and entry points, then follow the routes, '
+ 'screens, data models and integrations. Return: summary (2-4 sentences: what the system is and who uses it); intent (one '
+ 'paragraph: what the developers are building, for whom, and where it is heading, from the README, docs and code, never '
+ 'invented); intent_evidence (one to three references to the lines that say so); '
  'purpose (one paragraph, for the URS purpose and scope); process (one paragraph: the main business process the code supports); '
- 'architecture (a short paragraph: components and how a request flows through them); auth (how users sign in and what restricts '
+ 'architecture (a short paragraph: components and how a request flows through them) with architecture_evidence (one to three '
+ 'references); conventions (how this team writes code that a contributor must follow and no config file states: where a new '
+ 'feature\'s files go, naming, how errors and validation are handled, how tests are written; each a one-sentence rule with at '
+ 'least two references to code that follows it, and only rules the code consistently follows); unclear (questions about intent '
+ 'or behaviour the code cannot answer and a developer should); auth (how users sign in and what restricts '
  'access, or that nothing does); modules (each main folder or package and its purpose); entry_points (files that start the app, '
  'a server, a CLI or jobs); interfaces (each HTTP route group, screen, CLI command, event or job: kind, name, file location and what '
  'it does); data_entities (each stored record type, its location and main fields); integrations (external services, databases, '
@@ -400,7 +409,8 @@ def codebase_excerpts(payload,limit=150000):
     points and route, model and screen files, smallest first within each kind, up to `limit` characters."""
     from pathlib import Path
     root=Path(payload['repo']);listing=payload.get('listing') or []
-    rank=lambda p:(0 if p.lower().startswith('readme') else 1 if Path(p).name in {'package.json','pyproject.toml','requirements.txt','pom.xml','build.gradle','go.mod','Cargo.toml'} else
+    instructions={'claude.md','agents.md','contributing.md','architecture.md','copilot-instructions.md','.cursorrules','styleguide.md'}
+    rank=lambda p:(0 if p.lower().startswith('readme') or Path(p).name.lower() in instructions else 1 if Path(p).name in {'package.json','pyproject.toml','requirements.txt','pom.xml','build.gradle','go.mod','Cargo.toml'} else
                    2 if re.search(r'(^|/)(main|app|server|index|manage|program|startup)\.\w+$',p,re.I) else
                    3 if re.search(r'route|controller|api|view|model|schema|entity|page|screen|handler|service',p,re.I) else 4)
     picked=[];size=0
@@ -412,6 +422,65 @@ def codebase_excerpts(payload,limit=150000):
         numbered='\n'.join(f'{n+1:>5}  {line}' for n,line in enumerate(text.splitlines()))
         picked.append({'path':p,'content':numbered});size+=len(text)
     return picked
+
+PLAN_SYSTEM=('You plan a change to an existing codebase for a developer, before any code is written. Read the code first; never '
+ 'name a file you have not opened or guess what it contains. The codebase contract states what the team has confirmed about '
+ 'the code: build within it. Prefer the smallest change that does what is asked, in the existing code and its conventions.')
+PLAN_TASK=('Plan this change (request, with the developer\'s answers to earlier questions in answers). Read the files involved, '
+ 'following facts and the listing to find them. Do not write code. Return: summary (two or three sentences a developer can '
+ 'approve: what will change, where); approach (a short paragraph: how, in this codebase\'s own patterns); files_to_change (each '
+ 'existing file the change edits, path exactly as in listing, and why); new_files (each file to create, and why: put new tests '
+ 'beside the existing ones); acceptance_criteria (Given/When/Then lines a test can check, including that existing behaviour '
+ 'still works where the change touches it); contract_impact (each confirmed contract clause the change touches: clause is its '
+ 'title as written in the contract, effect "keeps" or "changes", and a note; any clause it changes must be one the request '
+ 'really asks to change); risks (what could break, briefly); questions (only what the code and the contract cannot settle and '
+ 'would change the plan: question, two to four short options, and your recommended option). Name no file outside what the '
+ 'change needs, and no protected file (CI, lockfiles, applied migrations, env files) unless the request is about it.')
+
+def change_files(payload,limit=60000):
+    """For a backend with no file tools: the files a change most likely touches, by the words they share with the
+    request, plus the manifests and entry points, numbered."""
+    from pathlib import Path
+    root=Path(payload['repo']);listing=payload.get('listing') or []
+    words={w for w in re.findall(r'[a-z][a-z0-9]{2,}',(payload.get('request','')+' '+' '.join(a.get('answer','') for a in payload.get('answers') or [])).lower())}-{'the','and','should','shall','that','with','for','app','from','when','this','into'}
+    def score(p):
+        name=p.lower();s=sum(3 for w in words if w in name)
+        if Path(p).name in {'package.json','pyproject.toml','index.html','server.js','app.py','main.py','main.go'}:s+=2
+        try:text=(root/p).read_text(encoding='utf-8',errors='ignore')[:20000].lower()
+        except OSError:return 0
+        return s+sum(1 for w in words if w in text)
+    ranked=sorted((p for p in listing if (root/p).is_file()),key=lambda p:-score(p))
+    picked=[];size=0
+    for p in ranked[:40]:
+        try:text=(root/p).read_text(encoding='utf-8')
+        except (OSError,UnicodeDecodeError):continue
+        if size+len(text)>limit:continue
+        picked.append({'path':p,'content':'\n'.join(f'{n+1:>5}  {line}' for n,line in enumerate(text.splitlines()))});size+=len(text)
+    return picked
+
+def _read_only_agent(payload,system,task,model):
+    import asyncio
+    from factory.provider import ClaudeCLIReadOnly
+    from factory import jsonreply
+    agent=ClaudeCLIReadOnly(os.getenv('SDLC_AI_MODEL','').strip() or None,system+' When you are done, reply with ONLY a fenced ```json code block holding the result object.')
+    agent.timeout_seconds=CLAUDE_CLI_TIMEOUT_SECONDS
+    data={k:v for k,v in payload.items() if k!='repo'}
+    reply=asyncio.run(agent.run(payload['repo'],task+' Your working directory is the repository. The result must match this JSON schema: '+json.dumps(model.model_json_schema())+'\nPROJECT DATA\n'+json.dumps(data,ensure_ascii=False)))
+    calls=getattr(_usage,'calls',None)
+    if calls is not None:
+        for call in agent.calls:
+            u=call.get('usage') or {}
+            calls.append({'input_tokens':u.get('input_tokens',0),'output_tokens':u.get('output_tokens',0),'cache_read_tokens':u.get('cache_read_tokens',0),
+                          'cache_write_tokens':u.get('cache_write_tokens',0),'models':u.get('models') or [],'prompt_hash':hashlib.sha256(task.encode()).hexdigest()[:16]})
+    return model.model_validate(jsonreply.extract(reply)).model_dump()
+
+def plan_change(payload):
+    """A change planned on the real code (codechanges.py): a read-only agent in the repository on the Claude CLI, or
+    the model with the files most likely involved on Azure."""
+    from .models import ChangePlanResult
+    if backend()=='claude-cli':return _read_only_agent(payload,PLAN_SYSTEM,PLAN_TASK,ChangePlanResult)
+    data={k:v for k,v in payload.items() if k not in ('repo','listing')}
+    return structured(PLAN_TASK,{**data,'listing':(payload.get('listing') or [])[:1500],'files':change_files(payload)},ChangePlanResult,system=PLAN_SYSTEM)
 
 def analyze_codebase(payload):
     """The codebase analysis: on the Claude CLI a read-only agent explores the repository itself (Read, Glob, Grep, with
@@ -437,6 +506,7 @@ def analyze_codebase(payload):
 
 def generate(kind,payload):
     if kind=='analyze_codebase':return analyze_codebase(payload)
+    if kind=='plan_change':return plan_change(payload)
     if kind in ['analyst','run_stage','critic']:return generate_agent(kind,payload)
     if kind in ['grill','functional_spec','interface_spec','build_tasks']:
         task,model,data,system=_flow_task(kind,payload)

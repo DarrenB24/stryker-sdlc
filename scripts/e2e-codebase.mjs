@@ -112,8 +112,23 @@ try{
   await waitText('Added to the URS as baseline requirements');
   const base=(await api('/projects/'+pid)).urs.user_requirements;
   if(!base.length||!base.every(r=>r.baseline))throw new Error('Baseline requirements missing: '+JSON.stringify(base));
+  // 3b. The contract: what the code is for, its stack and what must keep working, confirmed before anything is built.
+  await waitText('Confirm what the code is');
+  const before=(await api(`/projects/${pid}/codebase/contract`));
+  if(!before.contract.clauses.some(c=>c.id.startsWith('stack:')&&c.source==='files'&&c.refs.length))throw new Error('The stack was not read from the files');
+  if(!before.contract.clauses.some(c=>c.id==='preserve:routes:routes/orders.js'))throw new Error('The routes to keep were not read');
+  step='answer the open question';await page.type('input[placeholder="Your answer"]','Shop staff at the counter; nobody signs in.');
+  await click('Answer');
+  await until('question answered',async()=>!(await api(`/projects/${pid}/codebase/contract`)).contract.clauses.some(c=>c.open_question));
+  for(let i=0;i<4&&(await api(`/projects/${pid}/codebase/contract`)).unconfirmed.length;i++){await click('Confirm all',{root:'.contract-panel'});await sleep(500)}
+  const confirmedView=await api(`/projects/${pid}/codebase/contract`);
+  if(confirmedView.unconfirmed.length)throw new Error('Contract not confirmed: '+confirmedView.unconfirmed.join(', '));
+  await waitText('Confirmed');
+  await shot('04b-contract');
   await click('Open the URS');
   await waitText('baseline requirements the imported code already meets');
+  await waitText('CODEBASE CONTRACT · VERSION');
+  await waitText('Shop staff at the counter',5000).catch(()=>{});
 
   // 4. Upload a URS with a change: added after the baseline, renumbered where its number is already taken.
   const change=join(dataDir,'change.md');
@@ -175,6 +190,25 @@ try{
   await app.waitForSelector('#tabs a[data-id="requests"]',{timeout:20000});
   await shot('08-delivered');
 
+  // 9b. A quick change, without a spec: planned on the code, approved, built inside its plan's files.
+  await click('Build',{root:'aside nav'});
+  step='describe a change';await page.waitForSelector('textarea[aria-label="Describe a change"]');
+  await page.type('textarea[aria-label="Describe a change"]','The App name is Shop Tester');
+  await click('Plan the change');
+  await waitText('Plan ready for review',60000);
+  await waitText('Rename the app to Shop Tester');
+  const planned=(await api(`/projects/${pid}/codebase/changes`))[0];
+  if(!planned.plan.files_to_change.some(f=>f.path==='public/index.html'))throw new Error('The plan missed the page title: '+JSON.stringify(planned.plan));
+  await shot('09a-plan');
+  await click('Approve and build');
+  await until('change built',async()=>{const c=(await api(`/projects/${pid}/codebase/changes`))[0];if(['needs_you','failed'].includes(c.state))throw new Error('Change stalled: '+JSON.stringify(c.task));return c.state==='built'},180000);
+  await waitText('Built and merged',30000);
+  const repoDir=join(dataDir,'code-factory',pid,'repo');
+  const title=execFileSync('git',['show','factory-integration:public/index.html'],{cwd:repoDir,encoding:'utf8'});
+  if(!title.includes('<title>Shop Tester</title>'))throw new Error('The rename is not in the built code');
+  if(!(await api(`/projects/${pid}/codebase/contract`)).contract.clauses.some(c=>c.section==='changes'))throw new Error('The approved change is not in the contract');
+  await shot('09b-change-built');
+
   // 10. Evals: score how safely the code was changed, with no rubric.
   await click('Evals',{root:'aside nav'});
   await click('Score the change');
@@ -187,7 +221,7 @@ try{
 
   if(errors.length)throw new Error('Browser errors: '+errors.join(' | '));
   console.log('Screenshots: '+join(dataDir,'screens'));
-  console.log('Codebase journey passed: existing git repository imported → commands confirmed → baseline green → analyzed → as-is requirements added as baseline → change URS added after them → grill-down → spec → changes built on their own branch with the code\'s tests as the gate → branch added to the original repository, its checkout untouched → branch pushed to its git host → changed app running in the preview → change safety scored.');
+  console.log('Codebase journey passed: existing git repository imported → commands confirmed → baseline green → analyzed → as-is requirements added as baseline → contract confirmed → change URS added after them → grill-down → spec → changes built on their own branch with the code\'s tests as the gate → branch added to the original repository, its checkout untouched → branch pushed to its git host → changed app running in the preview → quick change planned, approved and built → change safety scored.');
 }catch(e){
   if(page)await page.screenshot({path:join(dataDir,'e2e-codebase-failure.png'),fullPage:true}).catch(()=>{});
   console.error(`Codebase journey failed at: ${step}\n${e.message}\nScreenshot: ${join(dataDir,'e2e-codebase-failure.png')}`);

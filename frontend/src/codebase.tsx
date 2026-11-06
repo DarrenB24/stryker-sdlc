@@ -1,6 +1,6 @@
 import React,{useState,useEffect} from 'react';
 import {ArrowRight,RefreshCw,Check,AlertTriangle,GitBranch,FolderOpen,Upload,Play,Sparkles,FileCode2,TerminalSquare,Download,UploadCloud,GitPullRequest,MessageSquare,ExternalLink} from 'lucide-react';
-import {api,type Codebase,type Delivery,type Feedback,type Project} from './api';
+import {api,type Codebase,type CodeChange,type ContractClause,type ContractViewT,type Delivery,type Feedback,type Project} from './api';
 import {ask} from './confirm';
 import type {FlowProps} from './flow';
 
@@ -118,9 +118,10 @@ export function CodebasePage({project,ctx,prefix,busy,aiReady,act,refresh,toast,
      onClick={()=>act(async()=>{await api(prefix+'/codebase/analyze','POST');await after('Reading the codebase…')})}>{analyzing?<><RefreshCw size={14} className="spin"/>{analyzing.progress||'Reading'}</>:<><Sparkles size={14}/>{analysis?.status==='done'?'Analyze again':'Analyze'}</>}</button>
     {analysis?.status==='done'&&!added&&<button className="primary" disabled={busy||proposed.length===excluded.length}
      onClick={()=>act(async()=>{const p=await api<Project>(prefix+'/codebase/requirements','POST',{exclude:excluded});await after(`Added ${proposed.length-excluded.length} baseline requirements to the URS (revision ${p.revision}).`)})}>Add {proposed.length-excluded.length} to the URS<ArrowRight size={15}/></button>}
-    {added&&<button className="primary" onClick={()=>go('sources')}>Open the URS<ArrowRight size={15}/></button>}
+    {added&&<button className={contractState(rec).ok?'primary':''} onClick={()=>go('sources')}>Open the URS<ArrowRight size={15}/></button>}
    </div>
   </section>
+  {(rec.contract?.clauses?.length||0)>0&&<ContractPanel project={project} ctx={ctx} prefix={prefix} busy={busy} aiReady={aiReady} act={act} refresh={async()=>{await refresh();await load()}} toast={toast} go={go}/>}
  </main>;
 }
 
@@ -196,4 +197,159 @@ function HostSection({view,rec,prefix,busy,act,refresh,load,toast}:{view:Deliver
     {!item.addressed&&<button className="small" disabled={busy} onClick={()=>build(item.id)}>Build this change</button>}</div>)
    :<p className="muted">No review comments yet{feedback.state?` (the pull request is ${feedback.state.toLowerCase()})`:''}.</p>}</div>}
  </div>;
+}
+
+// ---------------------------------------------------------------- the codebase contract (backend contract.py)
+
+const SOURCES:{[k:string]:[string,string]}={files:['Read from the files','green'],baseline:['From the baseline tests','green'],docs:["The team's own docs",'green'],
+ analysis:['AI reading',''],urs:['Baseline requirement',''],you:['Written by you','']};
+const REQUIRED_SECTIONS=['intent','stack','preserve'];
+const SECTION_TITLES:[string,string][]=[['intent','What the code is for'],['stack','Stack'],['conventions','Conventions'],['preserve','What must keep working']];
+
+/** Where the contract stands, from the clauses on the project (the same rule as contract.unconfirmed). */
+export function contractState(rec?:Codebase|null){
+ const clauses=(rec?.contract?.clauses||[]).filter(c=>c.status!=='removed');
+ const sections=SECTION_TITLES.map(([key,title])=>{const live=clauses.filter(c=>c.section===key);const confirmed=live.filter(c=>c.status==='confirmed').length;
+  return {key,title,total:live.length,confirmed,required:REQUIRED_SECTIONS.includes(key),done:confirmed===live.length}});
+ const missing=sections.filter(s=>s.required&&(!s.done||!s.total)).map(s=>s.title);
+ return {sections,missing,ok:!!clauses.length&&!missing.length};
+}
+
+function ClauseCard({clause,checks,busy,onPatch}:{clause:ContractClause;checks:{[k:string]:string};busy:boolean;onPatch:(body:{id:string;text?:string;status?:string})=>void}){
+ const [editing,setEditing]=useState(false),[draft,setDraft]=useState(clause.text),[answer,setAnswer]=useState('');
+ const [label,tone]=SOURCES[clause.source]||[clause.source,''];
+ const unverified=clause.source==='analysis'&&clause.verified===false&&!clause.open_question&&!clause.edited;
+ return <div className={'contract-clause '+clause.status+(clause.open_question?' open':'')}>
+  <div className="clause-head"><strong>{clause.title}</strong>
+   <span className={'badge '+tone}>{label}{clause.source==='analysis'&&!clause.open_question&&!clause.edited?(clause.verified?' · references checked':' · no reference held'):''}</span>
+   {clause.edited&&clause.source!=='you'&&<span className="badge">Edited by you</span>}
+   <span className={'badge '+(clause.status==='confirmed'?'green':clause.open_question?'amber':'')}>{clause.open_question?'Needs your answer':clause.status==='confirmed'?'Confirmed':clause.status==='removed'?'Removed':'Proposed'}</span></div>
+  {editing?<div className="clause-edit"><textarea rows={Math.min(10,Math.max(3,draft.split('\n').length+1))} value={draft} onChange={e=>setDraft(e.target.value)}/>
+    <div className="actions"><button className="primary small" disabled={busy||!draft.trim()} onClick={()=>{onPatch({id:clause.id,text:draft});setEditing(false)}}>Save and confirm</button><button className="small" onClick={()=>{setEditing(false);setDraft(clause.text)}}>Cancel</button></div></div>
+   :<p className="prewrap">{clause.text}</p>}
+  {unverified&&<p className="muted clause-warning"><AlertTriangle size={12}/> The AI gave no reference that holds in the code. Check this one yourself.</p>}
+  {clause.edited&&!!clause.generated_text&&clause.generated_text!==clause.text&&<details className="clause-generated"><summary>What the code says now</summary><p className="prewrap">{clause.generated_text}</p></details>}
+  {!!clause.refs?.length&&<div className="chip-row clause-refs">{clause.refs.map(r=><code key={r.path+r.line}><FileCode2 size={11}/> {r.path}:{r.line}{r.note?' · '+r.note:''}</code>)}</div>}
+  {clause.check!=='review'&&checks[clause.check]&&<small className="muted block">Held by {checks[clause.check]}</small>}
+  {clause.open_question?<div className="clause-answer"><input value={answer} placeholder="Your answer" disabled={busy} onChange={e=>setAnswer(e.target.value)}/>
+    <button className="primary small" disabled={busy||!answer.trim()} onClick={()=>onPatch({id:clause.id,text:answer})}>Answer</button>
+    <button className="small" disabled={busy} onClick={()=>onPatch({id:clause.id,status:'removed'})}>Not relevant</button></div>
+   :!editing&&<div className="actions clause-actions">
+    {clause.status==='proposed'&&<button className="small" disabled={busy} onClick={()=>onPatch({id:clause.id,status:'confirmed'})}><Check size={12}/>Confirm</button>}
+    {clause.status!=='removed'&&<button className="small" disabled={busy} onClick={()=>setEditing(true)}>Edit</button>}
+    {clause.status!=='removed'?<button className="small" disabled={busy} onClick={()=>onPatch({id:clause.id,status:'removed'})}>Remove</button>
+     :<button className="small" disabled={busy} onClick={()=>onPatch({id:clause.id,status:'proposed'})}>Restore</button>}</div>}
+ </div>;
+}
+
+/** Step 4 of the Codebase page: the contract, clause by clause, to confirm before any agent changes the code. */
+export function ContractPanel({project,prefix,busy,act,refresh,toast}:FlowProps){
+ const [view,setView]=useState<ContractViewT|null>(null),[adding,setAdding]=useState(''),[text,setText]=useState('');
+ const load=()=>api<ContractViewT>(prefix+'/codebase/contract').then(setView).catch(()=>setView(null));
+ useEffect(()=>{load()},[project.id,project.codebase?.contract?.updated_at]);
+ if(!view)return null;
+ const done=async(v:ContractViewT,message:string)=>{setView(v);await refresh();toast(message)};
+ const patch=(body:{id:string;text?:string;status?:string})=>act(async()=>done(await api<ContractViewT>(prefix+'/codebase/contract/clause','PATCH',body),'Contract updated.'));
+ const confirm=(section:string)=>act(async()=>{try{await done(await api<ContractViewT>(prefix+`/codebase/contract/sections/${section}/confirm`,'POST'),'Section confirmed.')}finally{await load();await refresh()}});
+ const add=(section:string)=>act(async()=>{await done(await api<ContractViewT>(prefix+'/codebase/contract/clause','POST',{section,text}),'Clause added.');setAdding('');setText('')});
+ const clauses=view.contract.clauses||[];
+ return <section className="panel contract-panel">
+  <div className="section-intro"><div><span className="eyebrow">4 · THE CONTRACT · VERSION {view.contract.version}</span><h2>Confirm what the code is</h2>
+   <p>What the agents will treat as settled: what the code is for, its stack and conventions, and what must keep working. Each clause says where it came from: read exactly from the files, from the baseline tests, quoted from the team's own docs, or the AI's reading with the code it points to. Edit anything that is wrong. What the code is for, the stack and what must keep working must be confirmed before anything is built.</p></div>
+   <span className={'badge '+(view.unconfirmed.length?'amber':'green')}>{view.unconfirmed.length?'To confirm: '+view.unconfirmed.join(', '):'Confirmed'}</span></div>
+  {SECTION_TITLES.map(([key,title])=>{const section=view.sections.find(s=>s.key===key)!;const live=clauses.filter(c=>c.section===key&&c.status!=='removed'),gone=clauses.filter(c=>c.section===key&&c.status==='removed');
+   return <div className="contract-section" key={key}>
+    <header><h3>{title}</h3><span className="badge">{section.required?'Must be confirmed':'Optional'}</span><span className="muted">{section.confirmed}/{section.total} confirmed</span>
+     {!section.done&&<button className="small primary" disabled={busy} onClick={()=>confirm(key)}><Check size={12}/>Confirm all</button>}</header>
+    {!live.length&&<p className="muted">{key==='intent'?'Analyze the code (step 3) to read what it is for.':'Nothing found in the code for this section.'}</p>}
+    {live.map(c=><ClauseCard key={c.id+c.status+c.text} clause={c} checks={view.checks} busy={busy} onPatch={patch}/>)}
+    {!!gone.length&&<details className="contract-removed"><summary>Removed ({gone.length})</summary>{gone.map(c=><ClauseCard key={c.id} clause={c} checks={view.checks} busy={busy} onPatch={patch}/>)}</details>}
+    {adding===key?<div className="clause-edit"><textarea rows={3} value={text} placeholder="Write the clause as a rule the agents must follow" onChange={e=>setText(e.target.value)}/>
+      <div className="actions"><button className="primary small" disabled={busy||text.trim().length<4} onClick={()=>add(key)}>Add</button><button className="small" onClick={()=>{setAdding('');setText('')}}>Cancel</button></div></div>
+     :<button className="text-button" onClick={()=>{setAdding(key);setText('')}}>+ Add a clause</button>}
+   </div>})}
+  <details className="contract-markdown"><summary>What the agents read</summary><pre className="log-tail">{view.markdown}</pre></details>
+ </section>;
+}
+
+/** The contract in brief, on every step after the Codebase page, so what the agents treat as settled stays in view. */
+export function ContractSummary({project,go}:{project:Project;go:(page:string)=>void}){
+ const rec=project.codebase,c=rec?.contract;
+ if(!c?.clauses?.length)return null;
+ const state=contractState(rec);
+ const live=c.clauses.filter(x=>x.status!=='removed');
+ const intent=live.find(x=>x.id==='intent:purpose');
+ const stack=live.filter(x=>x.section==='stack'&&x.id!=='stack:keep'&&x.id!=='stack:primary').slice(0,8);
+ const preserve=live.filter(x=>x.section==='preserve');
+ return <section className={'panel contract-summary'+(state.ok?'':' unconfirmed')}>
+  <div><span className="eyebrow">CODEBASE CONTRACT · VERSION {c.version}{state.ok?' · CONFIRMED':''}</span>
+   <p className="contract-intent">{intent?intent.text:'What the code is for is read when the code is analyzed.'}</p>
+   <div className="chip-row">{stack.map(x=><span key={x.id} className="badge">{x.text.split(': ')[0]}</span>)}<span className="badge">{preserve.length} things that must keep working</span></div>
+   {!state.ok&&<p className="muted"><AlertTriangle size={12}/> To confirm before building: {state.missing.join(', ')||'run the analysis'}.</p>}</div>
+  <button className={state.ok?'':'primary'} onClick={()=>go('codebase')}>{state.ok?'Review the contract':'Confirm the contract'}<ArrowRight size={14}/></button>
+ </section>;
+}
+
+// ---------------------------------------------------------------- planned changes (backend codechanges.py)
+
+const CHANGE_STATES:{[k:string]:[string,string]}={planning:['Planning on the code','amber'],planned:['Plan ready for review','amber'],failed:['Planning failed','red'],
+ approved:['Approved','green'],queued:['Queued','green'],building:['Building','amber'],built:['Built and merged','green'],needs_you:['Needs your input','red'],
+ cancelled:['Cancelled',''],discarded:['Discarded','']};
+
+function ChangeCard({change,busy,act,prefix,onChanged,toast}:{change:CodeChange;busy:boolean;act:FlowProps['act'];prefix:string;onChanged:()=>Promise<void>;toast:(m:string)=>void}){
+ const plan=change.plan,[label,tone]=CHANGE_STATES[change.state]||[change.state,''];
+ const [answers,setAnswers]=useState<{[q:string]:string}>({}),[wording,setWording]=useState(''),[revising,setRevising]=useState(false);
+ const post=(path:string,body:unknown,message:string)=>act(async()=>{await api(prefix+'/codebase/changes/'+change.id+path,'POST',body);await onChanged();toast(message)});
+ const files=(plan?.files_to_change||[]).length+(plan?.new_files||[]).length;
+ return <div className={'change-card '+change.state}>
+  <div className="change-head"><strong>{change.request}</strong><span className={'badge '+tone}>{change.state==='planning'&&<RefreshCw size={11} className="spin"/>}{label}</span></div>
+  {!!change.answers?.length&&<ul className="hint-list">{change.answers.map((a,i)=><li key={i}>{a.question} <strong>{a.answer}</strong></li>)}</ul>}
+  {change.error&&<p className="notice error-notice">{change.error}</p>}
+  {plan&&change.state!=='planning'&&<div className="change-plan">
+   <p>{plan.summary}</p>{plan.approach&&<p className="muted">{plan.approach}</p>}
+   <h4>Files ({files})</h4>
+   <ul className="plan-files">{(plan.files_to_change||[]).map(f=><li key={f.path}><span className="badge">Changes</span><code>{f.path}</code><small>{f.why}</small></li>)}
+    {(plan.new_files||[]).map(f=><li key={f.path}><span className="badge green">New</span><code>{f.path}</code><small>{f.why}</small></li>)}</ul>
+   <h4>Accepted when</h4><ul className="hint-list">{(plan.acceptance_criteria||[]).map(c=><li key={c}>{c}</li>)}</ul>
+   {!!plan.contract_impact?.length&&<><h4>The contract</h4><ul className="hint-list">{plan.contract_impact.map((x,i)=><li key={i}><span className={'badge '+(x.effect==='changes'?'amber':'green')}>{x.effect==='changes'?'Changes':'Keeps'}</span> {x.title}{x.note?' · '+x.note:''}</li>)}</ul></>}
+   {!!plan.risks?.length&&<><h4>Risks</h4><ul className="hint-list">{plan.risks.map(r=><li key={r}>{r}</li>)}</ul></>}
+   {!!plan.warnings?.length&&<div className="notice"><AlertTriangle size={14}/><div><strong>Checked against the code</strong><ul>{plan.warnings.map(w=><li key={w}>{w}</li>)}</ul></div></div>}
+   {change.state==='planned'&&!!plan.questions?.length&&<div className="plan-questions"><h4>Questions before building</h4>
+    {plan.questions.map(q=><label className="field" key={q.question}><span>{q.question}</span>
+     <div className="chip-row">{(q.options||[]).map(o=><button type="button" key={o} className={'small'+(answers[q.question]===o?' primary':'')} onClick={()=>setAnswers({...answers,[q.question]:o})}>{o}{o===q.recommended?' (recommended)':''}</button>)}</div>
+     <input value={answers[q.question]||''} placeholder="Or write your answer" onChange={e=>setAnswers({...answers,[q.question]:e.target.value})}/></label>)}</div>}
+  </div>}
+  {change.task?.blocking?.length&&change.state!=='built'?<ul className="eval-failures">{change.task.blocking.map(b=><li key={b}>{b}</li>)}</ul>:null}
+  {revising&&<label className="field"><span>Describe it again</span><textarea rows={2} value={wording} onChange={e=>setWording(e.target.value)}/></label>}
+  <div className="actions">
+   {change.state==='planned'&&!plan?.questions?.length&&!revising&&<button className="primary" disabled={busy||!files||!plan?.acceptance_criteria?.length} onClick={()=>post('/approve',{},'Approved. The agents are building it on the work branch.')}><Check size={13}/>Approve and build</button>}
+   {change.state==='planned'&&!!plan?.questions?.length&&<button className="primary" disabled={busy||(plan.questions||[]).some(q=>!(answers[q.question]||'').trim())} onClick={()=>post('/revise',{answers:(plan.questions||[]).map(q=>({question:q.question,answer:answers[q.question]}))},'Planning again with your answers.')}>Answer and plan again</button>}
+   {['planned','failed'].includes(change.status)&&(revising?<><button className="primary" disabled={busy||wording.trim().length<8} onClick={()=>{setRevising(false);post('/revise',{request:wording},'Planning again.')}}>Plan again</button><button onClick={()=>setRevising(false)}>Cancel</button></>
+    :<button disabled={busy} onClick={()=>{setWording(change.request);setRevising(true)}}>Revise</button>)}
+   {['planned','failed'].includes(change.status)&&!revising&&<button disabled={busy} onClick={()=>post('/discard',{},'Change discarded.')}>Discard</button>}
+  </div>
+ </div>;
+}
+
+/** On the Build page of an imported project: describe a change, review the plan an agent made on the real code, and
+ * approve it before anything is written. Approved changes join the contract and are built on the work branch. */
+export function ChangesPanel({project,ctx,prefix,busy,act,refresh,toast,go}:FlowProps){
+ const [list,setList]=useState<CodeChange[]>([]),[text,setText]=useState('');
+ const load=async()=>{try{setList(await api<CodeChange[]>(prefix+'/codebase/changes'))}catch{setList([])}};
+ const active=list.some(c=>['planning','building','queued','approved'].includes(c.state));
+ useEffect(()=>{load()},[project.id,ctx.jobs.map(j=>j.id+j.status).join()]);
+ useEffect(()=>{if(!active)return;const t=setInterval(load,3000);return ()=>clearInterval(t)},[active]);
+ const rec=project.codebase;
+ if(!rec||rec.status!=='imported')return null;
+ const state=contractState(rec);
+ const shown=list.filter(c=>c.state!=='discarded');
+ return <section className="panel changes-panel">
+  <div className="section-intro"><div><span className="eyebrow">CHANGE THE CODE</span><h2>Describe a change</h2>
+   <p>For a change that does not need a new spec. An agent reads the code and plans the smallest change within the contract: the files it will touch and why, how you will know it works, and what it keeps. Nothing is written until you approve the plan. For a larger feature, upload a URS and build from the functional spec.</p></div></div>
+  {!state.ok?<p className="notice"><AlertTriangle size={14}/> Confirm the codebase contract first ({state.missing.join(', ')||'analyze the code'}): a plan is only as good as what it knows about the code. <button onClick={()=>go('codebase')}>Open the contract<ArrowRight size={14}/></button></p>
+  :<form className="code-factory-change" onSubmit={e=>{e.preventDefault();act(async()=>{await api(prefix+'/codebase/changes','POST',{request:text});setText('');await load();await refresh();toast('Planning the change on the code.')})}}>
+    <div><textarea aria-label="Describe a change" rows={2} value={text} onChange={e=>setText(e.target.value)} placeholder="What should the code do differently? For example: the app's name is Shop Tester."/>
+     <button className="primary" disabled={busy||text.trim().length<8}><Sparkles size={14}/>Plan the change</button></div></form>}
+  {shown.map(c=><ChangeCard key={c.id+c.state+(c.plan?.planned_at||'')} change={c} busy={busy} act={act} prefix={prefix} onChanged={async()=>{await load();await refresh()}} toast={toast}/>)}
+ </section>;
 }

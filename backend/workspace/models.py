@@ -1036,9 +1036,18 @@ class AsIsRequirement(Model):
     category: str = ''
     evidence: list[CodeRef] = Field(default_factory=list)
 
+class ObservedConvention(Model):
+    rule: str  # how the team writes code here, e.g. "Each feature's routes live in routes/<feature>.js with a default register export"
+    evidence: list[CodeRef] = Field(default_factory=list)  # at least two places that follow it
+
 class CodebaseAnalysisResult(Model):
     """What the analysis agent returns (ai.generate 'analyze_codebase')."""
     summary: str
+    intent: str = ''  # what the developers are building, for whom, and where it is heading (from the README and docs)
+    intent_evidence: list[CodeRef] = Field(default_factory=list)
+    architecture_evidence: list[CodeRef] = Field(default_factory=list)
+    conventions: list[ObservedConvention] = Field(default_factory=list)
+    unclear: list[str] = Field(default_factory=list)  # what the code cannot answer and a person should
     purpose: str = ''
     process: str = ''
     architecture: str = ''
@@ -1050,6 +1059,36 @@ class CodebaseAnalysisResult(Model):
     integrations: list[CodebaseIntegration] = Field(default_factory=list)
     risks: list[CodebaseRisk] = Field(default_factory=list)
     requirements: list[AsIsRequirement] = Field(default_factory=list)
+
+class CheckedConvention(Model):
+    rule: str
+    evidence: list[CodeRef] = Field(default_factory=list)
+    verified: bool = False
+
+class PlannedFile(Model):
+    path: str
+    why: str = ''
+
+class ContractImpact(Model):
+    clause: str  # the clause's title as written in the contract
+    effect: Literal['keeps','changes'] = 'keeps'
+    note: str = ''
+
+class PlanQuestion(Model):
+    question: str
+    options: list[str] = Field(default_factory=list)
+    recommended: str = ''
+
+class ChangePlanResult(Model):
+    """What the planning agent returns for a change (ai.plan_change); checked by codechanges.store_plan."""
+    summary: str
+    approach: str = ''
+    files_to_change: list[PlannedFile] = Field(default_factory=list)
+    new_files: list[PlannedFile] = Field(default_factory=list)
+    acceptance_criteria: list[str] = Field(default_factory=list)
+    contract_impact: list[ContractImpact] = Field(default_factory=list)
+    risks: list[str] = Field(default_factory=list)
+    questions: list[PlanQuestion] = Field(default_factory=list)
 
 class CodebaseEvidence(Model):
     model_config = ConfigDict(extra='ignore')
@@ -1073,9 +1112,14 @@ class CodebaseAnalysis(Model):
     at: str = ''
     base_commit: str = ''
     summary: str = ''
+    intent: str = ''
+    intent_evidence: list[CodeRef] = Field(default_factory=list)
     purpose: str = ''
     process: str = ''
     architecture: str = ''
+    architecture_evidence: list[CodeRef] = Field(default_factory=list)
+    conventions: list[CheckedConvention] = Field(default_factory=list)
+    unclear: list[str] | None = None
     auth: str = ''
     modules: list[CodebaseItem] | None = None
     entry_points: list[CodebaseEntry] | None = None
@@ -1103,9 +1147,116 @@ class CodebaseView(Model):
     profile_confirmed: bool = False
     baseline: CodebaseBaseline | None = None
     analysis: CodebaseAnalysis | None = None
+    facts: dict[str, Any] | None = None  # read exactly from the files (codefacts.py)
+    contract: 'CodebaseContract | None' = None
     work_branch: str = ''  # the branch the Code Factory builds the changes on (codebase.prepare_work)
     delivered: 'CodebaseDelivered | None' = None
     remote: 'CodebaseRemote | None' = None
+
+class ContractRef(Model):
+    path: str
+    line: int = 1
+    note: str = ''
+
+class ContractClause(Model):
+    """One clause of a codebase contract (contract.py): what it says, where it came from, its review state."""
+    model_config = ConfigDict(extra='ignore')
+    id: str
+    section: Literal['intent','stack','conventions','preserve','changes']
+    title: str
+    text: str
+    source: Literal['files','baseline','docs','analysis','urs','you']
+    refs: list[ContractRef] = Field(default_factory=list)
+    check: str = 'review'
+    status: Literal['proposed','confirmed','removed'] = 'proposed'
+    edited: bool = False
+    verified: bool | None = None  # for an analysis clause: did a reference to the code hold?
+    open_question: bool = False
+    question: str = ''
+    answer: str = ''
+    generated_text: str = ''  # what the code says now, when it differs from an edited clause
+
+class CodebaseContract(Model):
+    version: int = 0
+    base_commit: str = ''
+    updated_at: str = ''
+    clauses: list[ContractClause] = Field(default_factory=list)
+
+class ContractSectionView(Model):
+    key: str
+    title: str
+    required: bool
+    total: int
+    confirmed: int
+    done: bool
+
+class ContractView(Model):
+    contract: CodebaseContract
+    sections: list[ContractSectionView]
+    unconfirmed: list[str]
+    checks: dict[str, str]
+    markdown: str
+
+class ContractClauseInput(Model):
+    id: str
+    text: str | None = Field(default=None, max_length=8000)
+    status: Literal['proposed','confirmed','removed'] | None = None
+
+class ContractAddInput(Model):
+    section: Literal['intent','stack','conventions','preserve']
+    text: str = Field(min_length=4, max_length=8000)
+    title: str = Field(default='', max_length=200)
+
+class CheckedImpact(Model):
+    clause: str = ''  # the contract clause's id, '' when the plan named something the contract does not have
+    title: str = ''
+    effect: Literal['keeps','changes'] = 'keeps'
+    note: str = ''
+    known: bool = False
+
+class CheckedPlan(Model):
+    summary: str = ''
+    approach: str = ''
+    files_to_change: list[PlannedFile] = Field(default_factory=list)
+    new_files: list[PlannedFile] = Field(default_factory=list)
+    acceptance_criteria: list[str] = Field(default_factory=list)
+    contract_impact: list[CheckedImpact] = Field(default_factory=list)
+    risks: list[str] = Field(default_factory=list)
+    questions: list[PlanQuestion] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)  # what the check against the repository and the contract changed or found
+    planned_at: str = ''
+
+class PlanAnswer(Model):
+    question: str = ''
+    answer: str
+
+class ChangeTaskState(Model):
+    status: str | None = None
+    phase: str | None = None
+    retries: int | None = None
+    blocking: list[str] | None = None
+
+class CodeChangeView(Model):
+    """A change to an imported codebase (codechanges.py), from request to plan to build."""
+    model_config = ConfigDict(extra='ignore')
+    id: str
+    request: str
+    answers: list[PlanAnswer] = Field(default_factory=list)
+    status: Literal['planning','planned','failed','approved','queued','discarded']
+    state: str  # status, or once queued the factory task's: building, built, needs_you, failed, cancelled
+    round: int = 1
+    plan: CheckedPlan | None = None
+    error: str = ''
+    created_at: str = ''
+    task_id: str = ''
+    task: ChangeTaskState | None = None
+
+class CodeChangeInput(Model):
+    request: str = Field(min_length=1, max_length=8000)
+
+class CodeChangeRevision(Model):
+    request: str | None = Field(default=None, max_length=8000)
+    answers: list[PlanAnswer] = Field(default_factory=list)
 
 class CodebasePullRequest(Model):
     url: str = ''
@@ -1190,5 +1341,6 @@ class AddBaselineInput(Model):
     exclude: list[int] = Field(default_factory=list)  # positions in the analysis's proposed list to leave out
 
 CodebaseView.model_rebuild()
+ContractView.model_rebuild()
 CodebaseDelivery.model_rebuild()
 ProjectView.model_rebuild()

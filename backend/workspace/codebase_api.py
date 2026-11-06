@@ -2,8 +2,8 @@
 from pathlib import Path
 from fastapi import APIRouter, UploadFile, File, HTTPException
 from fastapi.responses import PlainTextResponse
-from . import db, codebase, hosting
-from .models import CodebaseView, CodebaseImportInput, CodebaseCommandsInput, AddBaselineInput, ProjectView, CodebaseDelivery, PullRequestInput, ReviewFeedback
+from . import db, codebase, hosting, contract, codechanges
+from .models import CodebaseView, CodebaseImportInput, CodebaseCommandsInput, AddBaselineInput, ProjectView, CodebaseDelivery, PullRequestInput, ReviewFeedback, ContractView, ContractClauseInput, ContractAddInput, CodeChangeView, CodeChangeInput, CodeChangeRevision
 
 router = APIRouter(prefix='/api/projects/{pid}')
 CHUNK = 1024 * 1024
@@ -135,3 +135,68 @@ def review_feedback(pid: str):
 def address_feedback(pid: str, item_id: str):
     """One review comment becomes a change request, built into the branch; the next push updates the pull request."""
     with db.connect() as c:return hosting.address(c, pid, item_id)
+
+def _contract_view(c, pid):
+    rec = codebase.record(c, pid)
+    if not rec or rec.get('status') != 'imported':raise LookupError('This project has no imported codebase.')
+    current = rec.get('contract') or contract.rebuild(c, pid)
+    return {'contract': current, 'sections': contract.sections(current), 'unconfirmed': contract.unconfirmed(current),
+            'checks': contract.CHECKS, 'markdown': contract.markdown(current)}
+
+@router.get('/codebase/contract', response_model=ContractView)
+def get_contract(pid: str):
+    """The codebase contract: what the code is, its stack and conventions, and what must keep working, clause by clause."""
+    with db.connect() as c:return _contract_view(c, pid)
+
+@router.post('/codebase/contract/sections/{section}/confirm', response_model=ContractView)
+def confirm_contract_section(pid: str, section: str):
+    with db.connect() as c:
+        try:contract.confirm_section(c, pid, section)
+        finally:c.commit()
+        return _contract_view(c, pid)
+
+@router.patch('/codebase/contract/clause', response_model=ContractView)
+def update_contract_clause(pid: str, value: ContractClauseInput):
+    """Edit a clause (it becomes yours, confirmed), answer an open question, or confirm, reopen or remove it."""
+    with db.connect() as c:
+        contract.update_clause(c, pid, value.id, value.text, value.status)
+        return _contract_view(c, pid)
+
+@router.post('/codebase/contract/clause', response_model=ContractView)
+def add_contract_clause(pid: str, value: ContractAddInput):
+    with db.connect() as c:
+        contract.add_clause(c, pid, value.section, value.text, value.title)
+        return _contract_view(c, pid)
+
+@router.get('/codebase/changes', response_model=list[CodeChangeView])
+def list_changes(pid: str):
+    with db.connect() as c:return codechanges.view(c, pid)
+
+def _change(c, pid, cid):
+    return next(x for x in codechanges.view(c, pid) if x['id'] == cid)
+
+@router.post('/codebase/changes', response_model=CodeChangeView)
+def request_change(pid: str, value: CodeChangeInput):
+    """Describe a change; an agent plans it on the real code, and nothing is built until it is approved."""
+    with db.connect() as c:
+        change = codechanges.request(c, pid, value.request)
+        return _change(c, pid, change['id'])
+
+@router.post('/codebase/changes/{cid}/revise', response_model=CodeChangeView)
+def revise_change(pid: str, cid: str, value: CodeChangeRevision):
+    with db.connect() as c:
+        codechanges.revise(c, pid, cid, value.request, [a.model_dump() for a in value.answers])
+        return _change(c, pid, cid)
+
+@router.post('/codebase/changes/{cid}/approve', response_model=CodeChangeView)
+def approve_change(pid: str, cid: str):
+    """The plan becomes a contract clause and one Code Factory task scoped to the files it names."""
+    with db.connect() as c:
+        codechanges.approve(c, pid, cid)
+        return _change(c, pid, cid)
+
+@router.post('/codebase/changes/{cid}/discard', response_model=CodeChangeView)
+def discard_change(pid: str, cid: str):
+    with db.connect() as c:
+        codechanges.discard(c, pid, cid)
+        return _change(c, pid, cid)

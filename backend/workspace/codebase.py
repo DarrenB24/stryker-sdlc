@@ -64,6 +64,11 @@ def build_check(conn, pid, action='Building'):
     if base.get('status') == 'install_failed':
         raise ValueError(f'{action} needs the dependencies installed, and the install command failed. Correct it on the '
                          'Codebase page and run the baseline again.')
+    from . import contract
+    missing = contract.unconfirmed(rec.get('contract') or {})
+    if missing:
+        raise ValueError(f"{action} needs the codebase contract confirmed first: {', '.join(missing)}. Review it on the Codebase page, "
+                         'so the agents build on what the code really is.')
     return rec
 
 # ---------------------------------------------------------------- import
@@ -350,9 +355,35 @@ def analysis_inputs(conn, pid):
     rec = record(conn, pid)
     if not rec: raise ValueError('Import a codebase first.')
     p = db.project(conn, pid);repo = repo_path(pid)
-    return {'repo': str(repo), 'profile': rec.get('profile') or {}, 'listing': files_of(repo, limit=3000),
+    facts = rec.get('facts') or facts_of(pid, rec)
+    return {'repo': str(repo), 'profile': rec.get('profile') or {}, 'listing': files_of(repo, limit=3000), 'facts': brief_facts(facts),
             'system_name': p['system_name'], 'description': p['description'],
             'existing_requirements': [r['id'] + ': ' + r['description'] for r in p['urs']['user_requirements'] + p['urs']['non_functional_requirements']]}
+
+def facts_of(pid, rec):
+    """The exact facts about the imported code (codefacts.py), read from the imported commit's files."""
+    from . import codefacts
+    return codefacts.read(repo_path(pid), (rec.get('profile') or {}).get('package_manager', ''))
+
+def brief_facts(f):
+    """The facts as the analysis agent reads them: enough to explain the code, small enough to fit beside it."""
+    return {'stack': [f"{i['name']} {i['version']}".strip() + f" ({i['kind']}, {i['path']}:{i['line']})" for i in f['stack']['items']],
+            'other_dependencies': f['stack']['dependency_count'], 'conventions': [f"{i['name']} ({i['path']})" for i in f['conventions']['items']],
+            'lint_command': f['conventions']['lint_command'], 'test_homes': f['conventions']['test_homes'], 'test_names': f['conventions']['test_names'],
+            'instructions': f['instructions'], 'routes': [f"{r['method']} {r['path']} ({r['file']}:{r['line']})" for r in f['interfaces']['routes'][:150]],
+            'route_count': f['interfaces']['route_count'], 'data': [f"{d['kind']} {d['name']} ({d['file']}:{d['line']})" for d in f['data']['items'][:80]],
+            'env': [e['name'] for e in f['env']], 'protected': [p['path'] for p in f['protected']][:40]}
+
+def _checked_refs(repo, refs, limit=4):
+    """The references that hold: a file in the repository with that line. Others are dropped, never kept as fact."""
+    out = []
+    for ref in (refs or [])[:limit]:
+        try: line = max(1, int(ref.get('line') or 1))
+        except (TypeError, ValueError): continue
+        found = _lines(repo, ref.get('path', ''), line)
+        # A line past the end of the file does not hold (_lines would show the last lines instead).
+        if found and line <= found[1]: out.append({'path': ref['path'], 'line': line, 'note': ref.get('note', '')})
+    return out
 
 def _lines(repo, path, line, around=3):
     """The cited lines of a file in the repository, or None when the citation does not hold."""
@@ -406,8 +437,14 @@ def store_analysis(conn, pid, inputs, result):
         proposed.append({'kind': 'NFR' if req.get('kind') == 'NFR' else 'UR', 'description': req.get('description', '').strip(),
                          'acceptance_criteria': req.get('acceptance_criteria', '').strip(), 'category': req.get('category', ''),
                          'evidence': evidence, 'assumption': not evidence})
-    analysis = {k: result.get(k) for k in ('summary', 'purpose', 'process', 'architecture', 'auth', 'modules', 'entry_points',
-                                           'interfaces', 'data_entities', 'integrations', 'risks')}
+    analysis = {k: result.get(k) for k in ('summary', 'intent', 'purpose', 'process', 'architecture', 'auth', 'modules', 'entry_points',
+                                           'interfaces', 'data_entities', 'integrations', 'risks', 'unclear')}
+    # Every reference the agent gave for intent, architecture and conventions is checked against the code like the
+    # requirements' evidence: a convention left with fewer than two that hold is kept, but marked unverified.
+    analysis['intent_evidence'] = _checked_refs(repo, result.get('intent_evidence'))
+    analysis['architecture_evidence'] = _checked_refs(repo, result.get('architecture_evidence'))
+    analysis['conventions'] = [{'rule': c.get('rule', '').strip(), 'evidence': (refs := _checked_refs(repo, c.get('evidence'))), 'verified': len(refs) >= 2}
+                               for c in result.get('conventions') or [] if c.get('rule', '').strip()]
     analysis.update(status='done', at=db.now(), map_source_id=map_source, base_commit=rec.get('base_commit', ''),
                     proposed=[r for r in proposed if r['description']], added_revision=0)
     rec['analysis'] = analysis;save(conn, pid, rec)
@@ -431,6 +468,8 @@ def add_requirements(conn, pid, exclude=()):
     if not urs['basic_business_process_description'].strip() and analysis.get('process'):
         urs['basic_business_process_description'] = analysis['process']
     saved = db.save_revision(conn, pid, p['revision'], urs, f'Baseline requirements from the codebase analysis ({len(chosen)})', approve=True)
+    from . import contract
+    contract.rebuild(conn, pid)
     analysis['added_revision'] = saved['revision'];rec['analysis'] = analysis;save(conn, pid, rec)
     return saved
 
@@ -467,7 +506,9 @@ def existing_system(conn, pid):
         if (cmds.get(k) or {}).get('command'): lines.append(f"{k.title()} command: {cmds[k]['command']}")
     base = rec.get('baseline') or {}
     if base.get('status'): lines.append(f"Existing tests: {base['status']}" + (f"; known failures: {', '.join(base.get('known_failures')[:20])}" if base.get('known_failures') else ''))
-    if a.get('status') == 'done': lines.append(map_markdown(a)[:8000])
+    from . import contract
+    if (rec.get('contract') or {}).get('clauses'): lines.append(contract.markdown(rec['contract'])[:12000])
+    if a.get('status') == 'done': lines.append(map_markdown(a)[:6000])
     return '\n'.join(lines)
 
 # ---------------------------------------------------------------- change mode
@@ -553,6 +594,8 @@ def factory_context(rec, suite):
     else:
         lines.append(f'Name the command that runs your task\'s tests; the project\'s own test command is `{test}`.' if test else
                      'The project has no test command: name the command that runs your task\'s tests.')
+    from . import contract
+    if (rec.get('contract') or {}).get('clauses'): lines.append(contract.markdown(rec['contract'], include_proposed=False)[:12000])
     a = rec.get('analysis') or {}
     if a.get('status') == 'done': lines.append('Map of the code (from the analysis):\n' + map_markdown(a)[:6000])
     return '\n\n'.join(lines)

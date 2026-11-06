@@ -382,7 +382,11 @@ def code_factory_change(pid:str,value:ChangeRequestInput):
     """A change to the built app, built in as one more factory task (code_factory.request_change)."""
     with db.connect() as c:
         db.project(c,pid)
-        from . import codebase;codebase.build_check(c,pid,'A change')
+        from . import codebase, codechanges
+        if codebase.record(c,pid):
+            # An imported codebase's change is planned on the code and approved before anything is built.
+            change=codechanges.request(c,pid,value.request)
+            return {'task_id':'','decision':'','building':False,'planning':True,'change_id':change['id']}
         return code_factory.request_change(c,pid,value.request)
 
 @app.post('/api/projects/{pid}/code-factory/tasks/{task_id}/retry')
