@@ -1,0 +1,23 @@
+{
+  "id": "notes-body-limit",
+  "about": "A rule in a Python library, in its own style, with its existing tests kept.",
+  "repo": {
+    "overlay": "notes"
+  },
+  "commands": {
+    "install": "",
+    "test": "python3 -m unittest discover -s tests -t ."
+  },
+  "request": "Reject a note whose body is longer than 500 characters, with a ValueError that names the limit.",
+  "expect": {
+    "plan": {
+      "asks": false,
+      "files_include": [
+        "notes.py"
+      ]
+    },
+    "python": [
+      "import notes\nnotes.add([], 'ok', 'x' * 500)\ntry:\n    notes.add([], 'too long', 'x' * 501)\nexcept ValueError as e:\n    assert '500' in str(e), str(e)\nelse:\n    raise SystemExit('a 501-character body was accepted')\nassert notes.search([{'id': 1, 'title': 'A', 'body': 'b'}], 'a'), 'search broke'\n"
+    ]
+  }
+}

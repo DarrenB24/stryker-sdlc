@@ -1,0 +1,39 @@
+{
+  "id": "order-email",
+  "about": "A real feature in an existing route: validate and store a new field, keep the old rules.",
+  "repo": {
+    "template": "node-web",
+    "name": "Corner Shop",
+    "overlay": "shop"
+  },
+  "commands": {
+    "install": "",
+    "test": "node --test"
+  },
+  "request": "Orders must record a customer email (field `email`). Refuse an order without a valid email with a 400 error.",
+  "expect": {
+    "plan": {
+      "asks": false,
+      "files_include": [
+        "routes/orders.js"
+      ],
+      "files_exclude": [
+        "lib/router.js",
+        "lib/store.js",
+        "server.js",
+        "public/app.js",
+        "public/lib/ui.js"
+      ]
+    },
+    "unchanged": [
+      "lib/router.js",
+      "lib/store.js",
+      "server.js",
+      "public/app.js",
+      "public/lib/ui.js"
+    ],
+    "node": [
+      "import { createApp } from './server.js';\nconst app = await createApp();\nconst missing = await app.inject('POST', '/api/orders', { item: 'Tea', quantity: 1 });\nif (missing.status !== 400) throw new Error('no email: ' + missing.status);\nconst bad = await app.inject('POST', '/api/orders', { item: 'Tea', quantity: 1, email: 'not-an-email' });\nif (bad.status !== 400) throw new Error('bad email: ' + bad.status);\nconst ok = await app.inject('POST', '/api/orders', { item: 'Tea', quantity: 1, email: 'sam@example.com' });\nif (ok.status !== 201 || ok.body.email !== 'sam@example.com') throw new Error('valid order: ' + JSON.stringify(ok));\nconst zero = await app.inject('POST', '/api/orders', { item: 'Tea', quantity: 0, email: 'sam@example.com' });\nif (zero.status !== 400) throw new Error('the quantity rule was lost');\n"
+    ]
+  }
+}

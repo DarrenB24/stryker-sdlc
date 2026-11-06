@@ -125,6 +125,11 @@ def store_plan(conn, pid, cid, result: dict) -> dict:
                        'known': bool(cid_)})
         if effect == 'changes' and not cid_:
             warnings.append(f"The plan says it changes \"{ref}\", which is not a clause of the contract.")
+    # Checked here, not left to the agent: a request that names a framework the confirmed stack does not have changes the
+    # stack, whatever the plan says about it.
+    for name in stack_conflicts(rec, change['request'] + ' ' + ' '.join(a['answer'] for a in change.get('answers') or [])):
+        warnings.append(f'The request names {name}, which is not in the confirmed stack: approving this changes the stack clause of '
+                        'the contract, not just the code.')
     criteria = [c.strip() for c in result.get('acceptance_criteria') or [] if c and c.strip()]
     if not change_files and not new_files:
         warnings.append('The plan names no file to change, so it cannot be built. Revise the request or answer the questions.')
@@ -139,6 +144,26 @@ def store_plan(conn, pid, cid, result: dict) -> dict:
     change['error'] = ''
     codebase.save(conn, pid, rec)
     return change
+
+
+EVERYDAY_WORDS = {'express', 'black', 'rocket', 'mocha', 'celery', 'react', 'hono', 'koa', 'diesel', 'tokio', 'zod', 'pg', 'redux'}
+
+
+def stack_conflicts(rec: dict, text: str) -> list[str]:
+    """Frameworks and libraries the text names (from codefacts.KNOWN) that the code's stack does not have."""
+    from .codefacts import KNOWN
+    have = {i.get('package', '') for i in ((rec.get('facts') or {}).get('stack') or {}).get('items') or []}
+    have |= {i['name'].lower() for i in ((rec.get('facts') or {}).get('stack') or {}).get('items') or []}
+    out = []  # (where the text names it, name), reported in the order the request mentions them
+    for package, (name, kind) in KNOWN.items():
+        if kind not in ('framework', 'data', 'test', 'build', 'language') or package in have or name.lower() in have:
+            continue
+        # A name that is also an everyday word counts only capitalised ("express shipping" is not Express).
+        flags = 0 if name.lower() in EVERYDAY_WORDS else re.I
+        found = re.search(rf'(?<![\w-]){re.escape(name)}(?![\w-])', text, flags)
+        if found and name not in [n for _, n in out]:
+            out.append((found.start(), name))
+    return [name for _, name in sorted(out)]
 
 
 def plan_failed(conn, pid, cid, error: str):

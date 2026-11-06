@@ -1,0 +1,44 @@
+{
+  "id": "rename-phrased",
+  "about": "A rename phrased loosely: the name is what follows \"to\", not the words before it.",
+  "repo": {
+    "template": "node-web",
+    "name": "Corner Shop",
+    "overlay": "shop"
+  },
+  "commands": {
+    "install": "",
+    "test": "node --test"
+  },
+  "request": "change the title of the project to Test-Demo",
+  "expect": {
+    "plan": {
+      "asks": false,
+      "files_include": [
+        "public/index.html"
+      ]
+    },
+    "contains": {
+      "public/index.html": [
+        "<title>Test-Demo</title>"
+      ]
+    },
+    "lacks": {
+      "public/index.html": [
+        "Corner Shop",
+        "of the project"
+      ],
+      "README.md": [
+        "Corner Shop"
+      ],
+      "server.js": [
+        "Corner Shop"
+      ]
+    },
+    "unchanged": [
+      "lib/router.js",
+      "lib/store.js",
+      "routes/orders.js"
+    ]
+  }
+}

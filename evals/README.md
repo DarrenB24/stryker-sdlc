@@ -70,6 +70,28 @@ the **Evals** tab shows it for an imported project (**Score the change**); from 
 python -m evals.brownfield --db data/workspace.sqlite3 --project <id> [--static-only] [--min 0.8]
 ```
 
+## Agent bench (`agentbench/`)
+
+Does the coding agent understand a request about existing code, and change only what it should? Each case in
+`agentbench/cases/` is a small codebase (`agentbench/repos/`), a request worded the way people write them ("change the
+title of the project to Test-Demo", "make the app title nicer", "Rewrite the server in Express."), and checks with one
+right answer. The runner drives the real workspace per case (import, baseline, analysis, contract, plan, approve,
+build) and scores the plan (asks when it should, names the files that must change, keeps away from the ones that must
+not, flags a request that breaks the contract) and the result (file contents, behaviour run in Node or Python, files
+that must stay unchanged, and C1, C2, C4–C6 above).
+
+```
+pnpm bench:agent                     # scripted demo agents: proves the bench and the pipeline
+pnpm bench:agent -- --live           # the configured AI and factory backend (e.g. SDLC_AI_BACKEND=claude-cli SDLC_FACTORY_BACKEND=claude-cli)
+pnpm bench:agent -- --case order-email --keep
+```
+
+The scripted agents pass the renames and the contract case and fail the feature cases at the build: every plan is
+right, but they cannot write the code. A live agent is measured against that. Reports go to `out/agentbench/<time>/`.
+To add a case, add a JSON file: `repo` (a template and/or an overlay folder), `commands`, `request`, an optional
+`answer` for a question the plan should ask, and `expect` (`plan`, `contains`, `lacks`, `unchanged`, `node`, `python`,
+`build: false`).
+
 ## Scores, gates and controls
 
 A chunk's score is the weighted mean of its scored checks: A1, A2 and A7 for the spec; B1, B4, B6 and B7 for the code,

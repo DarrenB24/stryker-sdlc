@@ -95,7 +95,8 @@ def plan_change(payload):
         except OSError:
             return ""
     answers = [a.get("answer", "").strip() for a in payload.get("answers") or [] if a.get("answer", "").strip()]
-    renaming = re.search(r"\b(name|title|rename|call)", request)
+    # A rename is about the app's or project's name or title, not any sentence with "name" in it ("names the limit").
+    renaming = re.search(r"\brename\b|\btitle\b|\b(app|project|site)(?:'s)?\s+(?:name|title)\b|\bname\s+(?:of\s+)?(?:the\s+)?(app|project|site)\b|\bcall\s+(?:it|the\s+app)\b", request)
     name = app_name(payload.get("request", "")) or (answers[-1] if renaming and answers else "")
     if renaming and not name:
         # Asking beats guessing: the plan names nothing until the developer says what the app is called.
