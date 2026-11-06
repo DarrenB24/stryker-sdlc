@@ -225,7 +225,7 @@ scenarios use:
 | `id_field` | The field that holds a record's ID |
 | `list_keys` | Envelope keys to look in when a list endpoint returns `{"items": [...]}` rather than a bare list |
 | `fields` | The build's name for a response field the rubric reads under another name, e.g. `{"average_rating": "averageRating"}`. It applies to every response, so map a field only when the build spells that same field differently |
-| `values` | The build's spelling of an enumerated value the rubric writes its own way, e.g. `{"pass": "Pass", "in_progress": "In progress"}`. Applied to request bodies; responses are compared ignoring case, spaces and underscores |
+| `values` | The build's spelling of an enumerated value the rubric writes its own way, e.g. `{"pass": "Pass", "in_progress": "In progress"}`. Applied to request bodies; responses are compared ignoring case, spaces and underscores. When the build spells a value differently on different routes, give that call its own spelling in `calls.<action>.values`, which wins over this one |
 | `calls` | Maps each scenario action to `"METHOD /path?query"` plus an optional JSON `body`. Placeholders are filled from the step's `vars` and are URL-encoded in the path. **Map an action to `null` when the build lacks it.** Don't point it at a near-miss route: B7 should report the gap. |
 | `{"each": "{var}", "as": {...}}` | In a body: send the list `var` with each item reshaped, e.g. `{"each": "{instruments}", "as": {"instrument_name": "{name}", "expected_count": "{count}"}}`; the item's fields are the placeholders |
 | `calls.<action>.pick` | For a build with no single-item route: call the list route and keep the item whose ID equals this value, e.g. `"pick": "{event_id}"` |

@@ -274,7 +274,10 @@ def _call(client, adapter, name, env, token):
         env = {**env, look['save']: hit.get(id_field)}
     method, path = spec['route'].split(' ', 1)
     path = _sub(path, env, quote=True)
-    body = _values(_body(spec['body'], env), adapter.get('values', {})) if 'body' in spec else (None if method in ('GET', 'DELETE') else {})
+    # A call's own "values" win over the adapter's: a build may spell one value two ways (ServiceDesk, Nov 6: ticket
+    # categories "hardware", teams "Hardware"), and one shared spelling then breaks whichever call it doesn't fit.
+    spellings = {**adapter.get('values', {}), **spec.get('values', {})}
+    body = _values(_body(spec['body'], env), spellings) if 'body' in spec else (None if method in ('GET', 'DELETE') else {})
     status, data, ms, cookie = client.request(method, path, body, token)
     if 'pick' in spec and 200 <= status < 300:
         # A build without a single-item route: read the item from its list (e.g. GET /api/equipment, pick the id).

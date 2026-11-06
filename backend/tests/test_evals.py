@@ -150,13 +150,13 @@ def test_a_body_field_the_step_does_not_give_is_left_out():
         probe._body({'note': 'set by {user_name}'}, {})
 
 
-def test_an_inline_spelling_map_becomes_the_adapters_values():
+def test_an_inline_spelling_map_becomes_the_calls_values():
     from evals import adapter_gen
     written = {'start': {'cmd': ['node', 'server.js']}, 'calls': {'record_calibration': {
         'route': 'POST /api/calibrations', 'body': {'result': {'{result}': {'pass': 'Pass', 'fail': 'Fail'}}, 'date': '{date}'}}}}
     adapter, notes = adapter_gen.validate(written, ['POST /api/calibrations'], {'record_calibration': {}})
     assert adapter['calls']['record_calibration']['body'] == {'result': '{result}', 'date': '{date}'}
-    assert adapter['values'] == {'pass': 'Pass', 'fail': 'Fail'} and notes
+    assert adapter['calls']['record_calibration']['values'] == {'pass': 'Pass', 'fail': 'Fail'} and notes
 
 
 def test_the_adapter_writer_sees_calls_and_values_but_not_the_checks():
@@ -294,6 +294,22 @@ def test_an_adapter_lookup_finds_an_id_the_rubric_does_not_know():
     assert probe._call(client, adapter, 'cancel_rsvp', {'event_id': 'e2', 'name': 'Ana'}, None)[0] == 200
     assert client.sent[-1] == 'DELETE /api/rsvps/r2'
     assert probe._call(client, adapter, 'cancel_rsvp', {'event_id': 'e1', 'name': 'Cy'}, None)[0] == 404
+
+
+def test_a_call_can_spell_a_value_its_own_way():
+    # ServiceDesk: ticket categories are "hardware", teams are "Hardware".
+    class Client:
+        def __init__(self): self.bodies = []
+        def request(self, method, path, body, token):
+            self.bodies.append(body)
+            return 201, {'id': 'x'}, 1, ''
+    adapter = {'values': {'in progress': 'In progress'},
+               'calls': {'submit_ticket': {'route': 'POST /api/tickets', 'body': {'category': '{category}', 'status': '{status}'}},
+                         'create_user': {'route': 'POST /api/users', 'body': {'team': '{team}'}, 'values': {'hardware': 'Hardware'}}}}
+    client = Client()
+    probe._call(client, adapter, 'submit_ticket', {'category': 'hardware', 'status': 'in progress'}, None)
+    probe._call(client, adapter, 'create_user', {'team': 'hardware'}, None)
+    assert client.bodies == [{'category': 'hardware', 'status': 'In progress'}, {'team': 'Hardware'}]
 
 
 def test_scenario_values_compare_however_the_build_spells_them():

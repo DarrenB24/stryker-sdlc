@@ -112,12 +112,12 @@ def route_exists(route: str, table: list[str]) -> bool:
 
 def _fold_values(body, values: dict, notes: list[str], call: str):
     """A body value written as {"{result}": {"pass": "Pass"}} (a per-call spelling map the probe doesn't read) becomes
-    "{result}" with its spellings moved to the adapter's top-level "values"."""
+    "{result}" with its spellings moved to that call's own "values" (the same value may be spelled another way elsewhere)."""
     if isinstance(body, dict):
         if len(body) == 1 and re.fullmatch(r'\{[\w.]+\}', next(iter(body))) and isinstance(next(iter(body.values())), dict):
             key, spellings = next(iter(body.items()))
             values.update({k: v for k, v in spellings.items() if isinstance(v, str) and k != v})
-            notes.append(f'{call}: an inline spelling map for {key} moved to "values"')
+            notes.append(f'{call}: an inline spelling map for {key} moved to the call\'s "values"')
             return key
         return {k: _fold_values(v, values, notes, call) for k, v in body.items()}
     return body
@@ -126,12 +126,12 @@ def _fold_values(body, values: dict, notes: list[str], call: str):
 def validate(adapter: dict, routes: list[str], calls: dict) -> tuple[dict, list[str]]:
     """The adapter with every call it may not make set to null, and what was changed."""
     notes, mapped = [], dict(adapter.get('calls') or {})
-    values = dict(adapter.get('values') or {})
     for name, spec in mapped.items():
         if spec and 'body' in spec:
+            values = dict(spec.get('values') or {})
             spec['body'] = _fold_values(spec['body'], values, notes, name)
-    if values:
-        adapter['values'] = values
+            if values:
+                spec['values'] = values
     for name in list(mapped):
         if name not in calls:
             notes.append(f'{name}: not a call the rubric makes; removed')
@@ -188,7 +188,8 @@ def _prompt(f: dict, calls: dict, rules: str, previous: dict | None = None, prob
              'COOKIES the server sets: ' + (', '.join(f['cookies']) or 'none found'),
              'package.json start script: ' + (f['start_script'] or 'none'),
              'CALLS the rubric makes (map every one; vars lists the values each var takes across the scenarios, so map '
-             'every enumerated value the build spells differently in "values"; a var that is a list of objects whose '
+             'every enumerated value the build spells differently in "values", or in the call\'s own "values" when '
+             'the build spells it one way on one route and another way on another; a var that is a list of objects whose '
              'keys the build names differently is sent with {"each": "{var}", "as": {"build_key": "{rubric_key}"}}; '
              'saved_before are names a placeholder may use; '
              'fields_read gives, for each response field the rubric reads, the calls whose responses it reads it from. '
