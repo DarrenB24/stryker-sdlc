@@ -359,7 +359,7 @@ const plain=!question.origin,batchMore=plain&&ctx.questions.some(item=>item.stat
  const findingSections:{[target:string]:number}={system_name:0,work_id:0,author:0,purpose_and_scope:1,basic_business_process_description:2,standards:3,user_requirements:4,non_functional_requirements:5,references:7};
  const ursGates=Object.fromEntries((ctx.readiness?.gates||[]).map(g=>[g.key,g]));
  const waitingGates=ctx.jobs.filter(job=>job.status==='waiting');
- const openDemo=async()=>{const p=await api<Project>('/demo','POST');await select(p);await refresh(p.id);setPage('overview')};
+ const openDemo=async()=>{const p=await api<Project>('/demo','POST');await select(p,false,'sources');await refresh(p.id)};
  // Progress on the How to use tab: the guided-flow steps as the sidebar marks them, plus an accepted, current technical spec.
  const guideDone:Record<string,boolean>=project?{...Object.fromEntries(['sources','constraints','grill','spec','factory'].map(id=>[id,stepDone(id,project,ctx)])),
   techspec:ctx.artifacts.some(a=>a.stage==='techspec'&&a.status==='accepted'&&!a.stale)}:{};
