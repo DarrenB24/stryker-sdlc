@@ -205,9 +205,20 @@ def import_urs(conn,pid,text,filename=''):
     if not parsed['user_requirements'] and not parsed['non_functional_requirements']:
         raise ValueError('No UR-### or NFR-### requirements were found. Upload a URS whose requirements are numbered, as lines or in a table.')
     urs=URS.model_validate(p['urs']).model_dump()
+    has_baseline=any(r.get('baseline') for key in ('user_requirements','non_functional_requirements') for r in p['urs'][key])
     for key in ('system_name','system_version','author','purpose_and_scope','basic_business_process_description','process_steps','definitions'):
-        if parsed.get(key):urs[key]=parsed[key]
+        if not parsed.get(key):continue
+        if has_baseline and key in ('purpose_and_scope','basic_business_process_description') and urs[key].strip() and parsed[key].strip() not in urs[key]:
+            # The as-is text describes the existing system; an uploaded change document describes the change.
+            urs[key]=urs[key].split('\n\nChanges: ')[0]+'\n\nChanges: '+parsed[key].strip()
+        else:urs[key]=parsed[key]
     urs['user_requirements']=parsed['user_requirements'];urs['non_functional_requirements']=parsed['non_functional_requirements']
+    counters=[p['ur_counter'] or 0,p['nfr_counter'] or 0]
+    if has_baseline:
+        # An imported codebase's baseline requirements stay: the uploaded URS adds the changes to them (codebase.py).
+        from . import codebase
+        merged,counters=codebase.merge_uploaded(p['urs'],parsed,counters)
+        urs.update(merged)
     standards=[l.lstrip('-*\u2022 ').strip() for l in parsed['standards_text'].splitlines() if l.strip()]
     if standards and re.search(r'not applicable|no .*requirements apply|n/a',' '.join(standards),re.I):
         urs['standards']=[];urs['standards_not_applicable_reason']=' '.join(standards)
@@ -220,8 +231,8 @@ def import_urs(conn,pid,text,filename=''):
     top=lambda key:max([int(r['id'].split('-')[1]) for r in urs[key]] or [0])
     revision=p['revision']+1;stamp=db.now()
     conn.execute('UPDATE projects SET revision=?,urs=?,system_name=?,updated_at=?,ur_counter=?,nfr_counter=?,urs_approved_revision=? WHERE id=?',
-                 (revision,db.dump(urs),urs['system_name'] or p['system_name'],stamp,max(p['ur_counter'] or 0,top('user_requirements')),
-                  max(p['nfr_counter'] or 0,top('non_functional_requirements')),revision,pid))
+                 (revision,db.dump(urs),urs['system_name'] or p['system_name'],stamp,max(counters[0],top('user_requirements')),
+                  max(counters[1],top('non_functional_requirements')),revision,pid))
     conn.execute('INSERT INTO revisions VALUES(?,?,?,?,?,?)',(db.uid(),pid,revision,db.dump(urs),'Uploaded URS'+(f' ({filename})' if filename else ''),stamp))
     conn.execute('UPDATE artifacts SET stale=1 WHERE project_id=?',(pid,))
     return db.project(conn,pid)

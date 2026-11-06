@@ -184,7 +184,9 @@ def context(db,pid,urs,limit=100000):
     questions=[dict(r) for r in db.execute('SELECT * FROM questions WHERE project_id=?',(pid,))]
     from . import specdocs
     agreed=specdocs.agent_context(db,pid)
-    return {'evidence':selected,'questions_and_answers':questions,'evidence_selection':{'included':len(selected),'total':len(all_rows)},**({'constraints_spec':agreed} if agreed else {})}
+    from . import codebase
+    existing=codebase.existing_system(db,pid)
+    return {'evidence':selected,'questions_and_answers':questions,'evidence_selection':{'included':len(selected),'total':len(all_rows)},**({'constraints_spec':agreed} if agreed else {}),**({'existing_system':existing} if existing else {})}
 
 def _mermaid_escape(text):
     return text.replace('"',"'").strip()
@@ -373,7 +375,66 @@ def uncovered(urs,draft):
     cited={i for item in draft.get('items') or [] for i in item.get('requirement_ids') or []}
     return [r['id'] for r in (urs.get('user_requirements') or [])+(urs.get('non_functional_requirements') or []) if r['id'] not in cited]
 
+ANALYZE_SYSTEM=('You analyze an existing codebase so a team can change it safely. Read the code; never guess about code you have not '
+ 'read. Describe only what the code actually does today, not what it should do. Never invent features, numbers, products or '
+ 'standards, and say so plainly when something is unclear.')
+ANALYZE_TASK=('Map this codebase and write its as-is requirements. Start from the README, the manifests and the entry points, then '
+ 'follow the routes, screens, data models and integrations. Return: summary (2-4 sentences: what the system is and who uses it); '
+ 'purpose (one paragraph, for the URS purpose and scope); process (one paragraph: the main business process the code supports); '
+ 'architecture (a short paragraph: components and how a request flows through them); auth (how users sign in and what restricts '
+ 'access, or that nothing does); modules (each main folder or package and its purpose); entry_points (files that start the app, '
+ 'a server, a CLI or jobs); interfaces (each HTTP route group, screen, CLI command, event or job: kind, name, file location and what '
+ 'it does); data_entities (each stored record type, its location and main fields); integrations (external services, databases, '
+ 'queues, email, files); risks (real problems you saw: missing validation, missing tests, secrets in code, dead code, each with '
+ 'its location). requirements: the behaviour the code already delivers, written as URS requirements a business user can read: '
+ 'kind UR for what a user can do, NFR for a measurable quality the code enforces (a limit, a timeout, a retention period). Each '
+ 'is one testable "The system shall..." sentence about existing behaviour, with acceptance criteria a tester can check against '
+ 'the running app, and evidence: one to three code references (path relative to the repository root, the line where the '
+ 'behaviour is implemented, and a short note). Cover every user-facing capability you find, one requirement each; leave out '
+ 'internals no user would notice. Do not repeat a requirement listed under existing_requirements.')
+
+def codebase_excerpts(payload,limit=150000):
+    """The files that say most about a codebase, for a backend with no file tools: the README, the manifests, entry
+    points and route, model and screen files, smallest first within each kind, up to `limit` characters."""
+    from pathlib import Path
+    root=Path(payload['repo']);listing=payload.get('listing') or []
+    rank=lambda p:(0 if p.lower().startswith('readme') else 1 if Path(p).name in {'package.json','pyproject.toml','requirements.txt','pom.xml','build.gradle','go.mod','Cargo.toml'} else
+                   2 if re.search(r'(^|/)(main|app|server|index|manage|program|startup)\.\w+$',p,re.I) else
+                   3 if re.search(r'route|controller|api|view|model|schema|entity|page|screen|handler|service',p,re.I) else 4)
+    picked=[];size=0
+    for p in sorted(listing,key=lambda p:(rank(p),len(p))):
+        if rank(p)==4 and size>limit*0.8:break
+        try:text=(root/p).read_text(encoding='utf-8')
+        except (OSError,UnicodeDecodeError):continue
+        if size+len(text)>limit:continue
+        numbered='\n'.join(f'{n+1:>5}  {line}' for n,line in enumerate(text.splitlines()))
+        picked.append({'path':p,'content':numbered});size+=len(text)
+    return picked
+
+def analyze_codebase(payload):
+    """The codebase analysis: on the Claude CLI a read-only agent explores the repository itself (Read, Glob, Grep, with
+    the repository as its working directory); on Azure the model reads excerpts of the files that say most."""
+    from .models import CodebaseAnalysisResult
+    data={k:v for k,v in payload.items() if k!='repo'}
+    if backend()=='claude-cli':
+        import asyncio
+        from factory.provider import ClaudeCLIReadOnly
+        from factory import jsonreply
+        agent=ClaudeCLIReadOnly(os.getenv('SDLC_AI_MODEL','').strip() or None,ANALYZE_SYSTEM+' When you are done, reply with ONLY a fenced ```json code block holding the result object.')
+        agent.timeout_seconds=CLAUDE_CLI_TIMEOUT_SECONDS
+        schema=json.dumps(CodebaseAnalysisResult.model_json_schema())
+        reply=asyncio.run(agent.run(payload['repo'],ANALYZE_TASK+' Your working directory is the repository. The result must match this JSON schema: '+schema+'\nPROJECT DATA\n'+json.dumps(data,ensure_ascii=False)))
+        calls=getattr(_usage,'calls',None)
+        if calls is not None:
+            for call in agent.calls:
+                u=call.get('usage') or {}
+                calls.append({'input_tokens':u.get('input_tokens',0),'output_tokens':u.get('output_tokens',0),'cache_read_tokens':u.get('cache_read_tokens',0),
+                              'cache_write_tokens':u.get('cache_write_tokens',0),'models':u.get('models') or [],'prompt_hash':hashlib.sha256(ANALYZE_TASK.encode()).hexdigest()[:16]})
+        return CodebaseAnalysisResult.model_validate(jsonreply.extract(reply)).model_dump()
+    return structured(ANALYZE_TASK,{**data,'files':codebase_excerpts(payload)},CodebaseAnalysisResult,system=ANALYZE_SYSTEM)
+
 def generate(kind,payload):
+    if kind=='analyze_codebase':return analyze_codebase(payload)
     if kind in ['analyst','run_stage','critic']:return generate_agent(kind,payload)
     if kind in ['grill','functional_spec','interface_spec','build_tasks']:
         task,model,data,system=_flow_task(kind,payload)

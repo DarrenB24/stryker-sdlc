@@ -4,7 +4,8 @@ from .models import URS
 
 PROGRESS={'chat_urs':'Preparing the first draft','chat_edit':'Preparing targeted edits','chat':'Answering from project context','chat_stage':'Drafting the selected deliverable','validate_ai':'Testing the AI connection','transcribe':'Transcribing interview audio','transcribe_prompt':'Transcribing draft instructions',
  'analyst':'Deriving technical requirements','run_stage':'Drafting in parallel','critic':'Reviewing the specification','integrate_techspec':'Merging technical requirements','integrate_review':'Ranking review findings','gate':'Checking the level','code_factory':'Running the code factory',
- 'grill':'Preparing grill-down questions','functional_spec':'Writing the functional spec','interface_spec':'Laying out the screens','build':'Planning the build from the functional spec'}
+ 'grill':'Preparing grill-down questions','functional_spec':'Writing the functional spec','interface_spec':'Laying out the screens','build':'Planning the build from the functional spec',
+ 'codebase_import':'Importing the codebase','codebase_baseline':'Installing and running the existing tests','codebase_analyze':'Reading the codebase'}
 
 QUESTION_BUDGET=10
 
@@ -148,6 +149,7 @@ def _task(job,payload,generator):
         output=exporter.export_stage(pid,job['id'],payload) if payload.get('artifact_id') else exporter.export_urs(pid,job['id'],payload)
         return lambda c:output
     if kind=='build':return _build(job,payload,generator)
+    if kind.startswith('codebase_'):return _codebase(job,payload,generator)
     if kind=='code_factory':
         from . import code_factory
         output={'results':code_factory.run(pid)}
@@ -180,6 +182,36 @@ def _build(job,payload,generator):
     progress('Coding agents are building and checking each task')
     output={'results':code_factory.run(pid),'planned':bool(inputs)}
     return lambda c:{**output,**_left_for_you(pid)}
+
+def _codebase(job,payload,generator):
+    """An imported codebase's jobs (codebase.py): the slow part runs here, the record is written in the write step. A
+    failed import is recorded on the codebase itself, so its page can say why and offer another try."""
+    from . import codebase
+    kind=job['kind'];pid=job['project_id']
+    if kind=='codebase_import':
+        try:
+            facts=codebase.import_codebase(pid,payload['origin'],payload['location'],payload.get('archive',''))
+            facts['profile']=codebase.profile(codebase.repo_path(pid))
+        except Exception as exc:
+            with db.connect() as c:
+                rec=codebase.record(c,pid) or {'origin':payload['origin'],'location':payload['location']}
+                codebase.save(c,pid,{**rec,'status':'failed','error':str(exc)[:1500]})
+            raise
+        def write(c):
+            rec=codebase.record(c,pid) or {}
+            codebase.save(c,pid,{**{k:v for k,v in rec.items() if k=='location'},**facts,'status':'imported','error':'','profile_confirmed':False,'baseline':None,'analysis':None})
+            return {'files':facts['files'],'base_commit':facts['base_commit'],'stack':facts['profile']['stack']}
+        return write
+    if kind=='codebase_baseline':
+        with db.connect() as c:commands=(codebase.record(c,pid).get('profile') or {}).get('commands') or {}
+        result=codebase.run_baseline(pid,commands)
+        def write(c):
+            rec=codebase.record(c,pid);rec['baseline']=result;codebase.save(c,pid,rec)
+            return {'status':result['status']}
+        return write
+    with db.connect() as c:inputs=codebase.analysis_inputs(c,pid)
+    result=generator('analyze_codebase',inputs)
+    return lambda c:codebase.store_analysis(c,pid,inputs,result)
 
 def _left_for_you(pid):
     """What the run left for a person (answered on the Build page) and the dependencies it added."""

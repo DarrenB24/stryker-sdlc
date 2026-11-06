@@ -19,6 +19,10 @@ class Requirement(Model):
     acceptance_criteria: str = ''
     evidence_ids: list[str] = Field(default_factory=list)
     assumption: bool = False
+    # An as-is requirement of an imported codebase (codebase.add_requirements): behaviour the code already has.
+    baseline: bool = False
+    # The uploaded document's own number when it had to be renumbered around baseline requirements.
+    document_id: str = ''
 
 class Standard(Model):
     title: str = ''
@@ -641,6 +645,7 @@ class ProjectView(Model):
     urs_approved_revision: int = 0
     constraints: Constraints | None = None
     flow: FlowState = Field(default_factory=FlowState)
+    codebase: 'CodebaseView | None' = None
 
 class RecordView(Model):
     model_config = ConfigDict(extra='ignore')
@@ -933,3 +938,183 @@ class RunReport(Model):
     by_role: list[RunRole] = Field(default_factory=list)
     models: list[str] = Field(default_factory=list)  # what actually answered, e.g. claude-sonnet-...
     cli_versions: list[str] = Field(default_factory=list)  # the Claude Code CLI version(s) the agents ran on
+
+
+# An imported codebase (codebase.py): where it came from, its profile, its own tests' baseline and the AI analysis.
+class CodebaseCommand(Model):
+    model_config = ConfigDict(extra='ignore')
+    command: str = ''
+    source: str = ''  # the file that suggested it, or 'you' once edited
+
+class CodebaseCommands(Model):
+    model_config = ConfigDict(extra='ignore')
+    install: CodebaseCommand = Field(default_factory=CodebaseCommand)
+    build: CodebaseCommand = Field(default_factory=CodebaseCommand)
+    test: CodebaseCommand = Field(default_factory=CodebaseCommand)
+    start: CodebaseCommand = Field(default_factory=CodebaseCommand)
+
+class CodebaseLanguage(Model):
+    model_config = ConfigDict(extra='ignore')
+    name: str
+    files: int = 0
+    bytes: int = 0
+
+class CodebaseProfile(Model):
+    model_config = ConfigDict(extra='ignore')
+    languages: list[CodebaseLanguage] = Field(default_factory=list)
+    stack: str = ''
+    package_manager: str = ''
+    manifests: list[str] = Field(default_factory=list)
+    commands: CodebaseCommands = Field(default_factory=CodebaseCommands)
+    test_globs: list[str] = Field(default_factory=list)
+    ci_files: list[str] = Field(default_factory=list)
+    readme: str = ''
+    notes: list[str] = Field(default_factory=list)
+
+class CodebaseStep(Model):
+    model_config = ConfigDict(extra='ignore')
+    exit: int = 0
+    seconds: float = 0.0
+    tail: str = ''
+    failed_tests: list[str] = Field(default_factory=list)
+
+class CodebaseBaseline(Model):
+    model_config = ConfigDict(extra='ignore')
+    status: Literal['green','red','flaky','install_failed'] = 'red'
+    green: bool = False
+    ran_at: str = ''
+    network_isolated: bool = False
+    install: CodebaseStep | None = None
+    runs: list[CodebaseStep] = Field(default_factory=list)
+    known_failures: list[str] = Field(default_factory=list)
+    flaky: list[str] = Field(default_factory=list)
+
+class CodeRef(Model):
+    path: str
+    line: int = 1
+    note: str = ''
+
+class CodebaseItem(Model):
+    model_config = ConfigDict(extra='ignore')
+    path: str = ''
+    purpose: str = ''
+
+class CodebaseEntry(Model):
+    model_config = ConfigDict(extra='ignore')
+    path: str = ''
+    description: str = ''
+
+class CodebaseInterface(Model):
+    model_config = ConfigDict(extra='ignore')
+    kind: Literal['http','ui','cli','event','job','library','other'] = 'other'
+    name: str = ''
+    location: str = ''
+    description: str = ''
+
+class CodebaseEntity(Model):
+    model_config = ConfigDict(extra='ignore')
+    name: str = ''
+    location: str = ''
+    fields: list[str] = Field(default_factory=list)
+
+class CodebaseIntegration(Model):
+    model_config = ConfigDict(extra='ignore')
+    name: str = ''
+    location: str = ''
+    description: str = ''
+
+class CodebaseRisk(Model):
+    model_config = ConfigDict(extra='ignore')
+    title: str = ''
+    location: str = ''
+    detail: str = ''
+
+class AsIsRequirement(Model):
+    kind: Literal['UR','NFR'] = 'UR'
+    description: str
+    acceptance_criteria: str = ''
+    category: str = ''
+    evidence: list[CodeRef] = Field(default_factory=list)
+
+class CodebaseAnalysisResult(Model):
+    """What the analysis agent returns (ai.generate 'analyze_codebase')."""
+    summary: str
+    purpose: str = ''
+    process: str = ''
+    architecture: str = ''
+    auth: str = ''
+    modules: list[CodebaseItem] = Field(default_factory=list)
+    entry_points: list[CodebaseEntry] = Field(default_factory=list)
+    interfaces: list[CodebaseInterface] = Field(default_factory=list)
+    data_entities: list[CodebaseEntity] = Field(default_factory=list)
+    integrations: list[CodebaseIntegration] = Field(default_factory=list)
+    risks: list[CodebaseRisk] = Field(default_factory=list)
+    requirements: list[AsIsRequirement] = Field(default_factory=list)
+
+class CodebaseEvidence(Model):
+    model_config = ConfigDict(extra='ignore')
+    id: str
+    path: str
+    start: int
+    end: int
+
+class ProposedRequirement(Model):
+    model_config = ConfigDict(extra='ignore')
+    kind: Literal['UR','NFR'] = 'UR'
+    description: str = ''
+    acceptance_criteria: str = ''
+    category: str = ''
+    evidence: list[CodebaseEvidence] = Field(default_factory=list)
+    assumption: bool = False
+
+class CodebaseAnalysis(Model):
+    model_config = ConfigDict(extra='ignore')
+    status: str = ''
+    at: str = ''
+    base_commit: str = ''
+    summary: str = ''
+    purpose: str = ''
+    process: str = ''
+    architecture: str = ''
+    auth: str = ''
+    modules: list[CodebaseItem] | None = None
+    entry_points: list[CodebaseEntry] | None = None
+    interfaces: list[CodebaseInterface] | None = None
+    data_entities: list[CodebaseEntity] | None = None
+    integrations: list[CodebaseIntegration] | None = None
+    risks: list[CodebaseRisk] | None = None
+    proposed: list[ProposedRequirement] = Field(default_factory=list)
+    added_revision: int = 0
+    map_source_id: str = ''
+
+class CodebaseView(Model):
+    model_config = ConfigDict(extra='ignore')
+    origin: Literal['git','local','zip']
+    location: str = ''
+    status: Literal['importing','imported','failed'] = 'imported'
+    error: str = ''
+    branch: str = ''
+    base_commit: str = ''
+    files: int = 0
+    bytes: int = 0
+    warnings: list[str] = Field(default_factory=list)
+    imported_at: str = ''
+    profile: CodebaseProfile | None = None
+    profile_confirmed: bool = False
+    baseline: CodebaseBaseline | None = None
+    analysis: CodebaseAnalysis | None = None
+
+class CodebaseImportInput(Model):
+    origin: Literal['git','local']
+    location: str = Field(min_length=1, max_length=2000)
+
+class CodebaseCommandsInput(Model):
+    install: str = Field('', max_length=2000)
+    build: str = Field('', max_length=2000)
+    test: str = Field('', max_length=2000)
+    start: str = Field('', max_length=2000)
+
+class AddBaselineInput(Model):
+    exclude: list[int] = Field(default_factory=list)  # positions in the analysis's proposed list to leave out
+
+ProjectView.model_rebuild()

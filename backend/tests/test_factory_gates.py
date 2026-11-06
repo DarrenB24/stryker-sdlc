@@ -242,6 +242,9 @@ def test_unittest_and_pytest_failures_are_named():
                     "AssertionError: 'Minor' != 'Major'\n\n"
                     '----------------------------------------------------------------------\nRan 3 tests\n\nFAILED (failures=1)\n')
     assert [f['name'] for f in gates.failed_tests(unittest_out)] == ['tests.test_risk.RiskTest.test_major_over_500']
+    # Python 3.11+ repeats the method inside the parentheses; the name is not doubled.
+    newer = unittest_out.replace('(tests.test_risk.RiskTest)', '(tests.test_risk.RiskTest.test_major_over_500)')
+    assert [f['name'] for f in gates.failed_tests(newer)] == ['tests.test_risk.RiskTest.test_major_over_500']
     assert "'Minor' != 'Major'" in gates.failure_report(unittest_out).split('Output (tail)')[0]
     pytest_out = 'FAILED tests/test_risk.py::test_major - assert 1 == 2\n1 failed, 4 passed\n'
     assert [f['name'] for f in gates.failed_tests(pytest_out)] == ['tests/test_risk.py::test_major']

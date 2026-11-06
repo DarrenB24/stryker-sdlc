@@ -575,3 +575,20 @@ input[type=checkbox]{accent-color:#171717}
 .wf-platform .wf-page{background:#fff}
 .wf-platform-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px}
 .wf-platform-line .badge{text-transform:capitalize}
+
+/* Existing codebase (codebase.tsx): the import choice, the commands, the baseline run and the code map. */
+.codebase-import-fields{margin:6px 0 16px}.codebase-import-fields .segmented,.project-origin{display:flex;gap:6px;margin-bottom:14px}
+.codebase-import-fields .segmented button,.project-origin button{flex:1;padding:8px 10px;font-weight:500}
+.codebase-import-fields .segmented button.active,.project-origin button.active{background:#fff4be;border-color:#f1c400;color:#171717}
+.command-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px}.command-grid input{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+.source-hint{display:inline;margin-left:8px;font-weight:400}
+.chip-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.hint-list{margin:6px 0 14px;padding-left:18px}.hint-list li{font-size:12px;line-height:1.7}.hint-list code{overflow-wrap:anywhere}
+.notice.error-notice{background:#fbe9e4;color:#9d453b;border-color:#efc9bf}
+.baseline-result{margin:6px 0 12px}.baseline-result details summary{cursor:pointer;font-size:12px;color:#5f605b}
+.log-tail{white-space:pre-wrap;overflow:auto;max-height:320px;background:#1f2a24;color:#dbe8dc;font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;padding:12px;border-radius:6px}
+.code-map h3{margin-top:18px}.code-map>p{font-size:13px}
+.block{display:block;margin-top:3px}
+tr.excluded td{opacity:.45;text-decoration:line-through}tr.excluded td:first-child{text-decoration:none;opacity:1}
+.badge.baseline-badge{margin-left:6px;background:#e4ecf6;color:#36557a}
+@media (max-width:720px){.command-grid{grid-template-columns:1fr}}

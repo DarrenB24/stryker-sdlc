@@ -9,6 +9,8 @@ import {api,type Context,type Project,type Question,type StageDraft,type StageIt
 // the build plan are accepted as they are produced, and the user steers by answering and editing in place.
 export type FlowProps={project:Project;ctx:Context;prefix:string;busy:boolean;aiReady:boolean;act:(fn:()=>Promise<void>)=>void;refresh:()=>Promise<void>;toast:(message:string)=>void;go:(page:string)=>void};
 export const flowSteps=[['sources','URS'],['constraints','Constraints'],['grill','Grill-down'],['spec','Functional spec'],['plan','Build plan'],['factory','Build']] as const;
+// An imported codebase (codebase.tsx) adds its own first step.
+export const stepsFor=(project:Project):readonly (readonly [string,string])[]=>project.codebase?[['codebase','Codebase'],...flowSteps]:flowSteps;
 const slotInfo:{[slot:string]:[string,string]}={
  stack:['Technology stack','Languages, runtimes and frameworks the code must use.'],
  frontend:['Frontend','How the user interface is built and delivered.'],
@@ -28,6 +30,7 @@ const errorOf=(job?:{status:string;error:string})=>job&&['failed','interrupted']
 
 export function stepDone(step:string,project:Project,ctx:Context){
  const flow=ctx.flow,spec=specArtifact(ctx);
+ if(step==='codebase')return !!project.codebase?.analysis?.added_revision;
  if(step==='sources')return project.urs_approved_revision===project.revision&&!!project.urs.user_requirements?.length;
  if(step==='constraints')return !!ctx.constraints;
  if(step==='grill')return !!flow?.grill_done&&!grillQuestions(ctx).some(q=>q.status==='open');
@@ -41,13 +44,16 @@ export function NextStep({project,ctx,go}:{project:Project;ctx:Context;go:(page:
  const open=grillQuestions(ctx).filter(q=>q.status==='open').length;
  const building=['queued','running'].includes(latestJob(ctx,'build')?.status||'');
  // The build plan is written by the Build step, so it is never the next thing to do.
- const step=building?'factory':flowSteps.map(([id])=>id as string).find(id=>id!=='plan'&&!stepDone(id,project,ctx));
+ const step=building?'factory':stepsFor(project).map(([id])=>id as string).find(id=>id!=='plan'&&!stepDone(id,project,ctx));
  const [eyebrow,title,body,label]:[string,string,string,string]=
+  step==='codebase'?['Step 0','Map the existing codebase','Confirm how it installs and tests, run its tests once, and let the AI write the as-is requirements it already meets.','Open the codebase']:
+  step==='sources'&&project.codebase?['Step 1','Upload the changes','A URS with the new or changed requirements. The baseline requirements from the code stay; yours are added after them.','Upload the URS']:
   step==='sources'?['Step 1','Upload the URS','The customer\'s approved URS, as Word, PDF, Markdown or text. It is imported exactly as written.','Upload the URS']:
   step==='constraints'?['Step 2','Pick the constraints','The stack, storage, auth and rules every agent builds within. Skipping uses the Node web app modules.','Pick the constraints']:
   step==='grill'?(open?['Step 3',`Answer ${open} grill-down question${open>1?'s':''}`,'Each answer becomes a binding decision. Anything you leave takes the recommended answer.','Answer them']:['Step 3','Run the grill-down','One interview pass over the URS: every question that would change what gets built, with a recommended answer.','Start the grill-down']):
   step==='spec'?['Step 4','Write the functional spec','What the system will do to meet the URS: features, functional requirements with acceptance criteria, data, API and screens.','Write the spec']:
   building?['Building','The agents are building the app','Follow each task on the Build page. The live preview shows the merged app.','Watch the build']:
+  step==='factory'&&project.codebase?['Next phase','Building on imported code','The spec is agreed. Building it into the imported codebase, with its own tests as the gate, comes in the next phase.','Open the build']:
   step==='factory'?['Step 5','Build the app','Parallel coding agents build the functional spec into a working app you can try in the page.','Build it']:
   ['Done','The app is built','Try it in the live preview, or change the spec and build again.','Open the build'];
  return <section className="next-step"><div><span className="eyebrow">{eyebrow}</span><h2>{title}</h2><p>{body}</p></div>
@@ -56,7 +62,7 @@ export function NextStep({project,ctx,go}:{project:Project;ctx:Context;go:(page:
 
 export function FlowStepper({project,ctx,page,go}:{project:Project;ctx:Context;page:string;go:(page:string)=>void}){
  const open=grillQuestions(ctx).filter(q=>q.status==='open').length;
- return <nav className="flow-stepper" aria-label="Guided flow">{flowSteps.map(([id,label],index)=>{const done=stepDone(id,project,ctx);return <button key={id} className={(page===id?'active ':'')+(done?'done':'')} onClick={()=>go(id)} aria-current={page===id?'step':undefined}>
+ return <nav className="flow-stepper" aria-label="Guided flow">{stepsFor(project).map(([id,label],index)=>{const done=stepDone(id,project,ctx);return <button key={id} className={(page===id?'active ':'')+(done?'done':'')} onClick={()=>go(id)} aria-current={page===id?'step':undefined}>
   <span className="flow-step-number">{done?<Check size={12}/>:index+1}</span><span>{label}{id==='grill'&&open>0&&<small>{open} open</small>}</span></button>})}</nav>;
 }
 
@@ -64,6 +70,7 @@ export function FlowStepper({project,ctx,page,go}:{project:Project;ctx:Context;p
 // never edited here. A new version is a new upload.
 export function UrsPage({project,ctx,prefix,busy,act,refresh,toast,go}:FlowProps){
  const urs=project.urs,ur=urs.user_requirements||[],nfr=urs.non_functional_requirements||[],has=!!(ur.length||nfr.length);
+ const baseline=[...ur,...nfr].filter(r=>r.baseline).length;
  const file=ctx.sources.find(s=>s.kind==='urs');
  const [dragging,setDragging]=useState(false);
  const upload=(f?:File)=>{if(!f)return;act(async()=>{const form=new FormData();form.append('file',f);const p=await api<Project>(prefix+'/urs/import','POST',form);await refresh();
@@ -72,20 +79,21 @@ export function UrsPage({project,ctx,prefix,busy,act,refresh,toast,go}:FlowProps
   <Upload size={22}/><strong>{has?'Upload a new version of the URS':'Upload the URS'}</strong><span>Word, PDF, Markdown or text. Requirements must be numbered UR-### / NFR-###, as lines or in a table.</span>
   <input type="file" accept=".docx,.pdf,.md,.txt" disabled={busy} onChange={e=>{upload(e.target.files?.[0]);e.target.value=''}}/></label>;
  return <main className="page-main flow-page">
-  {!has?<section className="panel"><div className="section-intro"><div><span className="eyebrow">USER REQUIREMENTS</span><h2>Start from the customer's URS</h2><p>The URS is the input: the approved document that says what the customer needs. It is imported exactly as written, keeping its own requirement numbers, and is not edited here. The grill-down then turns it into a functional spec.</p></div></div>{picker}</section>
+  {!has?<section className="panel"><div className="section-intro"><div><span className="eyebrow">USER REQUIREMENTS</span><h2>Start from the customer's URS</h2><p>The URS is the input: the approved document that says what the customer needs. It is imported exactly as written, keeping its own requirement numbers, and is not edited here. The grill-down then turns it into a functional spec.</p></div></div>
+   {project.codebase&&<p className="notice">This project starts from an existing codebase. Analyze it first: its as-is requirements become the baseline, and this URS adds the changes. <button type="button" className="text-button" onClick={()=>go('codebase')}>Open the codebase</button></p>}{picker}</section>
   :<section className="panel urs-view">
    <div className="section-intro"><div><span className="eyebrow">URS · REVISION {project.revision}{file?' · '+file.title.replace(/^URS: /,''):''}</span><h2>{urs.system_name||project.system_name}</h2>
-    <p>{ur.length} user and {nfr.length} non-functional requirements, imported as written. To change the URS, upload a new version; answers already given stay, and the functional spec is marked out of date.</p></div>
+    <p>{ur.length} user and {nfr.length} non-functional requirements{baseline?`, ${baseline} of them baseline requirements the imported code already meets. Upload a URS with the changes you want: its requirements are added after the baseline.`:', imported as written. To change the URS, upload a new version; answers already given stay, and the functional spec is marked out of date.'}</p></div>
     <div className="actions"><a className="button" href={'/api'+prefix+'/urs.md'} download="URS.md"><Download size={14}/>URS.md</a><button className="primary" onClick={()=>go('constraints')}>Continue<ArrowRight size={15}/></button></div></div>
    {urs.purpose_and_scope&&<><h3>Purpose and scope</h3><p className="prewrap">{urs.purpose_and_scope}</p></>}
    {urs.basic_business_process_description&&<><h3>Business process</h3><p className="prewrap">{urs.basic_business_process_description}</p></>}
    {!!urs.process_steps?.length&&<ol className="urs-steps">{urs.process_steps.map((step,i)=><li key={i}>{step}</li>)}</ol>}
    <h3>User requirements</h3>
    <table className="experiment-table urs-table"><thead><tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th></tr></thead>
-    <tbody>{ur.map(r=><tr key={r.id}><td><span className="req-id">{r.id}</span></td><td>{r.description}</td><td>{r.acceptance_criteria||'–'}</td></tr>)}</tbody></table>
+    <tbody>{ur.map(r=><tr key={r.id}><td><span className="req-id">{r.id}</span>{r.baseline&&<span className="badge baseline-badge" title="Behaviour the imported code already has">Baseline</span>}{r.document_id&&<small className="block muted">doc {r.document_id}</small>}</td><td>{r.description}{r.assumption&&<span className="badge amber">Assumption</span>}</td><td>{r.acceptance_criteria||'–'}</td></tr>)}</tbody></table>
    {!!nfr.length&&<><h3>Non-functional requirements</h3>
     <table className="experiment-table urs-table"><thead><tr><th>ID</th><th>Category</th><th>Requirement</th><th>Measurable criteria</th></tr></thead>
-     <tbody>{nfr.map(r=><tr key={r.id}><td><span className="req-id">{r.id}</span></td><td>{r.category||'–'}</td><td>{r.description}</td><td>{r.measurable_criteria||'–'}</td></tr>)}</tbody></table></>}
+     <tbody>{nfr.map(r=><tr key={r.id}><td><span className="req-id">{r.id}</span>{r.baseline&&<span className="badge baseline-badge">Baseline</span>}{r.document_id&&<small className="block muted">doc {r.document_id}</small>}</td><td>{r.category||'–'}</td><td>{r.description}</td><td>{r.measurable_criteria||'–'}</td></tr>)}</tbody></table></>}
    {!!urs.definitions?.length&&<><h3>Definitions</h3><dl className="urs-definitions">{urs.definitions.map(d=><React.Fragment key={d.term}><dt>{d.term}{d.acronym?` (${d.acronym})`:''}</dt><dd>{d.definition}</dd></React.Fragment>)}</dl></>}
    {picker}
   </section>}

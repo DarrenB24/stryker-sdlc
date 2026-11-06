@@ -31,7 +31,35 @@ def _domain_text(payload):
     return " ".join([payload.get("message", ""), urs.get("system_name", ""), urs.get("purpose_and_scope", "")]).lower()
 
 
+def analyze_codebase(payload):
+    """A codebase map and as-is requirements read off the file listing alone, citing real files, so the import journey
+    and its tests run offline. A live model reads the code (ai.analyze_codebase)."""
+    listing = payload.get("listing", [])
+    profile = payload.get("profile") or {}
+    features = [p for p in listing if p.startswith(("routes/", "src/routes/", "app/", "api/")) and "." in p.rsplit("/", 1)[-1]][:4]
+    entry = next((p for p in listing if p.rsplit("/", 1)[-1] in {"server.js", "app.py", "main.py", "index.js", "main.go", "Program.cs"}), listing[0] if listing else "")
+    requirements = [{"kind": "UR", "description": f"The system shall provide the {p.rsplit('/', 1)[-1].split('.')[0].replace('_', ' ')} feature implemented in {p}.",
+                     "acceptance_criteria": f"Use the {p.rsplit('/', 1)[-1].split('.')[0]} feature in the running app and verify it responds.",
+                     "category": "", "evidence": [{"path": p, "line": 1, "note": "feature entry"}]} for p in features]
+    if entry:
+        requirements.append({"kind": "UR", "description": "The system shall start as a web application that serves its pages to a browser.",
+                             "acceptance_criteria": "Start the app with its start command and open it in a browser.", "category": "",
+                             "evidence": [{"path": entry, "line": 1, "note": "entry point"}]})
+    return {"summary": f"A {profile.get('stack') or 'small'} application with {len(listing)} files.",
+            "purpose": f"{payload.get('system_name', 'The system')} as it exists today, imported for change.",
+            "process": "Users open the app in a browser and use its features; the server stores what they enter.",
+            "architecture": "A single server process serves the pages and the API.", "auth": "No sign-in was found.",
+            "modules": [{"path": m, "purpose": "Application code"} for m in sorted({p.split("/")[0] for p in listing if "/" in p})[:6]],
+            "entry_points": [{"path": entry, "description": "Starts the app"}] if entry else [],
+            "interfaces": [{"kind": "http", "name": p, "location": p, "description": "Feature routes"} for p in features],
+            "data_entities": [], "integrations": [],
+            "risks": [] if any("test" in p for p in listing) else [{"title": "No tests", "location": "", "detail": "No test files were found."}],
+            "requirements": requirements}
+
+
 def fixture(kind, payload):
+    if kind == "analyze_codebase":
+        return analyze_codebase(payload)
     if kind in {"chat_urs", "draft"}:
         urs = copy.deepcopy(payload["urs"])
         text = _domain_text(payload)

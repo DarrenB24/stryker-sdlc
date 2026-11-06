@@ -272,7 +272,9 @@ def failed_tests(output: str) -> list[dict]:
         location = re.search(r"location: '([^']+)'", detail)
         out.append({'name': m.group(2).strip(), 'location': location.group(1) if location else '', 'detail': detail.rstrip()})
     for m in re.finditer(r'^(FAIL|ERROR): (\S+) \(([^)]+)\)\n-+\n(.*?)(?=^(?:=+|-+)$)', output, re.MULTILINE | re.DOTALL):
-        out.append({'name': f'{m.group(3)}.{m.group(2)}', 'location': m.group(3), 'detail': m.group(4).rstrip()})
+        # Python 3.11+ puts the method in the parentheses too: 'FAIL: test_x (mod.Class.test_x)'.
+        name = m.group(3) if m.group(3).endswith('.' + m.group(2)) else f'{m.group(3)}.{m.group(2)}'
+        out.append({'name': name, 'location': m.group(3), 'detail': m.group(4).rstrip()})
     for name in re.findall(r'^FAILED (\S+\.py\S*)', output, re.MULTILINE):  # not unittest's 'FAILED (failures=1)'
         out.append({'name': name, 'location': name, 'detail': ''})
     return out

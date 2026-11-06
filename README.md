@@ -60,6 +60,18 @@ The sidebar's main line takes a project from the customer's URS to a running app
 
 The full controlled SDLC (Technical spec, Design, Backlog, Implementation tasks, QA, Documentation, Support handoff, Decisions and Agent runs) stays available under **Full SDLC** in the sidebar.
 
+### Starting from an existing codebase
+
+Choose **Existing codebase** in the New project dialog to change an app that already exists. A **Codebase** step comes before the URS (`backend/workspace/codebase.py`, `frontend/src/codebase.tsx`).
+
+1. **Import.** A git URL (cloned with your own git credentials; https, ssh or git only, and a token in the URL is never stored), an absolute folder path on this machine, or a zip. The code is copied into the project's own repository; the original is never changed. From a git folder only committed work comes across; a plain folder or a zip becomes one commit. Vendored and generated folders (`node_modules`, `.venv`, `dist`, …) are left out, and imports over `SDLC_CODEBASE_MAX_MB` (200) or `SDLC_CODEBASE_MAX_FILES` (20000) are refused.
+2. **Confirm the commands.** The install, build, test and start commands are read from the code's own files (Node, Python, Maven/Gradle, Go, Rust, .NET), each with the file that suggested it. Nothing of the repository's runs until you confirm or correct them.
+3. **Run the baseline.** Installs once with the network, then runs the test command three times without it where the machine can enforce that (macOS `sandbox-exec`, Linux `unshare`; local connections stay allowed). Known failures and flaky tests are recorded; a failing suite is not refused. The commands run without this workspace's keys, tokens or secrets.
+4. **Analyze.** The AI reads the code (on a Claude login, a read-only agent with Read/Glob/Grep in the repository; on Azure, excerpts of the files that say most) and maps its modules, interfaces, data, integrations and risks. It proposes as-is requirements, each citing the lines it was read from; a citation that does not hold is dropped and its requirement marked as an assumption. The code map becomes evidence every agent reads, with the rule that the code is a baseline to change.
+5. **Add to the URS.** Untick any proposed requirement that is wrong and add the rest: they become approved **Baseline** requirements. A URS uploaded afterwards adds the changes after them; an uploaded requirement whose number a baseline requirement holds gets the next free number and shows its document number.
+
+Building on imported code (planning on its real files, its own tests as the regression gate, delivery as a branch or pull request) is the next phase. Until then the build, the factory and the live preview refuse an imported project.
+
 ### Full SDLC
 
 1. Create a project with the system name/version, work ID and author.
@@ -153,6 +165,7 @@ pnpm test                         # Deterministic API/workflow regression tests
 pnpm build                        # TypeScript and production build
 pnpm test:e2e                     # Isolated browser journey with deterministic AI (full SDLC)
 pnpm test:e2e:flow                # Guided flow journey: URS → grill-down → functional spec → build → uses the built app in the preview
+pnpm test:e2e:codebase            # Existing codebase journey: import a folder → commands → baseline tests → analysis → baseline URS → change URS
 pnpm types                        # Regenerate frontend API types
 node scripts/demo.mjs             # Demo on :5180 with deterministic AI and scripted factory agents that build a real app; no paid calls
 SDLC_FACTORY_BACKEND=claude-cli node scripts/demo.mjs  # Same demo, but real Claude Code agents build the app

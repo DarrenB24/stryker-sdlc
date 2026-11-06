@@ -32,6 +32,7 @@ export async function api<T>(path:string,method='GET',body?:unknown):Promise<T>{
  return r.json();
 }
 export type Constraints=components['schemas']['Constraints'];
+export type Codebase=components['schemas']['CodebaseView'];
 export type ConstraintsView=components['schemas']['ConstraintsView'];
 // The server always fills these lists and the totals (pydantic defaults), so they are never missing in a response.
 export type RunReport=components['schemas']['RunReport']&{[K in 'totals'|'tasks'|'needs_a_look'|'escalations'|'by_role'|'models'|'cli_versions']-?:NonNullable<components['schemas']['RunReport'][K]>};
