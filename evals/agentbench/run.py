@@ -257,9 +257,17 @@ def live_problem() -> str:
     load_dotenv(ROOT / '.env', override=False)
     claude = 'claude-cli' in (os.getenv('SDLC_AI_BACKEND', ''), os.getenv('SDLC_FACTORY_BACKEND', ''))
     if claude:
-        if not (shutil.which('claude') or os.getenv('CLAUDE_CLI_PATH')):
-            return ('the `claude` command was not found. Install Claude Code (https://claude.com/claude-code), run '
+        # The same lookup the agents use: CLAUDE_CLI_PATH, `claude` on PATH, or the CLI bundled with the VS Code extension.
+        from factory.provider import claude_cli_path
+        try:
+            path = claude_cli_path()
+        except RuntimeError:
+            return ('the Claude Code CLI was not found. Install Claude Code (https://claude.com/claude-code), run '
                     '`claude auth login`, or set CLAUDE_CLI_PATH to the CLI.')
+        status = subprocess.run([path, 'auth', 'status'], capture_output=True, text=True, timeout=60)
+        if '"loggedIn": true' not in status.stdout:
+            return f'the Claude Code CLI at {path} is not signed in. Run `{path} auth login`.'
+        print(f'Claude Code CLI: {path}')
         return ''
     if not os.getenv('AZURE_OPENAI_API_KEY') or 'fixture' in os.getenv('AZURE_OPENAI_API_KEY', ''):
         return ('no AI is configured. Set SDLC_AI_BACKEND=claude-cli SDLC_FACTORY_BACKEND=claude-cli for a Claude login, '
