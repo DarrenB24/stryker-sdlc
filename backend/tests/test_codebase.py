@@ -872,3 +872,62 @@ def test_an_approved_change_joins_the_contract_and_is_built_inside_its_plan(clie
 def db_urs(pid):
     with db.connect() as c:
         return db.project(c, pid)['urs']
+
+
+def plan_and_build(client, pid, request):
+    cid = client.post(f'/api/projects/{pid}/codebase/changes', json={'request': request}).json()['id']
+    drain()
+    change = next(c for c in client.get(f'/api/projects/{pid}/codebase/changes').json() if c['id'] == cid)
+    assert change['state'] == 'planned', change
+    assert client.post(f'/api/projects/{pid}/codebase/changes/{cid}/approve').status_code == 200
+    drain(40)
+    from workspace import code_factory
+    change = next(c for c in client.get(f'/api/projects/{pid}/codebase/changes').json() if c['id'] == cid)
+    assert change['state'] == 'built', (change, code_factory.list_human_items(pid))
+    return change
+
+
+@needs_node
+def test_renaming_twice_reads_the_name_meant_and_leaves_no_trace_of_the_old_one(client, tmp_path, monkeypatch):
+    """The sequence a developer ran in the demo (Nov 6): the first plan took "of the project to Test-Demo" as the name, and
+    the second rename deadlocked because its test could not replace the one the first rename wrote."""
+    monkeypatch.setenv('SDLC_FACTORY_BACKEND', 'fixture')
+    pid = confirmed(client, git_repo(node_app(tmp_path / 'shop')))
+    first = plan_and_build(client, pid, 'change the title of the project to Test-Demo')
+    assert first['plan']['summary'].startswith('Rename the app to Test-Demo:')
+    second = plan_and_build(client, pid, 'The App name is Shop Tester')
+    assert 'tests/app-name.test.js' in {f['path'] for f in second['plan']['files_to_change']}, 'the first rename wrote that test'
+    repo = codebase.repo_path(pid)
+    for path in ('public/index.html', 'README.md', 'server.js', 'package.json'):
+        text = git_out('show', f'factory-integration:{path}', cwd=repo)
+        assert 'Test-Demo' not in text and 'test-demo' not in text and '__APP_' not in text, path
+    assert '<title>Shop Tester</title>' in git_out('show', 'factory-integration:public/index.html', cwd=repo)
+    assert '"name": "shop-tester"' in git_out('show', 'factory-integration:package.json', cwd=repo)
+
+
+def test_a_rename_without_a_clear_name_asks_for_it(client, tmp_path):
+    pid = confirmed(client, git_repo(node_app(tmp_path / 'shop')))
+    cid = client.post(f'/api/projects/{pid}/codebase/changes', json={'request': 'make the app title nicer please'}).json()['id']
+    drain()
+    change = client.get(f'/api/projects/{pid}/codebase/changes').json()[0]
+    assert change['plan']['questions'][0]['question'] == 'What exactly should the app be called?' and not change['plan']['files_to_change']
+    assert client.post(f'/api/projects/{pid}/codebase/changes/{cid}/approve').status_code == 409, 'nothing to build yet'
+    client.post(f'/api/projects/{pid}/codebase/changes/{cid}/revise', json={'answers': [{'question': 'What exactly should the app be called?', 'answer': 'Orderly'}]})
+    drain()
+    change = client.get(f'/api/projects/{pid}/codebase/changes').json()[0]
+    assert change['plan']['summary'].startswith('Rename the app to Orderly') and change['answers'][0]['answer'] == 'Orderly'
+
+
+@needs_node
+def test_an_answered_or_retried_change_goes_on_without_a_build_plan(client, tmp_path, monkeypatch):
+    """Answering or retrying a task re-runs the factory without saying it is a changes-only run."""
+    monkeypatch.setenv('SDLC_FACTORY_BACKEND', 'fixture')
+    pid = confirmed(client, git_repo(node_app(tmp_path / 'shop')))
+    cid = client.post(f'/api/projects/{pid}/codebase/changes', json={'request': 'The App name is Shop Tester'}).json()['id']
+    drain()
+    client.post(f'/api/projects/{pid}/codebase/changes/{cid}/approve')
+    with db.connect() as c:
+        c.execute("DELETE FROM jobs WHERE kind='code_factory' AND status='queued'")
+        db.enqueue(c, pid, 'code_factory', {'pid': pid}, dedup_key=f'code-factory:{pid}')
+    drain(40)
+    assert client.get(f'/api/projects/{pid}/codebase/changes').json()[0]['state'] == 'built'

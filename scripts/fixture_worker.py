@@ -72,6 +72,17 @@ def analyze_codebase(payload):
             "requirements": requirements}
 
 
+def app_name(request):
+    """The new name a rename request gives: a quoted name, else what follows its last "to", "is", "as" or "called".
+    "change the title of the project to Test-Demo" -> "Test-Demo"; "The App name is Shop Tester" -> "Shop Tester"."""
+    quoted = re.search(r"[\"'“‘]([^\"'”’]{1,60})[\"'”’]", request)
+    if quoted:
+        return quoted.group(1).strip()
+    parts = re.split(r"\s(?:to|is|as|called|into)\s", " " + request.strip() + " ", flags=re.I)
+    name = parts[-1].strip().rstrip(".!") if len(parts) > 1 else ""
+    return name if 0 < len(name) <= 60 else ""
+
+
 def plan_change(payload):
     """A change planned offline: the files whose path or text share words with the request. Renaming the app finds
     where its name actually lives (the page title, the package name), as an agent reading the code would."""
@@ -83,10 +94,19 @@ def plan_change(payload):
             return (root / p).read_text(errors="ignore")
         except OSError:
             return ""
-    new_name = re.search(r"(?:name|title|call(?:ed)?)\s+(?:is|to|it|as)?\s*[\"']?([\w][\w -]{1,40}?)[\"']?\s*$", payload.get("request", "").strip(), re.I)
-    if new_name and re.search(r"\b(name|title|rename|call)\b", request):
-        name = new_name.group(1).strip()
-        files = [p for p in listing if re.search(r"<title>|__APP_TITLE__|\"name\"\s*:", text(p)) and not p.startswith("tests/")][:6]
+    answers = [a.get("answer", "").strip() for a in payload.get("answers") or [] if a.get("answer", "").strip()]
+    renaming = re.search(r"\b(name|title|rename|call)", request)
+    name = app_name(payload.get("request", "")) or (answers[-1] if renaming and answers else "")
+    if renaming and not name:
+        # Asking beats guessing: the plan names nothing until the developer says what the app is called.
+        return {"summary": "Rename the app, once the new name is clear.", "approach": "", "files_to_change": [], "new_files": [],
+                "acceptance_criteria": [], "contract_impact": [], "risks": [],
+                "questions": [{"question": "What exactly should the app be called?", "options": [], "recommended": ""}]}
+    if name and renaming:
+        current = re.search(r"<title>([^<]*)</title>", text("public/index.html") or "")
+        current = current.group(1).strip() if current else ""
+        marks = ["<title>", "__APP_TITLE__", "__APP_SLUG__"] + ([current] if current else [])
+        files = [p for p in listing if not p.startswith("tests/") and (p == "package.json" or any(m in text(p) for m in marks))][:8]
         return {"summary": f"Rename the app to {name}: the page title and brand the browser shows" + (", and the package name" if "package.json" in files else "") + ".",
                 "approach": "Change the name where it is written; nothing reads it at runtime, so no code moves.",
                 "files_to_change": [{"path": p, "why": "holds the app's name"} for p in files],

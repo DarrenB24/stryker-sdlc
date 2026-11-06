@@ -96,10 +96,15 @@ def _rename_impl(self, cwd, name, files):
                        'contracts': f'public/index.html shows {name} in its <title> and header.', 'test_command': 'node --test tests/app-name.test.js',
                        'needs_change_request': False, 'change_request_reason': ''})
     if self.system.startswith('Implement exactly'):
+        page = Path(cwd) / 'public' / 'index.html'
+        old = re.search(r'<title>([^<]*)</title>', page.read_text()) if page.exists() else None
+        old = old.group(1).strip() if old and old.group(1).strip() != '__APP_TITLE__' else ''
         for rel in files:
             target = Path(cwd) / rel
             text = target.read_text()
             text = text.replace('__APP_TITLE__', name).replace('__APP_SLUG__', _slug(name))
+            if old:
+                text = text.replace(old, name).replace(_slug(old), _slug(name))
             text = re.sub(r'<title>[^<]*</title>', f'<title>{name}</title>', text)
             if rel.endswith('package.json'):
                 text = re.sub(r'("name"\s*:\s*)"[^"]*"', lambda m: m.group(1) + json.dumps(_slug(name)), text, count=1)

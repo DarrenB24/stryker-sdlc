@@ -427,6 +427,18 @@ async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: st
                 # A weakened test file the test author didn't write was the implementer's edit: it fixes that one.
                 if f['criterion'] == gates_module.WEAKENING_CRITERION and f['location'] not in test_files:
                     f['kind'] = 'contract_violation'
+            # A test file the task's write scope names exactly (not by a wildcard) is one a person approved changing, as an
+            # approved change's plan does (workspace/codechanges.py): rewriting its tests is what the change asks, so it is
+            # reported for review instead of blocking. Without this a rename's second change could never update the test
+            # the first one wrote, and every retry hit the same wall. Every other test file stays protected.
+            named = {g for g in allowed_globs if not any(ch in g for ch in '*?[')}
+            weakened = raw.get('test_weakening') or []
+            if weakened and named and all(path in named for path, _ in weakened):
+                gate_results['test_weakening'] = 'advisory'
+                for f in gate_findings:
+                    if f['criterion'] == gates_module.WEAKENING_CRITERION:
+                        f['severity'] = 'advisory'
+                        f['observed'] += ' (the approved plan names this file to change, so this is for review, not a block)'
             if detects_change in ('advisory', 'fail'):
                 gate_findings.append({
                     'criterion': "The task's tests must fail on the code before this change",

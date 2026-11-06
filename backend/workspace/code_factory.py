@@ -334,9 +334,13 @@ def run(pid: str, changes_only: bool = False) -> dict:
     with workspace_db.connect() as conn:
         p = workspace_db.project(conn, pid)
         gate = readiness(conn, pid)
-        # changes_only: an imported codebase's approved changes (changes.py), built without a spec or a build plan.
+        # changes_only: an imported codebase's approved changes (codechanges.py), built without a spec or a build plan.
+        # A retry or an answer re-runs the factory without saying which; for an imported codebase with no build plan that
+        # run is a changes-only one, so an answered change goes on instead of failing as "not ready".
         if not gate['ready'] and not changes_only:
-            raise ValueError(NOT_READY)
+            if not codebase.record(conn, pid):
+                raise ValueError(NOT_READY)
+            changes_only = True
         # An imported codebase: build on a branch of its own, with the project's own tests as the gate.
         existing = codebase.build_check(conn, pid, 'A change' if changes_only else 'The build')
         if changes_only and not existing:

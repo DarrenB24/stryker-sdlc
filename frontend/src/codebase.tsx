@@ -298,7 +298,7 @@ const CHANGE_STATES:{[k:string]:[string,string]}={planning:['Planning on the cod
 
 function ChangeCard({change,busy,act,prefix,onChanged,toast}:{change:CodeChange;busy:boolean;act:FlowProps['act'];prefix:string;onChanged:()=>Promise<void>;toast:(m:string)=>void}){
  const plan=change.plan,[label,tone]=CHANGE_STATES[change.state]||[change.state,''];
- const [answers,setAnswers]=useState<{[q:string]:string}>({}),[wording,setWording]=useState(''),[revising,setRevising]=useState(false);
+ const [answers,setAnswers]=useState<{[q:string]:string}>({}),[wording,setWording]=useState(''),[revising,setRevising]=useState(false),[guidance,setGuidance]=useState('');
  const post=(path:string,body:unknown,message:string)=>act(async()=>{await api(prefix+'/codebase/changes/'+change.id+path,'POST',body);await onChanged();toast(message)});
  const files=(plan?.files_to_change||[]).length+(plan?.new_files||[]).length;
  return <div className={'change-card '+change.state}>
@@ -319,7 +319,16 @@ function ChangeCard({change,busy,act,prefix,onChanged,toast}:{change:CodeChange;
      <div className="chip-row">{(q.options||[]).map(o=><button type="button" key={o} className={'small'+(answers[q.question]===o?' primary':'')} onClick={()=>setAnswers({...answers,[q.question]:o})}>{o}{o===q.recommended?' (recommended)':''}</button>)}</div>
      <input value={answers[q.question]||''} placeholder="Or write your answer" onChange={e=>setAnswers({...answers,[q.question]:e.target.value})}/></label>)}</div>}
   </div>}
-  {change.task?.blocking?.length&&change.state!=='built'?<ul className="eval-failures">{change.task.blocking.map(b=><li key={b}>{b}</li>)}</ul>:null}
+  {change.state==='building'&&change.task?.phase&&<p className="muted"><RefreshCw size={12} className="spin"/> {change.task.phase}{change.task.retries?` · attempt ${change.task.retries+1}`:''}</p>}
+  {change.task?.blocking?.length&&change.state!=='built'?<><h4>Why it stopped</h4><ul className="eval-failures">{change.task.blocking.map(b=><li key={b}>{b}</li>)}</ul></>:null}
+  {['needs_you','failed'].includes(change.state)&&change.task_id&&<div className="change-unblock">
+   <label className="field"><span>{change.state==='needs_you'?'Tell the agent how to go on':'What should the agent do differently? (optional)'}</span>
+    <textarea rows={2} value={guidance} onChange={e=>setGuidance(e.target.value)} placeholder="For example: the old test asserted the previous name; replace it with one for the new name."/></label>
+   <div className="actions">
+    {change.state==='needs_you'&&<button className="primary" disabled={busy||!guidance.trim()} onClick={()=>act(async()=>{await api(prefix+'/code-factory/human-items/'+encodeURIComponent(change.task_id)+'/resolve','POST',{answer:guidance});setGuidance('');await onChanged();toast('Sent. The agent picks the change up again with your answer.')})}>Send and continue</button>}
+    <button disabled={busy} onClick={()=>act(async()=>{await api(prefix+'/code-factory/tasks/'+encodeURIComponent(change.task_id)+'/retry','POST');await onChanged();toast('Trying the change again from the start.')})}><RefreshCw size={13}/>Retry</button>
+    <button disabled={busy} onClick={()=>act(async()=>{await api(prefix+'/code-factory/tasks/'+encodeURIComponent(change.task_id)+'/cancel','POST');await onChanged();toast('Change cancelled; nothing of it was merged.')})}>Cancel the change</button>
+   </div></div>}
   {revising&&<label className="field"><span>Describe it again</span><textarea rows={2} value={wording} onChange={e=>setWording(e.target.value)}/></label>}
   <div className="actions">
    {change.state==='planned'&&!plan?.questions?.length&&!revising&&<button className="primary" disabled={busy||!files||!plan?.acceptance_criteria?.length} onClick={()=>post('/approve',{},'Approved. The agents are building it on the work branch.')}><Check size={13}/>Approve and build</button>}
