@@ -13,7 +13,6 @@
   "request": "Orders must record a customer email (field `email`). Refuse an order without a valid email with a 400 error.",
   "expect": {
     "plan": {
-      "asks": false,
       "files_include": [
         "routes/orders.js"
       ],

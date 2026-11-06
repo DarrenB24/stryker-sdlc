@@ -47,6 +47,14 @@ def _commit_message(task_id: str, config) -> str:
                 f'Implementer: {implementer["provider"]}' + (f' ({implementer["model"]})' if implementer.get('model') else '')]
     return f'factory: {task_id}\n\n{row["backlog_text"].split(chr(10), 1)[0][:200]}\n\n' + '\n'.join(trailers)
 
+def _where_it_failed(exc: BaseException) -> str:
+    """The innermost frames of the error inside this codebase, file:line in function: without them a pipeline error says
+    what went wrong but not where (a live run's UnicodeDecodeError, Nov 6, could not be traced from its message alone)."""
+    import traceback
+    frames = [f for f in traceback.extract_tb(exc.__traceback__) if '/backend/' in f.filename or '/scripts/' in f.filename]
+    return ' <- '.join(f"{f.filename.split('/backend/')[-1].split('/scripts/')[-1]}:{f.lineno} in {f.name}" for f in reversed(frames[-4:]))
+
+
 def _release_locks(task_id: str):
     with db.connect() as conn:
         conn.execute('DELETE FROM locks WHERE task_id=?', (task_id,))
@@ -253,7 +261,7 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
                         task_id=task_id, attempt=attempt, result='fail',
                         findings=[verdict_module.Finding(
                             criterion=verdict_module.PIPELINE_ERROR,
-                            observed=f'{type(exc).__name__}: {exc}', kind='gap')])
+                            observed=f'{type(exc).__name__}: {exc}', kind='gap', location=_where_it_failed(exc))])
                     verdict_module.save(conn, verdict)
                     conn.execute("UPDATE tasks SET status='failed', retries=?, updated_at=? WHERE id=?",
                                  (attempt, db.now(), task_id))

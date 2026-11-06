@@ -553,7 +553,9 @@ def share_dependencies(repo):
     exclude = git_dir / 'info' / 'exclude';exclude.parent.mkdir(exist_ok=True)
     present = exclude.read_text().splitlines() if exclude.exists() else []
     missing = [f'/{p}' for p in shared if f'/{p}' not in present]
-    missing += [m for m in ('/' + INSTALL_MARKER,) if m not in present and m not in missing]
+    # Also what running the code leaves behind, so a repository with no .gitignore never commits it (local to this clone).
+    missing += [m for m in ('/' + INSTALL_MARKER, '__pycache__/', '*.py[co]', '.pytest_cache/', '.mypy_cache/', '.DS_Store')
+                if m not in present and m not in missing]
     if missing: exclude.write_text('\n'.join([*present, '# installed dependencies linked into the factory worktrees', *missing]) + '\n')
     return shared
 

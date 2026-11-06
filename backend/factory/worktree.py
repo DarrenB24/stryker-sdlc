@@ -1,4 +1,4 @@
-import fnmatch, shutil, subprocess
+import fnmatch, re, shutil, subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 from . import db
@@ -89,6 +89,12 @@ def remove(wt: Worktree):
     # already gone.
     subprocess.run(['git', 'branch', '-D', wt.branch], cwd=wt.repo_root, capture_output=True, text=True)
 
+# What running code leaves behind in a working tree: never part of a change, whatever the repository's .gitignore says.
+# A live run on a Python library with no .gitignore (Nov 6) merged tests/__pycache__/*.pyc as a "test file" and crashed
+# reading it as text.
+GENERATED = re.compile(r'(^|/)(__pycache__|\.pytest_cache|\.mypy_cache|\.ruff_cache)/|\.py[co]$|(^|/)\.DS_Store$')
+
+
 def changed_files(path, base_commit: str) -> list[str]:
     """Every file that differs from base_commit in this worktree's current
     working tree, staged first so brand-new (untracked) files are included
@@ -96,7 +102,7 @@ def changed_files(path, base_commit: str) -> list[str]:
     subprocess.run(['git', 'add', '-A'], cwd=path, check=True, capture_output=True, text=True)
     diff = subprocess.run(['git', 'diff', '--name-only', '--cached', base_commit], cwd=path,
                           capture_output=True, text=True)
-    return [line for line in diff.stdout.splitlines() if line.strip()]
+    return [line for line in diff.stdout.splitlines() if line.strip() and not GENERATED.search(line)]
 
 def allowlist_violations(wt: Worktree, base_commit: str) -> list[str]:
     """Backend-agnostic enforcement: checks what actually changed on disk

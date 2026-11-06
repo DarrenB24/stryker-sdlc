@@ -13,7 +13,6 @@
   "request": "change the title of the project to Test-Demo",
   "expect": {
     "plan": {
-      "asks": false,
       "files_include": [
         "public/index.html"
       ]

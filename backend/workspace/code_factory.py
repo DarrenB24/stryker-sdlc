@@ -750,8 +750,9 @@ def list_human_items(pid: str) -> list[dict]:
             latest = conn.execute('SELECT findings FROM verdicts WHERE task_id=? ORDER BY attempt DESC LIMIT 1',
                                    (r['id'],)).fetchone()
             findings = json.loads(latest['findings']) if latest and latest['findings'] else []
-            reason = ' · '.join(f"{f.get('criterion', '')}: {f.get('observed', '')}" for f in findings
-                                if f.get('severity', 'blocking') == 'blocking')[:600]
+            # A pipeline error's location is where in the code it happened (scheduler._where_it_failed): shown, it can be traced.
+            reason = ' · '.join(f"{f.get('criterion', '')}: {f.get('observed', '')}" + (f" (at {f['location']})" if 'pipeline' in f.get('criterion', '') and f.get('location') else '')
+                                for f in findings if f.get('severity', 'blocking') == 'blocking')[:900]
             items.append({'kind': 'escalated', 'task_id': r['id'], 'title': r['backlog_text'].split('\n')[0],
                           'reason': reason or 'Exceeded the retry cap; no findings were recorded.', 'ref': r['updated_at']})
     finally:

@@ -74,20 +74,24 @@ def _name_status(wt, base_commit, renames: dict | None = None) -> list[tuple[str
     rows = []
     for line in out.splitlines():
         parts = line.split('\t')
-        if len(parts) < 2:
-            continue
+        if len(parts) < 2 or worktree.GENERATED.search(parts[-1]):
+            continue  # what running the code leaves behind is never part of a change, even where a repo committed it
         rows.append((parts[0][:1], parts[-1]))
         if parts[0][:1] in ('R', 'C') and renames is not None:
             renames[parts[-1]] = parts[1]
     return rows
 
 def _before(wt, base_commit, path) -> str:
-    shown = subprocess.run(['git', 'show', f'{base_commit}:{path}'], cwd=wt.path, capture_output=True, text=True)
-    return shown.stdout if shown.returncode == 0 else ''
+    # Bytes, decoded leniently: a file at base_commit may not be UTF-8 text (a live run crashed on a committed .pyc).
+    shown = subprocess.run(['git', 'show', f'{base_commit}:{path}'], cwd=wt.path, capture_output=True)
+    return shown.stdout.decode('utf-8', 'replace') if shown.returncode == 0 else ''
+
+def _git_text(wt, *args) -> str:
+    """A git command's output, decoded leniently: a change may hold a file that is not UTF-8."""
+    return subprocess.run(['git', *args], cwd=wt.path, capture_output=True).stdout.decode('utf-8', 'replace')
 
 def _added_lines(wt, base_commit, path) -> list[str]:
-    diff = subprocess.run(['git', 'diff', '--cached', base_commit, '--', path], cwd=wt.path,
-                          capture_output=True, text=True).stdout
+    diff = _git_text(wt, 'diff', '--cached', base_commit, '--', path)
     return [line[1:] for line in diff.splitlines() if line.startswith('+') and not line.startswith('+++')]
 
 def _is_test_path(path: str) -> bool:
@@ -189,7 +193,7 @@ SECRET_RES = [re.compile(r'AKIA[0-9A-Z]{16}'), re.compile(r'-----BEGIN (?:RSA |E
 
 def secrets(wt, base_commit) -> list[str]:
     _name_status(wt, base_commit)
-    diff = subprocess.run(['git', 'diff', '--cached', base_commit], cwd=wt.path, capture_output=True, text=True).stdout
+    diff = _git_text(wt, 'diff', '--cached', base_commit)
     return [line[1:].strip()[:60] for line in diff.splitlines()
             if line.startswith('+') and not line.startswith('+++') and any(r.search(line) for r in SECRET_RES)]
 

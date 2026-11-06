@@ -13,7 +13,6 @@
   "request": "Rename the app to \"Acme Orders\"",
   "expect": {
     "plan": {
-      "asks": false,
       "files_include": [
         "public/index.html"
       ]

@@ -931,3 +931,50 @@ def test_an_answered_or_retried_change_goes_on_without_a_build_plan(client, tmp_
         db.enqueue(c, pid, 'code_factory', {'pid': pid}, dedup_key=f'code-factory:{pid}')
     drain(40)
     assert client.get(f'/api/projects/{pid}/codebase/changes').json()[0]['state'] == 'built'
+
+
+def test_files_running_the_tests_leave_behind_are_never_part_of_a_change(client, tmp_path):
+    """Live bench, Nov 6: a Python library with no .gitignore. The test author ran its tests, tests/__pycache__/*.pyc
+    appeared, counted as a test file, and the merge crashed reading it as text."""
+    from factory import worktree, test_author
+    from factory import task_worker
+    folder = python_repo(tmp_path / 'svc', 'def test_ok():\n    assert True\n')
+    git_repo(folder)
+    pid = ready(client, folder, test='python3 -m pytest -q' if shutil.which('pytest') else 'true')
+    with db.connect() as c:
+        rec = codebase.save(c, pid, codebase.prepare_work(pid, codebase.record(c, pid), 'Notes'))
+    repo = codebase.repo_path(pid)
+    author = worktree.create(repo, 'task-tests', rec['base_commit'])
+    impl = worktree.create(repo, 'task-impl', rec['base_commit'])
+    (author.path / 'tests' / 'test_body.py').write_text('def test_body():\n    assert True\n')
+    (author.path / 'tests' / '__pycache__').mkdir()
+    (author.path / 'tests' / '__pycache__' / 'test_body.cpython-313.pyc').write_bytes(b'\xf3\r\r\n\x00\x00binary')
+    (author.path / 'tests' / 'fixture.png').write_bytes(b'\x89PNG\r\n\x1a\n\x00binary')
+    assert sorted(test_author.changed_test_files(author, rec['base_commit'])) == ['tests/fixture.png', 'tests/test_body.py']
+    written = task_worker._merge_test_files(author, impl, rec['base_commit'])
+    assert (impl.path / 'tests' / 'fixture.png').read_bytes() == b'\x89PNG\r\n\x1a\n\x00binary'
+    (impl.path / 'tests' / 'test_body.py').write_text('tampered')
+    task_worker._restore_tests(impl, written)
+    assert (impl.path / 'tests' / 'test_body.py').read_text().startswith('def test_body')
+    exclude = (repo / '.git' / 'info' / 'exclude').read_text()
+    assert '__pycache__/' in exclude and '*.py[co]' in exclude, 'git ignores them in this clone, whatever the repo says'
+
+
+def test_a_repository_with_compiled_python_committed_does_not_crash_the_checks(tmp_path):
+    """Live bench, Nov 6: the sample repo had __pycache__/*.pyc committed (as repos without a .gitignore do). Running the
+    tests rewrote them, the test-weakening check read the old .pyc as text, and the build crashed every attempt."""
+    from factory import worktree, gates
+    repo = python_repo(tmp_path / 'svc', 'def test_ok():\n    assert True\n')
+    (repo / 'tests' / '__pycache__').mkdir()
+    (repo / 'tests' / '__pycache__' / 'test_app.cpython-313.pyc').write_bytes(b'\xf3\r\r\n\x00\x00\x00\x00old')
+    (repo / 'legacy.py').write_bytes('# caf\xe9\nX = 1\n'.encode('latin-1'))  # source that is not UTF-8
+    git_repo(repo)
+    base = git_out('rev-parse', 'HEAD', cwd=repo)
+    wt = worktree.create(repo, 'task-pyc', base)
+    (wt.path / 'tests' / '__pycache__' / 'test_app.cpython-313.pyc').write_bytes(b'\xf3\r\r\n\x00\x00\x00\x00new')
+    (wt.path / 'legacy.py').write_bytes('# caf\xe9\nX = 2\n'.encode('latin-1'))
+    (wt.path / 'tests' / 'test_more.py').write_text('def test_more():\n    assert 1\n')
+    assert gates.weakened_tests(wt, base) == []
+    assert gates.secrets(wt, base) == []
+    assert gates.placeholders(wt, base) == ([], [])
+    assert set(worktree.changed_files(wt.path, base)) == {'legacy.py', 'tests/test_more.py'}

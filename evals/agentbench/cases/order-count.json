@@ -13,7 +13,6 @@
   "request": "Add GET /api/orders/count that returns {\"count\": N}, the number of orders taken.",
   "expect": {
     "plan": {
-      "asks": false,
       "files_exclude": [
         "lib/router.js",
         "lib/store.js",

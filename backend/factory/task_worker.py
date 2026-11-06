@@ -184,7 +184,7 @@ def fallback_test_command(test_files: list[str]) -> str | None:
         commands.append('python3 -m unittest ' + ' '.join(shlex.quote(f) for f in python))
     return ' && '.join(commands) or None
 
-def _merge_test_files(test_wt: worktree.Worktree, impl_wt: worktree.Worktree, base_commit: str) -> dict[str, str]:
+def _merge_test_files(test_wt: worktree.Worktree, impl_wt: worktree.Worktree, base_commit: str) -> dict[str, bytes]:
     """Copy every file the (blind) test author touched into the implementer's
     worktree, and return what it wrote: the implementer may read the tests in a
     repair round but not change them, so they are put back after it
@@ -196,19 +196,20 @@ def _merge_test_files(test_wt: worktree.Worktree, impl_wt: worktree.Worktree, ba
         src = test_wt.path / rel_path
         if not src.is_file():
             continue
-        written[rel_path] = src.read_text()
+        written[rel_path] = src.read_bytes()  # bytes: a test fixture can be an image or other binary file
         dst = impl_wt.path / rel_path
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, dst)
     return written
 
-def _restore_tests(impl_wt: worktree.Worktree, test_files: dict[str, str]):
+def _restore_tests(impl_wt: worktree.Worktree, test_files: dict[str, bytes | str]):
     """Tests are the test author's, written from the contract: an implementer's edit to one is discarded."""
     for rel_path, content in test_files.items():
+        content = content.encode() if isinstance(content, str) else content
         dst = impl_wt.path / rel_path
         dst.parent.mkdir(parents=True, exist_ok=True)
-        if not dst.is_file() or dst.read_text() != content:
-            dst.write_text(content)
+        if not dst.is_file() or dst.read_bytes() != content:
+            dst.write_bytes(content)
 
 def _advance(wt: worktree.Worktree, old_base: str, new_base: str) -> bool:
     """Move a worktree's work from old_base onto new_base, where the dependencies it was built against merged

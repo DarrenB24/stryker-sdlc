@@ -47,7 +47,9 @@ def make_repo(spec: dict, target: Path):
     else:
         target.mkdir(parents=True)
     if spec.get('overlay'):
-        shutil.copytree(HERE / 'repos' / spec['overlay'], target, dirs_exist_ok=True)
+        # Never what running a sample left behind on this machine: every machine runs the same cases.
+        shutil.copytree(HERE / 'repos' / spec['overlay'], target, dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns('__pycache__', '*.pyc', '.pytest_cache', '.DS_Store', 'node_modules'))
     git = lambda *a: subprocess.run(['git', '-c', 'user.name=Bench', '-c', 'user.email=bench@localhost', *a], cwd=target, check=True, capture_output=True)
     git('init', '-q', '-b', 'main'); git('add', '-A'); git('commit', '-q', '-m', 'The code as it is')
 
@@ -140,8 +142,12 @@ def _drive(case: Case, spec: dict, work: Path, live: bool):
                        or any('stack' in w for w in plan.get('warnings') or []))
             case.check('the request breaking the contract is flagged before approval', flagged,
                        json.dumps({'impact': plan.get('contract_impact'), 'warnings': plan.get('warnings')})[:400])
-        if asked and spec.get('answer'):
-            api('post', f'/codebase/changes/{cid}/revise', json={'answers': [{'question': q['question'], 'answer': spec['answer']} for q in plan['questions']]})
+        if asked and expect.get('build') is not False:
+            # A good question is not a failure: the case's answer when it has one, else the plan's own recommendation,
+            # as the change card offers it. The question is kept in the report.
+            case.asked = [q['question'] for q in plan['questions']]
+            answer = lambda q: spec.get('answer') or q.get('recommended') or (q.get('options') or ['Use your recommendation.'])[0]
+            api('post', f'/codebase/changes/{cid}/revise', json={'answers': [{'question': q['question'], 'answer': answer(q)} for q in plan['questions']]})
             drain()
             change = _change(api, cid)
             plan = change.get('plan') or {}
@@ -242,8 +248,10 @@ def render(cases: list[Case], live: bool) -> str:
         if plan:
             files = [f['path'] for f in (plan.get('files_to_change') or []) + (plan.get('new_files') or [])]
             out += ['', f"Plan: {plan.get('summary', '')}", f"Files: {', '.join(files) or 'none'}"]
+            if getattr(c, 'asked', None):
+                out.append('Asked (answered with ' + ('the case\'s answer' if c.spec.get('answer') else 'its own recommendation') + '): ' + '; '.join(c.asked))
             if plan.get('questions'):
-                out.append('Asked: ' + '; '.join(q['question'] for q in plan['questions']))
+                out.append('Still asking: ' + '; '.join(q['question'] for q in plan['questions']))
         if getattr(c, 'changed', None):
             out.append(f"Changed: {', '.join(c.changed)}")
         out += ['', *[f"- {'✓' if x['ok'] else '✗'} {x['check']}" + (f" — {x['detail']}" if x['detail'] else '') for x in c.checks]]
