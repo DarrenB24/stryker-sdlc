@@ -404,8 +404,17 @@ class BacklogLayerInput(Model):
     layer: Literal['stories','tasks']
     draft: StageDraft
 
+class BuildSettings(Model):
+    """The Settings page's build settings (build_settings.py)."""
+    parallel: int = Field(2, ge=1, le=6)  # coding tasks at once
+    coding_model: str = Field('', max_length=60)  # a Claude model or alias ('sonnet', 'opus', 'haiku'); '' = the CLI's default
+    spec_model: str = Field('', max_length=60)
+    repair_rounds: int = Field(2, ge=0, le=2)  # fixes inside one attempt before it counts as failed
+    max_retries: int = Field(3, ge=1, le=3)  # attempts before a task asks you
+
 class HumanAnswerInput(Model):
-    answer: str = Field(min_length=1, max_length=4000)
+    answer: str = Field('', max_length=4000)
+    choice: str = Field('', max_length=200)  # the label of the option picked from the task's question
 
 class RunInput(Model):
     kind: Literal['draft','review','questions','stage']
@@ -901,6 +910,18 @@ class RunTokens(Model):
     cache_write_tokens: int = 0
     agent_seconds: float = 0.0
 
+class RunCall(Model):
+    """One agent call of a task, in order: the Build page's agent log (after DarrenB24/stryker_sdlc2's)."""
+    role: str
+    at: str = ''
+    models: list[str] = Field(default_factory=list)
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_read_tokens: int = 0
+    turns: int = 0
+    seconds: float = 0.0
+    repair: bool = False
+
 class RunTask(RunTokens):
     task: str
     title: str
@@ -908,6 +929,7 @@ class RunTask(RunTokens):
     attempts: int = 0
     merge_retries: int = 0
     repairs: int = 0
+    agent_calls: list[RunCall] = Field(default_factory=list)
 
 class RunRole(RunTokens):
     role: str

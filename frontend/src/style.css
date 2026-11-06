@@ -575,3 +575,56 @@ input[type=checkbox]{accent-color:#171717}
 .wf-platform .wf-page{background:#fff}
 .wf-platform-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px}
 .wf-platform-line .badge{text-transform:capitalize}
+/* Build page run report (runreport.tsx): stat tiles, tokens by agent, each task's agent log. */
+.run-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:0 0 12px}
+.run-stat{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:#fff;min-width:0}
+.run-stat-label{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.run-stat strong{font-size:22px;line-height:1.2;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.run-stat small{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--muted)}
+.run-progress{display:block;height:6px;border-radius:99px;background:var(--line);overflow:hidden}.run-progress>span{display:block;height:100%;background:var(--green);border-radius:inherit}
+.run-roles>summary,.code-factory-report .run-roles>summary{cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.run-roles[open]{flex-basis:100%}
+.run-table{width:100%;border-collapse:collapse;margin-top:8px;font-size:12px;color:var(--text,#1d1d1b)}
+.run-table th{text-align:left;font-size:10.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);padding:4px 8px;border-bottom:1px solid var(--line)}
+.run-table td{padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:middle}.run-table tr:last-child td{border-bottom:0}
+.run-table .num{text-align:right;font-variant-numeric:tabular-nums}.run-table .badge{margin-left:6px}
+.run-bar{display:inline-block;width:80px;height:6px;margin-right:8px;border-radius:99px;background:var(--line);vertical-align:middle;overflow:hidden}.run-bar>span{display:block;height:100%;background:#7a8bb0}
+.task-usage{flex-shrink:0;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+/* A stuck task's multiple-choice question (humanitems.tsx). */
+.human-question{margin:10px 0 8px;font-size:15px;line-height:1.35}
+.human-options{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+.human-option{display:flex!important;flex-direction:row!important;align-items:flex-start;gap:10px;padding:9px 11px;border:1px solid var(--line);border-radius:7px;background:#fff;cursor:pointer}
+.human-option input{position:absolute;opacity:0;pointer-events:none}
+.human-option.chosen{border-color:#c79a2b;background:#fffbe9;box-shadow:0 0 0 1px #c79a2b}
+.human-option-letter{flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;border:1px solid var(--line);font-size:11px;font-weight:700;color:var(--muted)}
+.human-option.chosen .human-option-letter{background:#c79a2b;border-color:#c79a2b;color:#fff}
+.human-option strong{font-size:13px;color:var(--text,#1d1d1b)}.human-option .badge{margin-left:8px}
+.human-option small{display:block;margin-top:2px;font-size:12px;font-weight:400;color:var(--muted);line-height:1.4}
+.human-evidence{margin:0 0 8px;font-size:12px}.human-evidence summary{cursor:pointer;color:var(--muted)}.human-evidence ul{margin:6px 0 0;padding-left:18px}.human-evidence p{margin:6px 0 0}
+/* Trace page (trace.tsx). */
+.trace-page{display:flex;flex-direction:column;gap:14px}
+.trace-gaps h2{display:flex;align-items:center;gap:8px;font-size:15px;margin:0 0 8px}.trace-gaps.ok h2{color:var(--green)}.trace-gaps p{margin:0;color:var(--muted);font-size:13px}
+.trace-gaps ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:12.5px}
+.trace-gaps li{display:grid;grid-template-columns:auto auto 1fr;gap:8px;align-items:baseline}
+.trace-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px;font-size:12.5px}.trace-toolbar .segmented{margin:0}
+.trace-toolbar a{display:inline-flex;align-items:center;gap:4px;color:var(--muted);text-decoration:underline;text-underline-offset:2px}
+.trace-search{flex:1 1 240px;display:flex;align-items:center;gap:6px;padding:0 10px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--muted)}
+.trace-search input{border:0;outline:0;padding:7px 0;width:100%;font:inherit;background:transparent}
+.trace-req{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px;background:#fff}.trace-req.gap{border-color:#f1dd8a;background:#fffdf3}
+.trace-req>header{display:flex;gap:8px;align-items:baseline;font-size:13px}.trace-req>header span{color:var(--muted)}.trace-req>header svg{flex:none;align-self:center}
+.trace-req .ok{color:var(--green)}.trace-req .warn{color:#b7791f}
+.trace-test{display:inline-block;margin:0 4px 2px 0;padding:1px 6px;border-radius:4px;background:#f2f2ee;font-size:11px}
+/* Usage-limit / expired-login banner on the Build page (pausebanner.tsx). */
+.pause-banner{display:flex;gap:10px;align-items:flex-start;padding:11px 14px;margin:0 0 12px;border:1px solid #f1dd8a;border-radius:8px;background:#fffbe9;color:#7a5a12;font-size:12.5px}
+.pause-banner.auth{border-color:#eec3bb;background:#fdf3f1;color:#8f2f22}
+.pause-banner svg{flex:none;margin-top:1px}.pause-banner strong{display:block;font-size:13px;margin-bottom:2px}.pause-banner code{font-size:11.5px}
+/* Jargon tooltips (glossary.tsx). */
+.term{border-bottom:1px dashed currentColor;cursor:help;position:relative}
+.term[data-tip]:hover::after,.term[data-tip]:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:30;width:max-content;max-width:280px;padding:8px 10px;border-radius:7px;background:#1d1d1b;color:#fff;font-size:12px;font-weight:400;font-style:normal;line-height:1.45;white-space:normal;text-transform:none;letter-spacing:0;box-shadow:0 6px 18px rgb(0 0 0/18%)}
+/* Build settings on the Settings page (buildsettings.tsx). */
+.build-settings h3{margin:16px 0 4px;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.build-settings .setting{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--line)}
+.build-settings .setting>span{display:flex;flex-direction:column;gap:2px;min-width:0}.build-settings .setting strong{font-size:13px}.build-settings .setting small{font-size:12px;color:var(--muted)}
+.build-settings .segmented{margin:0;flex:none}.build-settings .actions{margin-top:12px}
+.trace-req>header strong{white-space:nowrap}
+.trace-test{white-space:nowrap}

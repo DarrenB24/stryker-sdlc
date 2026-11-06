@@ -8,7 +8,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from pypdf import PdfReader
 from docx import Document
 from PIL import Image
-from . import db, service, ai, changes, word_roundtrip, stage_word_roundtrip, exporter, code_factory, ontology, orchestrator, scheduler, verifiers, experiments, flow, preview, constraints
+from . import db, service, ai, changes, word_roundtrip, stage_word_roundtrip, exporter, code_factory, ontology, orchestrator, scheduler, verifiers, experiments, flow, preview, constraints, build_settings
 from .models import *
 
 @asynccontextmanager
@@ -33,6 +33,14 @@ async def not_found(request,exc): return JSONResponse({'detail':str(exc)},404)
 @app.exception_handler(ValueError)
 async def conflict(request,exc): return JSONResponse({'detail':str(exc)},409)
 
+@app.get('/api/settings/build',response_model=BuildSettings)
+def get_build_settings():
+    return build_settings.load()
+
+@app.put('/api/settings/build',response_model=BuildSettings)
+def put_build_settings(value: BuildSettings):
+    return build_settings.save(value)
+
 @app.get('/api/health')
 def health():
     from .exporter import soffice
@@ -50,7 +58,7 @@ def health():
     if ai.backend()=='claude-cli':
         # Every workspace model call goes through the Claude Code CLI (ai.claude_structured); transcription stays on Azure.
         login=ai.claude_login()
-        return {'status':'ok','ai_provider':'Claude Code CLI','ai_configured':login['ok'],'configuration_error':login['error'],'ai_account':login['method'],'ai_state':login['state'],'ai_billing':login['billing'],'factory_backend':os.getenv('SDLC_FACTORY_BACKEND','').strip() or 'azure','text_model':os.getenv('SDLC_AI_MODEL','').strip() or 'Claude CLI default','transcription_configured':bool(endpoint and key and transcription),'pdf_ready':bool(soffice()),'worker_running':heartbeat.exists() and time.time()-heartbeat.stat().st_mtime<15}
+        return {'status':'ok','ai_provider':'Claude Code CLI','ai_configured':login['ok'],'configuration_error':login['error'],'ai_account':login['method'],'ai_state':login['state'],'ai_billing':login['billing'],'factory_backend':os.getenv('SDLC_FACTORY_BACKEND','').strip() or 'azure','text_model':build_settings.spec_model() or 'Claude CLI default','transcription_configured':bool(endpoint and key and transcription),'pdf_ready':bool(soffice()),'worker_running':heartbeat.exists() and time.time()-heartbeat.stat().st_mtime<15}
     return {'status':'ok','ai_provider':'Azure OpenAI','ai_configured':bool(endpoint and key and deployment),'configuration_error':configuration_error,'text_model':deployment or 'Azure deployment needed','transcription_configured':bool(endpoint and key and transcription),'pdf_ready':bool(soffice()),'worker_running':heartbeat.exists() and time.time()-heartbeat.stat().st_mtime<15}
 
 @app.get('/api/projects',response_model=list[ProjectView])
@@ -411,7 +419,7 @@ def code_factory_human_items(pid: str):
 def code_factory_resolve_human_item(pid: str, task_id: str, value: HumanAnswerInput):
     with db.connect() as c:
         db.project(c, pid)
-    result = code_factory.resolve_human_item(pid, task_id, value.answer)
+    result = code_factory.resolve_human_item(pid, task_id, value.answer, value.choice)
     with db.connect() as c:
         try:
             db.enqueue(c, pid, 'code_factory', {'pid': pid}, dedup_key=f'code-factory:{pid}')

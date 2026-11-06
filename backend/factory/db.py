@@ -147,6 +147,11 @@ def init():
             db.execute("ALTER TABLE baseline ADD COLUMN pending_fix_task_id TEXT NOT NULL DEFAULT ''")
         if 'fix_attempts' not in baseline_columns:
             db.execute('ALTER TABLE baseline ADD COLUMN fix_attempts INTEGER NOT NULL DEFAULT 0')
+        # Why the agents are waiting rather than working ('usage' limit or an expired 'auth' login) and until when, for
+        # the Build page's banner; set and cleared by the scheduler around the wait.
+        if 'paused_reason' not in baseline_columns:
+            db.execute("ALTER TABLE baseline ADD COLUMN paused_reason TEXT NOT NULL DEFAULT ''")
+            db.execute("ALTER TABLE baseline ADD COLUMN paused_until TEXT NOT NULL DEFAULT ''")
         finding_columns = {r['name'] for r in db.execute('PRAGMA table_info(findings)')}
         if 'severity' not in finding_columns:
             db.execute("ALTER TABLE findings ADD COLUMN severity TEXT NOT NULL DEFAULT 'blocking'")
@@ -165,6 +170,9 @@ def init():
         # What a running task is doing right now (planning, building, waiting for a dependency, fixing), for the UI.
         if 'phase' not in task_columns:
             db.execute("ALTER TABLE tasks ADD COLUMN phase TEXT NOT NULL DEFAULT ''")
+        # The multiple-choice question a stuck task asks a person (escalation.py); cleared when they answer.
+        if 'human_question' not in task_columns:
+            db.execute("ALTER TABLE tasks ADD COLUMN human_question TEXT NOT NULL DEFAULT ''")
         provenance_columns = {r['name'] for r in db.execute('PRAGMA table_info(provenance)')}
         for column in ('prompt', 'system_hash', 'result', 'error'):
             if column not in provenance_columns:

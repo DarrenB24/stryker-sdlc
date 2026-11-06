@@ -180,7 +180,7 @@ def run_report(pid) -> dict:
         starts = [r['started_at'] for r in factory.execute('SELECT started_at FROM task_runs')] if has_runs else []
         prompt = 'prompt' in _columns(factory, 'provenance')
         calls = [dict(r) for r in factory.execute('SELECT run_id, agent_role, token_counts, created_at'
-                                                   + (', prompt' if prompt else ", '' AS prompt") + ' FROM provenance')]
+                                                   + (', prompt' if prompt else ", '' AS prompt") + ' FROM provenance ORDER BY created_at, rowid')]
         tasks = [dict(r) for r in factory.execute('SELECT id, backlog_text, status, retries FROM tasks ORDER BY created_at')]
         merges = {r['task_id']: r['merged_at'] for r in factory.execute('SELECT task_id, merged_at FROM merges')}
         verdicts = {}
@@ -195,7 +195,7 @@ def run_report(pid) -> dict:
         factory.close()
 
     fields = ('input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens')
-    per_task = {t['id']: {'calls': 0, **dict.fromkeys(fields, 0), 'agent_seconds': 0.0, 'repairs': 0} for t in tasks}
+    per_task = {t['id']: {'calls': 0, **dict.fromkeys(fields, 0), 'agent_seconds': 0.0, 'repairs': 0, 'agent_calls': []} for t in tasks}
     other = {'calls': 0, **dict.fromkeys(fields, 0), 'agent_seconds': 0.0}
     by_role, models, versions = {}, set(), set()
     for call in calls:
@@ -209,8 +209,14 @@ def run_report(pid) -> dict:
         models |= set(usage.get('models') or [])
         versions |= {usage['cli_version']} if usage.get('cli_version') else set()
         bucket = per_task.get(runs.get(call['run_id']), other)
-        if call['agent_role'] == 'implementer' and 'REPAIR ROUND' in (call['prompt'] or '') and 'repairs' in bucket:
+        repair = call['agent_role'] == 'implementer' and 'REPAIR ROUND' in (call['prompt'] or '')
+        if repair and 'repairs' in bucket:
             bucket['repairs'] += 1
+        if 'agent_calls' in bucket:
+            bucket['agent_calls'].append({'role': call['agent_role'], 'at': call['created_at'] or '', 'models': usage.get('models') or [],
+                                          'input_tokens': int(usage.get('input_tokens') or 0), 'output_tokens': int(usage.get('output_tokens') or 0),
+                                          'cache_read_tokens': int(usage.get('cache_read_tokens') or 0), 'turns': int(usage.get('turns') or 0),
+                                          'seconds': round(float(usage.get('duration_ms') or 0) / 1000, 1), 'repair': repair})
     rows, look, escalations = [], [], []
     for t in tasks:
         title = t['backlog_text'].split('\n', 1)[0]

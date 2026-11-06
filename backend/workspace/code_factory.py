@@ -364,9 +364,12 @@ def run(pid: str) -> dict:
 
     cfg_data = json.loads(factory_config.DEFAULT_PATH.read_text())
     cfg_data['target_repo'] = {'kind': 'local_path', 'path': str(root)}
-    # Coding tasks run at once; SDLC_FACTORY_PARALLEL raises it (each extra one adds merge contention).
-    parallel = max(1, int(os.getenv('SDLC_FACTORY_PARALLEL', '2')))
-    cfg_data['limits']['max_parallel'] = parallel
+    # Coding tasks at once, the coding model and the token savers, from the Settings page (build_settings.py, which
+    # falls back to SDLC_FACTORY_PARALLEL / SDLC_FACTORY_MODEL). Each extra parallel task adds merge contention.
+    from . import build_settings
+    chosen = build_settings.load()
+    parallel = chosen.parallel
+    cfg_data['limits'].update(max_parallel=parallel, repair_rounds=chosen.repair_rounds, max_retries=chosen.max_retries)
     # cohort_size=1 (default is 5): these projects have no safety classification, so every unit is
     # treated as the strict path where a dependent waits for its dependency to be CERTIFIED (not just
     # merged), and certification only runs when a cohort of N merges closes. With a dependency chain
@@ -380,7 +383,7 @@ def run(pid: str) -> dict:
     if os.getenv('SDLC_FACTORY_BACKEND', '').strip() == 'claude-cli':
         from factory.provider import CLAUDE_CLI_ROLE_PROVIDERS
         for name, role in cfg_data['roles'].items():
-            role.update(provider=CLAUDE_CLI_ROLE_PROVIDERS[name], model=os.getenv('SDLC_FACTORY_MODEL', '').strip() or None)
+            role.update(provider=CLAUDE_CLI_ROLE_PROVIDERS[name], model=chosen.coding_model or None)
     elif os.getenv('SDLC_FACTORY_BACKEND', '').strip() == 'fixture':
         # Offline demo and browser journey: scripted agents that write scripts/fixture_app's real feature slices.
         import importlib.util
@@ -666,6 +669,10 @@ def status(pid: str) -> dict:
             'SELECT id, backlog_text, status, retries' + (', phase' if 'phase' in columns else ", '' AS phase")
             + ' FROM tasks ORDER BY created_at')]
         merged = {r['task_id'] for r in conn.execute('SELECT task_id FROM merges')}
+        # Waiting on a usage limit or an expired login (factory/scheduler.py), for the Build page's banner.
+        baseline = {r['name'] for r in conn.execute('PRAGMA table_info(baseline)')}
+        row = conn.execute('SELECT paused_reason, paused_until FROM baseline WHERE id=1').fetchone() if 'paused_reason' in baseline else None
+        paused = {'reason': row['paused_reason'], 'until': row['paused_until']} if row and row['paused_reason'] else None
         latest = {}
         for r in conn.execute('SELECT task_id, findings FROM verdicts ORDER BY task_id, attempt'):
             latest[r['task_id']] = json.loads(r['findings'] or '[]')  # ascending attempt -> last wins
@@ -681,7 +688,7 @@ def status(pid: str) -> dict:
                          for f in findings if f.get('severity', 'blocking') == 'blocking']
         t['advisory'] = [f"{f.get('criterion', '')}: {f.get('observed', '')}"[:300]
                          for f in findings if f.get('severity') == 'advisory']
-    return {'started': True, 'tasks': tasks, 'repo_path': str(repo_dir(pid))}
+    return {'started': True, 'tasks': tasks, 'repo_path': str(repo_dir(pid)), 'paused': paused}
 
 def list_human_items(pid: str) -> list[dict]:
     """Everything currently waiting on a person: an open change request (the
@@ -695,10 +702,15 @@ def list_human_items(pid: str) -> list[dict]:
     conn.row_factory = sqlite3.Row
     try:
         items = []
+        # The multiple-choice question the factory wrote for it (factory/escalation.py), when it has one.
+        has_question = 'human_question' in {c['name'] for c in conn.execute('PRAGMA table_info(tasks)')}
+        def question(task_id):
+            row = conn.execute('SELECT human_question FROM tasks WHERE id=?', (task_id,)).fetchone() if has_question else None
+            return json.loads(row['human_question']) if row and row['human_question'] else None
         for r in conn.execute(
                 "SELECT cr.id as cr_id, cr.task_id, cr.reason, t.backlog_text FROM change_requests cr "
                 "JOIN tasks t ON t.id=cr.task_id WHERE cr.status='open' ORDER BY cr.created_at"):
-            items.append({'kind': 'change_request', 'task_id': r['task_id'],
+            items.append({'kind': 'change_request', 'task_id': r['task_id'], 'question': question(r['task_id']),
                           'title': r['backlog_text'].split('\n')[0], 'reason': r['reason'], 'ref': r['cr_id']})
         for r in conn.execute("SELECT id, backlog_text, updated_at FROM tasks WHERE status='escalated' ORDER BY updated_at"):
             latest = conn.execute('SELECT findings FROM verdicts WHERE task_id=? ORDER BY attempt DESC LIMIT 1',
@@ -706,33 +718,33 @@ def list_human_items(pid: str) -> list[dict]:
             findings = json.loads(latest['findings']) if latest and latest['findings'] else []
             reason = ' · '.join(f"{f.get('criterion', '')}: {f.get('observed', '')}" for f in findings
                                 if f.get('severity', 'blocking') == 'blocking')[:600]
-            items.append({'kind': 'escalated', 'task_id': r['id'], 'title': r['backlog_text'].split('\n')[0],
+            items.append({'kind': 'escalated', 'task_id': r['id'], 'title': r['backlog_text'].split('\n')[0], 'question': question(r['id']),
                           'reason': reason or 'Exceeded the retry cap; no findings were recorded.', 'ref': r['updated_at']})
     finally:
         conn.close()
     return items
 
-def resolve_human_item(pid: str, task_id: str, answer: str) -> dict:
-    """A human answers a change request or an escalation. The task goes
-    back to 'pending' with a fresh retry budget and the answer attached, so
-    the very next planner attempt reads it (task_worker.py's _context_pack)
-    instead of hitting the exact same wall again."""
-    answer = answer.strip()
-    if not answer:
-        raise ValueError('Enter an answer before sending it back to the factory.')
+def resolve_human_item(pid: str, task_id: str, answer: str, choice: str = '') -> dict:
+    """A human answers a change request or an escalation: one of the options its question offers (choice), a
+    free-text answer, or both. The task goes back to 'pending' with a fresh retry budget and the answer attached, so
+    the very next planner attempt reads it (task_worker.py's _context_pack) instead of hitting the exact same wall
+    again."""
     os.environ['FACTORY_DATA_DIR'] = str(factory_data_dir(pid))
-    from factory import db as factory_db
+    from factory import db as factory_db, escalation
     factory_db.init()
     with factory_db.connect() as conn:
-        row = conn.execute('SELECT status FROM tasks WHERE id=?', (task_id,)).fetchone()
+        row = conn.execute('SELECT status, human_question FROM tasks WHERE id=?', (task_id,)).fetchone()
         if not row:
             raise LookupError('Task not found.')
         if row['status'] not in ('change_request', 'escalated'):
             raise ValueError('This task is not currently waiting on a human answer.')
+        note = escalation.answer_text(json.loads(row['human_question']) if row['human_question'] else None, choice, answer)
+        if not note:
+            raise ValueError('Pick an option or enter an answer before sending it back to the factory.')
         conn.execute("UPDATE change_requests SET status='resolved' WHERE task_id=? AND status='open'", (task_id,))
         # The answer can change the plan, so the task is planned again (tasks.plan).
-        conn.execute("UPDATE tasks SET status='pending', retries=0, human_note=?, plan='', updated_at=? WHERE id=?",
-                     (answer, factory_db.now(), task_id))
+        conn.execute("UPDATE tasks SET status='pending', retries=0, human_note=?, human_question='', plan='', updated_at=? WHERE id=?",
+                     (note, factory_db.now(), task_id))
     return {'task_id': task_id, 'status': 'pending'}
 
 def retry_task(pid: str, task_id: str) -> dict:

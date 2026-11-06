@@ -277,7 +277,8 @@ def claude_structured(system,task,payload,model):
     from factory.provider import claude_cli_path,claude_env
     cmd=[claude_cli_path(),'-p','--output-format','json','--json-schema',json.dumps(model.model_json_schema()),'--system-prompt',system,
          '--tools','','--setting-sources','','--strict-mcp-config','--disable-slash-commands','--no-session-persistence']
-    if os.getenv('SDLC_AI_MODEL','').strip():cmd+=['--model',os.getenv('SDLC_AI_MODEL').strip()]
+    from .build_settings import spec_model
+    if spec_model():cmd+=['--model',spec_model()]
     from factory.provider import cli_failure
     try:proc=subprocess.run(cmd,input=task+'\nPROJECT DATA\n'+json.dumps(payload,ensure_ascii=False),capture_output=True,text=True,timeout=CLAUDE_CLI_TIMEOUT_SECONDS,env=claude_env())
     except subprocess.TimeoutExpired as exc:raise RuntimeError(f'The Claude CLI did not finish within {CLAUDE_CLI_TIMEOUT_SECONDS}s.') from exc
@@ -430,8 +431,9 @@ def transcribe(path):
 def validate_text_connection():
     if backend()=='claude-cli':
         from .models import ChatAnswer
+        from .build_settings import spec_model
         claude_structured('Reply exactly as asked.','Set answer to the single word READY.',{},ChatAnswer)
-        return {'provider':'Claude Code CLI','deployment':os.getenv('SDLC_AI_MODEL','').strip() or 'CLI default','response_received':True}
+        return {'provider':'Claude Code CLI','deployment':spec_model() or 'CLI default','response_received':True}
     response=client().responses.create(model=_settings()['text_deployment'],input='Reply with the single word READY.',max_output_tokens=8,store=False)
     text=(response.output_text or '').strip()
     if not text:raise RuntimeError('Azure returned no text. Check the deployment model and Responses API support.')

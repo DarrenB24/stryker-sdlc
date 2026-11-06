@@ -191,6 +191,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings/build": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Build Settings */
+        get: operations["get_build_settings_api_settings_build_get"];
+        /** Put Build Settings */
+        put: operations["put_build_settings_api_settings_build_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -1659,6 +1677,37 @@ export interface components {
             replan: boolean;
         };
         /**
+         * BuildSettings
+         * @description The Settings page's build settings (build_settings.py).
+         */
+        BuildSettings: {
+            /**
+             * Parallel
+             * @default 2
+             */
+            parallel: number;
+            /**
+             * Coding Model
+             * @default
+             */
+            coding_model: string;
+            /**
+             * Spec Model
+             * @default
+             */
+            spec_model: string;
+            /**
+             * Repair Rounds
+             * @default 2
+             */
+            repair_rounds: number;
+            /**
+             * Max Retries
+             * @default 3
+             */
+            max_retries: number;
+        };
+        /**
          * ChangeRequestInput
          * @description A change to the built app, in the user's words (code_factory.request_change).
          */
@@ -2523,8 +2572,16 @@ export interface components {
         };
         /** HumanAnswerInput */
         HumanAnswerInput: {
-            /** Answer */
+            /**
+             * Answer
+             * @default
+             */
             answer: string;
+            /**
+             * Choice
+             * @default
+             */
+            choice: string;
         };
         /** JobView */
         JobView: {
@@ -2927,6 +2984,51 @@ export interface components {
             /** Created At */
             created_at: string;
         };
+        /**
+         * RunCall
+         * @description One agent call of a task, in order: the Build page's agent log (after DarrenB24/stryker_sdlc2's).
+         */
+        RunCall: {
+            /** Role */
+            role: string;
+            /**
+             * At
+             * @default
+             */
+            at: string;
+            /** Models */
+            models?: string[];
+            /**
+             * Input Tokens
+             * @default 0
+             */
+            input_tokens: number;
+            /**
+             * Output Tokens
+             * @default 0
+             */
+            output_tokens: number;
+            /**
+             * Cache Read Tokens
+             * @default 0
+             */
+            cache_read_tokens: number;
+            /**
+             * Turns
+             * @default 0
+             */
+            turns: number;
+            /**
+             * Seconds
+             * @default 0
+             */
+            seconds: number;
+            /**
+             * Repair
+             * @default false
+             */
+            repair: boolean;
+        };
         /** RunEscalation */
         RunEscalation: {
             /** Task */
@@ -3066,6 +3168,8 @@ export interface components {
              * @default 0
              */
             repairs: number;
+            /** Agent Calls */
+            agent_calls?: components["schemas"]["RunCall"][];
         };
         /** RunTotals */
         RunTotals: {
@@ -3999,6 +4103,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_build_settings_api_settings_build_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuildSettings"];
+                };
+            };
+        };
+    };
+    put_build_settings_api_settings_build_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BuildSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuildSettings"];
                 };
             };
             /** @description Validation Error */

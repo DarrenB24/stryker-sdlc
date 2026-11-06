@@ -154,13 +154,16 @@ def shell_settings(platform: str = sys.platform) -> dict:
         return {'permissions': SHELL_SETTINGS['permissions']}
     return SHELL_SETTINGS
 
+# An expired or missing Claude login, e.g. "Invalid API key · Please run /login" or "OAuth token has expired".
+_AUTH_WORDS = ('please run /login', 'invalid api key', 'not logged in', 'oauth token has expired', 'authentication_error',
+               'authentication failed', 'invalid bearer token')
 _LIMIT_WORDS = ('rate limit', 'usage limit', 'session limit', 'weekly limit', 'limit reached', 'hit your limit', 'overloaded')
 _NETWORK_WORDS = ("can't reach the api", 'enotfound', 'econnrefused', 'econnreset', 'etimedout', 'connection error',
                   'network error', 'fetch failed')
 
 def cli_failure(stdout: str, stderr: str) -> tuple[str, str]:
-    """Why a 'claude -p --output-format json' run failed, and how: 'limit' (a rate or usage limit), 'network' (the
-    API could not be reached) or 'error'. A failed run still prints its JSON result, and its 'result' field holds the
+    """Why a 'claude -p --output-format json' run failed, and how: 'limit' (a rate or usage limit), 'auth' (the Claude
+    login expired or is missing), 'network' (the API could not be reached) or 'error'. A failed run still prints its JSON result, and its 'result' field holds the
     message the CLI would show; the raw output is the fallback."""
     try:
         payload = json.loads(stdout or '{}')
@@ -173,6 +176,8 @@ def cli_failure(stdout: str, stderr: str) -> tuple[str, str]:
     if (payload.get('api_error_status') in (429, 529) or any(word in text for word in _LIMIT_WORDS)
             or ('limit' in text and re.search(r'\bresets\b', text))):
         return message, 'limit'
+    if payload.get('api_error_status') == 401 or any(word in text for word in _AUTH_WORDS):
+        return message, 'auth'
     if any(word in text for word in _NETWORK_WORDS):
         return message, 'network'
     return message, 'error'
@@ -221,9 +226,18 @@ class UsageLimitReached(RuntimeError):
         super().__init__(message)
         self.retry_after = retry_after
 
+class LoginExpired(UsageLimitReached):
+    """The Claude login expired or is missing: no call can work until someone signs in again, so the scheduler waits
+    and tries again (every 5 minutes) instead of counting failed attempts."""
+    reason = 'auth'
+
+UsageLimitReached.reason = 'usage'
+
 def _raise_if_limited(message: str, kind: str):
     if kind == 'limit':
         raise UsageLimitReached(f'claude CLI: {message}', workspace_ai._reset_after(message))
+    if kind == 'auth':
+        raise LoginExpired(f'claude CLI: {message}', 300)
 
 class ClaudeCLIBackend(DelegatingBackend):
     """Delegates a role to the Claude Code CLI in headless mode ('claude -p'), verified
@@ -358,7 +372,7 @@ CLAUDE_CLI_ROLE_PROVIDERS = {
     'architecture_mapper': 'claude-cli-readonly', 'task_worker': 'claude-cli-readonly',
     'implementer': 'claude-cli-writer', 'test_author': 'claude-cli-test-author',
     'task_unit_assigner': 'claude-cli-text', 'dependency_mapper': 'claude-cli-text',
-    'per_task_checker': 'claude-cli-text', 'integration_checker': 'claude-cli-text'}
+    'per_task_checker': 'claude-cli-text', 'integration_checker': 'claude-cli-text', 'escalation_writer': 'claude-cli-text'}
 
 BACKENDS = {'azure': AzureBackend, **CLAUDE_CLI_BACKENDS}
 
