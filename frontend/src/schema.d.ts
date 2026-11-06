@@ -358,6 +358,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{pid}/codebase/delivery/push": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Push
+         * @description Push the built work to the codebase's git host as the work branch, with the user's own git credentials.
+         */
+        post: operations["push_api_projects__pid__codebase_delivery_push_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/delivery/pull-request/body": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pull Request Body */
+        get: operations["pull_request_body_api_projects__pid__codebase_delivery_pull_request_body_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/delivery/pull-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open Pull Request */
+        post: operations["open_pull_request_api_projects__pid__codebase_delivery_pull_request_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/delivery/pull-request/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Review Feedback */
+        get: operations["review_feedback_api_projects__pid__codebase_delivery_pull_request_feedback_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/delivery/pull-request/feedback/{item_id}/change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Address Feedback
+         * @description One review comment becomes a change request, built into the branch; the next push updates the pull request.
+         */
+        post: operations["address_feedback_api_projects__pid__codebase_delivery_pull_request_feedback__item_id__change_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -2125,6 +2216,27 @@ export interface components {
              */
             can_deliver_local: boolean;
             delivered?: components["schemas"]["CodebaseDelivered"] | null;
+            /**
+             * Remote Url
+             * @default
+             */
+            remote_url: string;
+            /**
+             * Host
+             * @default
+             */
+            host: string;
+            /**
+             * Can Push
+             * @default false
+             */
+            can_push: boolean;
+            /**
+             * Gh Available
+             * @default false
+             */
+            gh_available: boolean;
+            remote?: components["schemas"]["CodebaseRemote"] | null;
         };
         /** CodebaseEntity */
         CodebaseEntity: {
@@ -2274,6 +2386,73 @@ export interface components {
             /** Notes */
             notes?: string[];
         };
+        /** CodebasePullRequest */
+        CodebasePullRequest: {
+            /**
+             * Url
+             * @default
+             */
+            url: string;
+            /**
+             * Number
+             * @default 0
+             */
+            number: number;
+            /**
+             * Opened At
+             * @default
+             */
+            opened_at: string;
+            /** Addressed */
+            addressed?: string[];
+        };
+        /**
+         * CodebaseRemote
+         * @description The work branch as pushed to the codebase's git host (hosting.py).
+         */
+        CodebaseRemote: {
+            /**
+             * Url
+             * @default
+             */
+            url: string;
+            /**
+             * Host
+             * @default
+             */
+            host: string;
+            /**
+             * Slug
+             * @default
+             */
+            slug: string;
+            /**
+             * Branch
+             * @default
+             */
+            branch: string;
+            /**
+             * Base
+             * @default
+             */
+            base: string;
+            /**
+             * Commit
+             * @default
+             */
+            commit: string;
+            /**
+             * Pushed At
+             * @default
+             */
+            pushed_at: string;
+            /**
+             * Compare Url
+             * @default
+             */
+            compare_url: string;
+            pull_request?: components["schemas"]["CodebasePullRequest"] | null;
+        };
         /** CodebaseRisk */
         CodebaseRisk: {
             /**
@@ -2376,6 +2555,7 @@ export interface components {
              */
             work_branch: string;
             delivered?: components["schemas"]["CodebaseDelivered"] | null;
+            remote?: components["schemas"]["CodebaseRemote"] | null;
         };
         /** ConstraintModule */
         ConstraintModule: {
@@ -3427,6 +3607,19 @@ export interface components {
              */
             assumption: boolean;
         };
+        /** PullRequestInput */
+        PullRequestInput: {
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
+             * Body
+             * @default
+             */
+            body: string;
+        };
         /** QuestionView */
         QuestionView: {
             /** Id */
@@ -3608,6 +3801,53 @@ export interface components {
              * @default
              */
             document_id: string;
+        };
+        /** ReviewComment */
+        ReviewComment: {
+            /** Id */
+            id: string;
+            /**
+             * Author
+             * @default
+             */
+            author: string;
+            /** Body */
+            body: string;
+            /**
+             * Path
+             * @default
+             */
+            path: string;
+            /**
+             * Line
+             * @default 0
+             */
+            line: number;
+            /**
+             * At
+             * @default
+             */
+            at: string;
+            /**
+             * State
+             * @default
+             */
+            state: string;
+            /**
+             * Addressed
+             * @default false
+             */
+            addressed: boolean;
+        };
+        /** ReviewFeedback */
+        ReviewFeedback: {
+            /**
+             * State
+             * @default
+             */
+            state: string;
+            /** Items */
+            items?: components["schemas"]["ReviewComment"][];
         };
         /** RevisionSummary */
         RevisionSummary: {
@@ -5016,6 +5256,166 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CodebaseView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    push_api_projects__pid__codebase_delivery_push_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodebaseView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pull_request_body_api_projects__pid__codebase_delivery_pull_request_body_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_pull_request_api_projects__pid__codebase_delivery_pull_request_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PullRequestInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodebaseView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_feedback_api_projects__pid__codebase_delivery_pull_request_feedback_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewFeedback"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    address_feedback_api_projects__pid__codebase_delivery_pull_request_feedback__item_id__change_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

@@ -18,7 +18,7 @@ const apiPort=await port(8041,'SDLC_E2E_API_PORT'),webPort=await port(5196,'SDLC
 const dataDir=await mkdtemp(join(tmpdir(),'sdlc-e2e-codebase-'));
 const env={...process.env,SDLC_FIXTURE_AI:'1',SDLC_FACTORY_BACKEND:'fixture',SDLC_DATA_DIR:dataDir,SDLC_API_PORT:apiPort,SDLC_WEB_PORT:webPort,
   PYTHONPATH:['backend',process.env.PYTHONPATH].filter(Boolean).join(delimiter),
-  AZURE_OPENAI_ENDPOINT:'https://fixture.invalid',AZURE_OPENAI_API_KEY:'fixture-only',AZURE_OPENAI_GPT_MODEL:'fixture',FIXTURE_DELAY:'0'};
+  AZURE_OPENAI_ENDPOINT:'https://fixture.invalid',AZURE_OPENAI_API_KEY:'fixture-only',AZURE_OPENAI_GPT_MODEL:'fixture',FIXTURE_DELAY:'0',SDLC_CODEBASE_ALLOW_FILE_REMOTE:'1'};
 const children=[];
 function start(command,args){const child=spawn(command,args,{env,stdio:['ignore','pipe','pipe']});children.push(child);child.stderr.on('data',chunk=>{if(/Traceback|Error/.test(chunk))process.stderr.write(chunk)});return child}
 function stop(){for(const child of children)child.kill('SIGTERM')}
@@ -65,6 +65,9 @@ await writeFile(join(sample,'routes','orders.js'),'export default function regis
 const git=(...args)=>execFileSync('git',['-c','user.name=e2e','-c','user.email=e2e@localhost',...args],{cwd:sample,encoding:'utf8'}).trim();
 git('init','-q','-b','main');git('add','-A');git('commit','-q','-m','The shop as it is');
 const originalHead=git('rev-parse','HEAD');
+// Its git host: a bare repository on disk stands in for GitHub as the checkout's origin.
+const host=join(dataDir,'host.git');
+execFileSync('git',['clone','-q','--bare',sample,host]);git('remote','add','origin',host);
 await writeFile(join(sample,'NOTES.md'),'my uncommitted work\n');
 
 start(python,['-m','uvicorn','workspace.api:app','--host','127.0.0.1','--port',apiPort,'--no-access-log']);
@@ -152,7 +155,17 @@ try{
   const patch=await fetch(`${API}/projects/${pid}/codebase/delivery/patch`);
   if(!patch.ok||!(await patch.text()).includes('routes/requests.js'))throw new Error('The patch is missing the change');
 
-  // 8. The changed app runs in the preview with the code's own start command.
+  // 8. Push the branch to the git host, after confirming: only the work branch goes, and main there stays.
+  await click('Push the branch');
+  step='the push confirmation';await page.waitForSelector('[role=alertdialog]');
+  await click('Push the branch',{root:'[role=alertdialog]'});
+  await waitText('Pushed sdlc/legacy-shop');
+  const hostGit=(...args)=>execFileSync('git',args,{cwd:host,encoding:'utf8'}).trim();
+  if(hostGit('rev-parse','sdlc/legacy-shop')!==delivery.head_commit)throw new Error('The host does not have the built branch');
+  if(hostGit('rev-parse','main')!==originalHead)throw new Error('The host\'s main moved');
+  await shot('07-pushed');
+
+  // 9. The changed app runs in the preview with the code's own start command.
   await waitText('Your app is running',60000);
   const preview=await api(`/projects/${pid}/code-factory/preview`);
   const served=await (await fetch(preview.url+'api/requests')).json();
@@ -160,11 +173,11 @@ try{
   step='the built feature shows in the preview';
   const app=await (await page.waitForSelector('iframe.build-preview-frame')).contentFrame();
   await app.waitForSelector('#tabs a[data-id="requests"]',{timeout:20000});
-  await shot('07-delivered');
+  await shot('08-delivered');
 
   if(errors.length)throw new Error('Browser errors: '+errors.join(' | '));
   console.log('Screenshots: '+join(dataDir,'screens'));
-  console.log('Codebase journey passed: existing git repository imported → commands confirmed → baseline green → analyzed → as-is requirements added as baseline → change URS added after them → grill-down → spec → changes built on their own branch with the code\'s tests as the gate → branch added to the original repository, its checkout untouched → changed app running in the preview.');
+  console.log('Codebase journey passed: existing git repository imported → commands confirmed → baseline green → analyzed → as-is requirements added as baseline → change URS added after them → grill-down → spec → changes built on their own branch with the code\'s tests as the gate → branch added to the original repository, its checkout untouched → branch pushed to its git host → changed app running in the preview.');
 }catch(e){
   if(page)await page.screenshot({path:join(dataDir,'e2e-codebase-failure.png'),fullPage:true}).catch(()=>{});
   console.error(`Codebase journey failed at: ${step}\n${e.message}\nScreenshot: ${join(dataDir,'e2e-codebase-failure.png')}`);

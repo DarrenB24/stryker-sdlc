@@ -2,8 +2,8 @@
 from pathlib import Path
 from fastapi import APIRouter, UploadFile, File, HTTPException
 from fastapi.responses import PlainTextResponse
-from . import db, codebase
-from .models import CodebaseView, CodebaseImportInput, CodebaseCommandsInput, AddBaselineInput, ProjectView, CodebaseDelivery
+from . import db, codebase, hosting
+from .models import CodebaseView, CodebaseImportInput, CodebaseCommandsInput, AddBaselineInput, ProjectView, CodebaseDelivery, PullRequestInput, ReviewFeedback
 
 router = APIRouter(prefix='/api/projects/{pid}')
 CHUNK = 1024 * 1024
@@ -98,7 +98,7 @@ def get_delivery(pid: str):
     with db.connect() as c:
         rec = codebase.record(c, pid)
         if not rec or rec.get('status') != 'imported':raise LookupError('This project has no imported codebase.')
-    return codebase.delivery(pid, rec)
+    return {**codebase.delivery(pid, rec), **hosting.state(pid, rec)}
 
 @router.get('/codebase/delivery/patch', response_class=PlainTextResponse)
 def download_patch(pid: str):
@@ -113,3 +113,25 @@ def download_patch(pid: str):
 def deliver_local(pid: str):
     """Add the built work as a branch of the git repository on this machine it was imported from."""
     with db.connect() as c:return codebase.deliver_local(c, pid)
+
+@router.post('/codebase/delivery/push', response_model=CodebaseView)
+def push(pid: str):
+    """Push the built work to the codebase's git host as the work branch, with the user's own git credentials."""
+    with db.connect() as c:return hosting.push(c, pid)
+
+@router.get('/codebase/delivery/pull-request/body', response_class=PlainTextResponse)
+def pull_request_body(pid: str):
+    with db.connect() as c:return hosting.pr_body(c, pid)
+
+@router.post('/codebase/delivery/pull-request', response_model=CodebaseView)
+def open_pull_request(pid: str, value: PullRequestInput):
+    with db.connect() as c:return hosting.open_pull_request(c, pid, value.title, value.body)
+
+@router.get('/codebase/delivery/pull-request/feedback', response_model=ReviewFeedback)
+def review_feedback(pid: str):
+    with db.connect() as c:return hosting.feedback(c, pid)
+
+@router.post('/codebase/delivery/pull-request/feedback/{item_id}/change')
+def address_feedback(pid: str, item_id: str):
+    """One review comment becomes a change request, built into the branch; the next push updates the pull request."""
+    with db.connect() as c:return hosting.address(c, pid, item_id)

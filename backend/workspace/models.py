@@ -1105,6 +1105,25 @@ class CodebaseView(Model):
     analysis: CodebaseAnalysis | None = None
     work_branch: str = ''  # the branch the Code Factory builds the changes on (codebase.prepare_work)
     delivered: 'CodebaseDelivered | None' = None
+    remote: 'CodebaseRemote | None' = None
+
+class CodebasePullRequest(Model):
+    url: str = ''
+    number: int = 0
+    opened_at: str = ''
+    addressed: list[str] = Field(default_factory=list)  # review comment ids already turned into change requests
+
+class CodebaseRemote(Model):
+    """The work branch as pushed to the codebase's git host (hosting.py)."""
+    url: str = ''  # never with credentials
+    host: str = ''
+    slug: str = ''
+    branch: str = ''
+    base: str = ''
+    commit: str = ''
+    pushed_at: str = ''
+    compare_url: str = ''
+    pull_request: CodebasePullRequest | None = None
 
 class CodebaseDelivered(Model):
     kind: Literal['local'] = 'local'
@@ -1133,6 +1152,29 @@ class CodebaseDelivery(Model):
     deletions: int = 0
     can_deliver_local: bool = False
     delivered: CodebaseDelivered | None = None
+    remote_url: str = ''
+    host: str = ''
+    can_push: bool = False
+    gh_available: bool = False
+    remote: CodebaseRemote | None = None
+
+class PullRequestInput(Model):
+    title: str = Field(default='', max_length=300)
+    body: str = Field(default='', max_length=60000)
+
+class ReviewComment(Model):
+    id: str
+    author: str = ''
+    body: str
+    path: str = ''
+    line: int = 0
+    at: str = ''
+    state: str = ''
+    addressed: bool = False
+
+class ReviewFeedback(Model):
+    state: str = ''
+    items: list[ReviewComment] = Field(default_factory=list)
 
 class CodebaseImportInput(Model):
     origin: Literal['git','local']
@@ -1148,4 +1190,5 @@ class AddBaselineInput(Model):
     exclude: list[int] = Field(default_factory=list)  # positions in the analysis's proposed list to leave out
 
 CodebaseView.model_rebuild()
+CodebaseDelivery.model_rebuild()
 ProjectView.model_rebuild()

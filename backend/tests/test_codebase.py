@@ -1,6 +1,6 @@
 """An existing codebase as a project's start (codebase.py): import from a folder, a git repository or a zip, the
 deterministic profile, the baseline run of the code's own tests, the analysis and its baseline URS requirements."""
-import io, json, shutil, subprocess, sys, zipfile
+import io, json, os, shutil, subprocess, sys, zipfile
 from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
@@ -423,3 +423,149 @@ def test_dependencies_the_import_already_had_are_not_reported_as_added(client, t
     pkg['dependencies']['zod'] = '^3'; (repo / 'package.json').write_text(json.dumps(pkg))
     build_one_change(pid, rec)
     assert [d['name'] for d in code_factory.added_dependencies(pid)] == ['zod']
+
+
+# ---------------------------------------------------------------- git host: push, pull request, review feedback
+
+from workspace import hosting  # noqa: E402
+
+
+@pytest.mark.parametrize('url, host, web, slug', [
+    ('git@github.com:acme/shop.git', 'github', 'https://github.com/acme/shop', 'acme/shop'),
+    ('https://github.com/acme/shop', 'github', 'https://github.com/acme/shop', 'acme/shop'),
+    ('ssh://git@gitlab.example.com/team/sub/shop.git', 'gitlab', 'https://gitlab.example.com/team/sub/shop', 'team/sub/shop'),
+    ('https://bitbucket.org/acme/shop.git', 'bitbucket', 'https://bitbucket.org/acme/shop', 'acme/shop'),
+    ('https://acme@dev.azure.com/acme/Shop/_git/shop', 'azure', 'https://dev.azure.com/acme/Shop/_git/shop', 'acme/Shop/shop'),
+    ('git@ssh.dev.azure.com:v3/acme/Shop/shop', 'azure', 'https://dev.azure.com/acme/Shop/_git/shop', 'acme/Shop/shop'),
+])
+def test_the_host_and_its_new_pull_request_form_are_read_from_the_remote(url, host, web, slug):
+    info = hosting.parse_host(url)
+    assert (info['host'], info['web'], info['slug']) == (host, web, slug)
+    assert hosting.compare_url(info, 'main', 'sdlc/shop').startswith(web)
+    assert 'sdlc%2Fshop' in hosting.compare_url(info, 'main', 'sdlc/shop')
+
+
+def hosted(client, tmp_path, monkeypatch):
+    """A developer's checkout of a repository on a host (a bare repository on disk stands in for it), imported,
+    with its baseline run and the work branch made."""
+    monkeypatch.setenv('SDLC_CODEBASE_ALLOW_FILE_REMOTE', '1')
+    seed = git_repo(node_app(tmp_path / 'seed'))
+    host = tmp_path / 'host.git'
+    subprocess.run(['git', 'clone', '-q', '--bare', str(seed), str(host)], check=True)
+    checkout = tmp_path / 'checkout'
+    subprocess.run(['git', 'clone', '-q', str(host), str(checkout)], check=True)
+    pid = ready(client, checkout)
+    with db.connect() as c:
+        rec = codebase.save(c, pid, codebase.prepare_work(pid, codebase.record(c, pid), 'Legacy Shop'))
+    return pid, rec, host
+
+
+@needs_node
+def test_the_work_branch_is_pushed_to_the_host_and_never_forced(client, tmp_path, monkeypatch):
+    pid, rec, host = hosted(client, tmp_path, monkeypatch)
+    view = client.get(f'/api/projects/{pid}/codebase/delivery').json()
+    assert view['can_push'] and view['remote_url'] == str(host)
+    assert client.post(f'/api/projects/{pid}/codebase/delivery/push').status_code == 409, 'nothing built, nothing pushed'
+    build_one_change(pid, rec)
+    r = client.post(f'/api/projects/{pid}/codebase/delivery/push')
+    assert r.status_code == 200, r.text
+    remote = r.json()['remote']
+    assert remote['branch'] == 'sdlc/legacy-shop' and remote['base'] == 'main'
+    assert git_out('rev-parse', 'sdlc/legacy-shop', cwd=host) == remote['commit']
+    assert git_out('rev-parse', 'main', cwd=host) == rec['base_commit'], 'the imported branch on the host is untouched'
+
+    build_one_change(pid, rec, 'exports.js', 'export const csv = rows => rows.length;\n')
+    assert client.post(f'/api/projects/{pid}/codebase/delivery/push').json()['remote']['commit'] == git_out('rev-parse', 'sdlc/legacy-shop', cwd=host)
+
+    other = tmp_path / 'other'
+    subprocess.run(['git', 'clone', '-q', '-b', 'sdlc/legacy-shop', str(host), str(other)], check=True)
+    git('commit', '-q', '--allow-empty', '-m', 'a reviewer pushed this', cwd=other); git('push', '-q', 'origin', 'sdlc/legacy-shop', cwd=other)
+    build_one_change(pid, rec, 'more.js', 'export const more = 1;\n')
+    r = client.post(f'/api/projects/{pid}/codebase/delivery/push')
+    assert r.status_code == 409 and 'force' in r.json()['detail']
+    assert git_out('log', '-1', '--format=%s', 'sdlc/legacy-shop', cwd=host) == 'a reviewer pushed this'
+
+
+def test_a_codebase_without_a_remote_has_nothing_to_push_to(client, tmp_path):
+    pid = ready(client, git_repo(node_app(tmp_path / 'shop')), test='true')
+    with db.connect() as c:
+        rec = codebase.save(c, pid, codebase.prepare_work(pid, codebase.record(c, pid), 'Legacy Shop'))
+    build_one_change(pid, rec)
+    assert not client.get(f'/api/projects/{pid}/codebase/delivery').json()['can_push']
+    r = client.post(f'/api/projects/{pid}/codebase/delivery/push')
+    assert r.status_code == 409 and 'no remote' in r.json()['detail']
+
+
+FAKE_GH = '''#!/usr/bin/env python3
+import json, os, sys
+log = os.environ["FAKE_GH_LOG"]
+args = sys.argv[1:]
+open(log, "a").write(json.dumps(args) + "\\n")
+if args[:2] == ["pr", "list"]:
+    print(os.environ.get("FAKE_GH_EXISTING", "[]"))
+elif args[:2] == ["pr", "create"]:
+    body = open(args[args.index("--body-file") + 1]).read()
+    open(log + ".body", "w").write(body)
+    print("https://github.com/acme/shop/pull/7")
+elif args[:2] == ["pr", "view"]:
+    print(json.dumps({"state": "OPEN", "comments": [{"id": "IC_1", "author": {"login": "rev"}, "body": "Please also log refunds.", "createdAt": "2026-11-06T10:00:00Z"}],
+                      "reviews": [{"id": "PRR_1", "author": {"login": "lead"}, "body": "", "state": "APPROVED", "submittedAt": "2026-11-06T09:00:00Z"}]}))
+elif args[0] == "api":
+    print(json.dumps([{"id": 99, "user": {"login": "rev"}, "body": "Reject a refund above the order total.", "path": "routes/refunds.js", "line": 1, "created_at": "2026-11-06T11:00:00Z"}]))
+'''
+
+
+def fake_gh(tmp_path, monkeypatch):
+    bin_dir = tmp_path / 'bin'; bin_dir.mkdir()
+    (bin_dir / 'gh').write_text(FAKE_GH); (bin_dir / 'gh').chmod(0o755)
+    monkeypatch.setenv('PATH', f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv('FAKE_GH_LOG', str(tmp_path / 'gh.log'))
+    return tmp_path / 'gh.log'
+
+
+def as_pushed_to_github(pid):
+    with db.connect() as c:
+        rec = codebase.record(c, pid)
+        rec['remote'] = {'url': 'git@github.com:acme/shop.git', 'host': 'github', 'slug': 'acme/shop', 'branch': rec.get('work_branch', 'sdlc/legacy-shop'),
+                         'base': 'main', 'commit': 'abc', 'pushed_at': db.now(), 'compare_url': ''}
+        codebase.save(c, pid, rec)
+
+
+def test_the_pull_request_is_opened_with_the_github_cli_and_says_what_changed(client, tmp_path, monkeypatch):
+    log = fake_gh(tmp_path, monkeypatch)
+    pid = ready(client, git_repo(node_app(tmp_path / 'shop')), test='true')
+    with db.connect() as c:
+        rec = codebase.save(c, pid, codebase.prepare_work(pid, codebase.record(c, pid), 'Legacy Shop'))
+    build_one_change(pid, rec)
+    assert client.post(f'/api/projects/{pid}/codebase/delivery/pull-request', json={}).status_code == 409, 'push first'
+    as_pushed_to_github(pid)
+    r = client.post(f'/api/projects/{pid}/codebase/delivery/pull-request', json={'title': 'Refunds'})
+    assert r.status_code == 200, r.text
+    assert r.json()['remote']['pull_request'] == {'url': 'https://github.com/acme/shop/pull/7', 'number': 7, 'opened_at': r.json()['remote']['pull_request']['opened_at'], 'addressed': []}
+    create = next(json.loads(l) for l in log.read_text().splitlines() if json.loads(l)[:2] == ['pr', 'create'])
+    assert create[create.index('--repo') + 1] == 'acme/shop' and create[create.index('--head') + 1] == 'sdlc/legacy-shop'
+    assert create[create.index('--base') + 1] == 'main' and create[create.index('--title') + 1] == 'Refunds'
+    body = Path(str(log) + '.body').read_text()
+    assert 'routes/refunds.js' not in body and '1 files changed' in body and '`main`' in body
+
+    monkeypatch.setenv('FAKE_GH_EXISTING', '[{"number": 7, "url": "https://github.com/acme/shop/pull/7"}]')
+    client.post(f'/api/projects/{pid}/codebase/delivery/pull-request', json={})
+    assert sum(json.loads(l)[:2] == ['pr', 'create'] for l in log.read_text().splitlines()) == 1, 'an open pull request is reused'
+
+
+def test_review_comments_become_change_requests(client, tmp_path, monkeypatch):
+    fake_gh(tmp_path, monkeypatch)
+    from workspace import code_factory
+    asked = []
+    monkeypatch.setattr(code_factory, 'request_change', lambda c, pid, text: asked.append(text) or {'task_id': 'change-1'})
+    pid = ready(client, git_repo(node_app(tmp_path / 'shop')), test='true')
+    as_pushed_to_github(pid)
+    with db.connect() as c:
+        rec = codebase.record(c, pid); rec['remote']['pull_request'] = {'url': 'u', 'number': 7}; codebase.save(c, pid, rec)
+    items = client.get(f'/api/projects/{pid}/codebase/delivery/pull-request/feedback').json()['items']
+    assert [(i['author'], i['path']) for i in items] == [('rev', ''), ('rev', 'routes/refunds.js')], 'an empty approval is not feedback'
+    inline = items[1]
+    assert client.post(f'/api/projects/{pid}/codebase/delivery/pull-request/feedback/{inline["id"]}/change').json()['task_id'] == 'change-1'
+    assert asked == ['Review feedback from @rev on routes/refunds.js line 1: Reject a refund above the order total.']
+    items = client.get(f'/api/projects/{pid}/codebase/delivery/pull-request/feedback').json()['items']
+    assert [i['addressed'] for i in items] == [False, True]

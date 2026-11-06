@@ -1,6 +1,7 @@
 import React,{useState,useEffect} from 'react';
-import {ArrowRight,RefreshCw,Check,AlertTriangle,GitBranch,FolderOpen,Upload,Play,Sparkles,FileCode2,TerminalSquare,Download} from 'lucide-react';
-import {api,type Codebase,type Delivery,type Project} from './api';
+import {ArrowRight,RefreshCw,Check,AlertTriangle,GitBranch,FolderOpen,Upload,Play,Sparkles,FileCode2,TerminalSquare,Download,UploadCloud,GitPullRequest,MessageSquare,ExternalLink} from 'lucide-react';
+import {api,type Codebase,type Delivery,type Feedback,type Project} from './api';
+import {ask} from './confirm';
 import type {FlowProps} from './flow';
 
 // An existing codebase as the project's start (backend/workspace/codebase.py): import it, confirm how it installs and
@@ -148,11 +149,51 @@ export function DeliveryPanel({project,ctx,prefix,busy,act,refresh,toast,go}:Flo
    <details className="delivery-commits"><summary>{commits.length} commit{commits.length===1?'':'s'}</summary><ul>{commits.map(c=><li key={c.sha}><code>{short(c.sha)}</code> {c.subject}</li>)}</ul></details>
    <div className="actions">
     <a className="button" href={'/api'+prefix+'/codebase/delivery/patch'} download><Download size={13}/>Download the patch</a>
-    {view?.can_deliver_local&&<button className="primary" disabled={busy||building} onClick={()=>act(async()=>{await api(prefix+'/codebase/delivery/local','POST');await refresh();await load();toast(`Added the branch ${view.branch} to ${rec.location}.`)})}><GitBranch size={13}/>{delivered?'Update the branch in':'Add the branch to'} your repository</button>}
+    {view?.can_deliver_local&&delivered?.commit!==view.head_commit&&<button className="primary" disabled={busy||building} onClick={()=>act(async()=>{await api(prefix+'/codebase/delivery/local','POST');await refresh();await load();toast(`Added the branch ${view.branch} to ${rec.location}.`)})}><GitBranch size={13}/>{delivered?'Update the branch in':'Add the branch to'} your repository</button>}
    </div>
    {delivered&&<p className="muted delivery-done"><Check size={13}/> Added as <code>{delivered.branch}</code> in {delivered.path} at {short(delivered.commit)}{view&&delivered.commit!==view.head_commit?' · newer commits since: update it to bring them across':' · up to date'}.</p>}
+   {view&&<HostSection view={view} rec={rec} prefix={prefix} busy={busy||building} act={act} refresh={refresh} load={load} toast={toast}/>}
    <p className="muted">{rec.origin==='local'&&view?.can_deliver_local?'Adding the branch only adds a branch: the folder\'s checked-out branch and its files are not touched, and a branch there with other work on it is left alone.':
-    rec.origin==='git'?'Apply the patch with git am on a checkout of '+rec.branch+'. Pushing the branch and opening a pull request comes in the next phase.':
+    rec.origin==='git'?'Or apply the patch with git am on a checkout of '+rec.branch+'.':
     'Apply the patch with git am on a copy of the original code, or read it as a review of every change.'}</p></>}
  </section>;
+}
+
+/** Push the work branch to the codebase's git host, open the pull request and turn its review comments into change
+ * requests (backend hosting.py). Pushing uses your own git credentials and is never forced. */
+function HostSection({view,rec,prefix,busy,act,refresh,load,toast}:{view:Delivery;rec:Codebase;prefix:string;busy:boolean;act:FlowProps['act'];refresh:FlowProps['refresh'];load:()=>Promise<void>;toast:FlowProps['toast']}){
+ const [title,setTitle]=useState(''),[body,setBody]=useState(''),[drafting,setDrafting]=useState(false),[feedback,setFeedback]=useState<Feedback|null>(null);
+ if(!view.can_push)return null;
+ const commits=view.commits||[];
+ const remote=view.remote,pr=remote?.pull_request,unpushed=remote?.commit?commits.findIndex(c=>c.sha===remote.commit):-1;
+ const ahead=!remote?.commit?commits.length:unpushed<0?commits.length:commits.length-unpushed-1;
+ const push=()=>act(async()=>{
+  if(!await ask('Push to '+view.remote_url+'?',`The branch ${view.branch} (${commits.length} commit${commits.length===1?'':'s'}) is pushed with your own git credentials. Nothing else is pushed, and nothing is ever force-pushed.`,'Push the branch'))return;
+  await api(prefix+'/codebase/delivery/push','POST');await refresh();await load();toast('Pushed '+view.branch+' to '+view.remote_url+'.')});
+ const draft=()=>act(async()=>{setBody(await (await fetch('/api'+prefix+'/codebase/delivery/pull-request/body')).text());setDrafting(true)});
+ const open=()=>act(async()=>{await api(prefix+'/codebase/delivery/pull-request','POST',{title,body});setDrafting(false);await refresh();await load();toast('Pull request opened.')});
+ const check=()=>act(async()=>setFeedback(await api<Feedback>(prefix+'/codebase/delivery/pull-request/feedback')));
+ const build=(id:string)=>act(async()=>{await api(prefix+'/codebase/delivery/pull-request/feedback/'+encodeURIComponent(id)+'/change','POST');await refresh();setFeedback(await api<Feedback>(prefix+'/codebase/delivery/pull-request/feedback'));toast('Building the change. Push again when it merges to update the pull request.')});
+ return <div className="host-section">
+  <h3><UploadCloud size={15}/> Git host <code>{view.remote_url}</code></h3>
+  {remote?.commit?<p className="muted">Pushed <code>{remote.branch}</code> at {remote.commit.slice(0,10)}{ahead>0?` · ${ahead} newer commit${ahead===1?'':'s'} not pushed yet`:' · up to date'}.</p>
+   :<p className="muted">Push <code>{view.branch}</code> to the host, then open a pull request into <code>{rec.branch}</code>.</p>}
+  <div className="actions">
+   {(!remote?.commit||ahead>0)&&<button className={remote?.commit?'':'primary'} disabled={busy||!commits.length} onClick={push}><UploadCloud size={13}/>{remote?.commit?`Push ${ahead} new commit${ahead===1?'':'s'}`:'Push the branch'}</button>}
+   {remote?.commit&&!pr?.url&&view.host==='github'&&view.gh_available&&!drafting&&<button className="primary" disabled={busy} onClick={draft}><GitPullRequest size={13}/>Open a pull request</button>}
+   {remote?.commit&&!pr?.url&&remote.compare_url&&!(view.host==='github'&&view.gh_available)&&<a className="button primary" href={remote.compare_url} target="_blank" rel="noreferrer"><GitPullRequest size={13}/>Open a pull request on {view.host==='other'?'the host':view.host}<ExternalLink size={12}/></a>}
+   {pr?.url&&<a className="button" href={pr.url} target="_blank" rel="noreferrer"><GitPullRequest size={13}/>Pull request #{pr.number}<ExternalLink size={12}/></a>}
+   {pr?.url&&view.gh_available&&<button disabled={busy} onClick={check}><MessageSquare size={13}/>Check review comments</button>}
+  </div>
+  {remote?.commit&&!pr?.url&&view.host==='github'&&!view.gh_available&&<p className="muted">Install the GitHub CLI (gh) and run <code>gh auth login</code> to open the pull request from here and turn its review comments into changes.</p>}
+  {drafting&&<div className="pr-draft">
+   <label className="field"><span>Title</span><input value={title} placeholder={'Changes from the SDLC workspace'} onChange={e=>setTitle(e.target.value)}/></label>
+   <label className="field"><span>Description</span><textarea rows={10} value={body} onChange={e=>setBody(e.target.value)}/></label>
+   <div className="actions"><button className="primary" disabled={busy} onClick={open}><GitPullRequest size={13}/>Create the pull request</button><button disabled={busy} onClick={()=>setDrafting(false)}>Cancel</button></div></div>}
+  {feedback&&<div className="pr-feedback">{feedback.items?.length?feedback.items.map(item=><div className="pr-comment" key={item.id}>
+    <div><strong>@{item.author}</strong>{item.path&&<code>{item.path}{item.line?':'+item.line:''}</code>}{item.addressed&&<span className="badge green">Change requested</span>}</div>
+    <p className="prewrap">{item.body}</p>
+    {!item.addressed&&<button className="small" disabled={busy} onClick={()=>build(item.id)}>Build this change</button>}</div>)
+   :<p className="muted">No review comments yet{feedback.state?` (the pull request is ${feedback.state.toLowerCase()})`:''}.</p>}</div>}
+ </div>;
 }
