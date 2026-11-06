@@ -428,7 +428,9 @@ def interface_spec(payload):
 
 
 def build_tasks(payload):
-    if not payload.get("scaffold"):
+    # An imported codebase (payload existing_code): the journey imports a copy of the node-web scaffold, so the same
+    # three slices change it in place.
+    if not payload.get("scaffold") and not (payload.get("existing_code") or {}).get("files"):
         return run_stage({**payload, "stage": "code"})["draft"]
     urs = payload["urs"]
     ids = [r["id"] for r in urs["user_requirements"] + urs["non_functional_requirements"] if r.get("id")]

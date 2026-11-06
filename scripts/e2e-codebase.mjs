@@ -1,10 +1,13 @@
 // Browser journey for a project that starts from an existing codebase, on an isolated data directory: create the project
-// as "Existing codebase" from a local folder -> confirm the commands read from its files -> run its own tests as the
-// baseline -> analyze it -> add the as-is requirements to the URS as baseline -> upload a URS with a change (added after the
-// baseline, renumbered where it collides) -> the Build page says building on imported code is the next phase.
-// The analysis is answered by scripts/fixture_worker.py, so nothing leaves the machine. Needs Node.js on PATH.
+// as "Existing codebase" from a local git repository -> confirm the commands read from its files -> run its own tests as
+// the baseline -> analyze it -> add the as-is requirements to the URS as baseline -> upload a URS with a change (added
+// after the baseline, renumbered where it collides) -> grill-down without picking constraints (the code settles them) ->
+// functional spec -> build the changes on a branch of their own, gated by the code's own tests -> add that branch to the
+// original repository, whose checked-out branch and files stay as they were -> the changed app runs in the preview.
+// The AI and the coding agents are scripts/fixture_worker.py and fixture_factory.py, so nothing leaves the machine.
+// Needs Node.js and git on PATH.
 import {python} from './py.mjs';
-import {spawn} from 'node:child_process';
+import {spawn,execFileSync} from 'node:child_process';
 import {cp,mkdir,mkdtemp,rename,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {delimiter,join} from 'node:path';
@@ -35,14 +38,34 @@ async function click(text,{timeout=20000,root='body'}={}){
 async function waitText(text,timeout=30000){step='wait for "'+text+'"';await page.waitForFunction(t=>document.body.innerText.includes(t),{timeout},text)}
 async function until(label,check,timeout=30000){step=label;for(const end=Date.now()+timeout;Date.now()<end;await sleep(300))if(await check())return;throw new Error('Timed out: '+label)}
 const errors=[];
+const context=()=>api(`/projects/${pid}/context`);
+const grillOpen=async()=>(await context()).questions.filter(q=>q.origin==='grill'&&q.status==='open');
+const grillSettled=async()=>{const c=await context();return c.flow.grill_done&&!c.questions.some(q=>q.origin==='grill'&&q.status==='open')&&!c.jobs.some(j=>j.kind==='grill'&&['queued','running'].includes(j.status))};
+async function answerGrill(){
+  for(let i=0;i<20;i++){
+    await until('next grill question or completion',async()=>(await grillOpen()).length>0||await grillSettled());
+    const open=await grillOpen();
+    if(!open.length)return;
+    const q=open[0];step='answer grill question: '+q.question;
+    await page.waitForFunction(t=>document.querySelector('.grill-current h3')?.textContent===t,{timeout:20000},q.question);
+    if(q.options.length)await click(q.recommended||q.options[0].label,{root:'.grill-current'});
+    else{await page.type('.grill-current input','Yes, by email.');await click('Answer',{root:'.grill-current'})}
+    await until('answer recorded',async()=>!(await grillOpen()).some(x=>x.id===q.id));
+  }
+  throw new Error('Grill-down questions did not run out');
+}
 const shot=async name=>{await mkdir(join(dataDir,'screens'),{recursive:true});await page.screenshot({path:join(dataDir,'screens',name+'.png'),fullPage:true})};
 
-// The existing codebase: the Node starter app with one feature, in a plain folder (not a git repository).
+// The existing codebase: the Node starter app with one feature, in a git repository on main, with uncommitted work.
 const sample=join(dataDir,'sample-shop');
 await cp('templates/node-web',sample,{recursive:true});
 await rename(join(sample,'gitignore'),join(sample,'.gitignore'));
 await mkdir(join(sample,'routes'),{recursive:true});
 await writeFile(join(sample,'routes','orders.js'),'export default function register(router, store) {\n  router.get("/api/orders", () => store.all("orders"));\n}\n');
+const git=(...args)=>execFileSync('git',['-c','user.name=e2e','-c','user.email=e2e@localhost',...args],{cwd:sample,encoding:'utf8'}).trim();
+git('init','-q','-b','main');git('add','-A');git('commit','-q','-m','The shop as it is');
+const originalHead=git('rev-parse','HEAD');
+await writeFile(join(sample,'NOTES.md'),'my uncommitted work\n');
 
 start(python,['-m','uvicorn','workspace.api:app','--host','127.0.0.1','--port',apiPort,'--no-access-log']);
 start(python,['scripts/fixture_worker.py']);
@@ -98,16 +121,50 @@ try{
   await waitText('doc UR-001');
   await shot('05-urs');
 
-  // 5. The Build page says building on imported code is the next phase, and nothing builds into it.
+  // 5. Constraints: the code settles them, so the grill-down starts without picking any.
+  await click('Constraints',{root:'.flow-stepper'});
+  await waitText('already settles the stack and the architecture');
+  await click('Start the grill-down');
+  await until('grill questions',async()=>(await grillOpen()).length>0);
+  await answerGrill();
+  await waitText('Every question is settled');
+
+  // 6. Functional spec, then the build: the changes go into the imported code on a branch of their own.
+  await click('Write the functional spec');
+  await waitText('FUNCTIONAL SPEC · VERSION 1');
   await click('Build',{root:'aside nav'});
-  await waitText('Building on imported code is coming');
+  await click('Build the app');
+  await until('build completed',async()=>{const s=await api(`/projects/${pid}/code-factory/status`);if(s.job?.status==='failed')throw new Error('Build failed: '+s.job.error);return s.job?.status==='completed'},240000);
+  const status=await api(`/projects/${pid}/code-factory/status`);
+  if(!status.tasks.length||!status.tasks.every(t=>t.merged))throw new Error('Not every task merged: '+JSON.stringify(status.tasks.map(t=>[t.id,t.status])));
+  const delivery=await api(`/projects/${pid}/codebase/delivery`);
+  if(delivery.branch!=='sdlc/legacy-shop'||!delivery.commits.length||!delivery.files.some(f=>f.path==='routes/requests.js'))throw new Error('Delivery wrong: '+JSON.stringify(delivery).slice(0,500));
+  await waitText(`on ${delivery.branch}`);
+  await waitText('routes/requests.js');
   await shot('06-build');
-  const refused=await fetch(`${API}/projects/${pid}/build`,{method:'POST',headers:{'content-type':'application/json'},body:'{"replan":false}'});
-  if(refused.status!==409)throw new Error('The build was not refused: '+refused.status);
+
+  // 7. Add the branch to the repository it came from: only a branch is added there.
+  await click('Add the branch to your repository');
+  await waitText('Added as sdlc/legacy-shop');
+  if(git('rev-parse','sdlc/legacy-shop')!==delivery.head_commit)throw new Error('The branch in the original repository is not the built work');
+  if(git('rev-parse','--abbrev-ref','HEAD')!=='main'||git('rev-parse','HEAD')!==originalHead)throw new Error('The original checkout moved');
+  if(git('status','--porcelain')!=='?? NOTES.md')throw new Error('The original folder changed: '+git('status','--porcelain'));
+  const patch=await fetch(`${API}/projects/${pid}/codebase/delivery/patch`);
+  if(!patch.ok||!(await patch.text()).includes('routes/requests.js'))throw new Error('The patch is missing the change');
+
+  // 8. The changed app runs in the preview with the code's own start command.
+  await waitText('Your app is running',60000);
+  const preview=await api(`/projects/${pid}/code-factory/preview`);
+  const served=await (await fetch(preview.url+'api/requests')).json();
+  if(!Array.isArray(served))throw new Error('The built feature is not served: '+JSON.stringify(served));
+  step='the built feature shows in the preview';
+  const app=await (await page.waitForSelector('iframe.build-preview-frame')).contentFrame();
+  await app.waitForSelector('#tabs a[data-id="requests"]',{timeout:20000});
+  await shot('07-delivered');
 
   if(errors.length)throw new Error('Browser errors: '+errors.join(' | '));
   console.log('Screenshots: '+join(dataDir,'screens'));
-  console.log('Codebase journey passed: existing codebase imported from a folder → commands confirmed → baseline green → analyzed → as-is requirements added as baseline → change URS added after them → build refused until the next phase.');
+  console.log('Codebase journey passed: existing git repository imported → commands confirmed → baseline green → analyzed → as-is requirements added as baseline → change URS added after them → grill-down → spec → changes built on their own branch with the code\'s tests as the gate → branch added to the original repository, its checkout untouched → changed app running in the preview.');
 }catch(e){
   if(page)await page.screenshot({path:join(dataDir,'e2e-codebase-failure.png'),fullPage:true}).catch(()=>{});
   console.error(`Codebase journey failed at: ${step}\n${e.message}\nScreenshot: ${join(dataDir,'e2e-codebase-failure.png')}`);

@@ -1,8 +1,9 @@
 """Routes for an imported codebase (codebase.py): import, profile commands, baseline tests, analysis, baseline URS."""
 from pathlib import Path
 from fastapi import APIRouter, UploadFile, File, HTTPException
+from fastapi.responses import PlainTextResponse
 from . import db, codebase
-from .models import CodebaseView, CodebaseImportInput, CodebaseCommandsInput, AddBaselineInput, ProjectView
+from .models import CodebaseView, CodebaseImportInput, CodebaseCommandsInput, AddBaselineInput, ProjectView, CodebaseDelivery
 
 router = APIRouter(prefix='/api/projects/{pid}')
 CHUNK = 1024 * 1024
@@ -12,6 +13,8 @@ def _start_import(c, pid, origin, location, archive=''):
     if not rec and codebase.repo_path(pid).exists():
         raise ValueError('This project already has an app built from scratch. Create a new project to import a codebase.')
     if rec and rec.get('status') == 'importing':raise ValueError('An import is already running for this project.')
+    if rec and rec.get('work_branch'):
+        raise ValueError('Changes have been built into this codebase. Create a new project to import another one.')
     jid = db.enqueue(c, pid, 'codebase_import', {'origin': origin, 'location': location, 'archive': archive}, dedup_key=f'codebase:{pid}')
     codebase.save(c, pid, {'origin': origin, 'location': codebase.display_url(location) if origin == 'git' else location,
                            'status': 'importing', 'error': ''})
@@ -88,3 +91,25 @@ def analyze(pid: str):
 @router.post('/codebase/requirements', response_model=ProjectView)
 def add_requirements(pid: str, value: AddBaselineInput):
     with db.connect() as c:return codebase.add_requirements(c, pid, value.exclude)
+
+@router.get('/codebase/delivery', response_model=CodebaseDelivery)
+def get_delivery(pid: str):
+    """What the factory has built into the imported code so far, against the commit it was imported at."""
+    with db.connect() as c:
+        rec = codebase.record(c, pid)
+        if not rec or rec.get('status') != 'imported':raise LookupError('This project has no imported codebase.')
+    return codebase.delivery(pid, rec)
+
+@router.get('/codebase/delivery/patch', response_class=PlainTextResponse)
+def download_patch(pid: str):
+    with db.connect() as c:
+        rec = codebase.record(c, pid)
+        if not rec or rec.get('status') != 'imported':raise LookupError('This project has no imported codebase.')
+    name = (rec.get('work_branch') or 'changes').replace('/', '-') + '.patch'
+    return PlainTextResponse(codebase.patch(pid, rec), media_type='text/x-patch',
+                             headers={'Content-Disposition': f'attachment; filename="{name}"'})
+
+@router.post('/codebase/delivery/local', response_model=CodebaseView)
+def deliver_local(pid: str):
+    """Add the built work as a branch of the git repository on this machine it was imported from."""
+    with db.connect() as c:return codebase.deliver_local(c, pid)

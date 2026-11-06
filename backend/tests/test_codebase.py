@@ -235,11 +235,14 @@ def test_an_uploaded_urs_adds_to_the_baseline_and_renumbers_only_what_collides(c
     assert urs['purpose_and_scope'].endswith('Changes: Add refunds.') and not urs['purpose_and_scope'].startswith('Add refunds'), 'the as-is purpose stays'
 
 
-def test_building_is_refused_for_an_imported_codebase_until_change_mode_exists(client, tmp_path):
+def test_the_build_waits_for_the_baseline_and_the_preview_for_a_start_command(client, tmp_path):
     pid = imported(client, node_app(tmp_path / 'shop'))
-    for path in ['/build', '/code-factory/start', '/code-factory/preview']:
+    for path in ['/build', '/code-factory/start']:
         r = client.post(f'/api/projects/{pid}{path}', json={'replan': False})
-        assert r.status_code == 409 and 'imported codebase' in r.json()['detail'], path
+        assert r.status_code == 409 and 'baseline' in r.json()['detail'], path
+    client.put(f'/api/projects/{pid}/codebase/commands', json={'install': '', 'test': 'node --test', 'start': ''})
+    r = client.post(f'/api/projects/{pid}/code-factory/preview')
+    assert r.status_code == 409 and 'start command' in r.json()['detail']
 
 
 def test_a_project_with_a_built_app_cannot_import_over_it(client, tmp_path):
@@ -247,3 +250,176 @@ def test_a_project_with_a_built_app_cannot_import_over_it(client, tmp_path):
     codebase.repo_path(pid).mkdir(parents=True)
     r = client.post(f'/api/projects/{pid}/codebase', json={'origin': 'local', 'location': str(node_app(tmp_path / 'shop'))})
     assert r.status_code == 409 and 'built from scratch' in r.json()['detail']
+
+
+# ---------------------------------------------------------------- change mode
+
+def git_out(*args, cwd):
+    return subprocess.run(['git', *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def git_repo(folder):
+    """A folder that is a git repository on main, as a developer's checkout would be."""
+    git('init', '-q', '-b', 'main', cwd=folder); git('add', '-A', cwd=folder); git('commit', '-q', '-m', 'start', cwd=folder)
+    return folder
+
+
+def ready(client, folder, test='node --test', **commands):
+    """Imported, commands confirmed and the baseline run."""
+    pid = imported(client, folder)
+    client.put(f'/api/projects/{pid}/codebase/commands', json={'install': '', 'test': test, **commands})
+    assert client.post(f'/api/projects/{pid}/codebase/baseline').status_code == 200
+    drain()
+    return pid
+
+
+def record(pid):
+    with db.connect() as c:
+        return codebase.record(c, pid)
+
+
+@needs_node
+def test_the_factory_builds_on_its_own_branch_and_worktrees_share_the_installed_dependencies(client, tmp_path):
+    from factory import worktree
+    folder = git_repo(node_app(tmp_path / 'shop'))
+    pid = ready(client, folder)
+    repo = codebase.repo_path(pid)
+    (repo / 'node_modules' / 'left-pad').mkdir(parents=True)  # what an install leaves, ignored by .gitignore
+    (repo / 'package.json').write_text((repo / 'package.json').read_text() + '\n')  # a lockfile-style rewrite
+    rec = codebase.prepare_work(pid, record(pid), 'Legacy Shop')
+    assert rec['work_branch'] == 'sdlc/legacy-shop' and git_out('rev-parse', '--abbrev-ref', 'HEAD', cwd=repo) == 'sdlc/legacy-shop'
+    assert git_out('rev-parse', 'main', cwd=repo) == rec['base_commit'], 'the imported branch does not move'
+    assert not git_out('status', '--porcelain', '--untracked-files=no', cwd=repo), 'what the baseline changed is put back'
+    wt = worktree.create(repo, 'task-1', rec['base_commit'])
+    assert (wt.path / 'node_modules').is_symlink() and (wt.path / 'node_modules' / 'left-pad').is_dir()
+    (wt.path / 'routes' / 'refunds.js').write_text('export default function register() {}\n')
+    assert worktree.changed_files(wt.path, rec['base_commit']) == ['routes/refunds.js'], 'the link is never committed'
+    worktree.remove(wt)
+    assert (repo / 'node_modules' / 'left-pad').is_dir(), 'removing a worktree removes only the link'
+    assert git_out('rev-parse', '--abbrev-ref', 'HEAD', cwd=folder) == 'main' and not git_out('branch', '--list', 'sdlc/*', cwd=folder)
+
+
+def test_the_suite_gate_lets_baseline_failures_fail_again_but_nothing_new(client, tmp_path):
+    folder = python_repo(tmp_path / 'svc', '''import unittest, os
+class T(unittest.TestCase):
+    def test_ok(self):
+        self.assertTrue(True)
+    def test_broken(self):
+        self.assertEqual(1, 2)
+    def test_new(self):
+        self.assertFalse(os.path.exists('BREAK'))
+''')
+    pid = ready(client, folder, test='python3 -m unittest discover -s tests')
+    rec = record(pid)
+    assert rec['baseline']['status'] == 'red' and rec['baseline']['known_failures'] == ['test_app.T.test_broken']
+    suite = codebase.suite_command(pid, rec)
+    repo = codebase.repo_path(pid)
+    passed = subprocess.run(suite, shell=True, cwd=repo, capture_output=True, text=True)
+    assert passed.returncode == 0 and 'also failed before any change' in passed.stdout
+    (repo / 'BREAK').write_text('')
+    broken = subprocess.run(suite, shell=True, cwd=repo, capture_output=True, text=True)
+    assert broken.returncode != 0 and 'These are new: test_app.T.test_new' in broken.stdout
+    with db.connect() as c:
+        from workspace import code_factory
+        context = code_factory.project_context(c, pid, suite)
+    assert 'EXISTING CODEBASE' in context and 'test_app.T.test_broken' in context and 'routes/<feature>.js' not in context
+
+
+def test_a_red_baseline_whose_failures_cannot_be_named_is_not_used_as_the_gate(client, tmp_path):
+    folder = python_repo(tmp_path / 'svc', 'def test_ok():\n    assert True\n')
+    pid = ready(client, folder, test='exit 3')
+    rec = record(pid)
+    assert rec['baseline']['status'] == 'red' and codebase.suite_command(pid, rec) is None
+
+
+def test_the_code_settles_the_constraints_and_the_build_planner_sees_the_real_files(client, tmp_path):
+    from workspace import flow
+    pid = ready(client, node_app(tmp_path / 'shop'))
+    with db.connect() as c:
+        project = db.project(c, pid)
+        settled = flow.constraints_of(project)
+        assert settled.preset == 'custom' and 'Node.js' in settled.stack and not flow.scaffold_contract(settled)
+        flow.save_constraints(c, pid, {})  # picking constraints adds to the code, never a scaffold
+        assert flow.constraints_of(db.project(c, pid)).preset == 'custom'
+    from workspace import code_factory
+    with db.connect() as c:
+        assert code_factory.readiness(c, pid)['constraints_ready']
+
+
+def build_one_change(pid, rec, name='refunds.js', body='export const refund = order => ({...order, status: "refunded"});\n'):
+    """What a merged factory task leaves: a commit on the integration ref, the work branch fast-forwarded to it."""
+    from workspace import code_factory
+    repo = codebase.repo_path(pid)
+    (repo / 'routes' / name).write_text(body)
+    git('add', '-A', cwd=repo); git('commit', '-q', '-m', f'factory: add {name}', cwd=repo)
+    git('update-ref', 'refs/heads/factory-integration', 'HEAD', cwd=repo)
+    code_factory.show_merged_code(repo)
+
+
+@needs_node
+def test_the_changes_come_back_as_a_patch_and_as_a_branch_of_the_folder_they_came_from(client, tmp_path):
+    folder = git_repo(node_app(tmp_path / 'shop'))
+    (folder / 'notes.txt').write_text('my uncommitted work\n')
+    pid = ready(client, folder)
+    with db.connect() as c:
+        assert client.get(f'/api/projects/{pid}/codebase/delivery').json()['commits'] == []
+        rec = codebase.save(c, pid, codebase.prepare_work(pid, codebase.record(c, pid), 'Legacy Shop'))
+    build_one_change(pid, rec)
+    view = client.get(f'/api/projects/{pid}/codebase/delivery').json()
+    assert [x['subject'] for x in view['commits']] == ['factory: add refunds.js'] and view['files'] == [{'path': 'routes/refunds.js', 'added': 1, 'removed': 0}]
+    assert view['can_deliver_local'] and view['branch'] == 'sdlc/legacy-shop'
+    patch = client.get(f'/api/projects/{pid}/codebase/delivery/patch')
+    assert patch.status_code == 200 and 'attachment' in patch.headers['content-disposition']
+    applied = tmp_path / 'applied'
+    subprocess.run(['git', 'clone', '-q', str(folder), str(applied)], check=True)
+    subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', 'am', '-q'], input=patch.text, text=True, cwd=applied, check=True)
+    assert (applied / 'routes' / 'refunds.js').exists()
+
+    r = client.post(f'/api/projects/{pid}/codebase/delivery/local')
+    assert r.status_code == 200 and r.json()['delivered']['branch'] == 'sdlc/legacy-shop'
+    assert git_out('rev-parse', 'sdlc/legacy-shop', cwd=folder) == view['head_commit']
+    assert git_out('rev-parse', '--abbrev-ref', 'HEAD', cwd=folder) == 'main', 'only a branch is added'
+    assert (folder / 'notes.txt').read_text() == 'my uncommitted work\n' and not (folder / 'routes' / 'refunds.js').exists()
+
+    build_one_change(pid, rec, 'exports.js', 'export const csv = rows => rows.length;\n')
+    assert client.post(f'/api/projects/{pid}/codebase/delivery/local').status_code == 200, 'a later build moves the branch forward'
+    git('checkout', '-q', 'sdlc/legacy-shop', cwd=folder); git('commit', '-q', '--allow-empty', '-m', 'mine', cwd=folder); git('checkout', '-q', 'main', cwd=folder)
+    build_one_change(pid, rec, 'more.js', 'export const more = 1;\n')
+    r = client.post(f'/api/projects/{pid}/codebase/delivery/local')
+    assert r.status_code == 409 and 'left alone' in r.json()['detail']
+    assert git_out('log', '-1', '--format=%s', 'sdlc/legacy-shop', cwd=folder) == 'mine', 'a branch with other work is never overwritten'
+
+
+@needs_node
+def test_replanning_sets_the_work_aside_and_keeps_the_import(client, tmp_path):
+    from workspace import code_factory
+    pid = ready(client, git_repo(node_app(tmp_path / 'shop')))
+    with db.connect() as c:
+        rec = codebase.save(c, pid, codebase.prepare_work(pid, codebase.record(c, pid), 'Legacy Shop'))
+    data = code_factory.factory_data_dir(pid); data.mkdir(parents=True); (data / 'factory.sqlite3').write_text('')
+    build_one_change(pid, rec)
+    repo = codebase.repo_path(pid)
+    git('branch', 'factory/task-1', cwd=repo)
+    code_factory.archive_run(pid)
+    assert (repo / '.git').exists() and not data.exists() and any(p.name.startswith('factory-data-previous-') for p in data.parent.iterdir())
+    branches = git_out('branch', '--format=%(refname:short)', cwd=repo).split()
+    assert 'factory-integration' not in branches and 'factory/task-1' not in branches and 'sdlc/legacy-shop' not in branches
+    assert any(b.startswith('sdlc/legacy-shop-previous-') for b in branches), 'the earlier work is kept on a branch'
+    again = codebase.prepare_work(pid, rec, 'Legacy Shop')
+    assert git_out('rev-parse', 'HEAD', cwd=repo) == again['base_commit'] and not (repo / 'routes' / 'refunds.js').exists()
+    r = client.post(f'/api/projects/{pid}/codebase', json={'origin': 'local', 'location': str(tmp_path / 'shop')})
+    assert r.status_code == 409 and 'new project' in r.json()['detail'], 'a re-import never wipes built work'
+
+
+def test_dependencies_the_import_already_had_are_not_reported_as_added(client, tmp_path):
+    from workspace import code_factory
+    folder = node_app(tmp_path / 'shop')
+    pkg = json.loads((folder / 'package.json').read_text()); pkg['dependencies'] = {'express': '^4'}
+    (folder / 'package.json').write_text(json.dumps(pkg))
+    pid = ready(client, git_repo(folder), test='true')
+    with db.connect() as c:
+        rec = codebase.save(c, pid, codebase.prepare_work(pid, codebase.record(c, pid), 'Legacy Shop'))
+    repo = codebase.repo_path(pid)
+    pkg['dependencies']['zod'] = '^3'; (repo / 'package.json').write_text(json.dumps(pkg))
+    build_one_change(pid, rec)
+    assert [d['name'] for d in code_factory.added_dependencies(pid)] == ['zod']

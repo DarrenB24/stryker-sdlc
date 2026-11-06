@@ -64,6 +64,24 @@ def _command(root: Path) -> list[str]:
     raise RuntimeError('No start script or index.html found in the built app yet.')
 
 
+def _existing(pid: str):
+    """An imported codebase's start command, as the user confirmed it on the Codebase page, or None for an app the
+    factory built from scratch."""
+    import sqlite3
+    from . import db, codebase
+    try:
+        with db.connect() as conn:
+            rec = codebase.record(conn, pid)
+    except (LookupError, sqlite3.OperationalError):
+        rec = None  # no workspace project behind this repository (a factory run started on its own)
+    if not rec:
+        return None
+    command = (((rec.get('profile') or {}).get('commands') or {}).get('start') or {}).get('command', '').strip()
+    if not command:
+        raise RuntimeError('Enter a start command on the Codebase page to run the app here.')
+    return ['/bin/sh', '-c', command]
+
+
 def _wait_until_listening(port: int, process: subprocess.Popen, seconds: float = 15) -> bool:
     end = time.time() + seconds
     while time.time() < end:
@@ -149,11 +167,14 @@ def start(pid: str) -> dict:
     stop(pid)
     sync = code_factory.show_merged_code(root)
     port = _free_port()
-    command = [part.replace('{port}', str(port)) for part in _command(root)]
+    existing = _existing(pid)
+    command = [part.replace('{port}', str(port)) for part in (existing or _command(root))]
     log_path = _log_path(pid)
     log_path.parent.mkdir(parents=True, exist_ok=True)
     log = open(log_path, 'w')
-    env = {**os.environ, 'PORT': str(port), 'HOST': '127.0.0.1', 'NODE_ENV': 'development'}
+    from . import codebase
+    # An imported app gets no keys or tokens from this workspace (codebase.run_env), and is told the port to use.
+    env = {**(codebase.run_env() if existing else os.environ), 'PORT': str(port), 'HOST': '127.0.0.1', 'NODE_ENV': 'development'}
     group = {'creationflags': subprocess.CREATE_NEW_PROCESS_GROUP} if sys.platform == 'win32' else {'start_new_session': True}
     process = subprocess.Popen(command, cwd=root, stdout=log, stderr=subprocess.STDOUT, env=env, **group)
     entry = {'process': process, 'port': port, 'started_at': time.time(), 'synced': sync.get('synced', False)}
@@ -161,9 +182,10 @@ def start(pid: str) -> dict:
         _running[pid] = entry
     _record_path(pid).write_text(json.dumps({'pid': process.pid, 'port': port, 'started_at': entry['started_at'],
                                              'synced': entry['synced'], 'started': _process_started(process.pid)}))
-    if not _wait_until_listening(port, process):
+    if not _wait_until_listening(port, process, 60 if existing else 15):
         stop(pid)
-        raise RuntimeError('The app did not start. Output:\n' + (_tail(pid) or '(no output)'))
+        hint = f' It has to listen on the port in the PORT environment variable ({port}).' if existing else ''
+        raise RuntimeError('The app did not start.' + hint + ' Output:\n' + (_tail(pid) or '(no output)'))
     return status(pid)
 
 

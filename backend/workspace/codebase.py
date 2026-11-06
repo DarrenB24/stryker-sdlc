@@ -10,8 +10,14 @@ failures and flaky tests. A red baseline is recorded, not refused. The analysis 
 ai.generate 'analyze_codebase') maps the code and proposes as-is requirements, each citing the files and lines it was
 read from; the user adds them to the URS as baseline requirements.
 
-The record lives in projects.codebase (JSON). Building on an imported codebase comes later: until then the build,
-the factory and the preview refuse an imported project (guard()), because they assume a repository they created.
+The record lives in projects.codebase (JSON).
+
+Change mode (the end of this file) builds the agreed changes into the imported code. The Code Factory works on a branch
+of its own (work_branch, from the imported commit), so the imported branch never moves; re-planning sets that branch
+and the factory's records aside instead of replacing the repository. The project's own test command is every task's
+regression gate, run offline through suite_runner.py, which lets the tests that already failed at the baseline fail
+again but nothing else. Each task's worktree shares the dependencies the baseline installed (share_dependencies). The
+result is delivered as a patch, or as a branch added to the repository it was imported from (deliver_local).
 """
 import fnmatch, json, os, re, shutil, subprocess, sys, tempfile, time, zipfile
 from pathlib import Path
@@ -44,11 +50,21 @@ def save(conn, pid, value):
     conn.execute('UPDATE projects SET codebase=?,updated_at=? WHERE id=?', (db.dump(value), db.now(), pid))
     return value
 
-def guard(conn, pid, action='Building'):
-    """Building, the factory and the preview assume a repository the factory created; an imported one is refused."""
-    if record(conn, pid):
-        raise ValueError(f'{action} on an imported codebase is not available yet. This project can import, profile '
-                         'and analyze its code and agree changes to it; building them comes in the next phase.')
+def build_check(conn, pid, action='Building'):
+    """For an imported project, why the build, the factory or a change cannot start yet (raises ValueError); nothing
+    for a project that started from scratch. The baseline is required: its test command is the regression gate."""
+    rec = record(conn, pid)
+    if not rec: return None
+    if rec.get('status') == 'importing': raise ValueError(f'{action} waits for the import to finish.')
+    if rec.get('status') != 'imported': raise ValueError(f'{action} needs a codebase: the import failed. Import it again on the Codebase page.')
+    base = rec.get('baseline') or {}
+    if not base:
+        raise ValueError(f'{action} needs the baseline first: confirm the commands and run the existing tests on the Codebase '
+                         'page, so a change that breaks what already works is caught.')
+    if base.get('status') == 'install_failed':
+        raise ValueError(f'{action} needs the dependencies installed, and the install command failed. Correct it on the '
+                         'Codebase page and run the baseline again.')
+    return rec
 
 # ---------------------------------------------------------------- import
 
@@ -453,3 +469,162 @@ def existing_system(conn, pid):
     if base.get('status'): lines.append(f"Existing tests: {base['status']}" + (f"; known failures: {', '.join(base.get('known_failures')[:20])}" if base.get('known_failures') else ''))
     if a.get('status') == 'done': lines.append(map_markdown(a)[:8000])
     return '\n'.join(lines)
+
+# ---------------------------------------------------------------- change mode
+
+RUNNER = Path(__file__).resolve().parent / 'suite_runner.py'
+# Installed dependencies a worktree shares with the repository by a symbolic link (the baseline installed them there).
+SHARED_DIRS = {'node_modules', '.venv', 'venv', '.bundle'}
+SHARED_LIST = 'sdlc-shared-dirs'  # in the repository's .git folder; factory/worktree.py links what it lists
+
+def _slug(text): return re.sub(r'[^a-z0-9]+', '-', (text or '').lower()).strip('-')[:40] or 'change'
+
+def _has_ref(repo, ref): return bool(_git(['rev-parse', '--verify', '--quiet', ref], cwd=repo, check=False))
+
+def prepare_work(pid, rec, system_name):
+    """Check out the branch the factory builds on, made from the imported commit the first time. The imported branch
+    stays where it was. Tracked files the baseline run changed (an install rewriting a lockfile) are put back; the
+    installed dependencies, ignored by git, stay. Returns the record with work_branch set."""
+    repo = repo_path(pid)
+    branch = rec.get('work_branch') or 'sdlc/' + _slug(system_name)
+    if _git(['status', '--porcelain', '--untracked-files=no'], cwd=repo, check=False):
+        _git(['reset', '-q', '--hard'], cwd=repo)
+    if _git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd=repo, check=False) != branch:
+        if _has_ref(repo, 'refs/heads/' + branch): _git(['checkout', '-q', branch], cwd=repo)
+        else: _git(['checkout', '-q', '-b', branch, rec['base_commit']], cwd=repo)
+    share_dependencies(repo)
+    return {**rec, 'work_branch': branch}
+
+def share_dependencies(repo):
+    """List the installed dependency folders for factory/worktree.py to link into each task's worktree, and keep
+    those links out of every commit (.git/info/exclude is shared by all worktrees)."""
+    repo = Path(repo)
+    listing = _git(['ls-files', '--others', '--ignored', '--exclude-standard', '--directory'], cwd=repo, check=False)
+    shared = sorted(p.rstrip('/') for p in listing.splitlines() if p.endswith('/') and Path(p.rstrip('/')).name in SHARED_DIRS)
+    git_dir = repo / '.git'
+    (git_dir / SHARED_LIST).write_text('\n'.join(shared) + ('\n' if shared else ''))
+    exclude = git_dir / 'info' / 'exclude';exclude.parent.mkdir(exist_ok=True)
+    present = exclude.read_text().splitlines() if exclude.exists() else []
+    missing = [f'/{p}' for p in shared if f'/{p}' not in present]
+    if missing: exclude.write_text('\n'.join([*present, '# installed dependencies linked into the factory worktrees', *missing]) + '\n')
+    return shared
+
+def suite_command(pid, rec):
+    """The project's own test command as the factory's regression gate, or None when it cannot be one: no test
+    command, no baseline, or a red baseline whose failing tests could not be told apart (every task would fail)."""
+    from .code_factory import factory_data_dir
+    test = (((rec.get('profile') or {}).get('commands') or {}).get('test') or {}).get('command', '').strip()
+    base = rec.get('baseline') or {}
+    if not test or not base or base.get('status') == 'install_failed': return None
+    allowed = sorted(set(base.get('known_failures') or []) | set(base.get('flaky') or []))
+    if not base.get('green') and not allowed: return None
+    path = factory_data_dir(pid) / 'baseline-failures.json';path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(allowed))
+    import shlex
+    return ' '.join(shlex.quote(part) for part in (sys.executable, str(RUNNER), str(path), test))
+
+def factory_context(rec, suite):
+    """What every factory agent is told about the code it changes (code_factory.project_context)."""
+    prof = rec.get('profile') or {};cmds = prof.get('commands') or {};base = rec.get('baseline') or {}
+    test = (cmds.get('test') or {}).get('command', '')
+    lines = [f"EXISTING CODEBASE. This repository is an existing {prof.get('stack', '')} codebase "
+             f"({', '.join(l['name'] for l in prof.get('languages') or [])}), imported at commit {rec.get('base_commit', '')[:12]}. "
+             'Change it in place: read the code around what you change first, and follow its layout, naming, style, libraries '
+             'and test framework. Put new tests beside the existing ones, in the same framework. Do not restructure, reformat or '
+             'rename code the task does not need to change, do not edit CI configuration or lockfiles by hand, and add a '
+             'dependency only when the task cannot be done without it (a new dependency goes to a person for review).',
+             'The dependencies are installed' + (f" (`{cmds['install']['command']}`)" if (cmds.get('install') or {}).get('command') else '') +
+             '. Tests run with no network access, and without any keys or tokens in the environment.']
+    if suite:
+        lines.append(f'The project\'s whole test suite (`{test}`) runs after every task, again when it merges and at each integration '
+                     'check: a change that breaks existing behaviour does not merge.' +
+                     (f" These tests already failed before any change and are not yours to fix unless the task says so: {', '.join((base.get('known_failures') or [])[:20])}."
+                      if base.get('known_failures') else ''))
+    else:
+        lines.append(f'Name the command that runs your task\'s tests; the project\'s own test command is `{test}`.' if test else
+                     'The project has no test command: name the command that runs your task\'s tests.')
+    a = rec.get('analysis') or {}
+    if a.get('status') == 'done': lines.append('Map of the code (from the analysis):\n' + map_markdown(a)[:6000])
+    return '\n\n'.join(lines)
+
+def reset_work(pid, rec):
+    """A new build plan replaces the old one: the factory's records and the work branch are set aside (renamed,
+    kept), the factory's own refs are dropped, and the next run starts again from the imported commit. The
+    repository, the installed dependencies and the import stay."""
+    from datetime import datetime
+    from .code_factory import factory_data_dir
+    repo = repo_path(pid);stamp = datetime.now().strftime('%Y%m%d-%H%M%S')
+    data = factory_data_dir(pid)
+    if data.exists(): data.rename(data.parent / f'factory-data-previous-{stamp}')
+    _git(['worktree', 'prune'], cwd=repo, check=False)
+    branch = rec.get('work_branch')
+    if branch and _has_ref(repo, 'refs/heads/' + branch):
+        _git(['reset', '-q', '--hard'], cwd=repo, check=False)
+        _git(['checkout', '-q', '--detach', rec['base_commit']], cwd=repo)
+        _git(['branch', '-m', branch, f'{branch}-previous-{stamp}'], cwd=repo)
+    for ref in _git(['for-each-ref', '--format=%(refname)', 'refs/heads/factory/', 'refs/heads/factory-integration'], cwd=repo, check=False).splitlines():
+        _git(['update-ref', '-d', ref], cwd=repo, check=False)
+
+def _delivered_head(repo, rec):
+    """What the factory has merged: the integration ref, else the work branch, else nothing."""
+    if _has_ref(repo, 'refs/heads/factory-integration'): return 'factory-integration'
+    branch = rec.get('work_branch')
+    return branch if branch and _has_ref(repo, 'refs/heads/' + branch) else ''
+
+def delivery(pid, rec):
+    """The changes built so far, against the imported commit: commits, files, and where they were delivered."""
+    repo = repo_path(pid);base = rec.get('base_commit', '');head = _delivered_head(repo, rec) if repo.exists() else ''
+    view = {'branch': rec.get('work_branch', ''), 'base_commit': base, 'head_commit': '', 'commits': [], 'files': [],
+            'insertions': 0, 'deletions': 0, 'can_deliver_local': False, 'delivered': rec.get('delivered')}
+    if not head or not base: return view
+    view['head_commit'] = _git(['rev-parse', head], cwd=repo)
+    for line in _git(['log', '--reverse', '--format=%H%x09%s', f'{base}..{head}'], cwd=repo).splitlines():
+        sha, _, subject = line.partition('\t');view['commits'].append({'sha': sha, 'subject': subject})
+    for line in _git(['diff', '--numstat', base, head], cwd=repo).splitlines():
+        added, removed, path = line.split('\t', 2)
+        a, r = (int(added), int(removed)) if added != '-' else (0, 0)
+        view['files'].append({'path': path, 'added': a, 'removed': r});view['insertions'] += a;view['deletions'] += r
+    source = Path(rec.get('location') or '')
+    view['can_deliver_local'] = bool(view['commits']) and rec.get('origin') == 'local' and source.is_absolute() and (source / '.git').exists()
+    return view
+
+def patch(pid, rec):
+    """Every built commit as one patch file (git format-patch), applied with `git am` on the imported branch."""
+    repo = repo_path(pid);head = _delivered_head(repo, rec)
+    if not head or not _git(['rev-list', f"{rec['base_commit']}..{head}"], cwd=repo): raise LookupError('Nothing has been built yet.')
+    return _git(['format-patch', '--stdout', '--binary', f"{rec['base_commit']}..{head}"], cwd=repo)
+
+def deliver_local(conn, pid):
+    """Add the built work as a branch of the repository it was imported from. Only a branch is added (git fetch, no
+    checkout): the folder's checked-out branch and files are untouched, and an existing branch is only ever moved
+    forward. Returns the record."""
+    rec = record(conn, pid)
+    if not rec: raise ValueError('Import a codebase first.')
+    view = delivery(pid, rec)
+    if not view['can_deliver_local']:
+        raise ValueError('Only a codebase imported from a git repository on this machine gets a branch added there, once '
+                         'something is built. Download the patch instead.')
+    source = Path(rec['location']);branch = rec['work_branch']
+    proc = subprocess.run(['git', 'fetch', '--no-tags', str(repo_path(pid)), f"{view['head_commit']}:refs/heads/{branch}"],
+                          cwd=source, capture_output=True, text=True, timeout=300, env={**os.environ, **GIT_ENV, 'GIT_ALLOW_PROTOCOL': 'file'})
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout).strip()[-600:]
+        if 'non-fast-forward' in detail or 'rejected' in detail:
+            raise ValueError(f'{source} already has a branch {branch} with other commits on it; it was left alone. Rename or '
+                             'delete that branch there, or download the patch.')
+        if 'checked out' in detail or 'refusing to fetch' in detail:
+            raise ValueError(f'{branch} is checked out in {source}, so it was left alone. Switch that folder to another branch first.')
+        raise RuntimeError('Adding the branch failed: ' + detail)
+    rec['delivered'] = {'kind': 'local', 'branch': branch, 'commit': view['head_commit'], 'path': str(source), 'at': db.now()}
+    return save(conn, pid, rec)
+
+def existing_constraints(rec):
+    """The constraints of an imported project that never picked any: the code already settles them."""
+    from .models import Constraints
+    prof = rec.get('profile') or {};a = rec.get('analysis') or {}
+    stack = f"{prof.get('stack', 'The existing')} ({', '.join(l['name'] for l in (prof.get('languages') or [])[:4])}): the existing codebase's own stack, libraries and package manager. Keep them."
+    return Constraints(preset='custom', modules={}, stack=stack,
+                       architecture='The existing codebase\'s architecture and layout (see the code map). Changes fit into it.',
+                       coding_standards='Follow the existing code\'s conventions, style and test framework.',
+                       other='This project changes an existing codebase; its baseline requirements describe what it already does.'
+                             + (' ' + a.get('summary', '') if a.get('summary') else ''))

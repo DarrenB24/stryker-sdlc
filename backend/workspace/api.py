@@ -372,7 +372,7 @@ def code_factory_status(pid: str):
 def code_factory_start(pid: str):
     with db.connect() as c:
         db.project(c, pid)
-        from . import codebase;codebase.guard(c, pid)
+        from . import codebase;codebase.build_check(c, pid, 'The build')
         if not code_factory.readiness(c, pid)['ready']:
             raise ValueError(code_factory.NOT_READY)
         return {'id': db.enqueue(c, pid, 'code_factory', {'pid': pid}, dedup_key=f'code-factory:{pid}')}
@@ -382,7 +382,7 @@ def code_factory_change(pid:str,value:ChangeRequestInput):
     """A change to the built app, built in as one more factory task (code_factory.request_change)."""
     with db.connect() as c:
         db.project(c,pid)
-        from . import codebase;codebase.guard(c,pid,'Changing the app')
+        from . import codebase;codebase.build_check(c,pid,'A change')
         return code_factory.request_change(c,pid,value.request)
 
 @app.post('/api/projects/{pid}/code-factory/tasks/{task_id}/retry')
@@ -477,7 +477,7 @@ def functional_spec(pid:str,value:FunctionalSpecInput):
 def build(pid:str,value:BuildInput):
     with db.connect() as c:
         db.project(c,pid)
-        from . import codebase;codebase.guard(c,pid)
+        from . import codebase;codebase.build_check(c,pid,'The build')
         if not flow.accepted_spec(c,pid):raise ValueError('Write the functional spec first; the build is planned from it.')
         if flow.interface_pending(c,pid):raise ValueError('The interface agent is still laying out the screens. Build when it finishes.')
         flow.ensure_constraints(c,pid)
@@ -492,7 +492,6 @@ def preview_status(pid:str):
 def preview_start(pid:str):
     with db.connect() as c:
         db.project(c,pid)
-        from . import codebase;codebase.guard(c,pid,'The live preview')
     try:return preview.start(pid)
     except RuntimeError as exc:raise HTTPException(409,str(exc))
 

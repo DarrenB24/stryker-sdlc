@@ -301,6 +301,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{pid}/codebase/delivery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Delivery
+         * @description What the factory has built into the imported code so far, against the commit it was imported at.
+         */
+        get: operations["get_delivery_api_projects__pid__codebase_delivery_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/delivery/patch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Patch */
+        get: operations["download_patch_api_projects__pid__codebase_delivery_patch_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/delivery/local": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deliver Local
+         * @description Add the built work as a branch of the git repository on this machine it was imported from.
+         */
+        post: operations["deliver_local_api_projects__pid__codebase_delivery_local_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -1946,6 +2003,21 @@ export interface components {
             /** Flaky */
             flaky?: string[];
         };
+        /** CodebaseChangedFile */
+        CodebaseChangedFile: {
+            /** Path */
+            path: string;
+            /**
+             * Added
+             * @default 0
+             */
+            added: number;
+            /**
+             * Removed
+             * @default 0
+             */
+            removed: number;
+        };
         /** CodebaseCommand */
         CodebaseCommand: {
             /**
@@ -1988,6 +2060,71 @@ export interface components {
              * @default
              */
             start: string;
+        };
+        /** CodebaseCommit */
+        CodebaseCommit: {
+            /** Sha */
+            sha: string;
+            /** Subject */
+            subject: string;
+        };
+        /** CodebaseDelivered */
+        CodebaseDelivered: {
+            /**
+             * Kind
+             * @default local
+             * @constant
+             */
+            kind: "local";
+            /** Branch */
+            branch: string;
+            /** Commit */
+            commit: string;
+            /** Path */
+            path: string;
+            /** At */
+            at: string;
+        };
+        /**
+         * CodebaseDelivery
+         * @description The changes built into an imported codebase, against the commit it was imported at.
+         */
+        CodebaseDelivery: {
+            /**
+             * Branch
+             * @default
+             */
+            branch: string;
+            /**
+             * Base Commit
+             * @default
+             */
+            base_commit: string;
+            /**
+             * Head Commit
+             * @default
+             */
+            head_commit: string;
+            /** Commits */
+            commits?: components["schemas"]["CodebaseCommit"][];
+            /** Files */
+            files?: components["schemas"]["CodebaseChangedFile"][];
+            /**
+             * Insertions
+             * @default 0
+             */
+            insertions: number;
+            /**
+             * Deletions
+             * @default 0
+             */
+            deletions: number;
+            /**
+             * Can Deliver Local
+             * @default false
+             */
+            can_deliver_local: boolean;
+            delivered?: components["schemas"]["CodebaseDelivered"] | null;
         };
         /** CodebaseEntity */
         CodebaseEntity: {
@@ -2233,6 +2370,12 @@ export interface components {
             profile_confirmed: boolean;
             baseline?: components["schemas"]["CodebaseBaseline"] | null;
             analysis?: components["schemas"]["CodebaseAnalysis"] | null;
+            /**
+             * Work Branch
+             * @default
+             */
+            work_branch: string;
+            delivered?: components["schemas"]["CodebaseDelivered"] | null;
         };
         /** ConstraintModule */
         ConstraintModule: {
@@ -4780,6 +4923,99 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_delivery_api_projects__pid__codebase_delivery_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodebaseDelivery"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_patch_api_projects__pid__codebase_delivery_patch_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deliver_local_api_projects__pid__codebase_delivery_local_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodebaseView"];
                 };
             };
             /** @description Validation Error */

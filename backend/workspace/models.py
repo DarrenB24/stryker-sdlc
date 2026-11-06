@@ -1103,6 +1103,36 @@ class CodebaseView(Model):
     profile_confirmed: bool = False
     baseline: CodebaseBaseline | None = None
     analysis: CodebaseAnalysis | None = None
+    work_branch: str = ''  # the branch the Code Factory builds the changes on (codebase.prepare_work)
+    delivered: 'CodebaseDelivered | None' = None
+
+class CodebaseDelivered(Model):
+    kind: Literal['local'] = 'local'
+    branch: str
+    commit: str
+    path: str
+    at: str
+
+class CodebaseCommit(Model):
+    sha: str
+    subject: str
+
+class CodebaseChangedFile(Model):
+    path: str
+    added: int = 0
+    removed: int = 0
+
+class CodebaseDelivery(Model):
+    """The changes built into an imported codebase, against the commit it was imported at."""
+    branch: str = ''
+    base_commit: str = ''
+    head_commit: str = ''
+    commits: list[CodebaseCommit] = Field(default_factory=list)
+    files: list[CodebaseChangedFile] = Field(default_factory=list)
+    insertions: int = 0
+    deletions: int = 0
+    can_deliver_local: bool = False
+    delivered: CodebaseDelivered | None = None
 
 class CodebaseImportInput(Model):
     origin: Literal['git','local']
@@ -1117,4 +1147,5 @@ class CodebaseCommandsInput(Model):
 class AddBaselineInput(Model):
     exclude: list[int] = Field(default_factory=list)  # positions in the analysis's proposed list to leave out
 
+CodebaseView.model_rebuild()
 ProjectView.model_rebuild()

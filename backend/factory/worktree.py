@@ -59,7 +59,23 @@ def create(repo_root, task_id: str, base_commit: str, allowed_globs=None) -> Wor
     subprocess.run(['git', 'branch', '-D', branch], cwd=repo_root, capture_output=True, text=True)
     subprocess.run(['git', 'worktree', 'add', '-b', branch, str(path), base_commit],
                    cwd=repo_root, check=True, capture_output=True, text=True)
+    link_shared(repo_root, path)
     return Worktree(repo_root=repo_root, path=path, branch=branch, allowed_globs=allowed_globs or [])
+
+SHARED_LIST = 'sdlc-shared-dirs'
+
+def link_shared(repo_root: Path, path: Path):
+    """Link the dependency folders installed in the repository (an imported codebase's node_modules or .venv, listed
+    in .git/sdlc-shared-dirs by workspace/codebase.share_dependencies) into a new worktree, so its tests run without
+    installing anything. The links are excluded from commits there, and removing a worktree removes only the link."""
+    listing = repo_root / '.git' / SHARED_LIST
+    if not listing.is_file():
+        return
+    for rel in listing.read_text().split():
+        source, target = repo_root / rel, path / rel
+        if source.is_dir() and not target.exists() and not target.is_symlink():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.symlink_to(source, target_is_directory=True)
 
 def remove(wt: Worktree):
     subprocess.run(['git', 'worktree', 'remove', '--force', str(wt.path)],

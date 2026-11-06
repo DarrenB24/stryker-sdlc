@@ -1,11 +1,11 @@
 import React,{useState,useEffect} from 'react';
-import {ArrowRight,RefreshCw,Check,AlertTriangle,GitBranch,FolderOpen,Upload,Play,Sparkles,FileCode2,TerminalSquare} from 'lucide-react';
-import {api,type Codebase,type Project} from './api';
+import {ArrowRight,RefreshCw,Check,AlertTriangle,GitBranch,FolderOpen,Upload,Play,Sparkles,FileCode2,TerminalSquare,Download} from 'lucide-react';
+import {api,type Codebase,type Delivery,type Project} from './api';
 import type {FlowProps} from './flow';
 
 // An existing codebase as the project's start (backend/workspace/codebase.py): import it, confirm how it installs and
 // tests, run its own tests as the baseline, and let the AI map it and propose its as-is requirements, which join the URS
-// as baseline requirements. Building on it comes in the next phase; the build pages say so.
+// as baseline requirements. The Build page then builds the agreed changes into it (DeliveryPanel shows them).
 export type ImportChoice={origin:'git'|'local'|'zip';location:string;file?:File};
 const sizeOf=(bytes:number)=>bytes>1048576?(bytes/1048576).toFixed(1)+' MB':Math.max(1,Math.round(bytes/1024))+' KB';
 const busyJob=(ctx:FlowProps['ctx'],kind:string)=>ctx.jobs.find(j=>j.kind===kind&&['queued','running'].includes(j.status));
@@ -121,4 +121,38 @@ export function CodebasePage({project,ctx,prefix,busy,aiReady,act,refresh,toast,
    </div>
   </section>
  </main>;
+}
+
+/** On the Build page of an imported project: what the agents have built into the code so far, against the commit it
+ * was imported at, and the ways to take it back: a patch for any import, or a branch added to the local repository it
+ * came from (backend codebase.deliver_local; the folder's checked-out branch and files are never touched). */
+export function DeliveryPanel({project,ctx,prefix,busy,act,refresh,toast,go}:FlowProps){
+ const rec=project.codebase;
+ const [view,setView]=useState<Delivery|null>(null);
+ const building=ctx.jobs.some(j=>['build','code_factory'].includes(j.kind)&&['queued','running'].includes(j.status));
+ const load=()=>api<Delivery>(prefix+'/codebase/delivery').then(setView).catch(()=>{});
+ useEffect(()=>{if(rec?.status==='imported')load()},[project.id,rec?.status,ctx.jobs.map(j=>j.id+j.status).join()]);
+ useEffect(()=>{if(!building)return;const t=setInterval(load,5000);return ()=>clearInterval(t)},[building]);
+ if(!rec)return null;
+ const base=rec.baseline,test=rec.profile?.commands?.test?.command||'';
+ if(rec.status!=='imported'||!base||base.status==='install_failed')return <section className="panel"><p className="notice"><AlertTriangle size={14}/>{rec.status!=='imported'?'The codebase is not imported yet.':!base?'Run the existing tests once (the baseline) before building: they are the gate that catches a change breaking what already works.':'The install command failed at the baseline. Correct it and run the baseline again before building.'}<button onClick={()=>go('codebase')}>Open the codebase<ArrowRight size={14}/></button></p></section>;
+ const commits=view?.commits||[],files=view?.files||[],known=base.known_failures||[];
+ const delivered=view?.delivered||rec.delivered;
+ const short=(sha?:string)=>(sha||'').slice(0,10);
+ return <section className="panel delivery-panel">
+  <div className="section-intro"><div><span className="eyebrow">CHANGES TO THE EXISTING CODE</span>
+   <h2>{commits.length?`${commits.length} commit${commits.length===1?'':'s'} on ${view?.branch}`:'Nothing built into the code yet'}</h2>
+   <p>The agents build on {view?.branch?<code>{view.branch}</code>:'a branch of their own'}, made from {short(rec.base_commit)} on <code>{rec.branch}</code>, which stays where it was. {test?<>The project's own tests (<code>{test}</code>) run after every task and at every merge{known.length?<>; the {known.length} test{known.length===1?'':'s'} that already failed at the baseline may fail again, nothing else</>:''}.</>:'The project has no test command, so each task names the command for its own tests.'}</p></div></div>
+  {files.length>0&&<><div className="delivery-stats"><span><strong>{files.length}</strong> file{files.length===1?'':'s'} changed</span><span className="added">+{view?.insertions}</span><span className="removed">−{view?.deletions}</span></div>
+   <ul className="delivery-files">{files.map(f=><li key={f.path}><FileCode2 size={13}/><code>{f.path}</code><span className="added">+{f.added}</span><span className="removed">−{f.removed}</span></li>)}</ul>
+   <details className="delivery-commits"><summary>{commits.length} commit{commits.length===1?'':'s'}</summary><ul>{commits.map(c=><li key={c.sha}><code>{short(c.sha)}</code> {c.subject}</li>)}</ul></details>
+   <div className="actions">
+    <a className="button" href={'/api'+prefix+'/codebase/delivery/patch'} download><Download size={13}/>Download the patch</a>
+    {view?.can_deliver_local&&<button className="primary" disabled={busy||building} onClick={()=>act(async()=>{await api(prefix+'/codebase/delivery/local','POST');await refresh();await load();toast(`Added the branch ${view.branch} to ${rec.location}.`)})}><GitBranch size={13}/>{delivered?'Update the branch in':'Add the branch to'} your repository</button>}
+   </div>
+   {delivered&&<p className="muted delivery-done"><Check size={13}/> Added as <code>{delivered.branch}</code> in {delivered.path} at {short(delivered.commit)}{view&&delivered.commit!==view.head_commit?' · newer commits since: update it to bring them across':' · up to date'}.</p>}
+   <p className="muted">{rec.origin==='local'&&view?.can_deliver_local?'Adding the branch only adds a branch: the folder\'s checked-out branch and its files are not touched, and a branch there with other work on it is left alone.':
+    rec.origin==='git'?'Apply the patch with git am on a checkout of '+rec.branch+'. Pushing the branch and opening a pull request comes in the next phase.':
+    'Apply the patch with git am on a copy of the original code, or read it as a review of every change.'}</p></>}
+ </section>;
 }

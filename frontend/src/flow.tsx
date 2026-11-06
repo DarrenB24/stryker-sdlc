@@ -49,11 +49,12 @@ export function NextStep({project,ctx,go}:{project:Project;ctx:Context;go:(page:
   step==='codebase'?['Step 0','Map the existing codebase','Confirm how it installs and tests, run its tests once, and let the AI write the as-is requirements it already meets.','Open the codebase']:
   step==='sources'&&project.codebase?['Step 1','Upload the changes','A URS with the new or changed requirements. The baseline requirements from the code stay; yours are added after them.','Upload the URS']:
   step==='sources'?['Step 1','Upload the URS','The customer\'s approved URS, as Word, PDF, Markdown or text. It is imported exactly as written.','Upload the URS']:
+  step==='constraints'&&project.codebase?['Step 2','Check the constraints','The existing code settles the stack and the architecture. Add modules only for rules the changes need.','Open the constraints']:
   step==='constraints'?['Step 2','Pick the constraints','The stack, storage, auth and rules every agent builds within. Skipping uses the Node web app modules.','Pick the constraints']:
   step==='grill'?(open?['Step 3',`Answer ${open} grill-down question${open>1?'s':''}`,'Each answer becomes a binding decision. Anything you leave takes the recommended answer.','Answer them']:['Step 3','Run the grill-down','One interview pass over the URS: every question that would change what gets built, with a recommended answer.','Start the grill-down']):
   step==='spec'?['Step 4','Write the functional spec','What the system will do to meet the URS: features, functional requirements with acceptance criteria, data, API and screens.','Write the spec']:
   building?['Building','The agents are building the app','Follow each task on the Build page. The live preview shows the merged app.','Watch the build']:
-  step==='factory'&&project.codebase?['Next phase','Building on imported code','The spec is agreed. Building it into the imported codebase, with its own tests as the gate, comes in the next phase.','Open the build']:
+  step==='factory'&&project.codebase?['Step 5','Build the changes into the code','Parallel coding agents change the imported code on a branch of its own, with its own tests as the gate. The result comes back as a patch or a branch.','Build it']:
   step==='factory'?['Step 5','Build the app','Parallel coding agents build the functional spec into a working app you can try in the page.','Build it']:
   ['Done','The app is built','Try it in the live preview, or change the spec and build again.','Open the build'];
  return <section className="next-step"><div><span className="eyebrow">{eyebrow}</span><h2>{title}</h2><p>{body}</p></div>
@@ -103,7 +104,7 @@ export function UrsPage({project,ctx,prefix,busy,act,refresh,toast,go}:FlowProps
 // Constraints are module files (constraints/<slot>/<module>.md, backend/workspace/constraints.py): the project picks
 // one per slot, and only the pick is saved, so editing a file reaches every project that uses it. A set
 // (constraints/sets/<set>.md) picks every slot at once; the slots below it fine-tune the pick.
-export function ConstraintsPage({prefix,busy,act,refresh,toast,go}:FlowProps){
+export function ConstraintsPage({project,prefix,busy,act,refresh,toast,go}:FlowProps){
  const [view,setView]=useState<ConstraintsView|null>(null),[picked,setPicked]=useState<{[slot:string]:string}>({});
  const load=()=>api<ConstraintsView>(prefix+'/constraints').then(v=>{setView(v);setPicked({...v.selection})});
  useEffect(()=>{load().catch(()=>{})},[prefix]);
@@ -116,6 +117,7 @@ export function ConstraintsPage({prefix,busy,act,refresh,toast,go}:FlowProps){
  const sets=(view.sets||[]).map(set=>({...set,modules:set.modules||{}})),same=(modules:{[slot:string]:string})=>view.slots.every(slot=>(modules[slot]||'')===(picked[slot]||''));
  const current=sets.find(set=>same(set.modules)),platform=architecture?.designer==='platform';
  return <main className="page-main flow-page">
+  {project.codebase&&<p className="notice">The imported code already settles the stack and the architecture: {view.effective.stack} Every agent keeps to it. Save modules here only for rules the changes need; they add to the existing code and never replace it with a starter app.<button className="primary" disabled={busy} onClick={()=>act(async()=>{await api(prefix+'/grill','POST',{});await refresh();go('grill')})}>Start the grill-down<ArrowRight size={14}/></button></p>}
   <section className="panel">
    <div className="section-intro"><div><span className="eyebrow">CONSTRAINTS</span><h2>What is already decided</h2><p>Pick a set, then adjust any slot. The grill-down does not ask about these, the functional spec respects them, and every coding agent builds within them.</p></div>{!view.saved&&<span className="badge amber">Not saved yet · the default modules are used</span>}</div>
    {!!sets.length&&<div className="constraint-sets">{sets.map(set=><button key={set.id} className={'constraint-set'+(current?.id===set.id?' selected':'')} onClick={()=>setPicked({...set.modules})}>

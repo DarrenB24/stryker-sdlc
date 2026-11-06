@@ -119,8 +119,10 @@ def readiness(conn, pid: str) -> dict:
     design_ready = bool(design) and not design['stale']
     backlog_ready = bool(backlog_row) and not backlog_row['stale']
     tasks_ready = bool(tasks_row) and not tasks_row['stale']
-    # Saved constraints are the guided flow's architecture spec, so they stand in for an accepted Design.
-    constraints_ready = bool(workspace_db.project(conn, pid).get('constraints'))
+    # Saved constraints are the guided flow's architecture spec, so they stand in for an accepted Design. An imported
+    # codebase settles them itself (flow.constraints_of).
+    from . import flow
+    constraints_ready = bool(flow.constraints_of(workspace_db.project(conn, pid)))
     return {'ready': (design_ready or constraints_ready) and (tasks_ready or backlog_ready),
             'design_ready': design_ready, 'constraints_ready': constraints_ready, 'backlog_ready': backlog_ready, 'tasks_ready': tasks_ready}
 
@@ -222,16 +224,19 @@ def _binding_decisions(conn, pid: str, limit: int = 4000) -> str:
     text = '\n'.join(lines)
     return text[:limit] + ('\n[truncated]' if len(text) > limit else '')
 
-def project_context(conn, pid: str) -> str:
+def project_context(conn, pid: str, suite: str | None = None) -> str:
     """Shared by every factory role, so independently working agents start
-    from the same stack, design and decisions instead of each picking its own."""
-    from . import flow
-    parts = ['PROJECT CONTEXT', _environment()]
-    constraints = flow.constraints_of(workspace_db.project(conn, pid))
+    from the same stack, design and decisions instead of each picking its own.
+    For an imported codebase the code itself is the starting point (codebase.factory_context)."""
+    from . import flow, codebase
+    project = workspace_db.project(conn, pid)
+    existing = project.get('codebase')
+    parts = ['PROJECT CONTEXT', codebase.factory_context(existing, suite) if existing else _environment()]
+    constraints = flow.constraints_of(project)
     if constraints:
         if flow.constraints_text(constraints):
             parts.append('Constraints / architecture spec (settled; build within them):\n' + flow.constraints_text(constraints))
-        if flow.scaffold_contract(constraints):
+        if flow.scaffold_contract(constraints) and not existing:
             parts.append(flow.scaffold_contract(constraints))
     parts.append('Build real, working behaviour: the UI calls the API and shows what it returns, forms validate and '
                  'report errors, actions update the view in place. No placeholder screens or hard-coded sample data.')
@@ -245,9 +250,14 @@ def project_context(conn, pid: str) -> str:
     decisions = _binding_decisions(conn, pid)
     if decisions:
         parts.append('Binding decisions (follow these; do not re-decide them):\n' + decisions)
-    parts.append('The functional spec is committed as docs/FUNCTIONAL_SPEC.md and the constraints as docs/ARCHITECTURE.md. '
-                 'If a task needs something they rule out (another stack or architecture, or a different requirement), '
-                 'raise a change request instead of deviating.')
+    if existing:
+        parts.append('Each task\'s text carries the part of the functional spec it builds. If a task needs something the existing '
+                     'code or the constraints rule out (another stack, a rewrite, a different requirement), raise a change '
+                     'request instead of deviating.')
+    else:
+        parts.append('The functional spec is committed as docs/FUNCTIONAL_SPEC.md and the constraints as docs/ARCHITECTURE.md. '
+                     'If a task needs something they rule out (another stack or architecture, or a different requirement), '
+                     'raise a change request instead of deviating.')
     return '\n\n'.join(parts)
 
 def _scope_to_glob(path: str) -> str:
@@ -320,17 +330,25 @@ def run(pid: str) -> dict:
     import asyncio
     from factory import db as factory_db, backlog as factory_backlog, scheduler, config as factory_config
 
+    from . import codebase
     with workspace_db.connect() as conn:
         p = workspace_db.project(conn, pid)
         gate = readiness(conn, pid)
         if not gate['ready']:
             raise ValueError(NOT_READY)
-        shared_context = project_context(conn, pid)
+        # An imported codebase: build on a branch of its own, with the project's own tests as the gate.
+        existing = codebase.build_check(conn, pid)
+        suite = None
+        if existing:
+            existing = codebase.save(conn, pid, codebase.prepare_work(pid, existing, p['system_name']))
+            suite = codebase.suite_command(pid, existing)
+        shared_context = project_context(conn, pid, suite)
         from . import flow
         saved = flow.constraints_of(p)
-        preset = saved.preset if saved else 'custom'
+        preset = saved.preset if saved and not existing else 'custom'
         from . import specdocs
-        documents = specdocs.repo_documents(conn, pid)
+        # The spec documents are committed into a repository the factory made; an imported one is left as it was.
+        documents = {} if existing else specdocs.repo_documents(conn, pid)
         if gate['tasks_ready']:
             manifest_tasks, manifest_edges, manifest_units, manifest_task_units = _load_manifest_tasks(conn, pid)
             tasks = manifest_tasks
@@ -390,8 +408,9 @@ def run(pid: str) -> dict:
         name = module.register()
         for role in cfg_data['roles'].values():
             role.update(provider=name, model=None)
-    suite = suite_test_command(root, preset)
-    if suite:
+    if existing:
+        pass  # codebase.factory_context already says how the project's own tests gate each task
+    elif suite := suite_test_command(root, preset):
         shared_context += (f'\n\nThe whole test suite (`{suite}`) runs after every task, again when it merges and at each '
                            'integration check: a change that breaks another feature\'s tests does not merge.')
     else:
@@ -508,7 +527,12 @@ def added_dependencies(pid: str) -> list[dict]:
         return []
     has_integration = subprocess.run(['git', 'rev-parse', '--verify', '--quiet', 'factory-integration'], cwd=root, capture_output=True).returncode == 0
     head = 'factory-integration' if has_integration else 'HEAD'
-    base = subprocess.run(['git', 'rev-list', '--max-parents=0', head], cwd=root, capture_output=True, text=True).stdout.split()
+    from . import codebase
+    with workspace_db.connect() as conn:
+        existing = codebase.record(conn, pid)
+    # An imported codebase's starting point is the commit it was imported at, not the first commit of its history.
+    base = [existing['base_commit']] if existing and existing.get('base_commit') else subprocess.run(
+        ['git', 'rev-list', '--max-parents=0', head], cwd=root, capture_output=True, text=True).stdout.split()
     if not base:
         return []
     added = []
@@ -553,12 +577,14 @@ def add_fix_task(pid: str, title: str, instruction: str) -> str:
         conn.close()
     return task_id
 
-def _repo_globs(root: Path) -> list[str]:
-    """Every top-level entry of the merged code except the spec documents under docs/."""
+def _repo_globs(root: Path, keep_docs: bool = False) -> list[str]:
+    """Every top-level entry of the merged code except the spec documents under docs/ (an imported codebase's docs/
+    are its own, so a change may edit them)."""
     entries = subprocess.run(['git', 'ls-tree', '--name-only', 'factory-integration' if subprocess.run(
         ['git', 'rev-parse', '--verify', '--quiet', 'factory-integration'], cwd=root, capture_output=True).returncode == 0 else 'HEAD'],
         cwd=root, capture_output=True, text=True).stdout.split()
-    return [name + '/**' if (root / name).is_dir() else name for name in entries if name not in ('docs', '.gitignore')] + ['.gitignore']
+    return [name + '/**' if (root / name).is_dir() else name for name in entries
+            if name != '.gitignore' and (keep_docs or name != 'docs')] + ['.gitignore']
 
 # On the Node scaffold a change may touch any feature's route, UI module and tests, never the shared infrastructure.
 SCAFFOLD_FEATURE_GLOBS = ['routes/**', 'public/features/**', 'tests/**']
@@ -585,9 +611,10 @@ def request_change(conn, pid: str, request: str) -> dict:
         'key': ontology.normalize_key(f'scope.change_{words}_{workspace_db.uid()[:4]}', 'scope'), 'concern': 'scope',
         'question': 'Change requested after the build', 'statement': request, 'authority': 'user', 'impact': 'medium',
         'rationale': 'Requested on the Build page after the app was built.'}, 'user', 'decided')
-    c = flow.constraints_of(workspace_db.project(conn, pid))
-    scaffold = bool(c and c.preset == 'node-web' and (root / 'server.js').exists())
-    globs = SCAFFOLD_FEATURE_GLOBS if scaffold else _repo_globs(root)
+    project = workspace_db.project(conn, pid)
+    c = flow.constraints_of(project)
+    scaffold = bool(c and c.preset == 'node-web' and (root / 'server.js').exists() and not project.get('codebase'))
+    globs = SCAFFOLD_FEATURE_GLOBS if scaffold else _repo_globs(root, keep_docs=bool(project.get('codebase')))
     task_id = 'change-' + workspace_db.uid()[:8]
     text = (f'Change: {title}\n{request}\n\nAcceptance criteria:\n'
             '- The app does what the change asks, and a test shows it.\n'
@@ -642,7 +669,14 @@ def answer_task(pid: str, task_id: str, answer: str) -> bool:
 
 def archive_run(pid: str):
     """Set the previous run's repo and factory database aside when a new task plan replaces it, so the
-    next run starts from a fresh scaffold instead of mixing old and new task IDs. Kept, not deleted."""
+    next run starts from a fresh scaffold instead of mixing old and new task IDs. Kept, not deleted.
+    An imported codebase keeps its repository: only the factory's records and work branch are set aside."""
+    from . import codebase
+    with workspace_db.connect() as conn:
+        existing = codebase.record(conn, pid)
+    if existing:
+        codebase.reset_work(pid, existing)
+        return
     base = workspace_db.data_dir() / 'code-factory' / pid
     if base.exists():
         from datetime import datetime
