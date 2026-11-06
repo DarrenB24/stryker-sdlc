@@ -191,6 +191,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/evals/brownfield": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Brownfield
+         * @description Chunk C for a project that started from an existing codebase: did the build change it safely (evals/brownfield.py)?
+         *     Needs no rubric. The last report is kept beside the others.
+         */
+        post: operations["run_brownfield_api_evals_brownfield_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evals/brownfield/last": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Last Brownfield */
+        get: operations["last_brownfield_api_evals_brownfield_last_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{pid}/codebase": {
         parameters: {
             query?: never;
@@ -1917,6 +1955,16 @@ export interface components {
         Body_upload_api_projects__pid__sources_upload_post: {
             /** File */
             file: string;
+        };
+        /** BrownfieldInput */
+        BrownfieldInput: {
+            /** Project Id */
+            project_id: string;
+            /**
+             * Static Only
+             * @default false
+             */
+            static_only: boolean;
         };
         /** BuildInput */
         BuildInput: {
@@ -4922,6 +4970,70 @@ export interface operations {
                 "application/json": components["schemas"]["EvalRunInput"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_brownfield_api_evals_brownfield_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrownfieldInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    last_brownfield_api_evals_brownfield_last_get: {
+        parameters: {
+            query: {
+                project_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

@@ -49,6 +49,27 @@ The report goes to `evals/out/<sample>/report.{json,md}`.
 | B6 | No out-of-scope terms in the source |
 | B7 | Black-box: start the app and run the rubric's scenarios over HTTP (sign-up, wrong password refused, one review per flavor, out-of-range rating rejected with a message, another member can't edit, staff hides a review and visitors stop seeing it, …) |
 
+## C. Imported codebase → changes (`brownfield.py`)
+
+For a project that started from an existing codebase, no rubric is needed: what it demands is that the code keeps
+doing what it did. Scored between the imported commit and the delivered head, on a throwaway worktree:
+
+| Check | Asks |
+|---|---|
+| C1 | The code's own tests pass at the head, apart from those that already failed at the baseline (counts ×3) |
+| C2 | No test that existed at the import was deleted, emptied of assertions, removed or skipped (gate) |
+| C3 | Every requested change (a URS requirement not marked baseline) is traced by a spec item named in a test the change added or edited |
+| C4 | Each planned task's commit changed only files inside its planned write scope |
+| C5 | The imported branch is where it was, and the head builds on the imported commit (gate) |
+| C6 | No secret in the change, and no edit to CI configuration (gate) |
+
+Dependencies the change added, and commits outside the plan (change requests, fixes), are listed as notes. In the app
+the **Evals** tab shows it for an imported project (**Score the change**); from the command line:
+
+```
+python -m evals.brownfield --db data/workspace.sqlite3 --project <id> [--static-only] [--min 0.8]
+```
+
 ## Scores, gates and controls
 
 A chunk's score is the weighted mean of its scored checks: A1, A2 and A7 for the spec; B1, B4, B6 and B7 for the code,

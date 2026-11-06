@@ -476,6 +476,12 @@ RUNNER = Path(__file__).resolve().parent / 'suite_runner.py'
 # Installed dependencies a worktree shares with the repository by a symbolic link (the baseline installed them there).
 SHARED_DIRS = {'node_modules', '.venv', 'venv', '.bundle'}
 SHARED_LIST = 'sdlc-shared-dirs'  # in the repository's .git folder; factory/worktree.py links what it lists
+INSTALL_MARKER = '.sdlc-installed'  # in a worktree that installed its own dependencies (suite_runner.py)
+# What declares the dependencies: when a worktree's copies differ from the repository's, its own install runs.
+DEPENDENCY_FILES = ['package.json', 'package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lockb', 'requirements.txt',
+                    'requirements-dev.txt', 'pyproject.toml', 'poetry.lock', 'uv.lock', 'Pipfile', 'Pipfile.lock', 'setup.py',
+                    'setup.cfg', 'Cargo.toml', 'Cargo.lock', 'go.mod', 'go.sum', 'Gemfile', 'Gemfile.lock', 'composer.json',
+                    'composer.lock', 'pom.xml', 'build.gradle', 'build.gradle.kts']
 
 def _slug(text): return re.sub(r'[^a-z0-9]+', '-', (text or '').lower()).strip('-')[:40] or 'change'
 
@@ -506,6 +512,7 @@ def share_dependencies(repo):
     exclude = git_dir / 'info' / 'exclude';exclude.parent.mkdir(exist_ok=True)
     present = exclude.read_text().splitlines() if exclude.exists() else []
     missing = [f'/{p}' for p in shared if f'/{p}' not in present]
+    missing += [m for m in ('/' + INSTALL_MARKER,) if m not in present and m not in missing]
     if missing: exclude.write_text('\n'.join([*present, '# installed dependencies linked into the factory worktrees', *missing]) + '\n')
     return shared
 
@@ -518,8 +525,9 @@ def suite_command(pid, rec):
     if not test or not base or base.get('status') == 'install_failed': return None
     allowed = sorted(set(base.get('known_failures') or []) | set(base.get('flaky') or []))
     if not base.get('green') and not allowed: return None
-    path = factory_data_dir(pid) / 'baseline-failures.json';path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(allowed))
+    path = factory_data_dir(pid) / 'suite.json';path.parent.mkdir(parents=True, exist_ok=True)
+    install = (((rec.get('profile') or {}).get('commands') or {}).get('install') or {}).get('command', '').strip()
+    path.write_text(json.dumps({'allowed': allowed, 'install': install, 'repo': str(repo_path(pid))}))
     import shlex
     return ' '.join(shlex.quote(part) for part in (sys.executable, str(RUNNER), str(path), test))
 
@@ -534,7 +542,9 @@ def factory_context(rec, suite):
              'rename code the task does not need to change, do not edit CI configuration or lockfiles by hand, and add a '
              'dependency only when the task cannot be done without it (a new dependency goes to a person for review).',
              'The dependencies are installed' + (f" (`{cmds['install']['command']}`)" if (cmds.get('install') or {}).get('command') else '') +
-             '. Tests run with no network access, and without any keys or tokens in the environment.']
+             '. Tests run with no network access, and without any keys or tokens in the environment. A dependency you add '
+             '(declared in the manifest, with its lockfile updated the way the project\'s package manager does it) is '
+             'installed for your task before its tests run.']
     if suite:
         lines.append(f'The project\'s whole test suite (`{test}`) runs after every task, again when it merges and at each integration '
                      'check: a change that breaks existing behaviour does not merge.' +

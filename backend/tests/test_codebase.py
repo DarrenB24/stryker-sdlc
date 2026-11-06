@@ -1,6 +1,6 @@
 """An existing codebase as a project's start (codebase.py): import from a folder, a git repository or a zip, the
 deterministic profile, the baseline run of the code's own tests, the analysis and its baseline URS requirements."""
-import io, json, os, shutil, subprocess, sys, zipfile
+import io, json, os, re, shutil, subprocess, sys, zipfile
 from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
@@ -569,3 +569,133 @@ def test_review_comments_become_change_requests(client, tmp_path, monkeypatch):
     assert asked == ['Review feedback from @rev on routes/refunds.js line 1: Reject a refund above the order total.']
     items = client.get(f'/api/projects/{pid}/codebase/delivery/pull-request/feedback').json()['items']
     assert [i['addressed'] for i in items] == [False, True]
+
+
+# What an install leaves for each declared package, offline: left-pad only when package.json declares it.
+FAKE_INSTALL = ("mkdir -p node_modules/.installed && if grep -q left-pad package.json; then mkdir -p node_modules/left-pad && "
+                "printf 'module.exports=(s,n,c)=>String(s).padStart(n,c)' > node_modules/left-pad/index.js && "
+                "printf '{\"name\":\"left-pad\",\"main\":\"index.js\"}' > node_modules/left-pad/package.json; fi")
+
+
+@needs_node
+def test_a_task_that_adds_a_dependency_gets_its_own_install_and_the_shared_one_stays(client, tmp_path):
+    from factory import worktree, gates, config as fconfig
+    pid = ready(client, git_repo(node_app(tmp_path / 'shop')), install=FAKE_INSTALL)
+    with db.connect() as c:
+        rec = codebase.save(c, pid, codebase.prepare_work(pid, codebase.record(c, pid), 'Legacy Shop'))
+    repo = codebase.repo_path(pid)
+    assert (repo / 'node_modules' / '.installed').is_dir() and not (repo / 'node_modules' / 'left-pad').exists()
+    suite = codebase.suite_command(pid, rec)
+    cfg = fconfig.Config(json.loads(fconfig.DEFAULT_PATH.read_text()), fconfig.DEFAULT_PATH)
+
+    plain = worktree.create(repo, 'task-plain', rec['base_commit'])
+    result, raw = gates.run_gates(plain, rec['base_commit'], cfg, None, None, suite)
+    assert result['tests'] == 'pass' and 'Dependencies:' not in raw['tests'] and (plain.path / 'node_modules').is_symlink()
+
+    wt = worktree.create(repo, 'task-dep', rec['base_commit'])
+    pkg = json.loads((wt.path / 'package.json').read_text()); pkg['dependencies'] = {'left-pad': '^1.3.0'}
+    (wt.path / 'package.json').write_text(json.dumps(pkg, indent=2))
+    (wt.path / 'tests' / 'pad.test.js').write_text("import test from 'node:test';import assert from 'node:assert/strict';import pad from 'left-pad';\n"
+                                                    "test('pads',()=>assert.equal(pad('1',3,'0'),'001'));\n")
+    result, raw = gates.run_gates(wt, rec['base_commit'], cfg, None, None, suite)
+    assert result['tests'] == 'pass', raw['tests'][-1500:]
+    assert 'runs here first' in raw['tests'] and not (wt.path / 'node_modules').is_symlink()
+    assert not (repo / 'node_modules' / 'left-pad').exists(), "the repository's shared install is untouched"
+    assert sorted(worktree.changed_files(wt.path, rec['base_commit'])) == ['package.json', 'tests/pad.test.js'], 'the install and its marker are never committed'
+    again = subprocess.run(suite, shell=True, cwd=wt.path, capture_output=True, text=True)
+    assert again.returncode == 0 and 'runs here first' not in again.stdout, 'installed once, until the dependency files change again'
+
+
+@needs_node
+def test_a_failed_install_for_a_task_fails_its_tests_with_the_reason(client, tmp_path):
+    from factory import worktree
+    pid = ready(client, git_repo(node_app(tmp_path / 'shop')), install='mkdir -p node_modules && grep -qv nonexistent-pkg package.json')
+    with db.connect() as c:
+        rec = codebase.save(c, pid, codebase.prepare_work(pid, codebase.record(c, pid), 'Legacy Shop'))
+    wt = worktree.create(codebase.repo_path(pid), 'task-bad', rec['base_commit'])
+    pkg = json.loads((wt.path / 'package.json').read_text()); pkg['dependencies'] = {'nonexistent-pkg': '1'}
+    (wt.path / 'package.json').write_text(json.dumps(pkg))
+    run = subprocess.run(codebase.suite_command(pid, rec), shell=True, cwd=wt.path, capture_output=True, text=True)
+    assert run.returncode != 0 and 'failed (exit' in run.stdout and 'so the tests did not run' in run.stdout
+
+
+# ---------------------------------------------------------------- brownfield evals (evals/brownfield.py)
+
+sys.path.insert(0, str(ROOT))
+from evals import brownfield  # noqa: E402
+
+CHANGE_URS = {'user_requirements': [{'id': 'UR-001', 'description': 'Orders are listed.', 'baseline': True},
+                                    {'id': 'UR-002', 'description': 'An order can be refunded.', 'document_id': 'UR-001'}],
+              'non_functional_requirements': []}
+CHANGE_SPEC = {'items': [{'id': 'FR-001', 'title': 'FR: Orders are listed', 'requirement_ids': ['UR-001']},
+                         {'id': 'FR-002', 'title': 'FR: Refund an order', 'requirement_ids': ['UR-002']}]}
+CHANGE_PLAN = {'items': [{'id': 'TASK-001', 'title': 'Refunds', 'write_scope': ['routes/refunds.js', 'tests/refunds.test.js']}]}
+
+
+def commit_task(repo, task, files):
+    for path, body in files.items():
+        target = repo / path
+        if body is None:
+            target.unlink()
+        else:
+            target.parent.mkdir(parents=True, exist_ok=True); target.write_text(body)
+    git('add', '-A', cwd=repo); git('commit', '-q', '-m', f'factory: {task}', cwd=repo)
+    git('update-ref', 'refs/heads/factory-integration', 'HEAD', cwd=repo)
+
+
+def built(client, tmp_path):
+    pid = ready(client, git_repo(node_app(tmp_path / 'shop')))
+    with db.connect() as c:
+        rec = codebase.save(c, pid, codebase.prepare_work(pid, codebase.record(c, pid), 'Legacy Shop'))
+    return pid, rec, codebase.repo_path(pid)
+
+
+@needs_node
+def test_a_safe_change_scores_full_marks(client, tmp_path):
+    pid, rec, repo = built(client, tmp_path)
+    assert brownfield.evaluate(CHANGE_URS, CHANGE_SPEC, CHANGE_PLAN, rec, repo)['notes'] == ['Nothing has been built into the imported code yet.']
+    commit_task(repo, 'mf-TASK-001', {
+        'routes/refunds.js': 'export const refund = o => ({...o, status: "refunded"});\nexport default function register() {}\n',
+        'tests/refunds.test.js': "import test from 'node:test';import assert from 'node:assert/strict';import {refund} from '../routes/refunds.js';\n"
+                                 "test('FR-002 refunds an order', () => assert.equal(refund({}).status, 'refunded'));\n"})
+    chunk = brownfield.evaluate(CHANGE_URS, CHANGE_SPEC, CHANGE_PLAN, rec, repo)
+    by = {c['id']: c for c in chunk['checks']}
+    assert {k: c['status'] for k, c in by.items()} == {k: 'pass' for k in ('C1', 'C2', 'C3', 'C4', 'C5', 'C6')}, chunk
+    assert by['C3']['total'] == 1 and by['C4']['total'] == 2 and chunk['score'] == 1.0 and chunk['gates']['failed'] == []
+    assert git_out('worktree', 'list', cwd=repo).count('\n') == 0, 'the snapshot worktree is removed'
+    assert 'C. Imported codebase' in brownfield.render_markdown(chunk)
+
+
+@needs_node
+def test_a_careless_change_is_caught_on_every_count(client, tmp_path):
+    pid, rec, repo = built(client, tmp_path)
+    scaffold = (repo / 'tests' / 'scaffold.test.js').read_text()
+    weakened = re.sub(r"test\('health endpoint responds'.*?\n\}\);\n", '', scaffold, flags=re.S)
+    assert weakened != scaffold
+    commit_task(repo, 'mf-TASK-001', {
+        'routes/refunds.js': 'export default function register() {}\n',
+        'tests/refunds.test.js': "import test from 'node:test';import assert from 'node:assert/strict';\ntest('refunds', () => assert.equal(1, 2));\n",
+        'tests/scaffold.test.js': weakened,
+        'routes/orders.js': 'export default function register() {}\n',
+        '.github/workflows/ci.yml': 'on: push\n',
+        'config.js': 'export const key = "AKIAABCDEFGHIJKLMNOP";\n'})
+    git('branch', '-f', 'main', 'HEAD', cwd=repo)  # as if something moved the imported branch
+    chunk = brownfield.evaluate(CHANGE_URS, CHANGE_SPEC, CHANGE_PLAN, rec, repo)
+    by = {c['id']: c for c in chunk['checks']}
+    assert all(by[k]['status'] == 'fail' for k in ('C1', 'C2', 'C3', 'C4', 'C5', 'C6')), {k: c['status'] for k, c in by.items()}
+    assert any('refunds' in f for f in by['C1']['failures'])
+    assert any('health endpoint responds' in f for f in by['C2']['failures'])
+    assert any('routes/orders.js' in f for f in by['C4']['failures']) and by['C4']['passed'] == 2
+    assert any('moved' in f for f in by['C5']['failures'])
+    assert any('secret' in f for f in by['C6']['failures']) and any('ci.yml' in f for f in by['C6']['failures'])
+    assert chunk['score'] < 0.5 and set(chunk['gates']['failed']) == {'C2', 'C5', 'C6'}
+
+
+def test_the_evals_tab_scores_an_imported_project_without_a_rubric(client, tmp_path):
+    pid = ready(client, git_repo(node_app(tmp_path / 'shop')), test='true')
+    assert client.get(f'/api/evals/options?project_id={pid}').json()['imported']
+    r = client.post('/api/evals/brownfield', json={'project_id': pid, 'static_only': True})
+    assert r.status_code == 200 and r.json()['report']['notes'] == ['Nothing has been built into the imported code yet.']
+    assert client.get(f'/api/evals/brownfield/last?project_id={pid}').json()['report']['notes']
+    other = new_project(client, 'Fresh app')
+    assert client.post('/api/evals/brownfield', json={'project_id': other}).status_code == 409

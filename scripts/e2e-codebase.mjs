@@ -175,9 +175,19 @@ try{
   await app.waitForSelector('#tabs a[data-id="requests"]',{timeout:20000});
   await shot('08-delivered');
 
+  // 10. Evals: score how safely the code was changed, with no rubric.
+  await click('Evals',{root:'aside nav'});
+  await click('Score the change');
+  await waitText('C · Imported codebase → changes',120000);
+  const scored=(await api(`/evals/brownfield/last?project_id=${pid}`)).report;
+  const byId=Object.fromEntries(scored.checks.map(c=>[c.id,c]));
+  for(const id of ['C1','C2','C5','C6'])if(byId[id].status!=='pass')throw new Error(`${id} did not pass: `+JSON.stringify(byId[id]).slice(0,400));
+  console.log('Change safety: '+Math.round(scored.score*100)+'% · '+scored.checks.map(c=>c.id+' '+(c.status==='skipped'?'skipped':c.passed+'/'+c.total)).join(', '));
+  await shot('09-evals');
+
   if(errors.length)throw new Error('Browser errors: '+errors.join(' | '));
   console.log('Screenshots: '+join(dataDir,'screens'));
-  console.log('Codebase journey passed: existing git repository imported → commands confirmed → baseline green → analyzed → as-is requirements added as baseline → change URS added after them → grill-down → spec → changes built on their own branch with the code\'s tests as the gate → branch added to the original repository, its checkout untouched → branch pushed to its git host → changed app running in the preview.');
+  console.log('Codebase journey passed: existing git repository imported → commands confirmed → baseline green → analyzed → as-is requirements added as baseline → change URS added after them → grill-down → spec → changes built on their own branch with the code\'s tests as the gate → branch added to the original repository, its checkout untouched → branch pushed to its git host → changed app running in the preview → change safety scored.');
 }catch(e){
   if(page)await page.screenshot({path:join(dataDir,'e2e-codebase-failure.png'),fullPage:true}).catch(()=>{});
   console.error(`Codebase journey failed at: ${step}\n${e.message}\nScreenshot: ${join(dataDir,'e2e-codebase-failure.png')}`);
