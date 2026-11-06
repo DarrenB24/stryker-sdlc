@@ -564,10 +564,24 @@ class InterfaceRequirement(Model):
     acceptance_criteria: str = ''
     requirement_ids: list[str] = Field(default_factory=list)
 
+class VisualDesign(Model):
+    """The look the interface agent picks for one app, rendered into the built app's public/theme.css (theme.py).
+    Free text where the renderer can check it (colours), a short word list where it maps to CSS (type, corners)."""
+    direction: str = ''  # one sentence: the mood and why it suits these users
+    accent: str = ''  # hex colours
+    background: str = ''
+    surface: str = ''
+    text: str = ''
+    type: str = ''  # system | humanist | geometric | editorial | technical | rounded
+    corners: str = ''  # sharp | soft | round
+    density: str = ''  # compact | comfortable | airy
+    navigation: str = ''  # top | side
+
 class InterfaceDraft(Model):
     """The interface agent's pass over an accepted functional spec: the screens, any UI behaviour the FRs missed, and
     UI questions for grill-down (flow.store_interface)."""
     summary: str = ''
+    design: VisualDesign = Field(default_factory=VisualDesign)
     screens: list[SpecScreen] = Field(default_factory=list)
     requirements: list[InterfaceRequirement] = Field(default_factory=list)
     assumptions: list[str] = Field(default_factory=list)

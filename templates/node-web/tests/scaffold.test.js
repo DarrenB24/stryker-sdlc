@@ -59,3 +59,10 @@ test('the shell shows one page per spec screen, built from the features that nam
   assert.deepEqual(pages.map(p => [p.id, p.features.map(f => f.id)]), [['tasks', ['create-task', 'task-list']], ['settings', ['settings']]]);
   assert.equal(pages[0].purpose, 'Add and track tasks.');
 });
+
+test('a feature\'s own css applies inside its section only', async () => {
+  const { scopedCss } = await import('../public/app.js');
+  assert.equal(scopedCss('ticket-board', '.column { gap: 4px; }'), '.feature-ticket-board {\n.column { gap: 4px; }\n}\n');
+  assert.equal(scopedCss('x', ''), '');
+  assert.equal(scopedCss('a"}b', 'p{}'), '.feature-ab {\np{}\n}\n');
+});

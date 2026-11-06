@@ -62,6 +62,11 @@ def repo_documents(conn, pid):
         if screens:
             docs['public/screens.json'] = json.dumps([{'id': s['id'], 'title': s['name'], 'purpose': s.get('purpose', '')}
                                                       for s in screens], indent=2, ensure_ascii=False) + '\n'
+        # The app's own look, chosen with the screens (theme.py).
+        design = db.decode(row['draft']).get('design') if row else None
+        if design:
+            from .theme import theme_css
+            docs['public/theme.css'] = theme_css(design)
     return docs
 
 

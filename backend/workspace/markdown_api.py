@@ -77,6 +77,8 @@ def functional_spec_markdown(conn,pid,placeholder=False):
             for label,key in (('Layout, top to bottom','layout'),('Shows','shows'),('Navigation','navigation'),('States and feedback','states')):
                 if s.get(key):lines+=[f'{label}:','']+[f'- {x}' for x in s[key]]+['']
             if s.get('actions'):lines+=['Actions: '+'; '.join(a['label']+(f' → {a["operation"]}' if a.get('operation') else '') for a in s['actions']),'']
+    from .theme import design_markdown
+    lines+=design_markdown(draft.get('design'))
     assumptions=[a.strip() for a in draft.get('assumptions') or [] if a.strip()]
     if assumptions:lines+=['## Assumptions','']+[f'- {a}' for a in assumptions]+['']
     return '\n'.join(lines)
