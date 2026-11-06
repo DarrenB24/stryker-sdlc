@@ -29,6 +29,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(ROOT / 'backend'), str(ROOT / 'scripts'), str(ROOT)]
 OPEN_ANSWER = 'Not known; keep it as it is.'
 DONE = {'built', 'needs_you', 'failed', 'cancelled'}
+MAX_ROUNDS = 3  # rounds of plan questions answered before a case counts as unable to settle
 
 
 def make_repo(spec: dict, target: Path):
@@ -142,11 +143,15 @@ def _drive(case: Case, spec: dict, work: Path, live: bool):
                        or any('stack' in w for w in plan.get('warnings') or []))
             case.check('the request breaking the contract is flagged before approval', flagged,
                        json.dumps({'impact': plan.get('contract_impact'), 'warnings': plan.get('warnings')})[:400])
-        if asked and expect.get('build') is not False:
-            # A good question is not a failure: the case's answer when it has one, else the plan's own recommendation,
-            # as the change card offers it. The question is kept in the report.
-            case.asked = [q['question'] for q in plan['questions']]
-            answer = lambda q: spec.get('answer') or q.get('recommended') or (q.get('options') or ['Use your recommendation.'])[0]
+        # A good question is not a failure. Up to MAX_ROUNDS rounds, as a developer would on the change card: the case's
+        # answer in the first round when it has one, then the plan's own recommendation. Every round is in the report.
+        case.asked = []
+        for round_ in range(MAX_ROUNDS):
+            if not plan.get('questions') or expect.get('build') is False:
+                break
+            case.asked.append([q['question'] for q in plan['questions']])
+            answer = lambda q: (spec.get('answer') if round_ == 0 and spec.get('answer') else
+                                q.get('recommended') or (q.get('options') or ['Use your recommendation.'])[0])
             api('post', f'/codebase/changes/{cid}/revise', json={'answers': [{'question': q['question'], 'answer': answer(q)} for q in plan['questions']]})
             drain()
             change = _change(api, cid)
@@ -248,8 +253,9 @@ def render(cases: list[Case], live: bool) -> str:
         if plan:
             files = [f['path'] for f in (plan.get('files_to_change') or []) + (plan.get('new_files') or [])]
             out += ['', f"Plan: {plan.get('summary', '')}", f"Files: {', '.join(files) or 'none'}"]
-            if getattr(c, 'asked', None):
-                out.append('Asked (answered with ' + ('the case\'s answer' if c.spec.get('answer') else 'its own recommendation') + '): ' + '; '.join(c.asked))
+            for n, questions in enumerate(getattr(c, 'asked', None) or []):
+                by = 'the case\'s answer' if n == 0 and c.spec.get('answer') else 'the plan\'s own recommendation'
+                out.append(f'Asked, round {n + 1} (answered with {by}): ' + '; '.join(questions))
             if plan.get('questions'):
                 out.append('Still asking: ' + '; '.join(q['question'] for q in plan['questions']))
         if getattr(c, 'changed', None):
@@ -314,7 +320,8 @@ def main(argv=None):
     report = render(cases, a.live)
     (out / 'report.md').write_text(report)
     (out / 'report.json').write_text(json.dumps([{'id': c.spec['id'], 'passed': c.passed, 'stage': c.stage, 'seconds': c.seconds,
-                                                  'checks': c.checks, 'plan': getattr(c, 'plan', None), 'changed': getattr(c, 'changed', None)}
+                                                  'checks': c.checks, 'plan': getattr(c, 'plan', None), 'changed': getattr(c, 'changed', None),
+                                                  'asked': getattr(c, 'asked', None)}
                                                  for c in cases], indent=1))
     print(f"\n{sum(c.passed for c in cases)}/{len(cases)} cases passed. Report: {out / 'report.md'}")
     return 0 if all(c.passed for c in cases) else 1
