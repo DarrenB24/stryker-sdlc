@@ -92,6 +92,15 @@
             "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created)|block|invalid|cannot|can no longer|\\b401\\b|no longer"
           ],
           "in": "criteria"
+        },
+        "the first administrator exists from startup configuration": {
+          "all": [
+            "admin",
+            "start|startup|start-up|boot|configur|environment|\\benv\\b|seed|first run|first start|initial",
+            "creat|exist|seed|provision|bootstrap|set up|added|ensur"
+          ],
+          "in": "criteria",
+          "start": true
         }
       }
     },

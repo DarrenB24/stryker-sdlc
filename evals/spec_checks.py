@@ -235,8 +235,22 @@ def screen_detail(reqs, spec, rubric):
     return check('A10', 'Every screen has a layout, an error state and (if it lists things) an empty state', len(screens) - len(bad), len(screens), bad)
 
 
+def starts_from_empty(reqs, spec, rubric):
+    """The spec lets the system start from no data: the facets a rubric marks "start" (how the first account or the
+    first of a record others point to comes to exist) are all stated. They also count in A2, but one missing makes
+    the whole build unusable (TrainTrack, Nov 11: every user needed an existing manager, so no user could be created
+    and 20 of 21 scenarios failed), so a missing one fails the run instead of costing one facet in seventy."""
+    name = 'The system can start from no data: the first account and the first records others need can be created'
+    marked = [(rid, n) for rid, r in rubric['requirements'].items() for n, f in r['facets'].items() if isinstance(f, dict) and f.get('start')]
+    if not marked:
+        return check('A11', name, 0, 0, [], status='skipped')
+    hits = _facet_hits(spec, rubric)
+    missing = [f'{rid}: "{n}" is not stated in any item tracing to it' for rid, n in marked if not hits[(rid, n)]]
+    return check('A11', name, len(marked) - len(missing), len(marked), missing)
+
+
 CHECKS = [trace_coverage, facet_coverage, dangling_references, untraced_items, trace_precision, verifiability,
-          scope_creep, structure, screen_coverage, screen_detail]
+          scope_creep, structure, screen_coverage, screen_detail, starts_from_empty]
 
 
 def run(reqs: list[dict], spec: dict, rubric: dict) -> list[dict]:

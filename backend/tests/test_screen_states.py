@@ -76,3 +76,20 @@ def test_a_failed_check_leaves_the_spec_as_written(monkeypatch):
     monkeypatch.setattr(ai, 'structured', broken)
     assert ai.fill_missing_specifics(_spec(), URS, 'sys') == _spec()
     assert ai.fill_missing_specifics(_spec(), {}, 'sys') == _spec()
+
+
+def test_a_spec_where_the_first_manager_cannot_exist_fails_a11():
+    from evals import spec_checks
+    facet = {'all': ['manager', 'creat', r'without[^.]{0,30}manager'], 'in': 'criteria', 'start': True}
+    rubric = {'requirements': {'UR-002': {'facets': {'a top-level manager is created without a manager': facet, 'names': 'name'}}}}
+    item = lambda criteria: {'items': [{'id': 'FR-005', 'title': 'FR: Create a user', 'requirement_ids': ['UR-002'], 'acceptance_criteria': criteria}]}
+    broken = spec_checks.starts_from_empty([], item('Given a manager that exists When a user is created Then it is saved'), rubric)
+    fixed = spec_checks.starts_from_empty([], item('Given no managers yet When a manager is created without a manager Then it is saved'), rubric)
+    assert broken['status'] == 'fail' and broken['failures'][0].startswith('UR-002: "a top-level manager') and fixed['status'] == 'pass'
+    assert spec_checks.starts_from_empty([], item('x'), {'requirements': {'UR-002': {'facets': {'names': 'name'}}}})['status'] == 'skipped'
+
+
+def test_the_spec_prompts_walk_the_system_from_an_empty_start():
+    assert 'Walk the system from its first start' in ai.FUNCTIONAL_SPEC_TASK and 'top-level manager' in ai.FUNCTIONAL_SPEC_TASK
+    assert 'walk the system from its first start with no data' in ai.SPEC_SPECIFICS_TASK
+    assert 'how the system starts from empty' in ai.GRILL_TASK

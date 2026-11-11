@@ -84,8 +84,9 @@ def test_api_lists_rubrics_and_scores_a_fixture(client):
     body = {'source': 'fixture', 'fixture': 'scoops-reviews-example', 'rubric': 'scoops-reviews.json', 'static_only': True}
     report = client.post('/api/evals/run', json=body).json()['report']
     # A1, A2 and A7 only: the format gates (A3-A6, A8) are reported apart and stay out of the score.
-    assert report['spec']['score'] == 0.886 and report['by_requirement']['NFR-001']['spec'] == '0.00'
-    assert report['spec']['gates']['total'] == 5
+    assert report['spec']['score'] == 0.879 and report['by_requirement']['NFR-001']['spec'] == '0.00'
+    # A11 joins them: Scoops marks how its first staff account exists, which the example spec never says.
+    assert report['spec']['gates']['total'] == 6 and 'A11' in report['spec']['gates']['failed']
     saved = client.get('/api/evals/last', params={'source': 'fixture', 'name': 'scoops-reviews-example'}).json()['report']
     assert saved['spec'] == report['spec']
     assert client.post('/api/evals/run', json={**body, 'rubric': '../pyproject.toml'}).status_code == 404
@@ -97,7 +98,7 @@ def test_a_command_line_run_on_a_workspace_project_shows_in_the_evals_tab(client
     run.main(['--db', str(tmp_path / 'workspace.sqlite3'), '--project', 'p1', '--rubric', str(ROOT / 'evals' / 'golden' / 'scoops-reviews.json'),
               '--static-only', '--out', str(tmp_path / 'out')])
     saved = client.get('/api/evals/last', params={'source': 'project', 'name': 'p1'}).json()['report']
-    assert saved['spec']['score'] == 0.886
+    assert saved['spec']['score'] == 0.879
     assert saved['settings'] == {'rubric': 'scoops-reviews.json', 'adapter': '', 'static_only': True}
 
 

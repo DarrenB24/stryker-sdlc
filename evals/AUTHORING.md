@@ -85,6 +85,17 @@ How to choose facets:
 - The requirement IDs must match the URS. The report lists any rubric ID that isn't in the URS under
   `rubric_requirements_not_in_urs`.
 
+**Starting from no data (gate A11).** Walk the URS from a fresh install with an empty store, and add a facet for
+each thing that must exist before anyone can act, marked `"start": true`: the first account when only an existing
+role can create accounts ("the first supervisor exists from startup configuration"), and the first of a record that
+others must point to ("a top-level manager is created without a manager"). They count in A2 like any facet, and gate
+A11 fails the run when one is missing: a spec that leaves the first account or record impossible gives a build in
+which almost nothing can be used (TrainTrack, Nov 11: 1 of 21 scenarios).
+
+```json
+"the first supervisor exists from startup configuration": {"all": ["supervisor", "start|configur|environment|seed|initial", "creat|exist|seed|bootstrap"], "in": "criteria", "start": true}
+```
+
 ### 1b. `out_of_scope` (A7 and B6)
 
 Take these from the URS's "Out of scope" text. Each one maps a term to a regex. Watch for words with an in-scope
