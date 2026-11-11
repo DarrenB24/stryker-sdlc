@@ -458,3 +458,10 @@ def test_a_read_only_helper_a_lookup_goes_through_is_kept():
     assert out['calls']['submit_quiz'] and out['calls']['list_courses'] == {'route': 'GET /api/courses'}
     assert 'delete_everything' not in out['calls'] and 'list_unused' not in out['calls']
     assert 'list_courses: not a call the rubric makes; kept as a lookup helper' in notes
+
+
+def test_spellings_grouped_by_variable_are_read_like_flat_ones():
+    from evals import probe
+    assert probe._spellings({'team': {'hardware': 'Hardware'}, 'role': {'team lead': 'team_lead'}, 'pass': 'Pass'}) == \
+        {'hardware': 'Hardware', 'team lead': 'team_lead', 'pass': 'Pass'}
+    assert probe._spellings(None) == {}

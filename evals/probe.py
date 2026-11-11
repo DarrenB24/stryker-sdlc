@@ -230,6 +230,16 @@ def _status_ok(expect, status: int) -> bool:
     return str(status)[0] == str(expect)[0]
 
 
+def _spellings(values) -> dict:
+    """An adapter's "values" as one {rubric value: build value} map. The adapter writer sometimes groups them by
+    variable ({"team": {"hardware": "Hardware"}}): read flat, nothing matched, and ServiceDesk (Nov 11) lost every
+    scenario after its first agent account was refused for team "hardware"."""
+    flat = {}
+    for k, v in (values or {}).items():
+        flat.update({ik: iv for ik, iv in v.items() if isinstance(iv, str)} if isinstance(v, dict) else {k: v})
+    return flat
+
+
 def _values(value, mapping):
     """The build's spelling of an enumerated value the rubric writes its own way (adapter "values")."""
     if isinstance(value, dict):
@@ -279,7 +289,7 @@ def _call(client, adapter, name, env, token):
     path = _sub(path, env, quote=True)
     # A call's own "values" win over the adapter's: a build may spell one value two ways (ServiceDesk, Nov 6: ticket
     # categories "hardware", teams "Hardware"), and one shared spelling then breaks whichever call it doesn't fit.
-    spellings = {**adapter.get('values', {}), **spec.get('values', {})}
+    spellings = {**_spellings(adapter.get('values')), **_spellings(spec.get('values'))}
     body = _values(_body(spec['body'], env), spellings) if 'body' in spec else (None if method in ('GET', 'DELETE') else {})
     status, data, ms, cookie = client.request(method, path, body, token)
     if 'pick' in spec and 200 <= status < 300:
