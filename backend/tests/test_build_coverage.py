@@ -145,3 +145,11 @@ def test_a_fix_may_change_the_files_its_failure_names(factory_env):
                                                          "reads 'audit'; catalog-content.js writes 'auditRecords' too"}])
         row = conn.execute('SELECT units FROM tasks WHERE id=?', (ids[0],)).fetchone()
     assert json.loads(row['units']) == ['path:routes/roles.js', 'path:routes/catalog-content.js', 'path:routes/records.js']
+
+
+def test_shared_records_are_not_a_dependency():
+    # ServiceDesk (Nov 11): ticket detail, comments and reports depended on the team queue because they read tickets,
+    # so finished tasks waited on its slowest one; an escalation there would have kept all three from merging.
+    task, *_ = ai._flow_task('build_tasks', {'upstream': []})
+    assert 'whose data it uses' not in task
+    assert "imports, calls or extends another task's code" in task and 'exactly as data_model does' in task
