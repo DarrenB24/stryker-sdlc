@@ -544,7 +544,7 @@
         "only supervisors see the dashboard": {
           "all": [
             "dashboard",
-            "only supervisors?|supervisors? only|technician|coordinator|non-supervisor",
+            "only supervisors?|supervisors? only|technician|coordinator|non-supervisor|neither|not an? supervisor|other than (a )?supervisor",
             "\\b403\\b|forbidden|reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow|only"
           ],
           "in": "criteria"
@@ -605,7 +605,7 @@
         "other roles cannot read it": {
           "all": [
             "audit",
-            "technician|coordinator",
+            "technician|coordinator|neither|not an? (supervisor|auditor)|other roles?|any other role",
             "\\b403\\b|forbidden|reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow"
           ],
           "in": "criteria"

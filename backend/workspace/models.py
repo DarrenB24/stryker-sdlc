@@ -596,6 +596,14 @@ class ScreenStatesFix(Model):
     """The state lines a follow-up call adds to screens that left one out (ai.fill_missing_states)."""
     screens: list[ScreenStates] = Field(default_factory=list)
 
+class CriterionAdd(Model):
+    fr: str
+    criterion: str
+
+class SpecSpecificsFix(Model):
+    """The criteria a follow-up call adds to FRs that leave out a specific of a requirement they cite (ai.fill_missing_specifics)."""
+    criteria: list[CriterionAdd] = Field(default_factory=list)
+
 class InterfaceDraft(Model):
     """The interface agent's pass over an accepted functional spec: the screens, any UI behaviour the FRs missed, and
     UI questions for grill-down (flow.store_interface)."""

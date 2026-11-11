@@ -8,7 +8,7 @@ The checker writes black-box tests through the scaffold's app.inject (a request 
 network port) into a throwaway worktree, runs them, and reports each criterion. Its tests are never merged: a fix task's
 own blind test author writes the tests that stay.
 """
-import asyncio, re, sys
+import asyncio, json, re, sys
 from pydantic import BaseModel, Field
 from . import db, worktree, agent, jsonreply, merge_queue, tools as tools_module
 
@@ -118,16 +118,30 @@ async def check(run_id: str, config, repo_root, commit: str) -> list[dict]:
             failures.append({'task': hit[0], 'criterion': hit[1], 'observed': c.observed})
     return failures
 
+FILE_MENTION = re.compile(r'[\w./-]+\.(?:js|mjs|cjs|ts|html|css|json|py)\b')
+
+def _named_units(conn, observed: list[str]) -> list[str]:
+    """The write scopes of the files a failure's observation names. A failure can sit outside its owner's files:
+    TrainTrack (Nov 11) wrote audit entries to 'auditRecords' in six modules while GET /api/audit read 'audit', and a
+    fix held to the curriculum module could only escalate."""
+    named = {m.split('/')[-1] for text in observed for m in FILE_MENTION.findall(text or '')}
+    if not named:
+        return []
+    return [r['id'] for r in conn.execute('SELECT id, file_globs FROM units ORDER BY id')
+            if any(str(g).split('/')[-1] in named for g in json.loads(r['file_globs'] or '[]'))]
+
 def queue_fixes(conn, failures: list[dict], limit: int = 12) -> list[str]:
-    """One pending fix task per owning task, in that task's write scope and with its requirement ids, carrying the
-    failing criteria as its own acceptance criteria. It runs through the ordinary pipeline (plan, blind tests, checker,
-    merge), so its retry cap and escalation apply."""
+    """One pending fix task per owning task, in that task's write scope plus the files its failures name, with the
+    owner's requirement ids, carrying the failing criteria as its own acceptance criteria. It runs through the ordinary
+    pipeline (plan, blind tests, checker, merge), so its retry cap and escalation apply."""
     by_task: dict[str, list[dict]] = {}
     for f in failures:
         by_task.setdefault(f['task'], []).append(f)
     ids = []
     for task_id, items in list(by_task.items())[:limit]:
         owner = conn.execute('SELECT backlog_text, units, req_ids FROM tasks WHERE id=?', (task_id,)).fetchone()
+        units = json.loads(owner['units'] or '[]')
+        units += [u for u in _named_units(conn, [f['observed'] for f in items]) if u not in units]
         title = (owner['backlog_text'] or task_id).split('\n', 1)[0]
         fix_id = f'accept-{db.uid()[:10]}'
         text = (f"Fix what the acceptance check found in: {title}\n"
@@ -138,7 +152,7 @@ def queue_fixes(conn, failures: list[dict], limit: int = 12) -> list[str]:
         conn.execute(
             "INSERT INTO tasks(id, backlog_text, req_ids, units, safety_class, status, retries, branch_base_commit, "
             "worktree, created_at, updated_at) VALUES(?,?,?,?,NULL,'pending',0,'','',?,?)",
-            (fix_id, text, owner['req_ids'], owner['units'], db.now(), db.now()))
+            (fix_id, text, owner['req_ids'], json.dumps(units), db.now(), db.now()))
         ids.append(fix_id)
     return ids
 

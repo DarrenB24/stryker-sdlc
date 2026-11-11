@@ -80,7 +80,7 @@
         "only administrators manage accounts": {
           "all": [
             "(creat|add|deactivat|manag)\\w*[^.]{0,30}(accounts?|users?)|(accounts?|users?)[^.]{0,30}(creat|add|deactivat|manag)",
-            "only (an? )?admin|non-?admin|requester|agent|team[ -]?lead",
+            "only (an? )?admin|non-?admin|requester|agent|team[ -]?lead|not an? admin",
             "\\bonly\\b|cannot|reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created)|block|invalid"
           ],
           "in": "criteria"
@@ -200,7 +200,7 @@
       "facets": {
         "a ticket is routed to the team matching its category": {
           "all": [
-            "rout|assign|sent|goes|go to|queue|placed",
+            "rout|assign|sent|goes|go to|queue|placed|team is set|set to (the )?(hardware|software|access)",
             "hardware[^.]{0,80}hardware|software[^.]{0,80}software|access[^.]{0,80}access|matching team|team (that|which) matches|team (for|of) (its|the|that) category|category'?s? team"
           ],
           "in": "criteria"
@@ -293,12 +293,12 @@
       "contradicts": {
         "a P2 response target other than 4 hours": {
           "all": [
-            "\\bP2\\b[^.;,]{0,40}respon[^.;,]{0,25}\\b(1|2|3|6|8|12) ?(hours?|hrs?|h)\\b|respon[^.;,]{0,25}\\b(1|2|3|6|8|12) ?(hours?|hrs?|h)\\b[^.;,]{0,20}\\bP2\\b"
+            "\\bP2\\b[^.;,]{0,40}respon\\w*( targets?| times?)?( of| is| in| =|:)? ?\\b(1|2|3|6|8|12) ?(hours?|hrs?|h)\\b|\\bP2\\b[^.;,]{0,20}\\b(1|2|3|6|8|12) ?(hours?|hrs?|h)\\b (first )?respon"
           ]
         },
         "a P1 response target other than 1 hour": {
           "all": [
-            "\\bP1\\b[^.;,]{0,40}respon[^.;,]{0,25}\\b(2|3|4|8|24) ?(hours?|hrs?|h)\\b|\\bP1\\b[^.;,]{0,40}respon[^.;,]{0,25}\\b(15|30) ?min"
+            "\\bP1\\b[^.;,]{0,40}respon\\w*( targets?| times?)?( of| is| in| =|:)? ?\\b(2|3|4|8|24) ?(hours?|hrs?|h)\\b|\\bP1\\b[^.;,]{0,20}\\b(2|3|4|8|24) ?(hours?|hrs?|h)\\b (first )?respon|\\bP1\\b[^.;,]{0,40}respon\\w*( targets?| times?)?( of| is| in| =|:)? ?\\b(15|30) ?min"
           ]
         }
       }
@@ -543,7 +543,7 @@
         },
         "a rating outside 1 to 5 is refused": {
           "all": [
-            "\\b0\\b|\\b6\\b|zero|\\bsix\\b|outside|out of range|below 1|above 5|greater than 5|less than 1|over 5",
+            "\\b0\\b|\\b6\\b|zero|\\bsix\\b|outside|out of range|below 1|above 5|greater than 5|less than 1|over 5|not (a whole number )?(from|between) 1 (to|and) 5|not (in|within) 1[- ]5",
             "rat|star",
             "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created)|block|invalid"
           ],
@@ -568,7 +568,7 @@
         "only the ticket's requester rates it": {
           "all": [
             "rat",
-            "(another|other|different) (user|requester)|agent|not the requester|only the (ticket'?s? )?requester|(own|their) ticket|non-?owner",
+            "(another|other|different) (user|requester)|agent|not the requester|only the (ticket'?s? )?requester|(own|their) ticket|non-?owner|not the (ticket'?s? )?requester",
             "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created)|block|invalid|\\bonly\\b|cannot"
           ],
           "in": "criteria"
@@ -674,7 +674,7 @@
         },
         "enforced by the server": {
           "all": [
-            "server|\\bapi\\b|back-?end",
+            "server|\\bapi\\b|back-?end|HTTP|\\b40[134]\\b",
             "enforc|check|verif|reject|refus"
           ]
         }
@@ -708,7 +708,7 @@
         },
         "the message names the field and the rule": {
           "all": [
-            "message|error",
+            "message|error|naming|names the",
             "field|\\btitle\\b|description",
             "rule|reason|limit|constraint|allowed|requirement|what (is|was) wrong|why|\\b120\\b|required|must"
           ],

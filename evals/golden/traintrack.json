@@ -307,7 +307,7 @@
         "reassigned 30 days before the completion expires": {
           "all": [
             "\\b30\\b|thirty",
-            "before|prior|ahead|in advance|from (its |the )?expir",
+            "before|prior|ahead|in advance|from (its |the )?expir|days? away|days? (left|remaining)|within (30|thirty) days",
             "expir",
             "assign"
           ],

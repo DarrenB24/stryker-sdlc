@@ -132,3 +132,16 @@ def test_a_batch_that_fails_leaves_its_criteria_unchecked(factory_env, monkeypat
     monkeypatch.setattr(acceptance.tools_module, 'build_tools', lambda wt, writable=True: {})
     failures = asyncio.run(acceptance.check('r1', None, tmp_path, 'abc123'))
     assert [(f['task'], f['criterion'][:6]) for f in failures] == [('mf-TASK-002', 'FR-007')]
+
+
+def test_a_fix_may_change_the_files_its_failure_names(factory_env):
+    _merged('mf-TASK-006')
+    with db.connect() as conn:
+        for path in ('routes/roles.js', 'routes/records.js', 'routes/catalog-content.js', 'tests/records.test.js'):
+            conn.execute("INSERT INTO units(id,name,description,file_globs,safety_class,status,source,created_at) "
+                         "VALUES(?,?,'',?,NULL,'pending_human_approval','test',?)", ('path:' + path, path, json.dumps([path]), db.now()))
+        ids = acceptance.queue_fixes(conn, [{'task': 'mf-TASK-006', 'criterion': 'FR-025: Given a change When saved Then audited',
+                                             'observed': "curriculum writes 'auditRecords' but GET /api/audit (routes/records.js) "
+                                                         "reads 'audit'; catalog-content.js writes 'auditRecords' too"}])
+        row = conn.execute('SELECT units FROM tasks WHERE id=?', (ids[0],)).fetchone()
+    assert json.loads(row['units']) == ['path:routes/roles.js', 'path:routes/catalog-content.js', 'path:routes/records.js']

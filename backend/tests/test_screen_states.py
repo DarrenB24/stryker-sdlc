@@ -41,3 +41,38 @@ def test_a_spec_with_its_look_still_loads():
     look = {'direction': 'Calm and clinical', 'accent': '#0E7490', 'background': '#F4F7F7', 'surface': '#FFFFFF',
             'text': '#1B2B2E', 'type': 'humanist', 'corners': 'soft', 'density': 'compact', 'navigation': 'side'}
     assert StageDraft.model_validate({'title': 'Spec', 'summary': 's', 'design': look}).design == look
+
+
+URS = {'user_requirements': [{'id': 'UR-002', 'description': 'Only administrators manage accounts.'}],
+       'non_functional_requirements': [{'id': 'NFR-001', 'description': 'Enforced by the server.', 'measurable_criteria': '403'}]}
+
+
+def _spec():
+    return {'items': [{'id': 'FEAT-01', 'title': 'FEATURE: Accounts', 'requirement_ids': ['UR-002']},
+                      {'id': 'FR-003', 'title': 'FR: Admin creates an account', 'requirement_ids': ['UR-002'],
+                       'acceptance_criteria': 'Given an admin When they create an account Then it is saved'}]}
+
+
+def test_a_specific_the_criteria_leave_out_is_added_to_its_fr(monkeypatch):
+    calls = []
+    def fake(task, data, model, system=''):
+        calls.append(data)
+        return {'criteria': [{'fr': 'FR-003', 'criterion': 'Given an agent  When they create an account Then it is refused with 403'},
+                             {'fr': 'FR-003', 'criterion': 'Given an admin When they create an account Then it is saved'},
+                             {'fr': 'FR-999', 'criterion': 'Given anything When x Then y'},
+                             {'fr': 'FEAT-01', 'criterion': 'Given a feature When x Then y'}]}
+    monkeypatch.setattr(ai, 'structured', fake)
+    out = ai.fill_missing_specifics(_spec(), URS, 'sys')
+    assert len(calls) == 1 and [r['id'] for r in calls[0]['requirements']] == ['UR-002', 'NFR-001']
+    assert [f['id'] for f in calls[0]['frs']] == ['FR-003'] and calls[0]['requirements'][1]['measurable_criteria'] == '403'
+    assert ai.criteria_lines(out['items'][1]) == ['Given an admin When they create an account Then it is saved',
+                                                  'Given an agent When they create an account Then it is refused with 403']
+    assert 'acceptance_criteria' not in out['items'][0]
+
+
+def test_a_failed_check_leaves_the_spec_as_written(monkeypatch):
+    def broken(*a, **kw):
+        raise RuntimeError('model unavailable')
+    monkeypatch.setattr(ai, 'structured', broken)
+    assert ai.fill_missing_specifics(_spec(), URS, 'sys') == _spec()
+    assert ai.fill_missing_specifics(_spec(), {}, 'sys') == _spec()
