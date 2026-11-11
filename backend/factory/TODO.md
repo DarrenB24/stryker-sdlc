@@ -434,6 +434,50 @@ What actually exists to build this on, once real data is available:
   factory actually produced, separate from whatever test command the task
   itself used. That comparison logic doesn't exist yet either.
 
+## Coverage and the acceptance check (Nov 9, 2026)
+
+The Part B scores of the ten-app evaluation pointed at four gaps. Each one now has a fix:
+- **Task size.** "Use 2-6 tasks" gave every large URS six tasks of about 20
+  criteria each. The build prompt now states the spec's criteria count and asks
+  for about one task per 8 criteria, with at most 14 tasks and 10 criteria per
+  task (`workspace/ai.py` `task_count_rule`).
+- **FRs no task carried.** The planner left out some FRs, mostly the screen
+  designer's UI FRs. Nothing built or cited them, and B2/B3 failed on six apps.
+  `cover_every_fr` now gives each one to the task with the most shared UR/NFR
+  ids. Test names and code comments cite the criterion's spec id.
+- **Untested criteria.** `untested` now blocks, and the repair rounds send it to
+  the test author (`verdict.TEST_SIDE`). If only untested criteria are left after
+  the last round, the task still merges and they stay as advisory notes
+  (`task_worker.blocking_only_untested`). This keeps UI behaviour that
+  `node --test` can't reach from escalating.
+- **No check of the whole app.** After the tasks merge,
+  `factory/acceptance.py` exercises the merged app through `app.inject`
+  against every merged task's criteria. It queues one fix task per owning task,
+  in that task's scope, for each criterion that fails. The check runs up to
+  `limits.acceptance_rounds` times (2). It stops early when a round finds
+  nothing, or when none of its fixes merges. Node web preset only. The
+  checker's tests are thrown away; the criteria come from the spec, never the
+  evaluator's rubric.
+- **Invented steps.** The functional spec may no longer require a step, state
+  or record that nothing in the URS asks for. SterileTrack's spec invented a
+  mandatory "run load" step.
+
+First run on these changes (Nov 9-10, the three big URSs). The code scores were TrainTrack 0.009,
+ServiceDesk 0.596 and SterileTrack 0.09, against 0.12, 0.50 and 0.12 on Nov 6:
+- The plans came out as intended: 11-15 tasks of 2-10 criteria, with every FR given to a task.
+- The acceptance check found real failures, merged 4 fixes and raised 4 change requests. Two of
+  those were genuine conflicts between the spec and the architecture.
+- Escalations cost the most. One escalated task removed a core feature and everything built on
+  it. Three of the four came from criteria that no remaining task could meet: two had been handed
+  to the wrong task, and one was a cross-cutting audit criterion. Fixed: with the acceptance check
+  to come, such a criterion is left as a note and checked at the end
+  (`recovery.hand_over_misplaced(checked_later=)`), and cross-cutting criteria go to every task
+  that builds the operation.
+- TrainTrack's spec stated the URS's rules in some FRs but not as criteria on the FRs that build
+  them: "unknown role refused" on create user, "interval 0 allowed" on add course. Nothing built
+  or tested them. The spec prompt now asks for a criterion per rule on the enforcing FR.
+- These last fixes are covered by unit tests but haven't been run on a full build yet.
+
 ## Engineering follow-ups (not blocking, just not built)
 
 - **`gates.py`'s `build` and `static_analysis` gates are `not_configured`

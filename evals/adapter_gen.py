@@ -33,6 +33,11 @@ named. Read the build's server code carefully: use its exact paths, query parame
 spellings of enumerated values. Rules:
 - Use only routes from the ROUTES list. If the build has no route that does what a call means, map the call to null.
   Never point a call at a route that does something else: a missing capability must show up as blocked.
+- A route that does what a call means but is keyed by an ID the rubric doesn't have (the call names a course and a
+  user; the build's route takes the assignment ID) is not missing: map it with "lookup" to read that ID from another
+  call first. A build with no single-item route uses "pick" on its list route. Only when no route does the action is
+  the call null. (TrainTrack, Nov 6: acknowledging a course, submitting a quiz and granting an extension were null
+  although POST /api/assignments/:id/... did each.)
 - Body and path placeholders are {var} names from the call's vars (or values saved earlier in the scenario, listed per
   call). Placeholders that are exactly "{var}" keep the value's type.
 - Do not try to make any scenario pass. You do not know what the scenarios expect; describe the build faithfully.
@@ -123,6 +128,12 @@ def _fold_values(body, values: dict, notes: list[str], call: str):
     return body
 
 
+def _lookups(spec) -> list[dict]:
+    """A call's lookup: one, or a chain of them (probe.py)."""
+    looks = (spec or {}).get('lookup') or []
+    return [x for x in (looks if isinstance(looks, list) else [looks]) if isinstance(x, dict)]
+
+
 def validate(adapter: dict, routes: list[str], calls: dict) -> tuple[dict, list[str]]:
     """The adapter with every call it may not make set to null, and what was changed."""
     notes, mapped = [], dict(adapter.get('calls') or {})
@@ -132,8 +143,15 @@ def validate(adapter: dict, routes: list[str], calls: dict) -> tuple[dict, list[
             spec['body'] = _fold_values(spec['body'], values, notes, name)
             if values:
                 spec['values'] = values
+    # A call the rubric doesn't make stays only as a read-only lookup helper (a list that holds the ID another call
+    # needs): removing those blocked every call looked up through them (TrainTrack, Nov 10: 5 calls through list_courses).
+    helpers = {look.get('call') for spec in mapped.values() for look in _lookups(spec)}
     for name in list(mapped):
         if name not in calls:
+            route = str((mapped[name] or {}).get('route', ''))
+            if name in helpers and route.startswith('GET ') and route_exists(route, routes):
+                notes.append(f'{name}: not a call the rubric makes; kept as a lookup helper')
+                continue
             notes.append(f'{name}: not a call the rubric makes; removed')
             del mapped[name]
     for name in calls:
@@ -145,10 +163,11 @@ def validate(adapter: dict, routes: list[str], calls: dict) -> tuple[dict, list[
             spec = None
         mapped[name] = spec
     for name, spec in mapped.items():
-        look = (spec or {}).get('lookup')
-        if look and not mapped.get(look.get('call', '')):
-            notes.append(f"{name}: its lookup uses {look.get('call')!r}, which is not mapped; mapped to null (blocked)")
-            mapped[name] = None
+        for look in _lookups(spec):
+            if not mapped.get(look.get('call', '')):
+                notes.append(f"{name}: its lookup uses {look.get('call')!r}, which is not mapped; mapped to null (blocked)")
+                mapped[name] = None
+                break
     if not (adapter.get('start') or {}).get('cmd'):
         notes.append('start.cmd missing; using node server.js')
         adapter['start'] = {**(adapter.get('start') or {}), 'cmd': ['node', 'server.js']}
@@ -175,10 +194,17 @@ def _claude(system: str, prompt: str) -> tuple[str, dict]:
 
 
 def _json(text: str) -> dict:
-    m = re.search(r'\{.*\}', text, re.S)
-    if not m:
-        raise ValueError('The reply had no JSON object: ' + text[:300])
-    return json.loads(m.group(0))
+    """The first complete JSON object in the reply. Greedy matching from the first '{' to the last '}' failed when
+    the model added a note with braces after the adapter (TrainTrack, Nov 6: "Extra data")."""
+    decoder = json.JSONDecoder()
+    for m in re.finditer(r'\{', text):
+        try:
+            value, _ = decoder.raw_decode(text, m.start())
+        except ValueError:
+            continue
+        if isinstance(value, dict):
+            return value
+    raise ValueError('The reply had no JSON object: ' + text[:300])
 
 
 def _prompt(f: dict, calls: dict, rules: str, previous: dict | None = None, problems: list[str] | None = None) -> str:

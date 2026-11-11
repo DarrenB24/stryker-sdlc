@@ -150,6 +150,14 @@ def test_a_body_field_the_step_does_not_give_is_left_out():
         probe._body({'note': 'set by {user_name}'}, {})
 
 
+def test_the_adapter_reply_is_read_up_to_its_first_complete_object():
+    from evals import adapter_gen
+    reply = 'Here it is:\n```json\n{"start": {"cmd": ["node", "server.js"]}, "calls": {}}\n```\nNote: {team} is sent as {"Hardware"}.'
+    assert adapter_gen._json(reply) == {'start': {'cmd': ['node', 'server.js']}, 'calls': {}}
+    with pytest.raises(ValueError):
+        adapter_gen._json('no object here {oops')
+
+
 def test_an_inline_spelling_map_becomes_the_calls_values():
     from evals import adapter_gen
     written = {'start': {'cmd': ['node', 'server.js']}, 'calls': {'record_calibration': {
@@ -296,6 +304,43 @@ def test_an_adapter_lookup_finds_an_id_the_rubric_does_not_know():
     assert probe._call(client, adapter, 'cancel_rsvp', {'event_id': 'e1', 'name': 'Cy'}, None)[0] == 404
 
 
+def test_lookups_chain_and_reach_into_nested_fields():
+    # TrainTrack: an assignment is keyed by its id and lists its course by code; the rubric has the course's id.
+    class Client:
+        def __init__(self): self.sent = []
+        def request(self, method, path, body, token):
+            self.sent.append(f'{method} {path}')
+            if path == '/api/courses':
+                return 200, {'courses': [{'id': 'c1', 'courseCode': 'SOP-101'}, {'id': 'c2', 'courseCode': 'QZ-201'}]}, 1, ''
+            if path == '/api/assignments/mine':
+                return 200, {'assignments': [{'id': 'a1', 'course': {'courseCode': 'SOP-101'}}, {'id': 'a2', 'course': {'courseCode': 'QZ-201'}}]}, 1, ''
+            return 200, {'ok': True}, 1, ''
+    adapter = {'calls': {'list_courses': {'route': 'GET /api/courses'}, 'mine': {'route': 'GET /api/assignments/mine'},
+                         'submit_quiz': {'route': 'POST /api/assignments/{assignment_id}/submit-score', 'body': {'score': '{score}'}, 'lookup': [
+                             {'call': 'list_courses', 'match': {'id': '{course_id}'}, 'take': 'courseCode', 'save': 'course_code'},
+                             {'call': 'mine', 'match': {'course.courseCode': '{course_code}'}, 'save': 'assignment_id'}]}}}
+    client = Client()
+    assert probe._call(client, adapter, 'submit_quiz', {'course_id': 'c2', 'score': 80}, None)[0] == 200
+    assert client.sent[-1] == 'POST /api/assignments/a2/submit-score'
+    assert probe._call(client, adapter, 'submit_quiz', {'course_id': 'c9', 'score': 80}, None)[0] == 404
+
+
+def test_a_saved_id_follows_the_calls_own_id_field():
+    # SterileTrack: creating a tray returns {trayId, status}, with no "id".
+    class App:
+        class client:
+            @staticmethod
+            def request(method, path, body, token):
+                return (201, {'trayId': 'TR-00001', 'status': 'Decontamination'}, 1, '') if method == 'POST' else (200, {'trayId': path.rsplit('/', 1)[1]}, 1, '')
+    adapter = {'calls': {'create_tray': {'route': 'POST /api/trays', 'body': {}, 'id_field': 'trayId'},
+                         'get_tray': {'route': 'GET /api/trays/{t1}'}}}
+    sc = {'steps': [{'as': 'staff', 'call': 'create_tray', 'expect': '2xx', 'save': {'t1': 'id'}},
+                    {'as': 'staff', 'call': 'get_tray', 'expect': '2xx'}]}
+    assert probe._scenario(App, adapter, sc, {}, {}, {})['status'] == 'pass'
+    adapter['calls']['create_tray'].pop('id_field')
+    assert 'needs {t1}' in probe._scenario(App, adapter, sc, {}, {}, {})['detail']
+
+
 def test_a_call_can_spell_a_value_its_own_way():
     # ServiceDesk: ticket categories are "hardware", teams are "Hardware".
     class Client:
@@ -386,3 +431,29 @@ def test_a_run_log_row_sums_the_runs_phases_tokens_and_scores():
     report = {'spec': {'score': 1.0}, 'code': {'score': 0.9, 'checks': [{'id': 'B7', 'status': 'fail', 'passed': 5, 'total': 6}]}}
     row = metrics.log_row(m, 'sonnet, parallel 2', 'nothing', report)
     assert '| 1/1 merged | 3 / 5.0 / 10.0 | 6 | 1.00M / 10k | 0.40 | 1.00 | 0.90 (5/6) |' in row
+
+
+def test_a_chained_lookup_through_an_unmapped_call_is_blocked():
+    from evals import adapter_gen
+    adapter = {'start': {'cmd': ['node', 'server.js']}, 'calls': {
+        'list_users': {'route': 'GET /api/users'},
+        'assign': {'route': 'POST /api/assignments', 'lookup': [{'call': 'list_users', 'save': 'uid'}, {'call': 'list_courses', 'save': 'cid'}]},
+        'enrol': {'route': 'POST /api/assignments', 'lookup': [{'call': 'list_users', 'save': 'uid'}]}}}
+    out, notes = adapter_gen.validate(adapter, ['GET /api/users', 'POST /api/assignments'], ['list_users', 'list_courses', 'assign', 'enrol'])
+    assert out['calls']['assign'] is None and out['calls']['enrol'] is not None
+    assert any("'list_courses'" in n for n in notes)
+
+
+def test_a_read_only_helper_a_lookup_goes_through_is_kept():
+    from evals import adapter_gen
+    adapter = {'start': {'cmd': ['node', 'server.js']}, 'calls': {
+        'list_courses': {'route': 'GET /api/courses'},
+        'delete_everything': {'route': 'DELETE /api/courses/:id'},
+        'list_unused': {'route': 'GET /api/users'},
+        'submit_quiz': {'route': 'POST /api/assignments/{aid}/submit-score',
+                        'lookup': [{'call': 'list_courses', 'match': {'code': '{code}'}, 'save': 'aid'}]}}}
+    out, notes = adapter_gen.validate(adapter, ['GET /api/courses', 'GET /api/users', 'DELETE /api/courses/:id',
+                                                'POST /api/assignments/:id/submit-score'], ['submit_quiz'])
+    assert out['calls']['submit_quiz'] and out['calls']['list_courses'] == {'route': 'GET /api/courses'}
+    assert 'delete_everything' not in out['calls'] and 'list_unused' not in out['calls']
+    assert 'list_courses: not a call the rubric makes; kept as a lookup helper' in notes

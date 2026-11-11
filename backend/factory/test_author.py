@@ -14,7 +14,7 @@ SYSTEM = (
     "formatting the contract does not state. Do not assume implementation internals beyond the contract. "
     "For rendered output (an HTML string, formatted text), assert only the pieces the contract says the output "
     "contains, as substrings (includes() or a regular expression), never whole markup, element or attribute order, "
-    "or whitespace. Where the contract lists interfaces of tasks this one depends on, set up test data through "
+    "or whitespace. Write at least one test for every acceptance criterion the task lists, a refusal or limit as much as the main flow, and start each test's name with the spec id its criterion begins with (test('FR-008: refuses a rating above 5', ...)), so each criterion can be traced to its test. Where the contract lists interfaces of tasks this one depends on, set up test data through "
     "exactly those interfaces. Never remove, skip or weaken a test another task wrote: put yours in your own "
     "test file, or only add to an existing one. "
     "Your tests are executed afterwards with the stated test command against the implementer's code, in "

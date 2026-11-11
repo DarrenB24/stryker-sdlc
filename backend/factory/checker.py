@@ -19,9 +19,11 @@ class CheckerReport(BaseModel):
     findings: list[CheckerFinding] = Field(default_factory=list)
 
 def _criterion_findings(criteria: list[CriterionResult]) -> list[CheckerFinding]:
-    """A criterion the diff doesn't meet blocks; one it meets but no test exercises is advisory.
-    Walking the criteria one by one keeps the checker on what the task requires, where free-form
-    findings drifted toward nitpicks and could skip a requirement entirely."""
+    """A criterion the diff doesn't meet blocks, and so does one no test exercises: it goes back to the test author
+    (task_worker's repair rounds), since an untested criterion merged broken more than once (TrainTrack, Nov 6: an
+    unknown role was accepted). If the last repair round still leaves only untested criteria, the task merges with
+    them as advisory notes (task_worker.blocking_only_untested). Walking the criteria one by one keeps the checker on what the task
+    requires, where free-form findings drifted toward nitpicks and could skip a requirement entirely."""
     out = []
     for c in criteria:
         status = c.status.strip().lower()
@@ -33,7 +35,7 @@ def _criterion_findings(criteria: list[CriterionResult]) -> list[CheckerFinding]
                                       kind=verdict_module.MISPLACED, severity='blocking'))
         elif status == 'untested':
             out.append(CheckerFinding(criterion=c.criterion, observed=c.evidence or 'No test exercises this.',
-                                      kind='untested', severity='advisory'))
+                                      kind=verdict_module.UNTESTED, severity='blocking'))
     return out
 
 SYSTEM = (

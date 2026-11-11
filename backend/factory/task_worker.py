@@ -82,7 +82,8 @@ IMPLEMENTER_SYSTEM = (
     "the test command, run it to check your work before you finish and fix what fails. It is the only "
     "shell command you can run, as written or with test files or flags added after it; any other command "
     "is refused and no one can approve it, so never ask for approval: carry on without it. You may only "
-    "edit files inside your assigned unit; the sandbox will reject anything else. Deliver working "
+    "edit files inside your assigned unit; the sandbox will reject anything else. Where your code meets an acceptance criterion, cite the spec id the criterion starts with in "
+    "a short comment (`// FR-008: ratings above 5 are refused`), so each requirement can be traced to its code. Deliver working "
     "behaviour a user can try: a UI that calls the API and shows its real results, validation with clear "
     "error messages, and actions that update the view in place, never a static mock-up or placeholder. "
     "Do not add a new "
@@ -447,7 +448,8 @@ async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: st
             # are saved with the verdict for a human to read.
             findings = scope_findings + merge_findings + gate_findings + [f.model_dump() for f in checker_findings]
             with db.connect() as conn:
-                findings = recovery.hand_over_misplaced(conn, task_id, findings)
+                findings = recovery.hand_over_misplaced(conn, task_id, findings,
+                                                        checked_later=bool(config.data['limits'].get('acceptance_rounds')))
             passed = gates_module.gates_pass(gate_results) and not review_policy.blocking(findings)
             return command, gate_results, raw, findings, passed
 
@@ -468,9 +470,12 @@ async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: st
             # A test judged wrong goes back to the test author whatever severity the checker gave it while tests fail.
             test_defects = [_finding_text(f) for f in findings if f.get('kind') == verdict_module.TEST_DEFECT
                             and (tests_failed or f in blocking)]
-            code_faults = [f for f in blocking if f.get('kind') != verdict_module.TEST_DEFECT]
+            code_faults = [f for f in blocking if f.get('kind') not in verdict_module.TEST_SIDE]
             if test_defects and all(f['criterion'] == gates_module.TESTS_CRITERION for f in code_faults):
                 code_faults = []  # every failure was judged the test's fault: the rewritten tests are checked first
+            # A missing test is the test author's to add too, but it never explains a failing test.
+            test_defects += [f"No test exercises this criterion yet; add one: {_finding_text(f)}"
+                             for f in blocking if f.get('kind') == verdict_module.UNTESTED]
             _set_phase(task_id, f'Fixing what the check found (repair {round_ + 1} of {rounds})')
             jobs = []
             if test_defects:
@@ -497,9 +502,18 @@ async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: st
                 merge_tests()
             _restore_tests(impl_wt, test_files)
 
+        if not passed and gates_module.gates_pass(gate_results) and blocking_only_untested(findings):
+            # The repair rounds asked the test author for these tests and it could not write them (often UI behaviour
+            # node --test can't reach): the code met every criterion, so the task merges and they stay as notes.
+            findings = [dict(f, severity='advisory') if f.get('kind') == verdict_module.UNTESTED else f for f in findings]
+            passed = True
         return _save_verdict(task_id, attempt, command, findings, gate_results, passed)
     finally:
         worktree.remove(test_wt)
+
+def blocking_only_untested(findings) -> bool:
+    blocking = review_policy.blocking(findings)
+    return bool(blocking) and all(f.get('kind') == verdict_module.UNTESTED for f in blocking)
 
 def _save_verdict(task_id: str, attempt: int, test_command: str | None, findings: list[dict], gate_results: dict,
                   passed: bool) -> verdict_module.Verdict:

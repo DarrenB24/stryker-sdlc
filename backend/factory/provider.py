@@ -372,7 +372,8 @@ CLAUDE_CLI_ROLE_PROVIDERS = {
     'architecture_mapper': 'claude-cli-readonly', 'task_worker': 'claude-cli-readonly',
     'implementer': 'claude-cli-writer', 'test_author': 'claude-cli-test-author',
     'task_unit_assigner': 'claude-cli-text', 'dependency_mapper': 'claude-cli-text',
-    'per_task_checker': 'claude-cli-text', 'integration_checker': 'claude-cli-text', 'escalation_writer': 'claude-cli-text'}
+    'per_task_checker': 'claude-cli-text', 'integration_checker': 'claude-cli-text', 'escalation_writer': 'claude-cli-text',
+    'acceptance_checker': 'claude-cli-writer'}
 
 BACKENDS = {'azure': AzureBackend, **CLAUDE_CLI_BACKENDS}
 

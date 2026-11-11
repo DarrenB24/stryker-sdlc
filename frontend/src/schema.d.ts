@@ -3403,6 +3403,10 @@ export interface components {
             operations?: components["schemas"]["Operation"][];
             /** Screens */
             screens?: components["schemas"]["Screen"][];
+            /** Design */
+            design?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** StageEdit */
         StageEdit: {

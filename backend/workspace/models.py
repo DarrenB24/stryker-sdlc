@@ -323,6 +323,8 @@ class StageDraft(StageDocument):
     relationships: list[Relationship] = Field(default_factory=list)
     operations: list[Operation] = Field(default_factory=list)
     screens: list[Screen] = Field(default_factory=list)
+    # The app's own look (VisualDesign), which flow.store_interface saves with the screens; specdocs writes it out as theme.css.
+    design: dict | None = None
 
 class StageEdit(Model):
     base_version: int
@@ -585,6 +587,14 @@ class VisualDesign(Model):
     corners: str = ''  # sharp | soft | round
     density: str = ''  # compact | comfortable | airy
     navigation: str = ''  # top | side
+
+class ScreenStates(Model):
+    id: str
+    states: list[str] = Field(default_factory=list)
+
+class ScreenStatesFix(Model):
+    """The state lines a follow-up call adds to screens that left one out (ai.fill_missing_states)."""
+    screens: list[ScreenStates] = Field(default_factory=list)
 
 class InterfaceDraft(Model):
     """The interface agent's pass over an accepted functional spec: the screens, any UI behaviour the FRs missed, and

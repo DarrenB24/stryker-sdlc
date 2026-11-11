@@ -43,7 +43,7 @@ Two task sources, chosen per run by readiness() (prefers the manifest):
   original path: units.py/task_units.py (LLM-proposed architecture units)
   and deps.py (LLM-proposed ordering) still run for it, unchanged.
 """
-import json, os, re, sqlite3, subprocess
+import json, os, re, sqlite3, subprocess, sys
 from pathlib import Path
 from . import db as workspace_db
 
@@ -377,6 +377,8 @@ def run(pid: str) -> dict:
     # mergeable task can ever start, because 5 tasks can't merge while each waits on the previous being
     # certified. Certifying after every single merge keeps certification in step with the chain.
     cfg_data['limits']['cohort_size'] = 1
+    if preset != 'node-web' or os.getenv('SDLC_FACTORY_BACKEND', '').strip() == 'fixture':
+        cfg_data['limits']['acceptance_rounds'] = 0  # the acceptance check drives the node-web scaffold's app.inject
     # SDLC_FACTORY_BACKEND=claude-cli runs every role through the Claude Code CLI instead of the
     # Azure deployment (factory/provider.py's role-scoped ClaudeCLI* backends); SDLC_FACTORY_MODEL
     # picks its model (e.g. 'sonnet'), otherwise the CLI's own default.
@@ -410,6 +412,24 @@ def run(pid: str) -> dict:
     else:
         asyncio.run(_prepare(cfg, root, head, tasks))
     results = asyncio.run(scheduler.run_ready_tasks(cfg, root, head, build_command=None, test_command=suite, max_parallel=parallel))
+    if cfg_data['limits'].get('acceptance_rounds'):
+        # The acceptance check (factory/acceptance.py): the merged app against every criterion, and a fix task per
+        # owning task for what fails. A round whose fixes all fail to merge ends it: checking again would find the same.
+        from factory import acceptance
+        for _ in range(cfg_data['limits'].get('acceptance_rounds', 0)):
+            try:
+                fixes = asyncio.run(acceptance.run_round(factory_db.uid(), cfg, root, head))
+            except Exception as exc:
+                # The build itself is done and merged: a check that can't run leaves it as it is, never fails it.
+                print(f'Acceptance check failed: {type(exc).__name__}: {exc}'[:2000], file=sys.stderr)
+                break
+            if not fixes:
+                break
+            round_results = asyncio.run(scheduler.run_ready_tasks(cfg, root, head, build_command=None, test_command=suite,
+                                                                  max_parallel=parallel))
+            results.update(round_results)
+            if not any(round_results.get(f) and round_results[f].result == 'pass' for f in fixes):
+                break
     show_merged_code(root)
     return {task_id: verdict.result for task_id, verdict in results.items()}
 

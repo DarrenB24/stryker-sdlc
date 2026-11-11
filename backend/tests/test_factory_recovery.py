@@ -225,3 +225,13 @@ def test_a_misplaced_criterion_keeps_blocking_with_no_task_left_to_take_it(facto
         findings = [{'criterion': 'FR-009: ...', 'observed': 'belongs elsewhere', 'kind': 'misplaced', 'severity': 'blocking'}]
         assert recovery.hand_over_misplaced(conn, 'curricula', findings)[0]['severity'] == 'blocking'
         assert conn.execute("SELECT backlog_text FROM tasks WHERE id='curricula'").fetchone()['backlog_text'] == CURRICULA
+
+
+def test_with_an_acceptance_check_to_come_a_criterion_no_task_can_take_stops_blocking(factory_env):
+    # Nov 10: a reports task was handed a ticket-table criterion it could not meet either, and escalated.
+    with db.connect() as conn:
+        _task(conn, 'curricula', CURRICULA, status='running')
+        findings = [{'criterion': 'FR-009: ...', 'observed': 'belongs elsewhere', 'kind': 'misplaced', 'severity': 'blocking'}]
+        out = recovery.hand_over_misplaced(conn, 'curricula', findings, checked_later=True)
+        assert out[0]['severity'] == 'advisory' and 'acceptance check' in out[0]['observed']
+        assert conn.execute("SELECT backlog_text FROM tasks WHERE id='curricula'").fetchone()['backlog_text'] == CURRICULA

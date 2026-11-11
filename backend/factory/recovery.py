@@ -175,20 +175,27 @@ def _add_criterion(text: str, line: str) -> str:
     block, gap, tail = rest.partition('\n\n')
     return head + sep + block.rstrip('\n') + '\n' + line + gap + tail
 
-def hand_over_misplaced(conn, task_id: str, findings: list[dict]) -> list[dict]:
+def hand_over_misplaced(conn, task_id: str, findings: list[dict], checked_later: bool = False) -> list[dict]:
     """A criterion the checker found only another task's code can meet: the planner put it on the wrong task.
     (TrainTrack, Nov 2: a curricula task got "a completion's expiry is set when it is recorded", which the
     completion task builds. Its checker failed all three attempts, it escalated, and the tasks depending on it
     never ran.) The criterion moves to the task still to run that builds on this one and best matches it, so that
     task sees this one's code, and it stops blocking here. A dependent may already be running, started early on this
     task's interface (contract first, as TrainTrack's was on Nov 4); its checker reads the task again, so it checks the
-    criterion too. With no such task it keeps blocking: a criterion is never dropped."""
+    criterion too. With no such task it keeps blocking, unless the acceptance check will run the merged app against
+    it (checked_later, factory/acceptance.py): it then stays in this task's text as an advisory note, and a failure
+    there becomes a fix task. A criterion is never dropped. (Nov 10: three of four escalations were criteria that no
+    task left could meet, among them one handed over to a reports task that couldn't meet it either.)"""
     misplaced = [f for f in findings if f.get('kind') == verdict.MISPLACED and f.get('severity') == 'blocking']
     if not misplaced:
         return findings
     pending = [t for t in _dependents(conn, task_id)
                if conn.execute('SELECT status FROM tasks WHERE id=?', (t,)).fetchone()['status'] in ('pending', 'running')]
     if not pending:
+        if checked_later:
+            for f in misplaced:
+                f['severity'] = 'advisory'
+                f['observed'] = f'No task left to take it; the acceptance check of the merged app checks it. {f.get("observed", "")}'.strip()
         return findings
     own = conn.execute('SELECT backlog_text FROM tasks WHERE id=?', (task_id,)).fetchone()['backlog_text']
     texts = {t: conn.execute('SELECT backlog_text FROM tasks WHERE id=?', (t,)).fetchone()['backlog_text'] for t in pending}

@@ -1,0 +1,134 @@
+import asyncio, json
+import pytest
+from factory import db, acceptance, checker, verdict as verdict_module, task_worker
+from workspace import ai
+
+
+@pytest.fixture
+def factory_env(tmp_path, monkeypatch):
+    monkeypatch.setenv('FACTORY_DATA_DIR', str(tmp_path / 'factory-data'))
+    db.init()
+
+
+TASK_TEXT = ('Ticket roles\nAdmins manage roles.\nAcceptance criteria:\n- FR-006: Given an admin When they set role '
+             '"superuser" Then it is refused\n- FR-007: Given a list When opened Then roles show\nChecks:\n- node --test')
+
+
+def test_criteria_are_read_from_the_task_text():
+    assert acceptance.task_criteria(TASK_TEXT) == ['FR-006: Given an admin When they set role "superuser" Then it is refused',
+                                                   'FR-007: Given a list When opened Then roles show']
+    assert acceptance.task_criteria('Title\nNo criteria here') == []
+
+
+def _merged(task_id, text=TASK_TEXT):
+    with db.connect() as conn:
+        conn.execute("INSERT INTO tasks(id,backlog_text,req_ids,units,safety_class,status,retries,branch_base_commit,"
+                     "worktree,created_at,updated_at) VALUES(?,?,?,?,NULL,'merged',0,'','',?,?)",
+                     (task_id, text, '["UR-004"]', '["path:routes/roles.js"]', db.now(), db.now()))
+
+
+def _fr(n, criteria, urs=('UR-001',)):
+    return {'id': f'FR-{n:03d}', 'title': f'FR: thing {n}', 'requirement_ids': list(urs),
+            'acceptance_criteria': '\n'.join(f'Given {c} When x Then y' for c in criteria)}
+
+
+def test_the_task_count_grows_with_the_spec():
+    small = [_fr(1, 'abc'), _fr(2, 'de')]
+    assert 'about 2 tasks' in ai.task_count_rule(small)
+    big = [_fr(n, 'abcdefgh') for n in range(1, 21)]  # 160 criteria
+    rule = ai.task_count_rule(big)
+    assert '160 acceptance criteria across 20 FRs' in rule and f'about {ai.MAX_TASKS} tasks' in rule
+    assert 'about 5 tasks' in ai.task_count_rule([_fr(n, 'abcdefgh') for n in range(1, 6)])
+    assert ai.task_count_rule([]) == 'Use 2-6 tasks.'
+
+
+def test_the_build_prompt_carries_the_task_count():
+    payload = {'upstream': [{'stage': 'functional', 'draft': {'items': [{'id': 'FEAT-001'}, _fr(1, 'abcdefghij' * 3)]}}]}
+    task, *_ = ai._flow_task('build_tasks', payload)
+    assert '{task_count}' not in task and '30 acceptance criteria across 1 FRs' in task and 'Use 2-6 tasks' not in task
+
+
+def test_an_fr_no_task_cites_goes_to_the_task_it_fits():
+    frs = [_fr(1, 'a'), _fr(2, 'b', ('UR-002',)), _fr(3, 'c', ('UR-002', 'UR-003'))]
+    plan = {'items': [{'id': 'TASK-001', 'requirement_ids': ['UR-001'], 'acceptance_criteria': 'FR-001: Given a When x Then y'},
+                      {'id': 'TASK-002', 'requirement_ids': ['UR-002'], 'acceptance_criteria': 'FR-002: Given b When x Then y'}]}
+    out = ai.cover_every_fr(plan, frs)
+    second = out['items'][1]
+    assert second['acceptance_criteria'].splitlines() == ['FR-002: Given b When x Then y', 'FR-003: Given c When x Then y']
+    assert second['requirement_ids'] == ['UR-002', 'UR-003'] and 'FR-003' not in out['items'][0]['acceptance_criteria']
+
+
+def test_an_untested_criterion_blocks_and_goes_to_the_test_author(factory_env):
+    found = checker._criterion_findings([checker.CriterionResult(criterion='FR-006: unknown role is refused', status='untested')])
+    assert found[0].kind == verdict_module.UNTESTED and found[0].severity == 'blocking'
+    _merged('t1')
+    with db.connect() as conn:
+        verdict_module.save(conn, verdict_module.Verdict(task_id='t1', attempt=1, result='fail', findings=[
+            verdict_module.Finding(**found[0].model_dump()),
+            verdict_module.Finding(criterion='FR-001: list', observed='missing', kind='gap')]))
+        assert [f.split(':')[0] for f in verdict_module.prior_findings(conn, 't1', for_tests=True)] == ['FR-006']
+        assert [f.split(':')[0] for f in verdict_module.prior_findings(conn, 't1')] == ['FR-001']
+
+
+def test_a_task_left_with_only_untested_criteria_still_merges():
+    untested = {'criterion': 'FR-009: confirm first', 'kind': 'untested', 'severity': 'blocking'}
+    assert task_worker.blocking_only_untested([untested, {'kind': 'quality', 'severity': 'advisory'}])
+    assert not task_worker.blocking_only_untested([untested, {'kind': 'gap', 'severity': 'blocking'}])
+    assert not task_worker.blocking_only_untested([])
+
+
+def test_a_failing_criterion_becomes_a_fix_task_in_its_owners_scope(factory_env, monkeypatch, tmp_path):
+    _merged('mf-TASK-002')
+    seen = {}
+    async def fake_agent(run_id, role, config, system, prompt, tools, max_turns=20, cwd=None, commands=None):
+        seen.update(role=role, prompt=prompt, commands=commands, tools=set(tools))
+        return '```json\n' + json.dumps({'criteria': [
+            {'criterion': '- FR-006: Given an admin When they set role "superuser" Then it is refused', 'status': 'fail',
+             'observed': 'PUT /api/users/1/role {"role":"superuser"} -> 200'},
+            {'criterion': 'FR-007: Given a list When opened Then roles show', 'status': 'pass'}]}) + '\n```'
+    monkeypatch.setattr(acceptance.agent, 'run_agent', fake_agent)
+    monkeypatch.setattr(acceptance.worktree, 'create', lambda *a, **k: type('W', (), {'path': tmp_path})())
+    monkeypatch.setattr(acceptance.worktree, 'remove', lambda wt: None)
+    monkeypatch.setattr(acceptance.tools_module, 'build_tools', lambda wt, writable=True: {'read_file': 1, 'write_file': 2, 'run_command': 3})
+    fixes = asyncio.run(acceptance.run_round('r1', None, tmp_path, 'abc123'))
+    assert seen['role'] == 'acceptance_checker' and seen['commands'] == ['node --test'] and 'run_command' not in seen['tools']
+    assert 'FR-007' in seen['prompt'] and len(fixes) == 1
+    with db.connect() as conn:
+        row = conn.execute('SELECT * FROM tasks WHERE id=?', (fixes[0],)).fetchone()
+    assert row['status'] == 'pending' and row['units'] == '["path:routes/roles.js"]' and row['req_ids'] == '["UR-004"]'
+    assert acceptance.task_criteria(row['backlog_text']) == ['FR-006: Given an admin When they set role "superuser" Then it is refused']
+    assert '-> 200' in row['backlog_text']
+
+
+def test_nothing_is_checked_while_merges_are_paused(factory_env, monkeypatch):
+    _merged('mf-TASK-002')
+    with db.connect() as conn:
+        conn.execute('UPDATE baseline SET merges_paused=1 WHERE id=1')
+    async def never(*a, **k):
+        raise AssertionError('checked while paused')
+    monkeypatch.setattr(acceptance.agent, 'run_agent', never)
+    assert asyncio.run(acceptance.run_round('r1', None, '.', 'abc')) == []
+
+
+def test_criteria_are_checked_in_batches_that_keep_a_task_together():
+    owner = {f'{t}{i}': (t, f'{t} criterion {i}') for t, n in (('a', 5), ('b', 6), ('c', 4), ('d', 13)) for i in range(n)}
+    groups = acceptance.batches(owner)
+    assert [len(g) for g in groups] == [11, 4, 13]
+    assert all(len({c.split()[0] for c in g}) >= 1 for g in groups) and sum(map(len, groups)) == 28
+
+
+def test_a_batch_that_fails_leaves_its_criteria_unchecked(factory_env, monkeypatch, tmp_path):
+    _merged('mf-TASK-002')
+    _merged('mf-TASK-003', TASK_TEXT.replace('FR-006', 'FR-016').replace('FR-007', 'FR-017'))
+    monkeypatch.setattr(acceptance, 'BATCH', 2)
+    async def flaky(run_id, role, config, system, prompt, tools, max_turns=20, cwd=None, commands=None):
+        if 'FR-016' in prompt:
+            raise RuntimeError('claude CLI did not finish within 900s')
+        return '```json\n' + json.dumps({'criteria': [{'criterion': 'FR-007: Given a list When opened Then roles show',
+                                                        'status': 'fail', 'observed': 'empty'}]}) + '\n```'
+    monkeypatch.setattr(acceptance.agent, 'run_agent', flaky)
+    monkeypatch.setattr(acceptance.worktree, 'create', lambda *a, **k: type('W', (), {'path': tmp_path})())
+    monkeypatch.setattr(acceptance.worktree, 'remove', lambda wt: None)
+    monkeypatch.setattr(acceptance.tools_module, 'build_tools', lambda wt, writable=True: {})
+    failures = asyncio.run(acceptance.check('r1', None, tmp_path, 'abc123'))
+    assert [(f['task'], f['criterion'][:6]) for f in failures] == [('mf-TASK-002', 'FR-007')]
