@@ -73,6 +73,22 @@ model tokens (grill-down, functional spec, interface agent, build and its planni
 merge, attempts, agent-minutes, tokens and cost, and totals by agent role. It reads what the workspace's jobs and the
 factory's provenance table already record. `SDLC_FACTORY_PARALLEL` sets how many coding tasks run at once (default 2).
 
+## Baseline: Claude Code alone
+
+```sh
+python -m evals.baseline --rubric evals/golden/taskboard.json --db <data>/workspace.sqlite3 --project <id> \
+    --log evals/BASELINES.md
+```
+
+builds the same URS with Claude Code on its own, as a person would: it asks its questions, hears "go with your
+recommended answers" (as the pipeline's grill-down is answered in these runs), then builds and finishes. It starts from
+what the pipeline's agents start from: the URS, the paired run's constraints and the same node-web starter app. It runs
+on the same model, sandboxed like the factory's agents, without the operator's own settings. The build is scored by
+chunk B with an adapter the evaluator writes, as a pipeline build is; B2, B3 and B8 check a build against its spec, so a
+baseline skips them. `evals/BASELINES.md` gets a pair of rows per URS: the baseline next to the paired pipeline run's
+wall time, tokens, cost, code score and delivered requirements. `--urs` runs it without a pipeline run to pair with, and
+`--rescore` scores a finished baseline again.
+
 ## Rubric and adapter
 
 - `golden/<sample>.json` is written once per URS: facets per requirement, out-of-scope terms, required routes and
