@@ -179,7 +179,32 @@ def _build(job,payload,generator):
         code_factory.archive_run(pid)
     progress('Coding agents are building and checking each task')
     output={'results':code_factory.run(pid),'planned':bool(inputs)}
+    answered=_answer_escalations(pid,progress)
+    if answered:output.update(results=answered[-1][1],auto_answered=[a for a,_ in answered])
     return lambda c:{**output,**_left_for_you(pid)}
+
+AUTO_ANSWER_ROUNDS=2
+
+def _answer_escalations(pid,progress):
+    """With answer_escalations on (an unattended run), every question a task escalated with is answered with the
+    option the factory recommends, as grill-down's questions are, and the build resumes; at most AUTO_ANSWER_ROUNDS
+    times. Unanswered, each one lost its task and every FR it carried (TrainTrack, SterileTrack, Gather, Nov 11-12).
+    Returns [(answers, results)] per round."""
+    from . import build_settings,code_factory
+    rounds=[]
+    if not build_settings.load().answer_escalations:return rounds
+    for _ in range(AUTO_ANSWER_ROUNDS):
+        answers=[]
+        for item in code_factory.list_human_items(pid):
+            q=item.get('question') or {}
+            choice=q.get('recommended') or next((o.get('label') for o in q.get('options') or []),'')
+            if not choice:continue
+            code_factory.resolve_human_item(pid,item['task_id'],'',choice)
+            answers.append({'task_id':item['task_id'],'question':q.get('question',''),'choice':choice})
+        if not answers:break
+        progress(f'Answered {len(answers)} escalated question(s) with the recommended option; building again')
+        rounds.append((answers,code_factory.run(pid)))
+    return rounds
 
 def _left_for_you(pid):
     """What the run left for a person (answered on the Build page) and the dependencies it added."""

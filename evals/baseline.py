@@ -40,6 +40,15 @@ ASK = ("docs/URS.md is the user requirements specification for an app to build i
 BUILD = ("Go with your recommended answers. Now build the complete app in this repository so that it meets every "
          "requirement in docs/URS.md, with tests. Make sure `npm test` passes and `npm start` runs it.")
 NUDGE = "Go with your recommended answers again, and carry on until the app is complete and `npm test` passes."
+# --with-spec: the same agent given the pipeline's own functional spec and architecture, the documents its coding agents
+# build from. Its questions are already answered there, so it builds at once. Set against the pipeline, this tells
+# whether splitting the build into parallel tasks costs or gains score on the same spec.
+SPEC_BUILD = ("docs/FUNCTIONAL_SPEC.md is the agreed functional specification for the app to build in this repository, "
+              "from the user requirements in docs/URS.md, with the architecture in docs/ARCHITECTURE.md and the technology "
+              "choices in docs/CONSTRAINTS.md. The repository already holds a runnable starter app; its README.md says how "
+              "it is laid out. Build the complete app so that every FR's acceptance criteria hold, with tests. Where the "
+              "spec leaves something open, choose a sensible default. Make sure `npm test` passes and `npm start` runs it.")
+SPEC_DOCS = ('FUNCTIONAL_SPEC.md', 'ARCHITECTURE.md')
 MAX_NUDGES = 2
 TURN_TIMEOUT = 3 * 3600
 # Gates that check the build against its spec; a baseline has none.
@@ -84,7 +93,7 @@ def asks_more(reply: str) -> bool:
     return '?' in tail and not re.search(r'\b(all|every) tests? pass|tests pass|is complete|is built|built the', tail, re.I)
 
 
-def seed(repo: Path, urs_text: str, constraints_md: str, name: str):
+def seed(repo: Path, urs_text: str, constraints_md: str, name: str, spec_docs: dict | None = None):
     """The repository the pipeline's factory would start from: the node-web starter, plus the documents."""
     from workspace.code_factory import SCAFFOLDS, _copy_scaffold
     repo.mkdir(parents=True)
@@ -94,6 +103,8 @@ def seed(repo: Path, urs_text: str, constraints_md: str, name: str):
     (repo / 'docs').mkdir()
     (repo / 'docs' / 'URS.md').write_text(urs_text)
     (repo / 'docs' / 'CONSTRAINTS.md').write_text(constraints_md)
+    for doc, text in (spec_docs or {}).items():
+        (repo / 'docs' / doc).write_text(text)
     git('add', '-A')
     git('-c', 'user.name=baseline', '-c', 'user.email=baseline@local', 'commit', '-qm', 'Starter app, URS and constraints')
 
@@ -105,10 +116,14 @@ def constraints_doc(selection: dict) -> str:
     return '# Constraints\n\nSettled technology and architecture choices. Build within them.\n\n' + '\n\n'.join(parts) + '\n'
 
 
-def build(repo: Path, model: str) -> dict:
-    turns = [claude_turn(repo, ASK, model, None)]
-    turns.append(claude_turn(repo, BUILD, model, turns[0]['session']))
-    while asks_more(turns[-1]['reply']) and len(turns) < 2 + MAX_NUDGES:
+def build(repo: Path, model: str, with_spec: bool = False) -> dict:
+    if with_spec:
+        turns = [claude_turn(repo, SPEC_BUILD, model, None)]
+    else:
+        turns = [claude_turn(repo, ASK, model, None)]
+        turns.append(claude_turn(repo, BUILD, model, turns[0]['session']))
+    first = len(turns)
+    while asks_more(turns[-1]['reply']) and len(turns) < first + MAX_NUDGES:
         turns.append(claude_turn(repo, NUDGE, model, turns[-1]['session']))
     subprocess.run(['git', 'add', '-A'], cwd=repo, check=True, capture_output=True)
     subprocess.run(['git', '-c', 'user.name=baseline', '-c', 'user.email=baseline@local', 'commit', '-qm',
@@ -189,11 +204,11 @@ def _code(report: dict | None) -> tuple[str, str, str]:
     return f"{code['score']:.2f}{scen}", f"{d['passed']}/{d['total']}" if d else '–', ', '.join(code['gates']['failed']) or 'none'
 
 
-def log_rows(app: str, base: dict, report: dict, pipe: dict | None, tasks: str = '') -> str:
+def log_rows(app: str, base: dict, report: dict, pipe: dict | None, tasks: str = '', label: str = 'Claude Code alone') -> str:
     date = datetime.now(timezone.utc).astimezone().strftime('%Y-%m-%d')
     tok = lambda r: '–' if r['tokens_in'] is None else (f"{r['tokens_in'] / 1e6:.2f}M / {r['tokens_out'] / 1e3:.0f}k" +
                                                          (f" ({r['cached'] / 1e6:.2f}M cached)" if r['cached'] else ''))
-    rows = [f"| {date} | {app} | Claude Code alone | {len(base['turns'])} turns | {base['wall_min']:.0f} | {tok(base)} | "
+    rows = [f"| {date} | {app} | {label} | {len(base['turns'])} turns | {base['wall_min']:.0f} | {tok(base)} | "
             f"{base['cost']:.2f} | {' | '.join(_code(report))} |"]
     if pipe:
         cost = '–' if pipe['cost'] is None else f"{pipe['cost']:.2f}*"
@@ -202,8 +217,8 @@ def log_rows(app: str, base: dict, report: dict, pipe: dict | None, tasks: str =
     return '\n'.join(rows) + '\n'
 
 
-def comparison(app: str, base: dict, report: dict, pipe: dict | None) -> str:
-    lines = [f'# Baseline: {app}', '', '| | Claude Code alone | Pipeline |', '|---|---|---|']
+def comparison(app: str, base: dict, report: dict, pipe: dict | None, label: str = 'Claude Code alone') -> str:
+    lines = [f'# Baseline: {app}', '', f'| | {label} | Pipeline |', '|---|---|---|']
     p = pipe or {}
     for label, key, fmt in (('Wall time (min)', 'wall_min', '{:.0f}'), ('Agent time (min)', 'agent_min', '{:.0f}'),
                             ('Tokens in', 'tokens_in', '{:,}'), ('of which cached', 'cached', '{:,}'),
@@ -228,11 +243,16 @@ def main(argv=None):
     ap.add_argument('--out', type=Path, help='default: evals/out/baseline-<sample>')
     ap.add_argument('--log', type=Path, help='append the pair of rows to this log (e.g. evals/BASELINES.md)')
     ap.add_argument('--rescore', action='store_true', help='score the build already in --out instead of building again')
+    ap.add_argument('--with-spec', action='store_true', help="give Claude Code the paired run's functional spec and "
+                    'architecture (docs/ in its factory repo) and have it build from them, without its own questions')
     a = ap.parse_args(argv)
     if bool(a.db) != bool(a.project):
         ap.error('--db and --project go together')
     if not (a.urs or a.project):
         ap.error('give --urs, or --db and --project')
+    if a.with_spec and not a.project:
+        ap.error("--with-spec needs --db and --project: the spec is the paired run's")
+    label = 'Claude Code + pipeline spec' if a.with_spec else 'Claude Code alone'
 
     rubric = json.loads(a.rubric.read_text())
     out = a.out or ROOT / 'evals' / 'out' / f"baseline-{rubric['sample']}"
@@ -254,8 +274,12 @@ def main(argv=None):
             shutil.rmtree(repo)
         out.mkdir(parents=True, exist_ok=True)
         from workspace import constraints
-        seed(repo, urs_text, constraints_doc(selection or constraints.DEFAULT_SELECTION), name)
-        base = build(repo, a.model)
+        docs = a.db.parent / 'code-factory' / a.project / 'repo' / 'docs' if a.with_spec else None
+        spec_docs = {d: (docs / d).read_text() for d in SPEC_DOCS if (docs / d).exists()} if docs else None
+        if a.with_spec and not spec_docs:
+            ap.error(f'no spec documents in {docs}: the paired run has not built yet')
+        seed(repo, urs_text, constraints_doc(selection or constraints.DEFAULT_SELECTION), name, spec_docs)
+        base = build(repo, a.model, a.with_spec)
         (out / 'baseline.json').write_text(json.dumps(base, indent=1) + '\n')
     report = score(urs, repo, rubric, out)
     (out / 'report.json').write_text(json.dumps(report, indent=1) + '\n')
@@ -267,14 +291,14 @@ def main(argv=None):
         if fdb.exists():
             n = [r[0] for r in __import__('sqlite3').connect(fdb).execute('SELECT status FROM tasks')]
             tasks = f"{n.count('merged')}/{len(n)} tasks merged"
-    text = comparison(name, base, report, pipe)
+    text = comparison(name, base, report, pipe, label)
     (out / 'comparison.md').write_text(text)
     print(text)
     if a.log:
         if not a.log.exists():
             a.log.write_text(LOG_HEADER)
         with a.log.open('a') as f:
-            f.write(log_rows(name, base, report, pipe, tasks))
+            f.write(log_rows(name, base, report, pipe, tasks, label))
     print(f'Wrote {out}/comparison.md, report.json and baseline.json')
     return 0
 

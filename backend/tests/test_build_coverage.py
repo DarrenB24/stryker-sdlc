@@ -153,3 +153,30 @@ def test_shared_records_are_not_a_dependency():
     task, *_ = ai._flow_task('build_tasks', {'upstream': []})
     assert 'whose data it uses' not in task
     assert "imports, calls or extends another task's code" in task and 'exactly as data_model does' in task
+
+
+def test_a_route_a_merged_task_plans_but_the_code_never_registers_becomes_a_fix(factory_env, tmp_path):
+    # ServiceDesk, Nov 11: every task merged, yet no route set a ticket's status, and no single criterion check noticed.
+    import subprocess
+    repo = tmp_path / 'repo'
+    (repo / 'routes').mkdir(parents=True)
+    (repo / 'tests').mkdir()
+    (repo / 'routes' / 'tickets.js').write_text("export default function register(router) {\n"
+                                                "  router.post('/api/tickets', () => {});\n  router.get(`/api/tickets/:ticketId`, () => {});\n}\n")
+    (repo / 'tests' / 'tickets.test.js').write_text("router.post('/api/tickets/:id/status', () => {});\n")
+    git = lambda *a: subprocess.run(['git', *a], cwd=repo, check=True, capture_output=True, text=True)
+    git('init'); git('-c', 'user.email=f@x', '-c', 'user.name=F', 'add', '.'); git('-c', 'user.email=f@x', '-c', 'user.name=F', 'commit', '-m', 'm')
+    plan = ('Tickets\nPOST /api/tickets creates one; GET /api/tickets/:id reads it; POST /api/tickets/:id/status moves it.\n'
+            'Acceptance criteria:\n- FR-004: Given a ticket When an agent sets In progress Then it moves')
+    with db.connect() as conn:
+        for task_id, status in (('mf-TASK-001', 'merged'), ('mf-TASK-002', 'escalated')):
+            conn.execute("INSERT INTO tasks(id,backlog_text,req_ids,units,safety_class,status,retries,branch_base_commit,"
+                         "worktree,created_at,updated_at) VALUES(?,?,?,?,NULL,?,0,'','',?,?)",
+                         (task_id, plan if status == 'merged' else 'Loads\nPOST /api/loads adds one.', '["UR-005"]', '[]', status, db.now(), db.now()))
+    missing = acceptance.missing_routes(repo, 'HEAD')
+    assert [(m['task'], m['criterion'].split(' is ')[0]) for m in missing] == [('mf-TASK-001', 'POST /api/tickets/:id/status')]
+    with db.connect() as conn:
+        conn.execute("UPDATE tasks SET backlog_text='Other stack\nPOST /api/x' WHERE id='mf-TASK-001'")
+    (repo / 'routes' / 'tickets.js').write_text('app.route("/api/tickets")\n')
+    git('-c', 'user.email=f@x', '-c', 'user.name=F', 'commit', '-am', 'n')
+    assert acceptance.missing_routes(repo, 'HEAD') == []

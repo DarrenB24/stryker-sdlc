@@ -8,7 +8,7 @@ The checker writes black-box tests through the scaffold's app.inject (a request 
 network port) into a throwaway worktree, runs them, and reports each criterion. Its tests are never merged: a fix task's
 own blind test author writes the tests that stay.
 """
-import asyncio, json, re, sys
+import asyncio, json, re, subprocess, sys
 from pydantic import BaseModel, Field
 from . import db, worktree, agent, jsonreply, merge_queue, tools as tools_module
 
@@ -156,11 +156,42 @@ def queue_fixes(conn, failures: list[dict], limit: int = 12) -> list[str]:
         ids.append(fix_id)
     return ids
 
+# A route a task's plan names ("POST /api/loads/:loadId/run") and one the scaffold's router registers
+# (router.post('/api/loads/:loadId/run', ...)); path parameters compare by position, not name.
+PLANNED_ROUTE = re.compile(r'\b(GET|POST|PUT|PATCH|DELETE) (/api/[\w/:{}.-]+)')
+REGISTERED_ROUTE = re.compile(r"""router\.(get|post|put|patch|delete)\(\s*['"`](/[^'"`]+)['"`]""")
+
+def _route_key(method: str, path: str) -> str:
+    return method.upper() + ' ' + re.sub(r':\w+|\{\w+\}', ':', path.rstrip('/.') or '/')
+
+def missing_routes(repo_root, commit: str) -> list[dict]:
+    """[{task, criterion, observed}] for each route a merged task's plan names that the merged code never registers.
+    Deterministic, from the plan alone: ServiceDesk (Nov 11) merged every task, yet no route changed a ticket's status,
+    and a check of each criterion on its own did not notice the operation was missing. Nothing when the code registers
+    no routes this way (another stack), since then every planned route would look missing."""
+    files = subprocess.run(['git', 'grep', '-hoE', r"router\.(get|post|put|patch|delete)\(\s*['\"`]/[^'\"`]+['\"`]", commit,
+                            '--', '.', ':!tests', ':!**/*.test.js'], cwd=repo_root, capture_output=True, text=True).stdout
+    registered = {_route_key(m, p) for m, p in REGISTERED_ROUTE.findall(files)}
+    if not registered:
+        return []
+    with db.connect() as conn:
+        tasks = [dict(r) for r in conn.execute("SELECT id, backlog_text FROM tasks WHERE status='merged' ORDER BY created_at")]
+    out, seen = [], set()
+    for t in tasks:
+        for method, path in PLANNED_ROUTE.findall(t['backlog_text'] or ''):
+            key = _route_key(method, path)
+            if key not in registered and key not in seen:
+                seen.add(key)
+                out.append({'task': t['id'], 'criterion': f'{method} {path} is registered and does what this task describes',
+                            'observed': f'The merged app registers no {method} {path}; this task\'s plan names it.'})
+    return out
+
 async def run_round(run_id: str, config, repo_root, fallback_commit: str) -> list[str]:
     """Checks the merged app and queues its fix tasks; [] when everything checked passes or nothing has merged."""
     with db.connect() as conn:
         if conn.execute('SELECT merges_paused FROM baseline WHERE id=1').fetchone()['merges_paused']:
             return []
-    failures = await check(run_id, config, repo_root, merge_queue._current_integration_head(fallback_commit))
+    head = merge_queue._current_integration_head(fallback_commit)
+    failures = missing_routes(repo_root, head) + await check(run_id, config, repo_root, head)
     with db.connect() as conn:
         return queue_fixes(conn, failures)

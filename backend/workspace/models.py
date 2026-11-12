@@ -410,11 +410,13 @@ class BuildSettings(Model):
     """The Settings page's build settings (build_settings.py)."""
     parallel: int = Field(8, ge=1, le=12)  # coding tasks at once
     coding_model: str = Field('', max_length=60)  # a Claude model or alias ('sonnet', 'opus', 'haiku'); '' = the CLI's default
-    # The per-task, integration and acceptance checkers, which judge work rather than write it; '' = the coding model
+    # The per-task and integration checkers, which judge work rather than write it; '' = the coding model
     checker_model: str = Field('haiku', max_length=60)
     spec_model: str = Field('', max_length=60)
     repair_rounds: int = Field(2, ge=0, le=2)  # fixes inside one attempt before it counts as failed
     max_retries: int = Field(3, ge=1, le=3)  # attempts before a task asks you
+    # An unattended run answers a task's escalated question with the option the factory recommends and builds on
+    answer_escalations: bool = False
 
 class HumanAnswerInput(Model):
     answer: str = Field('', max_length=4000)

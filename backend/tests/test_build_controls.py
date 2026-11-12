@@ -13,6 +13,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv('SDLC_DATA_DIR', str(tmp_path))
     monkeypatch.delenv('SDLC_FACTORY_PARALLEL', raising=False)
     monkeypatch.delenv('SDLC_FACTORY_CHECKER_MODEL', raising=False)
+    monkeypatch.delenv('SDLC_ANSWER_ESCALATIONS', raising=False)
     with TestClient(app) as c:
         yield c
 
@@ -20,7 +21,7 @@ def client(tmp_path, monkeypatch):
 def test_build_settings_fall_back_to_the_environment_until_saved(client, monkeypatch):
     monkeypatch.setenv('SDLC_FACTORY_PARALLEL', '4')
     monkeypatch.setenv('SDLC_AI_MODEL', 'opus')
-    assert client.get('/api/settings/build').json() == {'parallel': 4, 'coding_model': '', 'checker_model': 'haiku', 'spec_model': 'opus', 'repair_rounds': 2, 'max_retries': 3}
+    assert client.get('/api/settings/build').json() == {'parallel': 4, 'coding_model': '', 'checker_model': 'haiku', 'spec_model': 'opus', 'repair_rounds': 2, 'max_retries': 3, 'answer_escalations': False}
     saved = client.put('/api/settings/build', json={'parallel': 3, 'coding_model': 'sonnet', 'spec_model': '', 'repair_rounds': 1, 'max_retries': 2}).json()
     assert saved['parallel'] == 3 and saved['repair_rounds'] == 1 and build_settings.spec_model() == ''
     assert client.put('/api/settings/build', json={'parallel': 16}).status_code == 422
@@ -58,3 +59,20 @@ def test_the_build_status_says_why_the_agents_are_waiting(client, tmp_path, monk
     with sqlite3.connect(path) as conn:
         conn.execute("UPDATE baseline SET paused_reason='usage', paused_until='2026-11-06T20:10:00+00:00' WHERE id=1")
     assert code_factory.status(pid)['paused'] == {'reason': 'usage', 'until': '2026-11-06T20:10:00+00:00'}
+
+
+def test_an_unattended_run_answers_escalations_with_the_recommended_option(client, monkeypatch):
+    from workspace import worker
+    monkeypatch.setenv('SDLC_ANSWER_ESCALATIONS', '1')
+    waiting = [{'task_id': 'mf-TASK-004', 'question': {'question': 'Which confirmation wording?', 'recommended': 'Use the test\'s',
+                'options': [{'label': 'Ask the owner'}, {'label': 'Use the test\'s'}]}},
+               {'task_id': 'mf-TASK-007', 'question': None}]
+    answered, runs = [], []
+    monkeypatch.setattr(code_factory, 'list_human_items', lambda pid: waiting if not answered else [])
+    monkeypatch.setattr(code_factory, 'resolve_human_item', lambda pid, task, answer, choice: answered.append((task, choice)))
+    monkeypatch.setattr(code_factory, 'run', lambda pid: runs.append(pid) or {'mf-TASK-004': 'pass'})
+    rounds = worker._answer_escalations('p1', lambda text: None)
+    assert answered == [('mf-TASK-004', "Use the test's")] and runs == ['p1']
+    assert rounds == [([{'task_id': 'mf-TASK-004', 'question': 'Which confirmation wording?', 'choice': "Use the test's"}], {'mf-TASK-004': 'pass'})]
+    monkeypatch.delenv('SDLC_ANSWER_ESCALATIONS')
+    assert worker._answer_escalations('p1', lambda text: None) == []

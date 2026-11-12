@@ -26,7 +26,7 @@ export function BuildSettingsPanel({busy,act,toast}:{busy:boolean;act:(fn:()=>Pr
    <Choice label="Coding agents at once" value={s.parallel??8} disabled={busy} onChange={v=>set({parallel:v})} options={[[1,'1'],[2,'2'],[4,'4'],[8,'8'],[12,'12']]}/></div>
   <div className="setting"><span><strong>Coding model</strong><small>Plans, writes, tests and checks each task.</small></span>
    <Choice label="Coding model" value={s.coding_model??''} disabled={busy} onChange={v=>set({coding_model:v})} options={MODELS}/></div>
-  <div className="setting"><span><strong>Checker model</strong><small>Judges each task's work, each merge and the finished app against the spec. Haiku costs far less than writing the code.</small></span>
+  <div className="setting"><span><strong>Checker model</strong><small>Judges each task's work and each merge against the spec. The check of the finished app always uses the coding model.</small></span>
    <Choice label="Checker model" value={s.checker_model??'haiku'} disabled={busy} onChange={v=>set({checker_model:v})} options={CHECKER_MODELS}/></div>
   <div className="setting"><span><strong>Spec model</strong><small>Grill-down, the functional spec, the screens and the build plan.</small></span>
    <Choice label="Spec model" value={s.spec_model??''} disabled={busy} onChange={v=>set({spec_model:v})} options={MODELS}/></div>

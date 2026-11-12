@@ -77,7 +77,9 @@ def _copy_scaffold(template: Path, repo_root: Path, project_name: str):
 # The whole suite for a scaffold whose test runner is known. It runs as each task's test gate, again after the
 # rebase in the merge queue and at every integration check, so one feature cannot break another unnoticed.
 SUITE_COMMANDS = {'node-web': 'node --test'}
-CHECKER_ROLES = {'per_task_checker', 'integration_checker', 'acceptance_checker'}
+# The acceptance check stays on the coding model: on Haiku (SterileTrack, Nov 12) it passed 109 of 109 criteria on an app
+# where no created account could sign in, and queued no fix.
+CHECKER_ROLES = {'per_task_checker', 'integration_checker'}
 
 
 def cli_roles(roles: dict, chosen) -> dict:
@@ -392,9 +394,9 @@ def run(pid: str) -> dict:
         cfg_data['limits']['acceptance_rounds'] = 0  # the acceptance check drives the node-web scaffold's app.inject
     # SDLC_FACTORY_BACKEND=claude-cli runs every role through the Claude Code CLI instead of the
     # Azure deployment (factory/provider.py's role-scoped ClaudeCLI* backends); SDLC_FACTORY_MODEL
-    # picks its model (e.g. 'sonnet'), otherwise the CLI's own default. The checkers judge a diff, a merge or the
-    # running app against criteria they are given, so they run on the checker model (Haiku by default): on the Nov 11
-    # builds they cost $9-16 of $35-43 on Sonnet.
+    # picks its model (e.g. 'sonnet'), otherwise the CLI's own default. The checkers judge a diff or a
+    # merge against criteria they are given, so they run on the checker model (Haiku by default); the acceptance check
+    # does not (CHECKER_ROLES).
     if os.getenv('SDLC_FACTORY_BACKEND', '').strip() == 'claude-cli':
         cli_roles(cfg_data['roles'], chosen)
     elif os.getenv('SDLC_FACTORY_BACKEND', '').strip() == 'fixture':

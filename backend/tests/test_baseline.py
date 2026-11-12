@@ -66,3 +66,20 @@ def test_the_log_pairs_the_baseline_with_the_pipeline_run():
     rows = baseline.log_rows('Taskboard', base, report, pipe, '4/4 tasks merged').splitlines()
     assert '| Taskboard | Claude Code alone | 2 turns | 42 | 2.50M / 90k (2.00M cached) | 3.10 | 0.80 (5/6) | 4/5 | none |' in rows[0]
     assert '| Pipeline (d0b84507) | 4/4 tasks merged | 61 | 3.00M / 150k | 2.98* | 1.00 (6/6) | 5/5 | B2, B3 |' in rows[1]
+
+
+def test_with_the_spec_it_builds_from_the_pipelines_documents_without_asking(tmp_path, monkeypatch):
+    repo = tmp_path / 'repo'
+    baseline.seed(repo, '# URS\n', '# Constraints\n', 'SterileTrack', {'FUNCTIONAL_SPEC.md': '# Spec\nFR-001\n'})
+    assert (repo / 'docs' / 'FUNCTIONAL_SPEC.md').read_text() == '# Spec\nFR-001\n'
+    prompts = []
+    def fake(repo_, prompt, model, session):
+        prompts.append(prompt)
+        return {'reply': 'Built; all tests pass.', 'session': 's1', 'wall_s': 60.0, 'duration_ms': 1000, 'input_tokens': 1,
+                'output_tokens': 1, 'cache_read_tokens': 0, 'cost_usd': 0.1, 'models': []}
+    monkeypatch.setattr(baseline, 'claude_turn', fake)
+    baseline.build(repo, 'sonnet', with_spec=True)
+    assert prompts == [baseline.SPEC_BUILD]
+    base = {'turns': [{}], 'wall_min': 20, 'tokens_in': 1, 'tokens_out': 1, 'cached': 0, 'cost': 4.0}
+    report = {'code': {'score': 0.5, 'delivered': {'passed': 1, 'total': 2}, 'checks': [{'id': 'B7', 'status': 'fail', 'passed': 1, 'total': 2}], 'gates': {'failed': []}}}
+    assert '| SterileTrack | Claude Code + pipeline spec | 1 turns |' in baseline.log_rows('SterileTrack', base, report, None, '', 'Claude Code + pipeline spec')
