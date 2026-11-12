@@ -276,14 +276,19 @@ def _call(client, adapter, name, env, token):
     # reaches into a nested object), saving the hit's id or the field named by "take". A list of lookups runs in
     # order, each able to use what the one before saved (TrainTrack: a course's code from its id, then the
     # employee's assignment for that code).
+    # Without "match" the lookup takes the "within" item itself. An adapter writer can leave a lookup incomplete
+    # (SterileTrack baseline, Nov 11: no "match" and no "within"), and the call is then blocked, not a crash.
     looks = spec.get('lookup') or []
     for look in looks if isinstance(looks, list) else [looks]:
+        if not isinstance(look, dict) or not {'call', 'save'} <= set(look) or not ({'match', 'within'} & set(look)):
+            raise Blocked(f'the adapter\'s lookup for "{name}" is incomplete')
         _, data, _, _ = _call(client, adapter, look['call'], env, token)
         id_field = adapter.get('id_field', 'id')
         scope = _locate(data, {id_field: _sub(look['within'], env)}) if 'within' in look else data
-        hit = _locate(scope, _sub(look['match'], env)) if scope is not None else None
+        want = _sub(look['match'], env) if 'match' in look else None
+        hit = (_locate(scope, want) if want is not None else scope) if scope is not None else None
         if hit is None:
-            return 404, {'error': f"lookup found nothing matching {_sub(look['match'], env)}"}, 0, ''
+            return 404, {'error': f"lookup found nothing matching {want or look.get('within')}"}, 0, ''
         env = {**env, look['save']: _path(hit, look.get('take', id_field))}
     method, path = spec['route'].split(' ', 1)
     path = _sub(path, env, quote=True)
@@ -361,7 +366,10 @@ class _App:
         """'' once the app answers, else why it did not start."""
         start = self.adapter['start']
         self.data_dir.mkdir(parents=True, exist_ok=True)
-        env = {**os.environ, **{k: v.format(port=self.port, tmp=self.data_dir) for k, v in start.get('env', {}).items()}}
+        # PORT is always the free port, unless the adapter names its own: an adapter that left it out sent TrainTrack
+        # (Nov 11) to its default 3000, held by another app, and every scenario failed with the app not starting.
+        env = {**os.environ, 'PORT': str(self.port),
+               **{k: v.format(port=self.port, tmp=self.data_dir) for k, v in start.get('env', {}).items()}}
         # Config files the build reads at startup (a staff allowlist, a bootstrap account), written as a deployment
         # would: {"{tmp}/staff.json": [{"email": ..., "password": ...}]}. JSON values are written as JSON. Only on the
         # first start: a restart that wrote them again would overwrite a seeded data file and lose what the scenario

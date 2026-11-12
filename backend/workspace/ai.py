@@ -473,6 +473,13 @@ def fill_missing_specifics(result,urs,system):
             fr['acceptance_criteria']='\n'.join(criteria_lines(fr)+[line])
     return result
 
+def default_verification(result):
+    """An FR the writer left without a verification_method is verified by test, as the task says it is unless only
+    inspection can show it (TrainTrack, Nov 12: 26 of 29 FRs came back blank and the spec failed gate A6)."""
+    for item in result.get('items') or []:
+        if str(item.get('title','')).startswith('FR') and not item.get('verification_method'):item['verification_method']='test'
+    return result
+
 def generate(kind,payload):
     if kind in ['analyst','run_stage','critic']:return generate_agent(kind,payload)
     if kind in ['grill','functional_spec','interface_spec','build_tasks']:
@@ -483,7 +490,7 @@ def generate(kind,payload):
             # described all of them, and the build went ahead on it. One rewrite, naming what is missing; the fuller one wins.
             again=structured(task+' A previous draft left these requirements uncovered: '+', '.join(missing)+'. Write the complete specification again, with FRs that cover every UR and NFR.',data,model,system=system)
             if len(uncovered(payload.get('urs') or {},again))<len(missing):result=again
-        if kind=='functional_spec':result=fill_missing_specifics(result,payload.get('urs') or {},system)
+        if kind=='functional_spec':result=default_verification(fill_missing_specifics(result,payload.get('urs') or {},system))
         if kind=='interface_spec':result=fill_missing_states(result,data,system)
         if kind=='build_tasks':result=cover_every_fr(result,spec_frs(payload))
         return result

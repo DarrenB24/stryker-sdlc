@@ -40,6 +40,11 @@ spellings of enumerated values. Rules:
   although POST /api/assignments/:id/... did each.)
 - Body and path placeholders are {var} names from the call's vars (or values saved earlier in the scenario, listed per
   call). Placeholders that are exactly "{var}" keep the value's type.
+- A value the calls name but no call creates (a user's job role, a ticket's team, a tag) may be a record this build
+  needs to exist first (it takes jobRoleId, not a name). Create each such value in "setup", once, before the scenarios:
+  [{"as": "staff", "route": "POST /api/job-roles", "body": {"name": "assembler"}}], and resolve its id with a lookup
+  where a call needs it. (TrainTrack, Nov 11: no job role existed, so no user could be created and 20 of 21 scenarios
+  stopped at their first step.) Never create in setup what a scenario creates itself.
 - Do not try to make any scenario pass. You do not know what the scenarios expect; describe the build faithfully.
 Reply with the adapter as one JSON object and nothing else.'''
 
@@ -164,10 +169,19 @@ def validate(adapter: dict, routes: list[str], calls: dict) -> tuple[dict, list[
         mapped[name] = spec
     for name, spec in mapped.items():
         for look in _lookups(spec):
+            if 'save' not in look or not {'match', 'within'} & set(look):
+                notes.append(f"{name}: a lookup without save, or without match or within; mapped to null (blocked)")
+                mapped[name] = None
+                break
             if not mapped.get(look.get('call', '')):
                 notes.append(f"{name}: its lookup uses {look.get('call')!r}, which is not mapped; mapped to null (blocked)")
                 mapped[name] = None
                 break
+    setup = [x for x in adapter.get('setup') or [] if isinstance(x, dict) and route_exists(str(x.get('route', '')), routes)]
+    if len(setup) < len(adapter.get('setup') or []):
+        notes.append(f"setup: {len(adapter['setup']) - len(setup)} step(s) on a route this build does not register; dropped")
+    if adapter.get('setup') is not None:
+        adapter['setup'] = setup
     if not (adapter.get('start') or {}).get('cmd'):
         notes.append('start.cmd missing; using node server.js')
         adapter['start'] = {**(adapter.get('start') or {}), 'cmd': ['node', 'server.js']}
@@ -266,6 +280,12 @@ def request_problems(report_code: dict) -> list[str]:
     return [f"{s['id']}: {s['detail']}" for s in b7.get('scenarios') or [] if s['status'] != 'pass' and keep.search(s.get('detail') or '')]
 
 
+def _passed(report: dict) -> int:
+    """Scenarios a report's B7 passed."""
+    b7 = next((c for c in (report.get('code') or {}).get('checks') or [] if c['id'] == 'B7'), {})
+    return b7.get('passed') or 0
+
+
 def commit(repo: Path) -> str:
     out = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=repo, capture_output=True, text=True)
     return out.stdout.strip() if out.returncode == 0 else ''
@@ -285,7 +305,13 @@ def auto(repo: Path, rubric: dict, score, cache: Path | None = None) -> tuple[di
     if problems:
         revised = generate(repo, rubric, problems=problems, previous={k: v for k, v in adapter.items() if k != 'generated'})
         revised['generated']['first_attempt_problems'] = problems
-        adapter, report = revised, score(revised)
+        again = score(revised)
+        # The revision is kept only if it passes at least as many scenarios: TrainTrack's (Nov 11) came back with every
+        # call left out, and keeping it turned 21 scenarios that reached the app into 21 blocked ones.
+        if _passed(again) >= _passed(report):
+            adapter, report = revised, again
+        else:
+            adapter['generated']['revision_dropped'] = f'the revision passed {_passed(again)} scenarios, the first {_passed(report)}'
     adapter['generated'].update(commit=head, rubric=rubric.get('sample'))
     if cache:
         cache.parent.mkdir(parents=True, exist_ok=True)

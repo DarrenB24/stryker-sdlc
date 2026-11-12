@@ -231,6 +231,7 @@ scenarios use:
 | `start.cmd` / `env` | How to start the app in its temp copy. `{port}` is a free port and `{tmp}` a scratch directory: point the build's data file there so a run starts empty. |
 | `start.ready` | A request that answers once the server is up. Any status counts. |
 | `start.files` | Config files the build reads at startup, written before it starts, e.g. a staff allowlist named by an environment variable: `{"{tmp}/staff.json": [{"email": "sup@example.com", "password": "Staff-pass-2026"}]}`. Use it only for files the build's own code reads; put the same credentials in `staff` |
+| `setup` | Reference records the scenarios name but never create, made before any scenario runs: `[{"as": "staff", "route": "POST /api/job-roles", "body": {"name": "assembler"}}]`. Only for a build that keeps such values (job roles, teams, tags) as records that must exist first; never for what a scenario creates itself. |
 | `auth` | `cookie`: the cookie name to send the session in. `header` (+ `header_prefix`, e.g. `"Bearer "`): send it as a header instead. `token`: the response field that carries the session after login. If that field is absent, the evaluator reads the cookie from `Set-Cookie`. |
 | `staff` | A user the build treats as staff, e.g. an email in its staff allowlist. If the build has a sign-up route, the evaluator registers this user before signing in. |
 | `id_field` | The field that holds a record's ID |

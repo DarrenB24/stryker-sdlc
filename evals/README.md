@@ -71,7 +71,7 @@ the rubric noticing, so the report flags it. A rubric lists the controls that ap
 `python -m evals.metrics --db <data>/workspace.sqlite3 --project <id>` reports each stage's queue wait, run time and
 model tokens (grill-down, functional spec, interface agent, build and its planning), then each coding task's start,
 merge, attempts, agent-minutes, tokens and cost, and totals by agent role. It reads what the workspace's jobs and the
-factory's provenance table already record. `SDLC_FACTORY_PARALLEL` sets how many coding tasks run at once (default 2).
+factory's provenance table already record. `SDLC_FACTORY_PARALLEL` sets how many coding tasks run at once (default 8), and `SDLC_FACTORY_CHECKER_MODEL` the model the per-task, integration and acceptance checkers run on (default haiku; empty for the coding model).
 
 ## Baseline: Claude Code alone
 

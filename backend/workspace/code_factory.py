@@ -77,6 +77,17 @@ def _copy_scaffold(template: Path, repo_root: Path, project_name: str):
 # The whole suite for a scaffold whose test runner is known. It runs as each task's test gate, again after the
 # rebase in the merge queue and at every integration check, so one feature cannot break another unnoticed.
 SUITE_COMMANDS = {'node-web': 'node --test'}
+CHECKER_ROLES = {'per_task_checker', 'integration_checker', 'acceptance_checker'}
+
+
+def cli_roles(roles: dict, chosen) -> dict:
+    """Every factory role on its Claude Code CLI provider: the checkers on the checker model, the rest on the coding
+    model ('' for either falls back to the coding model, then the CLI's default)."""
+    from factory.provider import CLAUDE_CLI_ROLE_PROVIDERS
+    for name, role in roles.items():
+        model = chosen.checker_model if name in CHECKER_ROLES and chosen.checker_model else chosen.coding_model
+        role.update(provider=CLAUDE_CLI_ROLE_PROVIDERS[name], model=model or None)
+    return roles
 
 def suite_test_command(repo_root: Path, preset: str) -> str | None:
     """The project's test suite command, or None (each task's planner then names its own) for a custom stack,
@@ -381,11 +392,11 @@ def run(pid: str) -> dict:
         cfg_data['limits']['acceptance_rounds'] = 0  # the acceptance check drives the node-web scaffold's app.inject
     # SDLC_FACTORY_BACKEND=claude-cli runs every role through the Claude Code CLI instead of the
     # Azure deployment (factory/provider.py's role-scoped ClaudeCLI* backends); SDLC_FACTORY_MODEL
-    # picks its model (e.g. 'sonnet'), otherwise the CLI's own default.
+    # picks its model (e.g. 'sonnet'), otherwise the CLI's own default. The checkers judge a diff, a merge or the
+    # running app against criteria they are given, so they run on the checker model (Haiku by default): on the Nov 11
+    # builds they cost $9-16 of $35-43 on Sonnet.
     if os.getenv('SDLC_FACTORY_BACKEND', '').strip() == 'claude-cli':
-        from factory.provider import CLAUDE_CLI_ROLE_PROVIDERS
-        for name, role in cfg_data['roles'].items():
-            role.update(provider=CLAUDE_CLI_ROLE_PROVIDERS[name], model=chosen.coding_model or None)
+        cli_roles(cfg_data['roles'], chosen)
     elif os.getenv('SDLC_FACTORY_BACKEND', '').strip() == 'fixture':
         # Offline demo and browser journey: scripted agents that write scripts/fixture_app's real feature slices.
         import importlib.util

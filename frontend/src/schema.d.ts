@@ -1683,7 +1683,7 @@ export interface components {
         BuildSettings: {
             /**
              * Parallel
-             * @default 2
+             * @default 8
              */
             parallel: number;
             /**
@@ -1691,6 +1691,11 @@ export interface components {
              * @default
              */
             coding_model: string;
+            /**
+             * Checker Model
+             * @default haiku
+             */
+            checker_model: string;
             /**
              * Spec Model
              * @default

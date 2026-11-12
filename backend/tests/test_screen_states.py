@@ -93,3 +93,12 @@ def test_the_spec_prompts_walk_the_system_from_an_empty_start():
     assert 'Walk the system from its first start' in ai.FUNCTIONAL_SPEC_TASK and 'top-level manager' in ai.FUNCTIONAL_SPEC_TASK
     assert 'walk the system from its first start with no data' in ai.SPEC_SPECIFICS_TASK
     assert 'how the system starts from empty' in ai.GRILL_TASK
+
+
+def test_an_fr_left_without_a_verification_method_is_verified_by_test():
+    from workspace import ai
+    result = {'items': [{'id': 'FEAT-01', 'title': 'FEATURE: Accounts', 'verification_method': ''},
+                        {'id': 'FR-001', 'title': 'FR: Sign in', 'verification_method': ''},
+                        {'id': 'FR-002', 'title': 'FR: Audit is read-only', 'verification_method': 'inspection'}]}
+    out = ai.default_verification(result)
+    assert [i['verification_method'] for i in out['items']] == ['', 'test', 'inspection']

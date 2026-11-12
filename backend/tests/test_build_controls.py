@@ -12,6 +12,7 @@ from workspace.api import app
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv('SDLC_DATA_DIR', str(tmp_path))
     monkeypatch.delenv('SDLC_FACTORY_PARALLEL', raising=False)
+    monkeypatch.delenv('SDLC_FACTORY_CHECKER_MODEL', raising=False)
     with TestClient(app) as c:
         yield c
 
@@ -19,10 +20,21 @@ def client(tmp_path, monkeypatch):
 def test_build_settings_fall_back_to_the_environment_until_saved(client, monkeypatch):
     monkeypatch.setenv('SDLC_FACTORY_PARALLEL', '4')
     monkeypatch.setenv('SDLC_AI_MODEL', 'opus')
-    assert client.get('/api/settings/build').json() == {'parallel': 4, 'coding_model': '', 'spec_model': 'opus', 'repair_rounds': 2, 'max_retries': 3}
+    assert client.get('/api/settings/build').json() == {'parallel': 4, 'coding_model': '', 'checker_model': 'haiku', 'spec_model': 'opus', 'repair_rounds': 2, 'max_retries': 3}
     saved = client.put('/api/settings/build', json={'parallel': 3, 'coding_model': 'sonnet', 'spec_model': '', 'repair_rounds': 1, 'max_retries': 2}).json()
     assert saved['parallel'] == 3 and saved['repair_rounds'] == 1 and build_settings.spec_model() == ''
-    assert client.put('/api/settings/build', json={'parallel': 12}).status_code == 422
+    assert client.put('/api/settings/build', json={'parallel': 16}).status_code == 422
+
+
+def test_checkers_run_on_the_checker_model_and_the_rest_on_the_coding_model(client):
+    from factory import config
+    from workspace.models import BuildSettings
+    assert BuildSettings().parallel == 8 and BuildSettings().checker_model == 'haiku'
+    roles = code_factory.cli_roles(json.loads(json.dumps(config.load().data['roles'])), BuildSettings(coding_model='sonnet'))
+    assert {n for n, r in roles.items() if r['model'] == 'haiku'} == code_factory.CHECKER_ROLES
+    assert roles['implementer']['model'] == 'sonnet' and roles['test_author']['provider'] == 'claude-cli-test-author'
+    same = code_factory.cli_roles(json.loads(json.dumps(config.load().data['roles'])), BuildSettings(coding_model='sonnet', checker_model=''))
+    assert {r['model'] for r in same.values()} == {'sonnet'}
 
 
 def test_an_expired_login_is_told_apart_from_a_usage_limit():

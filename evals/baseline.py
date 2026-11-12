@@ -143,7 +143,10 @@ def pipeline(db: Path, pid: str) -> dict:
     jobs = [next((j for j in reversed(m['jobs']) if j['kind'] == k and j['status'] == 'completed' and j['started_at']), None)
             for k in PIPELINE_JOBS]
     jobs = [j for j in jobs if j]
-    wall = sum((datetime.fromisoformat(j['finished_at']) - datetime.fromisoformat(j['started_at'])).total_seconds() for j in jobs)
+    # Less the time the machine slept: ServiceDesk's Nov 11 build counted a closed lid as 5 of its minutes.
+    if not metrics.SLEEPS:
+        metrics.SLEEPS[:] = metrics.sleeps()
+    wall = sum(float(metrics._mins(datetime.fromisoformat(j['started_at']), datetime.fromisoformat(j['finished_at']))) * 60 for j in jobs)
     ws = [json.loads(j['usage'] or '{}') for j in jobs]
     saved = db.parent / 'evals' / f'project-{pid}.json'
     out = {'project': pid, 'name': m['name'], 'wall_min': round(wall / 60, 1),
@@ -166,7 +169,7 @@ LOG_HEADER = """# Baselines: Claude Code alone vs the pipeline
 
 One pair of rows per URS, newest last: the same URS, constraints and starter app built by Claude Code on its own
 (`python -m evals.baseline`) and by the pipeline run it is paired with. Wall time is the run's own stages end to end
-(the baseline's turns; the pipeline's grill-down, spec, interface and build jobs, not the time between them). Tokens
+(the baseline's turns; the pipeline's grill-down, spec, interface and build jobs, not the time between them or while the machine slept). Tokens
 count every model call, input including cached prompt reads. Cost is what the Claude CLI reports; the pipeline's
 covers its coding agents only, since its spec stages record tokens but no cost. Code is the evaluator's code score
 with its scenarios (B7); gates B2, B3 and B8 check a build against its spec, so a baseline shows only B5.

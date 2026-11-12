@@ -6,6 +6,7 @@ import {api,type BuildSettings} from './api';
 import {Term} from './glossary';
 
 const MODELS=[['','CLI default'],['sonnet','Sonnet'],['opus','Opus'],['haiku','Haiku']] as const;
+const CHECKER_MODELS=[['','Same as coding'],['sonnet','Sonnet'],['opus','Opus'],['haiku','Haiku']] as const;
 
 function Choice<T extends string|number>({label,value,options,onChange,disabled}:{label:string;value:T;options:readonly (readonly [T,string])[];onChange:(v:T)=>void;disabled:boolean}){
  return <div className="segmented" role="radiogroup" aria-label={label}>{options.map(([v,text])=>
@@ -22,9 +23,11 @@ export function BuildSettingsPanel({busy,act,toast}:{busy:boolean;act:(fn:()=>Pr
  return <section className="panel build-settings"><h2>Build settings</h2>
   <p className="muted">Workspace-wide. A build reads them when its run starts; a run already going keeps the settings it started with.</p>
   <div className="setting"><span><strong>Coding agents at once</strong><small>More finishes sooner but uses more of your plan at once, and tasks wait on each other at merge more often.</small></span>
-   <Choice label="Coding agents at once" value={s.parallel??2} disabled={busy} onChange={v=>set({parallel:v})} options={[[1,'1'],[2,'2'],[3,'3'],[4,'4'],[6,'6']]}/></div>
+   <Choice label="Coding agents at once" value={s.parallel??8} disabled={busy} onChange={v=>set({parallel:v})} options={[[1,'1'],[2,'2'],[4,'4'],[8,'8'],[12,'12']]}/></div>
   <div className="setting"><span><strong>Coding model</strong><small>Plans, writes, tests and checks each task.</small></span>
    <Choice label="Coding model" value={s.coding_model??''} disabled={busy} onChange={v=>set({coding_model:v})} options={MODELS}/></div>
+  <div className="setting"><span><strong>Checker model</strong><small>Judges each task's work, each merge and the finished app against the spec. Haiku costs far less than writing the code.</small></span>
+   <Choice label="Checker model" value={s.checker_model??'haiku'} disabled={busy} onChange={v=>set({checker_model:v})} options={CHECKER_MODELS}/></div>
   <div className="setting"><span><strong>Spec model</strong><small>Grill-down, the functional spec, the screens and the build plan.</small></span>
    <Choice label="Spec model" value={s.spec_model??''} disabled={busy} onChange={v=>set({spec_model:v})} options={MODELS}/></div>
   <h3>Token savers</h3>

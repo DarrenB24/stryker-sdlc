@@ -84,9 +84,10 @@ def test_api_lists_rubrics_and_scores_a_fixture(client):
     body = {'source': 'fixture', 'fixture': 'scoops-reviews-example', 'rubric': 'scoops-reviews.json', 'static_only': True}
     report = client.post('/api/evals/run', json=body).json()['report']
     # A1, A2 and A7 only: the format gates (A3-A6, A8) are reported apart and stay out of the score.
-    assert report['spec']['score'] == 0.879 and report['by_requirement']['NFR-001']['spec'] == '0.00'
-    # A11 joins them: Scoops marks how its first staff account exists, which the example spec never says.
-    assert report['spec']['gates']['total'] == 6 and 'A11' in report['spec']['gates']['failed']
+    assert report['spec']['score'] == 0.889 and report['by_requirement']['NFR-001']['spec'] == '0.00'
+    # A11 joins them and passes: the example's first staff account comes from a startup allowlist (TR-003). A5 fails,
+    # since five architecture TRs cite every UR.
+    assert report['spec']['gates']['total'] == 6 and report['spec']['gates']['failed'] == ['A5']
     saved = client.get('/api/evals/last', params={'source': 'fixture', 'name': 'scoops-reviews-example'}).json()['report']
     assert saved['spec'] == report['spec']
     assert client.post('/api/evals/run', json={**body, 'rubric': '../pyproject.toml'}).status_code == 404
@@ -98,7 +99,7 @@ def test_a_command_line_run_on_a_workspace_project_shows_in_the_evals_tab(client
     run.main(['--db', str(tmp_path / 'workspace.sqlite3'), '--project', 'p1', '--rubric', str(ROOT / 'evals' / 'golden' / 'scoops-reviews.json'),
               '--static-only', '--out', str(tmp_path / 'out')])
     saved = client.get('/api/evals/last', params={'source': 'project', 'name': 'p1'}).json()['report']
-    assert saved['spec']['score'] == 0.879
+    assert saved['spec']['score'] == 0.889
     assert saved['settings'] == {'rubric': 'scoops-reviews.json', 'adapter': '', 'static_only': True}
 
 
@@ -438,11 +439,35 @@ def test_a_chained_lookup_through_an_unmapped_call_is_blocked():
     from evals import adapter_gen
     adapter = {'start': {'cmd': ['node', 'server.js']}, 'calls': {
         'list_users': {'route': 'GET /api/users'},
-        'assign': {'route': 'POST /api/assignments', 'lookup': [{'call': 'list_users', 'save': 'uid'}, {'call': 'list_courses', 'save': 'cid'}]},
-        'enrol': {'route': 'POST /api/assignments', 'lookup': [{'call': 'list_users', 'save': 'uid'}]}}}
+        'assign': {'route': 'POST /api/assignments', 'lookup': [{'call': 'list_users', 'match': {'name': '{name}'}, 'save': 'uid'},
+                                                               {'call': 'list_courses', 'match': {'code': '{code}'}, 'save': 'cid'}]},
+        'enrol': {'route': 'POST /api/assignments', 'lookup': [{'call': 'list_users', 'match': {'name': '{name}'}, 'save': 'uid'}]}}}
     out, notes = adapter_gen.validate(adapter, ['GET /api/users', 'POST /api/assignments'], ['list_users', 'list_courses', 'assign', 'enrol'])
     assert out['calls']['assign'] is None and out['calls']['enrol'] is not None
     assert any("'list_courses'" in n for n in notes)
+
+
+def test_an_incomplete_lookup_is_blocked_not_a_crash():
+    # SterileTrack baseline, Nov 11: the revised adapter had a lookup with neither match nor within, and scoring crashed.
+    from evals import adapter_gen
+    calls = {'list_loads': {'route': 'GET /api/loads'},
+             'release': {'route': 'POST /api/loads/{lid}/release', 'lookup': {'call': 'list_loads', 'save': 'lid'}},
+             'recall': {'route': 'POST /api/loads/{lid}/recall', 'lookup': {'call': 'list_loads', 'within': '{load_id}', 'take': 'loadId', 'save': 'lid'}}}
+    out, notes = adapter_gen.validate({'start': {'cmd': ['node', 'server.js']}, 'calls': dict(calls)},
+                                      ['GET /api/loads', 'POST /api/loads/:id/release', 'POST /api/loads/:id/recall'], ['list_loads', 'release', 'recall'])
+    assert out['calls']['release'] is None and out['calls']['recall'] is not None and any('release: a lookup without' in n for n in notes)
+    class Client:
+        def __init__(self): self.sent = []
+        def request(self, method, path, body, token):
+            self.sent.append(f'{method} {path}')
+            return 200, ({'loads': [{'id': 'x1', 'loadId': 'L-7'}]} if method == 'GET' else {'ok': True}), 1, ''
+    client = Client()
+    try:
+        probe._call(client, {'calls': calls}, 'release', {}, None)
+        assert False, 'an incomplete lookup must block the call'
+    except probe.Blocked:
+        pass
+    assert probe._call(client, {'calls': calls}, 'recall', {'load_id': 'x1'}, None)[0] == 200 and client.sent[-1] == 'POST /api/loads/L-7/recall'
 
 
 def test_a_read_only_helper_a_lookup_goes_through_is_kept():
@@ -465,3 +490,53 @@ def test_spellings_grouped_by_variable_are_read_like_flat_ones():
     assert probe._spellings({'team': {'hardware': 'Hardware'}, 'role': {'team lead': 'team_lead'}, 'pass': 'Pass'}) == \
         {'hardware': 'Hardware', 'team lead': 'team_lead', 'pass': 'Pass'}
     assert probe._spellings(None) == {}
+
+
+def test_metrics_leave_out_the_time_the_machine_slept(monkeypatch):
+    from evals import metrics
+    # SterileTrack, Nov 11: the lid shut 9 minutes into planning and opened an hour later; planning showed 79 min for 19.
+    log = ('2026-11-11 14:16:43 -0500 Sleep               \tEntering Sleep state due to \'Clamshell Sleep\':TCPKeepAlive=active\n'
+           '2026-11-11 14:16:44 -0500 Wake Requests       \t[*process=dasd request=SleepService deltaSecs=985]\n'
+           '2026-11-11 14:21:45 -0500 DarkWake            \tDarkWake from Deep Idle [CDNP] : due to smc wifibt\n'
+           '2026-11-11 14:21:55 -0500 Sleep               \tEntering Sleep state due to \'Maintenance Sleep\'\n'
+           '2026-11-11 15:16:54 -0500 Wake                \tWake from Deep Idle [CDNVA] : due to lid\n')
+    spans = metrics.sleeps(log)
+    assert [(s.strftime('%H:%M:%S'), z.strftime('%H:%M:%S')) for s, z in spans] == [('14:16:43', '15:16:54')]
+    monkeypatch.setattr(metrics, 'SLEEPS', spans)
+    start, first_task = metrics._t('2026-11-11T19:07:04+00:00'), metrics._t('2026-11-11T20:26:16+00:00')
+    assert metrics._mins(start, first_task) == '19.0'
+    assert metrics._mins(metrics._t('2026-11-11T21:00:00+00:00'), metrics._t('2026-11-11T21:10:00+00:00')) == '10.0'
+
+
+def test_the_app_gets_the_free_port_even_when_the_adapter_names_none(tmp_path):
+    # TrainTrack, Nov 11: the adapter's start had no env, the app fell back to 3000, another app held it, 0/21 passed.
+    server = tmp_path / 'server.js'
+    server.write_text("require('http').createServer((q, s) => s.end('ok')).listen(Number(process.env.PORT) || 1, '127.0.0.1');\n")
+    app = probe._App(tmp_path, {'start': {'cmd': ['node', 'server.js']}, 'calls': {}}, tmp_path / 'data')
+    try:
+        assert app.start() == ''
+    finally:
+        app.stop()
+
+
+def test_a_revised_adapter_that_passes_fewer_scenarios_is_dropped(monkeypatch, tmp_path):
+    from evals import adapter_gen
+    first = {'start': {'cmd': ['node', 'server.js']}, 'calls': {'login': {'route': 'POST /api/login'}}, 'generated': {}}
+    revised = {'start': {'cmd': ['node', 'server.js']}, 'calls': {'login': None}, 'generated': {}}
+    made = iter([first, revised])
+    monkeypatch.setattr(adapter_gen, 'generate', lambda repo, rubric, problems=None, previous=None: next(made))
+    monkeypatch.setattr(adapter_gen, 'commit', lambda repo: '')
+    b7 = lambda passed, detail: {'code': {'checks': [{'id': 'B7', 'passed': passed, 'scenarios': [
+        {'id': 's1', 'status': 'fail', 'detail': detail}]}]}}
+    scores = {id(first): b7(5, 'step 2 (login): got 404, expected 2xx'), id(revised): b7(0, 'the build has no "login" capability')}
+    adapter, report = adapter_gen.auto(tmp_path, {'sample': 'x'}, lambda a: scores[id(a)])
+    assert adapter is first and adapter_gen._passed(report) == 5 and 'revision passed 0' in adapter['generated']['revision_dropped']
+
+
+def test_setup_steps_on_routes_the_build_lacks_are_dropped():
+    from evals import adapter_gen
+    adapter = {'start': {'cmd': ['node', 'server.js']}, 'calls': {'list_roles': {'route': 'GET /api/job-roles'}},
+               'setup': [{'as': 'staff', 'route': 'POST /api/job-roles', 'body': {'name': 'assembler'}},
+                         {'as': 'staff', 'route': 'POST /api/teams', 'body': {'name': 'Hardware'}}]}
+    out, notes = adapter_gen.validate(adapter, ['GET /api/job-roles', 'POST /api/job-roles'], ['list_roles'])
+    assert [x['route'] for x in out['setup']] == ['POST /api/job-roles'] and any('setup: 1 step' in n for n in notes)
