@@ -518,9 +518,9 @@ class JobView(Model):
 class Constraints(Model):
     """The constraints / architecture spec of the guided flow: settled choices that grill-down must not
     re-ask, that the functional spec respects and that every coding agent builds within. Composed from the module
-    files a project selected (constraints.py); preset 'node-web' also starts the Code Factory from the runnable
-    templates/node-web scaffold."""
-    preset: Literal['node-web','custom'] = 'node-web'
+    files a project selected (constraints.py); preset is the scaffold the stack module names (templates/<preset>), which
+    the Code Factory starts from, or 'custom' for an empty repository."""
+    preset: Literal['node-web','azure-functions','custom'] = 'node-web'
     modules: dict[str,str] = Field(default_factory=dict)  # slot -> module id, as the project selected them
     stack: str = ''
     frontend: str = ''
@@ -933,3 +933,4 @@ class RunReport(Model):
     by_role: list[RunRole] = Field(default_factory=list)
     models: list[str] = Field(default_factory=list)  # what actually answered, e.g. claude-sonnet-...
     cli_versions: list[str] = Field(default_factory=list)  # the Claude Code CLI version(s) the agents ran on
+    efforts: list[str] = Field(default_factory=list)  # the effort level(s) the agents ran at ('default' when none was set)

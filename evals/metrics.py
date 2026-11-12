@@ -60,6 +60,8 @@ def collect(db: Path, pid: str) -> dict:
     out['factory'] = _sum(calls)
     out['models'] = sorted({m for c in calls for m in c.get('models') or []})
     out['cli_versions'] = sorted({c['cli_version'] for c in calls if c.get('cli_version')})
+    out['efforts'] = sorted({c['effort'] for c in calls if c.get('effort')}
+                            | {e for j in jobs for e in json.loads(j['usage'] or '{}').get('efforts') or []})
     out['first_task'] = min((t['started'] for t in out['tasks'] if t['started']), default=None)
     return out
 
@@ -99,7 +101,7 @@ def render(m: dict) -> str:
     lines += ['', '## Totals', '', f"- Workspace model calls: {_num(ws_in)} tokens in ({_num(ws_cached)} cached reads), {_num(ws_out)} out.",
               f"- Coding agents: {fa['calls']} calls, {fa['agent_min']:.1f} agent-minutes, {_num(fa['tokens_in'])} tokens in "
               f"({_num(fa.get('cached', 0))} cached reads), {_num(fa['tokens_out'])} out, ${fa['cost']:.2f}.",
-              f"- Models: {', '.join(m.get('models') or []) or 'not reported'}; Claude Code {', '.join(m.get('cli_versions') or []) or 'version not reported'}.", '']
+              f"- Models: {', '.join(m.get('models') or []) or 'not reported'} at effort {', '.join(m.get('efforts') or []) or 'not reported'}; Claude Code {', '.join(m.get('cli_versions') or []) or 'version not reported'}.", '']
     return '\n'.join(lines)
 
 

@@ -9,6 +9,9 @@ type PlanTask={id:string;title:string;description:string;requirement_ids:string[
 type Manifest={version:number;status:string;stale:boolean;tasks:PlanTask[];waves:string[][];parallel_conflicts:{tasks:string[];message:string}[]};
 type FactoryTask={id:string;status:string;retries:number;merged:boolean;blocking:string[]};
 type FactoryStatus={tasks:FactoryTask[];job?:{status:string}|null};
+type Span={start:number;end:number};
+type Timeline={started:boolean;parallel:number;minutes:number;peak_tasks:number;peak_agents:number;busy:number;
+ tasks:{id:string;title:string;status:string;merged:number|null;runs:(Span&{calls:(Span&{role:string})[]})[]}[]};
 
 const STATES:{[status:string]:[string,string]}={  // factory status -> [label, tone]
  merged:['Merged','green'],running:['Running','blue'],pending:['Waiting','grey'],
@@ -42,17 +45,57 @@ function Dag({manifest,factory,onPick}:{manifest:Manifest;factory:Map<string,Fac
  </div>;
 }
 
+// What actually ran when: each task's attempts with the agent calls inside them and its merge, in minutes from the
+// first attempt. The DAG says what could run at once; this says what did, and how much of the time agents waited.
+const ROLE_TONES:{[role:string]:[string,string]}={planner:['Planner','#8e7cc3'],change_planner:['Planner','#8e7cc3'],implementer:['Implementer','#4a85c8'],
+ test_author:['Test author','#c99a1a'],per_task_checker:['Checker','#6b9a5f'],integration_checker:['Integration check','#2f6b5a']};
+const roleTone=(role:string)=>ROLE_TONES[role]||[role.replace(/_/g,' '),'#9aa094'];
+const LABEL_W=96,ROW=24,TL_W=760;
+
+function RunTimeline({timeline}:{timeline:Timeline}){
+ const span=Math.max(timeline.minutes,1),plot=TL_W-LABEL_W-12;
+ const x=(m:number)=>LABEL_W+m/span*plot;
+ const step=[1,2,5,10,15,30,60,120].find(s=>span/s<=8)||240;
+ const ticks=Array.from({length:Math.floor(span/step)+1},(_,i)=>i*step);
+ const height=ROW*timeline.tasks.length+30;
+ const roles=[...new Map(timeline.tasks.flatMap(t=>t.runs.flatMap(r=>r.calls.map(c=>roleTone(c.role)))).map(r=>[r[0],r])).values()];
+ return <div className="plan-timeline">
+  <div className="plan-stats">
+   <span><strong>{timeline.minutes.toFixed(0)}</strong> minutes, first attempt to last merge</span>
+   <span><strong>{timeline.peak_tasks}</strong> tasks at once at the peak (limit {timeline.parallel})</span>
+   <span><strong>{timeline.peak_agents}</strong> agents working at once at the peak</span>
+   <span><strong>{Math.round(timeline.busy*100)}%</strong> of the time an agent was working</span>
+  </div>
+  <div className="plan-dag"><svg viewBox={`0 0 ${TL_W} ${height}`} width="100%" role="img" aria-label={`Build timeline: ${timeline.tasks.length} tasks over ${timeline.minutes.toFixed(0)} minutes`}>
+   {ticks.map(m=><g key={m}><line x1={x(m)} x2={x(m)} y1={4} y2={height-18} stroke="#e2e7df"/><text x={x(m)} y={height-5} fontSize="10" textAnchor="middle" fill="#758078">{m}m</text></g>)}
+   {timeline.tasks.map((t,i)=>{const y=6+i*ROW;
+    return <g key={t.id}><title>{`${t.id}: ${t.title}`}</title>
+     <text x={4} y={y+14} fontSize="11" fill="#24342e" fontFamily="ui-monospace,Menlo,monospace">{t.id.replace(/^mf-/,'')}</text>
+     {t.runs.map((r,k)=><g key={k}>
+      <rect x={x(r.start)} y={y+3} width={Math.max(2,x(r.end)-x(r.start))} height={ROW-8} rx={3} fill="#f1f1ee" stroke="#d3d8cf"><title>{`Attempt ${k+1}: ${r.start.toFixed(1)}–${r.end.toFixed(1)} min`}</title></rect>
+      {r.calls.map((c,j)=><rect key={j} x={x(c.start)} y={y+6} width={Math.max(1.5,x(c.end)-x(c.start))} height={ROW-14} rx={2} fill={roleTone(c.role)[1]}><title>{`${roleTone(c.role)[0]}: ${c.start.toFixed(1)}–${c.end.toFixed(1)} min`}</title></rect>)}
+     </g>)}
+     {t.merged!==null&&<g><line x1={x(t.merged)} x2={x(t.merged)} y1={y+1} y2={y+ROW-3} stroke="#234c3d" strokeWidth={2.5}/><title>{`Merged at ${t.merged.toFixed(1)} min`}</title></g>}
+     {t.merged===null&&['escalated','failed'].includes(t.status)&&<text x={x(Math.max(...t.runs.map(r=>r.end)))+5} y={y+14} fontSize="10" fill="#a35643">{t.status}</text>}
+    </g>})}
+  </svg></div>
+  <div className="plan-legend">{roles.map(([label,color])=><span key={label}><i className="plan-swatch" style={{background:color,borderColor:color}}/>{label}</span>)}
+   <span><i className="plan-swatch"/>Attempt (waiting between agent calls)</span><span><i className="plan-merge"/>Merged</span></div>
+ </div>;
+}
+
 export function PlanPage({projectId,ctx,go}:{projectId:string;ctx:Context;go:(page:string)=>void}){
  const plan=ctx.artifacts.filter(a=>a.stage==='code'&&a.status!=='rejected').sort((a,b)=>b.version-a.version)[0];
  const building=ctx.jobs.some(j=>j.kind==='build'&&['queued','running'].includes(j.status));
- const [manifest,setManifest]=useState<Manifest|null>(null),[factory,setFactory]=useState<FactoryStatus|null>(null),[error,setError]=useState('');
+ const [manifest,setManifest]=useState<Manifest|null>(null),[factory,setFactory]=useState<FactoryStatus|null>(null),[timeline,setTimeline]=useState<Timeline|null>(null),[error,setError]=useState('');
  // Only the latest request may set state: switching projects briefly pairs the new project with the old plan id.
  const latest=useRef(0);
  const load=()=>{if(!plan)return;const n=++latest.current;
   api<Manifest>(`/projects/${projectId}/artifacts/${plan.id}/manifest`).then(m=>{if(n!==latest.current)return;
    setManifest({...m,tasks:m.tasks.map(t=>({...t,requirement_ids:t.requirement_ids||[],depends_on:t.depends_on||[],write_scope:t.write_scope||[],checks:t.checks||[],acceptance_criteria:t.acceptance_criteria||'',description:t.description||''}))});setError('')})
    .catch(e=>{if(n===latest.current)setError(String(e.message||e))});
-  api<FactoryStatus>(`/projects/${projectId}/code-factory/status`).then(f=>{if(n===latest.current)setFactory(f)}).catch(()=>{if(n===latest.current)setFactory(null)})};
+  api<FactoryStatus>(`/projects/${projectId}/code-factory/status`).then(f=>{if(n===latest.current)setFactory(f)}).catch(()=>{if(n===latest.current)setFactory(null)})
+  api<Timeline>(`/projects/${projectId}/code-factory/timeline`).then(t=>{if(n===latest.current)setTimeline(t)}).catch(()=>{if(n===latest.current)setTimeline(null)})};
  useEffect(()=>{setManifest(null);setError('');load()},[projectId,plan?.id,plan?.version]);
  // The build updates task states as it goes: follow it while it runs.
  useEffect(()=>{if(!building)return;const t=setInterval(load,15000);return()=>clearInterval(t)},[building,projectId,plan?.id]);
@@ -85,6 +128,11 @@ export function PlanPage({projectId,ctx,go}:{projectId:string;ctx:Context;go:(pa
    <Dag manifest={manifest} factory={states} onPick={pick}/>
    <div className="plan-legend">{Object.entries({Merged:'green',Running:'blue',Waiting:'grey','Needs an answer':'amber','Escalated or failed':'red'}).map(([label,tone])=><span key={label}><i className={'plan-swatch '+tone}/>{label}</span>)}</div>
   </section>
+  {timeline?.started&&<section className="panel">
+   <div className="section-intro"><div><span className="eyebrow">WHAT RAN WHEN</span><h2>Build timeline</h2>
+    <p>Each row is a task: grey bars are its attempts and the coloured blocks inside are the agents working, so gaps are time a task spent waiting for a dependency, a merge or a free slot. A dark line marks the merge. Hover a block for its times.</p></div></div>
+   <RunTimeline timeline={timeline}/>
+  </section>}
   {tasks.map(t=>{const f=states.get('mf-'+t.id);const [label,tone]=stateOf(f);const after=dependents(t.id);
    return <section key={t.id} id={'plan-task-'+t.id} className="panel plan-task">
     <div className="plan-task-head"><span className="req-id">{t.id}</span><h3>{t.title}</h3><span className={'badge '+(tone==='grey'?'':tone==='blue'?'':tone)}>{label}{f&&f.retries>0?` · attempt ${f.retries+1}`:''}</span></div>

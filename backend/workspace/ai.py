@@ -74,6 +74,10 @@ PLATFORM_TASK='''You are the platform designer. Read the URS (urs), CONSTRAINTS 
 BUILD_TASK='''Plan the build of the accepted functional spec (the backlog in upstream: FEATURE and FR items, data_model, operations and screens) for coding agents that work in parallel. Each task delivers working, user-visible behaviour end to end: usually one feature as a vertical slice with {task_parts}, never a horizontal layer such as "all models" or "all endpoints". Use 2-6 tasks. Every acceptance criterion of every FR must be covered by exactly one task: copy the relevant Given/When/Then lines into that task's acceptance_criteria, each prefixed with the id of the spec item it came from ("FR-008: Given …", or the US-/AC- id in a story-based spec), and cite the FR's UR/NFR IDs in requirement_ids. A criterion goes to the task that builds the operation, command or screen its When step exercises, even when that splits one FR's criteria across tasks: a value set when a record is created goes to the task that creates that record, and that task depends on any task whose data it uses. Never give a task a criterion its own code and its dependencies' code can't meet. {build_shape} Add depends_on only when a task truly needs another task's code; independent feature slices have none. A dependent task is built at the same time as the task it depends on, against that task's interface rather than its code, so a task others depend on states that interface exactly ({interface_terms}) and a dependent task names exactly which parts of it it uses. Respect CONSTRAINTS and binding DECISIONS.'''
 BUILD_SCAFFOLD_RULE=''' For each task, write_scope is exactly routes/<feature>.js, public/features/<feature>.js and tests/<feature>.test.js, with a distinct <feature> name per task. Never include shared scaffold files. checks is ["node --test tests/<feature>.test.js"]. Sections describe the features and their API contracts. SCAFFOLD:
 '''
+# The same rule for each scaffold (flow.SCAFFOLD_CONTRACTS), by the constraints' preset.
+BUILD_SCAFFOLD_RULES={'node-web':BUILD_SCAFFOLD_RULE,
+    'azure-functions':''' For each task, write_scope is exactly app/<feature>.py, functions/<feature>.py and tests/test_<feature>.py, plus infra/<feature>.bicep when the task adds a queue or Cosmos container, with a distinct <feature> name per task (a snake_case Python module name). Never include shared scaffold files. checks is ["python3 -m unittest tests/test_<feature>.py"]. Sections describe the features, their triggers and their message and API contracts. SCAFFOLD:
+'''}
 
 def fill_blanks(text,blanks):
     """A prompt with its {blank}s filled from the architecture module (constraints.PROMPT_BLANKS)."""
@@ -93,7 +97,7 @@ def _flow_task(kind,payload):
     if kind=='interface_spec':
         return (PLATFORM_TASK if profile['designer']=='platform' else INTERFACE_TASK),InterfaceDraft,payload,SYSTEM
     task=STAGE_INSTRUCTIONS['code']+' '+fill_blanks(BUILD_TASK,profile['blanks'])
-    if payload.get('scaffold'):task+=BUILD_SCAFFOLD_RULE+payload['scaffold']
+    if payload.get('scaffold'):task+=BUILD_SCAFFOLD_RULES.get((payload.get('constraints') or {}).get('preset'),BUILD_SCAFFOLD_RULE)+payload['scaffold']
     return task,StageDraft,{k:v for k,v in payload.items() if k!='scaffold'},SYSTEM
 
 def azure_endpoint():
@@ -273,12 +277,14 @@ def claude_login():
 def claude_structured(system,task,payload,model):
     """One structured call through 'claude -p --json-schema': no tools, no user or project settings, skills or session,
     and no Anthropic API credentials, so it runs on the signed-in Claude account.
-    SDLC_AI_MODEL picks the model (for example sonnet), otherwise the CLI's default."""
+    SDLC_AI_MODEL picks the model (for example sonnet) and SDLC_AI_EFFORT the effort (low to max), otherwise the CLI's defaults."""
     from factory.provider import claude_cli_path,claude_env
     cmd=[claude_cli_path(),'-p','--output-format','json','--json-schema',json.dumps(model.model_json_schema()),'--system-prompt',system,
          '--tools','','--setting-sources','','--strict-mcp-config','--disable-slash-commands','--no-session-persistence']
     if os.getenv('SDLC_AI_MODEL','').strip():cmd+=['--model',os.getenv('SDLC_AI_MODEL').strip()]
-    from factory.provider import cli_failure
+    from factory.provider import cli_failure,cli_effort
+    effort=cli_effort('SDLC_AI_EFFORT')
+    if effort:cmd+=['--effort',effort]
     try:proc=subprocess.run(cmd,input=task+'\nPROJECT DATA\n'+json.dumps(payload,ensure_ascii=False),capture_output=True,text=True,timeout=CLAUDE_CLI_TIMEOUT_SECONDS,env=claude_env())
     except subprocess.TimeoutExpired as exc:raise RuntimeError(f'The Claude CLI did not finish within {CLAUDE_CLI_TIMEOUT_SECONDS}s.') from exc
     try:result=json.loads(proc.stdout or '{}')
@@ -297,7 +303,7 @@ def claude_structured(system,task,payload,model):
     usage=result.get('usage') or {};calls=getattr(_usage,'calls',None)
     if calls is not None:calls.append({'input_tokens':usage.get('input_tokens',0)+usage.get('cache_creation_input_tokens',0)+usage.get('cache_read_input_tokens',0),'output_tokens':usage.get('output_tokens',0),
                                        'cache_read_tokens':usage.get('cache_read_input_tokens',0),'cache_write_tokens':usage.get('cache_creation_input_tokens',0),
-                                       'models':sorted(result.get('modelUsage') or {}),'prompt_hash':hashlib.sha256((system+task).encode()).hexdigest()[:16]})
+                                       'models':sorted(result.get('modelUsage') or {}),'effort':effort or 'default','prompt_hash':hashlib.sha256((system+task).encode()).hexdigest()[:16]})
     return model.model_validate(result['structured_output']).model_dump()
 
 def structured(task,payload,model,deployment='',system=SYSTEM):

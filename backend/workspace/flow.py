@@ -3,8 +3,8 @@
 - The URS is the customer's document: it is uploaded and imported verbatim (service.import_urs), never drafted here.
 - Constraints are settled choices (stack, storage, auth, compliance...), picked per project from the module files in
   constraints/ (constraints.py). Grill-down does not re-ask them, the functional spec respects them, and every coding
-  agent gets them as shared project context. A stack module with `scaffold: node-web` also starts the Code Factory
-  from the runnable templates/node-web scaffold.
+  agent gets them as shared project context. A stack module with `scaffold: <name>` also starts the Code Factory
+  from the runnable templates/<name> scaffold (node-web, or azure-functions for the Azure set).
 - Grill-down interviews the user once over the URS and the constraints: up to MAX_GRILL_QUESTIONS questions, each
   with options and a recommended answer, shown together and answered in any order. Each answer becomes a binding
   user decision (the decision register). "Ask more questions" runs another pass; nothing is ever asked twice.
@@ -42,6 +42,37 @@ NODE_WEB_CONTRACT = '''The repository already contains a runnable zero-dependenc
 - createApp() and `npm start` must work with no environment variables set, since the scaffold's own tests call createApp() bare: configuration a feature needs (a first admin's credentials, a secret) is optional at startup, so when it is missing skip what depends on it and log a warning, never throw.
 - Run all tests with `node --test`; run one feature's tests with `node --test tests/<feature>.test.js`. Run the app with `npm start`.'''
 
+
+# What a coding agent needs to know about templates/azure-functions, the Azure set's scaffold: the same handlers run on
+# Azure (function_app.py) and on an in-memory stand-in for the platform (runtime/local.py), so tests need no Azure.
+AZURE_FUNCTIONS_CONTRACT = """The repository already contains a runnable Azure Functions scaffold (Python 3.11, v2 programming model) with an in-memory stand-in for the Azure platform. Build features into it; do not replace or restructure it.
+- function_app.py, runtime/ (core.py, local.py, serve.py, azure.py), infra/main.bicep, infra/deploy.sh, host.json, requirements.txt and tests/test_scaffold.py are shared infrastructure: never edit them in a feature task. Write code for Python 3.11 using only the standard library; never import an Azure SDK.
+- A feature is a slice of new files, all loaded automatically:
+  1. app/<feature>.py: the rules (validation, state changes, what to store, send and post), as plain functions that take the values they need and ctx. raise HttpError(400, 'message naming the field and the rule') for bad input and HttpError(403, ...) for an action outside the caller's role or site.
+  2. functions/<feature>.py: the handlers, registered with `from runtime import http, queue, timer, HttpError, Response, require_fields`. `@http('POST', 'ncrs', roles=['Submitter'])` registers POST /api/ncrs (routes are Azure route templates under /api: 'ncrs/{id}/acknowledge'; name them for the resource, never the task); the handler is fn(req, ctx) and returns a dict or list (200), Response(201, body), Response(200, text, content_type='text/csv'), or None (204). A caller who is not signed in gets 401 and one with none of the roles gets 403 before the handler runs; anonymous=True opens an endpoint. req has method, params (route values), query, body (parsed JSON), headers and user. `@queue('ncr-submitted', max_delivery=5)` subscribes fn(message, ctx) to a Service Bus queue: raising retries the message and after max_delivery attempts it is dead-lettered and an alert fires; ctx.message_id and ctx.delivery_count describe it, and a handler must be idempotent (a redelivered message changes nothing twice). `@timer('0 0 * * * *')` runs fn(ctx) on an NCRONTAB schedule in UTC. Function names are '<module>_<function>' and must be unique across the app. `require_fields(req.body, ['site'])` raises 400 with exactly 'Missing required field: site' (or 'Missing required fields: a, b').
+  3. infra/<feature>.bicep, only when the feature adds a queue or Cosmos container: it declares exactly the parameters serviceBusNamespaceName, cosmosAccountName, databaseName and storageAccountName, refers to the namespace and account as `existing`, and adds queues with maxDeliveryCount and requiresDuplicateDetection: true, and containers under databaseName partitioned by /siteId (or the key the data model gives).
+  4. tests/test_<feature>.py: unittest. `from runtime.local import LocalPlatform`; `p = LocalPlatform()` loads every feature with fresh in-memory services (LocalPlatform(settings={...}, now=datetime(..., tzinfo=timezone.utc)) sets app settings and the clock). `res = p.http('POST', '/api/ncrs', body, user={'id': 'u1', 'name': 'Ana', 'email': 'ana@example.com', 'roles': ['Submitter']})` returns res.status, res.body (parsed JSON), res.text and res.headers. p.drain() delivers every queued message that is due, with retries and dead-lettering; p.deliver('<queue>', body, message_id='m1') delivers one from outside (another system, or a redelivery); p.advance(hours=4) moves the clock; p.tick('<module>_<function>') runs a timer. p.cards ([{'to', 'card'}] posted to Teams), p.emails, p.alerts, p.dead_letters['<queue>'] and p.records('<container>') show what happened. p.sent('<queue>') lists every message sent to a queue, consumed or not, and p.pending('<queue>') only those not yet taken.
+  Every feature's tests run with every other feature loaded, including ones built later: a message your feature sends may be consumed and a card posted by another feature's handler. Assert only on your own feature's effects: check what you sent with p.sent(...), not p.pending(...); find your cards, emails and records by your own record's id or number ("no card for this NCR"), never by asserting a list is empty or has an exact length.
+- ctx (in every handler): ctx.user (id, name, email, roles and has(*roles); a system calling with its own identity has app roles too), ctx.records('<container>') for Cosmos DB with create(item) (generates id when missing; 409 when it exists), get(id), all(**equal_fields), update(id, patch, etag=None) (412 when the _etag changed), upsert(item) and delete(id), every write setting createdAt, updatedAt and _etag; ctx.send('<queue>', body, message_id='', at=None) (a message_id already sent to the queue is dropped; at schedules it); ctx.notify('<channel>' or 'user:<email>', adaptive_card_dict); ctx.email(to, subject, text); ctx.files('<container>').put(name, data, content_type) returning {url, sha256, size}; ctx.alert(message, **fields) for the operations team; ctx.log(...); ctx.now() (UTC, timezone-aware); ctx.setting(name) and ctx.secret(name).
+- The app must load and its tests pass with no settings or secrets configured: configuration a feature needs (a channel name, a secret) is optional, so when it is missing skip what depends on it and log, never raise at import.
+- Run all tests with `python3 -m unittest discover -s tests -t .`; run one feature's tests with `python3 -m unittest tests/test_<feature>.py`. `python3 -m runtime.serve` serves the API on port 7071 with the in-memory platform."""
+
+SCAFFOLD_CONTRACTS = {'node-web': NODE_WEB_CONTRACT, 'azure-functions': AZURE_FUNCTIONS_CONTRACT}
+
+# What the platform a scaffold runs on does with no feature code, for the checker: a criterion only the platform can
+# meet (sign-in, token validation, group membership) is recorded for a person to confirm at deployment, not failed.
+PLATFORM_PROVIDES = {'azure-functions': (
+    'App Service authentication with Microsoft Entra ID signs people and systems in, validates their tokens (refusing '
+    'expired or invalid ones) and maps Entra group membership to app roles before a request reaches the code, so '
+    'adding or removing someone from a group changes their roles at their next token. The runtime then refuses a '
+    'caller with no principal (401) or none of an endpoint\'s roles (403). Service Bus duplicate detection, Key Vault '
+    'secret storage and the Azure resources themselves (infra/*.bicep, deployed by infra/deploy.sh) are also the '
+    'platform\'s. Feature code meets an identity criterion by declaring roles on @http(...) and checking ctx.user; '
+    'what only Entra or App Service can do is not built in any task.')}
+
+
+def platform_provides(c: Constraints) -> str:
+    return PLATFORM_PROVIDES.get(c.preset, '')
 
 def constraints_of(project: dict) -> Constraints | None:
     """The project's saved constraints, composed from the module files it selected. A project saved before the
@@ -83,7 +114,7 @@ def constraints_text(c: Constraints) -> str:
 
 
 def scaffold_contract(c: Constraints) -> str:
-    return NODE_WEB_CONTRACT if c.preset == 'node-web' else ''
+    return SCAFFOLD_CONTRACTS.get(c.preset, '')
 
 
 def flow_state(project: dict) -> FlowState:

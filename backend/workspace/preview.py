@@ -38,7 +38,10 @@ def _tail(pid: str) -> str:
 
 
 def _command(root: Path) -> list[str]:
-    """npm start when the app defines it (installing declared dependencies first), else a static server."""
+    """npm start when the app defines it (installing declared dependencies first), the azure-functions scaffold's
+    in-memory platform (runtime/serve.py, standard library only), else a static server."""
+    if (root / 'function_app.py').exists() and (root / 'runtime' / 'serve.py').exists():
+        return [sys.executable, '-m', 'runtime.serve']
     package = root / 'package.json'
     if package.exists():
         data = json.loads(package.read_text() or '{}')
