@@ -17,3 +17,5 @@ with its scenarios (B7); gates B2, B3 and B8 check a build against its spec, so 
 | 2026-11-11 | TrainTrack | Pipeline (4a3031b3) | 12/13 tasks merged | 100 | 34.86M / 1419k (30.84M cached) | 36.92* | 0.00 (1/21) | 1/15 | none |
 | 2026-11-11 | SterileTrack | Claude Code alone | 2 turns | 23 | 17.97M / 126k (17.74M cached) | 5.74 | 0.48 (18/23) | 14/19 | none |
 | 2026-11-11 | SterileTrack | Pipeline (0ed91f13) | 17/17 tasks merged | 95 | 37.32M / 1427k (33.14M cached) | 35.14* | 0.56 (19/23) | 15/19 | none |
+| 2026-11-12 | SterileTrack | Claude Code + pipeline spec | 1 turns | 21 | 20.72M / 131k (20.45M cached) | 6.48 | 0.13 (11/23) | 8/19 | none |
+| 2026-11-12 | SterileTrack | Pipeline (8aadd2b5) | 13/14 tasks merged | 90 | 47.19M / 2044k (42.61M cached) | 36.79* | 0.00 (3/23) | 1/19 | B2, B3 |

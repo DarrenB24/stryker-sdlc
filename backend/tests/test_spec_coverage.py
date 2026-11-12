@@ -17,6 +17,8 @@ def _calls(monkeypatch, replies):
         if task == ai.SPEC_SPECIFICS_TASK:  # the follow-up check for criteria an FR leaves out: nothing to add here
             checks.append(payload)
             return {'criteria': []}
+        if task == ai.SPEC_TRIM_TASK:  # the follow-up check for rules nothing asks for: nothing to take out here
+            return {'criteria': [], 'operation_errors': []}
         tasks.append(task)
         return replies[len(tasks) - 1]
     monkeypatch.setattr(ai, 'structured', fake)

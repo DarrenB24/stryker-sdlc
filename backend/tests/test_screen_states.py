@@ -102,3 +102,37 @@ def test_an_fr_left_without_a_verification_method_is_verified_by_test():
                         {'id': 'FR-002', 'title': 'FR: Audit is read-only', 'verification_method': 'inspection'}]}
     out = ai.default_verification(result)
     assert [i['verification_method'] for i in out['items']] == ['', 'test', 'inspection']
+
+
+def test_a_restriction_nothing_asks_for_is_taken_out_or_loosened(monkeypatch):
+    # SterileTrack, Nov 12: results only after a load was marked as run, and a recall only of a failed load.
+    from workspace import ai
+    spec = {'items': [{'id': 'FR-010', 'title': 'FR: Record load results', 'requirement_ids': ['UR-006'], 'acceptance_criteria':
+                       'Given a load, when results are recorded, then they are saved.\n'
+                       'Given a load that is not Awaiting results, when results are recorded, then it is refused.'},
+                      {'id': 'FR-012', 'title': 'FR: Recall a load', 'requirement_ids': ['UR-011'], 'acceptance_criteria':
+                       'Given a load that is not Failed, when a supervisor recalls it, then it is refused.'}],
+            'operations': [{'name': 'RecordLoadResults', 'errors': [{'condition': 'load not Awaiting results', 'response': '400'},
+                                                                   {'condition': 'actor not technician', 'response': '403'}]}]}
+    urs = {'user_requirements': [{'id': 'UR-006', 'description': 'Record results.'}, {'id': 'UR-011', 'description': 'Recall a load.'}]}
+    seen = []
+    def fake(task, payload, model, deployment='', system=ai.SYSTEM):
+        seen.append((task, payload))
+        return {'criteria': [{'fr': 'FR-010', 'criterion': 'Given a load that is not Awaiting results, when results are recorded, then it is refused.', 'reason': 'UR-006 has no run step'},
+                             {'fr': 'FR-012', 'criterion': 'Given a load that is not Failed, when a supervisor recalls it, then it is refused.',
+                              'replacement': 'Given a load already recalled, when a supervisor recalls it, then it is refused.'}],
+                'operation_errors': [{'operation': 'RecordLoadResults', 'condition': 'load not Awaiting results'}]}
+    monkeypatch.setattr(ai, 'structured', fake)
+    out = ai.trim_unsourced_rules(spec, urs, {'decisions': [{'ref': 'DEC-006', 'question': 'Load statuses?', 'statement': 'Open, Awaiting results'}]}, ai.SYSTEM)
+    assert seen[0][0] == ai.SPEC_TRIM_TASK and seen[0][1]['decisions'][0]['decision'] == 'Open, Awaiting results'
+    assert out['items'][0]['acceptance_criteria'] == 'Given a load, when results are recorded, then they are saved.'
+    assert out['items'][1]['acceptance_criteria'] == 'Given a load already recalled, when a supervisor recalls it, then it is refused.'
+    assert [e['condition'] for e in out['operations'][0]['errors']] == ['actor not technician']
+    assert len(out['assumptions']) == 2 and 'UR-006 has no run step' in out['assumptions'][0]
+
+
+def test_grill_recommends_the_least_added_structure_and_spec_refuses_only_what_is_asked():
+    from workspace import ai
+    assert 'fewest rules, states, steps and refusals' in ai.GRILL_SYSTEM and 'fewest rules' not in ai.SYSTEM
+    assert 'Refuse only what a UR, NFR, answered question or binding decision says to refuse' in ai.FUNCTIONAL_SPEC_TASK
+    assert 'never by a new step a user must take first' in ai.FUNCTIONAL_SPEC_TASK

@@ -604,6 +604,22 @@ class CriterionAdd(Model):
     fr: str
     criterion: str
 
+class CriterionTrim(Model):
+    fr: str
+    criterion: str  # the line exactly as the FR has it
+    replacement: str = ''  # the line loosened to what the source allows; '' removes it
+    reason: str = ''
+
+class OperationErrorTrim(Model):
+    operation: str
+    condition: str  # the error's condition exactly as the operation has it
+
+class SpecTrimFix(Model):
+    """Restrictions a follow-up call takes out of a functional spec because no requirement, answer or decision asks for
+    them (ai.trim_unsourced_rules)."""
+    criteria: list[CriterionTrim] = Field(default_factory=list)
+    operation_errors: list[OperationErrorTrim] = Field(default_factory=list)
+
 class SpecSpecificsFix(Model):
     """The criteria a follow-up call adds to FRs that leave out a specific of a requirement they cite (ai.fill_missing_specifics)."""
     criteria: list[CriterionAdd] = Field(default_factory=list)

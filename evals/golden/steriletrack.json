@@ -286,6 +286,9 @@
           ],
           "in": "criteria"
         }
+      },
+      "contradicts": {
+        "results refused until the load is marked as run": "not (open|awaiting results)[^.]{0,120}(record|enter)[^.]{0,40}result[^.]{0,60}(refus|reject|\\b4\\d\\d\\b)"
       }
     },
     "UR-007": {
@@ -482,6 +485,9 @@
           ],
           "in": "criteria"
         }
+      },
+      "contradicts": {
+        "a recall refused unless the load failed": "(load (that |which )?is not failed|not a failed load|only (a |an )?failed load)[^.]{0,80}recall[^.]{0,60}(refus|reject|\\b4\\d\\d\\b)"
       }
     },
     "UR-012": {
