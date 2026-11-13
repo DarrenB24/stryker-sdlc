@@ -432,14 +432,18 @@ async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: st
             # approved change's plan does (workspace/codechanges.py): rewriting its tests is what the change asks, so it is
             # reported for review instead of blocking. Without this a rename's second change could never update the test
             # the first one wrote, and every retry hit the same wall. Every other test file stays protected.
+            # But approval to change a test file is not approval to drop coverage: gates.approved_test_rewrites keeps a
+            # removed test blocking when it still passes on the new code, and a skip blocking always (a live bench run, Nov
+            # 8, rewrote an orders test file and dropped the quantity rule's test with it).
             named = {g for g in allowed_globs if not any(ch in g for ch in '*?[')}
             weakened = raw.get('test_weakening') or []
-            if weakened and named and all(path in named for path, _ in weakened):
-                gate_results['test_weakening'] = 'advisory'
-                for f in gate_findings:
-                    if f['criterion'] == gates_module.WEAKENING_CRITERION:
-                        f['severity'] = 'advisory'
-                        f['observed'] += ' (the approved plan names this file to change, so this is for review, not a block)'
+            if weakened and named and any(path in named for path, _ in weakened):
+                blocking, review = gates_module.approved_test_rewrites(impl_wt, base_commit, weakened, named)
+                gate_findings = [f for f in gate_findings if f['criterion'] != gates_module.WEAKENING_CRITERION]
+                for (path, problem), severity in [(x, 'blocking') for x in blocking] + [(x, 'advisory') for x in review]:
+                    gate_findings.append({'criterion': gates_module.WEAKENING_CRITERION, 'observed': problem, 'location': path,
+                                          'kind': 'test_defect' if path in test_files else 'contract_violation', 'severity': severity})
+                gate_results['test_weakening'] = 'fail' if blocking else 'advisory'
             if detects_change in ('advisory', 'fail'):
                 gate_findings.append({
                     'criterion': "The task's tests must fail on the code before this change",

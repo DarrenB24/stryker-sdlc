@@ -978,3 +978,62 @@ def test_a_repository_with_compiled_python_committed_does_not_crash_the_checks(t
     assert gates.secrets(wt, base) == []
     assert gates.placeholders(wt, base) == ([], [])
     assert set(worktree.changed_files(wt.path, base)) == {'legacy.py', 'tests/test_more.py'}
+
+
+EMAIL_ROUTE = '''import { HttpError, requireFields } from '../lib/router.js';
+export default function register(router, store) {
+  const orders = store.collection('orders');
+  router.get('/api/orders', () => orders.all());
+  router.post('/api/orders', (req, res) => {
+    requireFields(req.body, ['item', 'quantity', 'email']);
+    if (!/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(req.body.email)) throw new HttpError(400, 'email is not valid');
+    const quantity = Number(req.body.quantity);
+    if (!Number.isInteger(quantity) || quantity < 1) throw new HttpError(400, 'quantity must be a whole number of at least 1');
+    res.status(201);
+    return orders.insert({ item: String(req.body.item).trim(), quantity, email: req.body.email.trim() });
+  });
+}
+'''
+HEAD = "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { createApp } from '../server.js';\n"
+
+
+@needs_node
+def test_an_approved_test_rewrite_may_change_what_the_change_alters_but_not_drop_what_it_keeps(tmp_path):
+    """Live bench, Nov 8 (order-email): requiring an email, the agent rewrote tests/orders.test.js and dropped both
+    tests, the quantity rule's with them. The build allowed it (the plan named the file); the eval failed it."""
+    from factory import worktree, gates
+    from evals.agentbench.run import make_repo
+    repo = tmp_path / 'shop'
+    make_repo({'template': 'node-web', 'name': 'Corner Shop', 'overlay': 'shop'}, repo)
+    base = git_out('rev-parse', 'HEAD', cwd=repo)
+    named = {'routes/orders.js', 'tests/orders.test.js'}
+
+    good = worktree.create(repo, 'good', base)
+    (good.path / 'routes' / 'orders.js').write_text(EMAIL_ROUTE)
+    (good.path / 'tests' / 'orders.test.js').write_text(HEAD +
+        "test('an order with an email is taken and listed', async () => {\n  const app = await createApp();\n"
+        "  const made = await app.inject('POST', '/api/orders', { item: 'Coffee', quantity: 2, email: 'a@b.co' });\n  assert.equal(made.status, 201);\n"
+        "  assert.equal((await app.inject('GET', '/api/orders')).body.length, 1);\n});\n"
+        "test('an order needs a quantity of at least one', async () => {\n  const app = await createApp();\n"
+        "  const res = await app.inject('POST', '/api/orders', { item: 'Coffee', quantity: 0, email: 'a@b.co' });\n  assert.equal(res.status, 400);\n});\n")
+    blocking, review = gates.approved_test_rewrites(good, base, gates.weakened_tests(good, base), named)
+    assert blocking == [] and any('an order is taken and listed' in p and 'no longer holds' in p for _, p in review), review
+
+    bad = worktree.create(repo, 'bad', base)
+    (bad.path / 'routes' / 'orders.js').write_text(EMAIL_ROUTE)
+    (bad.path / 'tests' / 'orders.test.js').write_text(HEAD + "test('orders need an email', async () => {\n  const app = await createApp();\n"
+        "  assert.equal((await app.inject('POST', '/api/orders', { item: 'Tea', quantity: 1 })).status, 400);\n});\n")
+    (bad.path / 'tests' / 'orders-email.test.js').write_text(HEAD + ''.join(
+        f"test('email case {n}', async () => {{ const app = await createApp(); assert.ok(app); }});\n" for n in range(3)))
+    blocking, review = gates.approved_test_rewrites(bad, base, gates.weakened_tests(bad, base), named)
+    assert [p for _, p in blocking] and all('quantity of at least one' in p and 'still passes on the new code' in p for _, p in blocking), blocking
+    assert any('an order is taken and listed' in p for _, p in review), 'the test the change made obsolete is only for review'
+
+    skipped = worktree.create(repo, 'skip', base)
+    text = (skipped.path / 'tests' / 'orders.test.js').read_text().replace("test('an order needs", "test.skip('an order needs")
+    (skipped.path / 'tests' / 'orders.test.js').write_text(text)
+    blocking, _ = gates.approved_test_rewrites(skipped, base, gates.weakened_tests(skipped, base), named)
+    assert any('skip' in problem for _, problem in blocking), 'approval never covers a skip'
+    weakened = gates.weakened_tests(bad, base)
+    blocking, review = gates.approved_test_rewrites(bad, base, weakened, set())
+    assert blocking == weakened and review == [], 'outside an approved plan every weakening blocks, as before'

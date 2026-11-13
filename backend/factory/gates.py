@@ -151,6 +151,90 @@ def weakened_tests(wt, base_commit) -> list[tuple[str, str]]:
                 problems.append((path, f'skip or xfail added in {path}'))
     return problems
 
+def _test_names(text: str, path: str) -> set[str]:
+    if path.endswith(JS_EXTENSIONS):
+        return {m.group(2) for m in JS_TEST_RE.finditer(text)}
+    if path.endswith('.py'):
+        return set(_py_tests(text))
+    return set()
+
+
+def _old_file_command(path: str, copy: str) -> str | None:
+    """How to run one old test file on its own: node:test for JavaScript, pytest or unittest for Python."""
+    if path.endswith(('.js', '.mjs', '.cjs')) and shutil.which('node'):
+        return f'node --test {copy}'
+    if path.endswith('.py'):
+        python = shutil.which('python3') or 'python3'
+        has_pytest = subprocess.run([python, '-c', 'import pytest'], capture_output=True).returncode == 0
+        return f'{python} -m pytest -q -p no:cacheprovider {copy}' if has_pytest else f'{python} -m unittest -v {copy[:-3].replace("/", ".")}'
+    return None
+
+
+def removed_but_still_valid(wt, base_commit, path: str) -> tuple[list[str], str]:
+    """Of the tests a change removed from `path`, the ones that still pass when the file as it was before the change runs
+    against the new code: behaviour the change did not alter, so dropping its test loses coverage. A removed test that
+    now fails asserted what the change deliberately altered (an order without an email was accepted), so rewriting it is
+    what the change asks. Returns (still valid, how it was decided). Where the old file cannot be run on its own (another
+    language, no runner), falls back to counting: fewer tests than before counts every removal as still valid."""
+    old, new_text = _before(wt, base_commit, path), (wt.path / path).read_text(errors='replace') if (wt.path / path).is_file() else ''
+    removed = sorted(_test_names(old, path) - _test_names(new_text, path))
+    if not removed:
+        return [], 'nothing removed'
+    folder, name = (path.rsplit('/', 1) if '/' in path else ('', path))
+    copy = (folder + '/' if folder else '') + '__sdlc_before__' + name.replace('-', '_')
+    command = _old_file_command(path, copy)
+    if not command:
+        added = sum(len(_test_names((wt.path / p).read_text(errors='replace'), p)) for s, p in _name_status(wt, base_commit)
+                    if s == 'A' and _is_test_path(p) and (wt.path / p).is_file())
+        kept = len(_test_names(new_text, path)) + added >= len(_test_names(old, path))
+        return ([] if kept else removed), 'counted (this file cannot be run on its own)'
+    target = wt.path / copy
+    try:
+        target.write_text(old)
+        result = subprocess.run(command, shell=True, cwd=wt.path, capture_output=True, text=False, timeout=300, env=claude_env())
+        output = _strip_ansi((result.stdout + b'\n' + result.stderr).decode('utf-8', 'replace'))
+    except subprocess.TimeoutExpired:
+        return removed, 'the file as it was before timed out on the new code'
+    finally:
+        target.unlink(missing_ok=True)
+        for leftover in target.parent.glob('__pycache__/__sdlc_before__*'):
+            leftover.unlink(missing_ok=True)
+    failing = [f['name'] for f in failed_tests(output)]
+    if result.returncode != 0 and not failing:
+        return [], 'the file as it was before does not load on the new code, so the change altered what it tests'
+    # node:test reports a test by its title; pytest as path::name; unittest as module.Class.name.
+    failed = lambda t: any(n == t or n.endswith('::' + t) or n.endswith('.' + t) or n.split('::')[-1].split('[')[0] == t for n in failing)
+    return [t for t in removed if not failed(t)], 'ran the file as it was before on the new code'
+
+
+REMOVED_RE = re.compile(r'^removed the test "?(.+?)"? from ')
+
+
+def approved_test_rewrites(wt, base_commit, problems: list[tuple[str, str]], named: set[str]) -> tuple[list, list]:
+    """Split test weakening in files a person approved changing (named exactly in an approved plan's scope) into what
+    still blocks and what is only for review. A skip is never approved. A removed test still blocks when it passes on
+    the new code (removed_but_still_valid): the change did not alter what it checks. Everything else in those files
+    (a rewritten or renamed test, assertions changed with the behaviour) is for review. Problems in other files block."""
+    blocking, review, decided = [], [], {}
+    for path, problem in problems:
+        if path not in named or 'skip' in problem:
+            blocking.append((path, problem))
+            continue
+        removed = REMOVED_RE.match(problem)
+        if removed:
+            if path not in decided:
+                decided[path] = removed_but_still_valid(wt, base_commit, path)
+            still, how = decided[path]
+            if removed.group(1) in still:
+                blocking.append((path, f'{problem}, but it still passes on the new code ({how}): the change does not alter what '
+                                       'it checks, so keep it'))
+                continue
+            review.append((path, f'{problem} ({how}: it no longer holds after the change, so rewriting it is the change)'))
+            continue
+        review.append((path, problem))
+    return blocking, review
+
+
 STUB_RE = re.compile(r"""throw\s+new\s+Error\s*\(\s*['"`][^'"`]*\b(?:not\s+implemented|unimplemented|todo)\b""", re.I)
 TODO_RE = re.compile(r'(?://|#|/\*|^\s*\*)\s*(?:TODO|FIXME|XXX)\b')  # in a comment: a to-do app's 'TODO' text is fine
 
@@ -265,7 +349,7 @@ WEAKENING_CRITERION = 'Existing tests must not be removed or weakened'
 
 def failed_tests(output: str) -> list[dict]:
     """Each failing test in a test run's output, with its name, where it is and what it reported: node --test's TAP
-    `not ok` blocks, unittest's FAIL/ERROR sections and pytest's FAILED lines. TAP prints a failure inline, among the
+    `not ok` blocks (or its spec reporter's summary), unittest's FAIL/ERROR sections and pytest's FAILED lines. TAP prints a failure inline, among the
     passing tests, with no summary at the end, so a tail of the output often misses it: ServiceDesk's sign-in task
     (Nov 5) failed one test of 47 twice, and neither its checker nor its coder ever saw which."""
     out = []
@@ -275,6 +359,14 @@ def failed_tests(output: str) -> list[dict]:
             continue  # a suite or file whose own tests are already listed
         location = re.search(r"location: '([^']+)'", detail)
         out.append({'name': m.group(2).strip(), 'location': location.group(1) if location else '', 'detail': detail.rstrip()})
+    # node --test's spec reporter, the default even when the output is not a terminal on newer Node (24): a summary
+    # under "✖ failing tests:", each failure as "test at <file:line:col>" then "✖ <name> (<time>)" and its indented
+    # detail. Without this, a Node project's failing tests went unnamed (Nov 12): no known failures at the baseline, and
+    # no failing test named to the coder.
+    if not out and '✖ failing tests:' in output:
+        summary = output.split('✖ failing tests:', 1)[1]
+        for m in re.finditer(r'^test at (\S+)\n✖ (.+?) \([\d.]+m?s\)\n((?:[ \t]+.*\n|\n)*)', summary + '\n', re.MULTILINE):
+            out.append({'name': m.group(2).strip(), 'location': m.group(1), 'detail': m.group(3).rstrip()})
     for m in re.finditer(r'^(FAIL|ERROR): (\S+) \(([^)]+)\)\n-+\n(.*?)(?=^(?:=+|-+)$)', output, re.MULTILINE | re.DOTALL):
         # Python 3.11+ puts the method in the parentheses too: 'FAIL: test_x (mod.Class.test_x)'.
         name = m.group(3) if m.group(3).endswith('.' + m.group(2)) else f'{m.group(3)}.{m.group(2)}'

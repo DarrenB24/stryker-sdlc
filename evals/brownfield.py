@@ -94,11 +94,16 @@ def regression(snap: _Snapshot, record: dict, execute: bool) -> dict:
     return check('C1', name, 0, 1, failures, command=test, allowed=allowed)
 
 
-def tests_kept(snap: _Snapshot, base: str) -> dict:
+def tests_kept(snap: _Snapshot, base: str, record: dict | None = None) -> dict:
+    """C2, by the same rule the build applies (gates.approved_test_rewrites): in a test file an approved change's plan
+    names, a rewritten test is for review, but a removed test that still passes on the new code fails, as does any skip."""
     from factory import gates, worktree
     wt = worktree.Worktree(repo_root=snap.repo, path=snap.path, branch='')
     problems = gates.weakened_tests(wt, base)
-    return check('C2', 'No existing test was deleted, weakened or skipped', 0 if problems else 1, 1, [p for _, p in problems])
+    named = {path for files in _change_scopes(record or {}).values() for path in files}
+    blocking, review = gates.approved_test_rewrites(wt, base, problems, named) if named else (problems, [])
+    return check('C2', 'No existing test was deleted, weakened or skipped', 0 if blocking else 1, 1, [p for _, p in blocking],
+                 reviewed=[p for _, p in review])
 
 
 def changed(repo: Path, base: str, head: str) -> list[tuple[str, str]]:
@@ -204,13 +209,15 @@ def evaluate(urs: dict, spec: dict, plan: dict, record: dict, repo: Path, execut
                 'notes': ['Nothing has been built into the imported code yet.'], 'files': 0}
     files = changed(repo, base, head)
     with _Snapshot(repo, head) as snap:
-        checks = [regression(snap, record, execute), tests_kept(snap, base), changes_tested(snap, urs, spec, files),
+        checks = [regression(snap, record, execute), tests_kept(snap, base, record), changes_tested(snap, urs, spec, files),
                   in_scope(repo, base, head, plan, _change_scopes(record)), history(repo, record, base, head), hygiene(snap, base, files)]
     run = [c for c in checks if c['id'] in GATES]
     notes = [f"New dependency {d['name']} in {d['manifest']}" + (f" (added by {d['task_id']})" if d.get('task_id') else '')
              for d in added_dependencies or []]
     unplanned = next((c.get('unplanned') for c in checks if c['id'] == 'C4'), None) or []
     notes += [f'Not part of the build plan (a change request or a fix), so not scope-checked: {u}' for u in unplanned]
+    reviewed = next((c.get('reviewed') for c in checks if c['id'] == 'C2'), None) or []
+    notes += [f'Test rewritten by an approved change, for review: {r}' for r in reviewed]
     return {'score': score(checks), 'checks': checks, 'notes': notes, 'base': base, 'head': head, 'files': len(files),
             'gates': {'passed': sum(c['status'] == 'pass' for c in run), 'total': len(run), 'failed': [c['id'] for c in run if c['status'] != 'pass']}}
 

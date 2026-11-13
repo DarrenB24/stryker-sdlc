@@ -253,3 +253,16 @@ def test_unittest_and_pytest_failures_are_named():
 def test_output_without_named_failures_falls_back_to_the_tail():
     from factory import gates
     assert gates.failure_report('x' * 9000) == 'x' * 6000
+
+
+def test_failing_node_tests_are_named_from_the_spec_reporter_too():
+    """Node 24 prints its spec reporter even when the output is piped, not TAP (Nov 12)."""
+    from factory.gates import failed_tests
+    output = ('✖ an order is taken and listed (2.22ms)\n✔ an order needs a quantity of at least one (0.97ms)\nℹ tests 2\nℹ fail 1\n\n'
+              '✖ failing tests:\n\ntest at tests/orders.test.js:5:1\n✖ an order is taken and listed (2.22ms)\n'
+              '  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n  \n  400 !== 201\n\n'
+              'test at tests/other.test.js:9:1\n✖ totals add up (1ms)\n  Error: boom\n')
+    failed = failed_tests(output)
+    assert [(f['name'], f['location']) for f in failed] == [('an order is taken and listed', 'tests/orders.test.js:5:1'),
+                                                            ('totals add up', 'tests/other.test.js:9:1')]
+    assert '400 !== 201' in failed[0]['detail']

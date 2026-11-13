@@ -71,7 +71,12 @@ class Case:
 
 def run_case(spec: dict, live: bool, keep: bool) -> Case:
     case = Case(spec)
-    work = Path(tempfile.mkdtemp(prefix=f"bench-{spec['id']}-"))
+    # A kept workspace goes beside the reports: macOS clears its temporary folder after a few days (a kept run, Nov 8,
+    # was gone by Nov 12).
+    keep_root = ROOT / 'evals' / 'out' / 'agentbench' / 'workspaces'
+    if keep:
+        keep_root.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix=f"{spec['id']}-", dir=keep_root if keep else None))
     os.environ['SDLC_DATA_DIR'] = str(work / 'data')
     started = time.monotonic()
     try:
@@ -123,8 +128,17 @@ def _drive(case: Case, spec: dict, work: Path, live: bool):
                 api('patch', '/codebase/contract/clause', json={'id': clause['id'], 'text': OPEN_ANSWER})
         for section in ('intent', 'stack', 'preserve'):
             api('post', f'/codebase/contract/sections/{section}/confirm')
-        if not case.check('contract confirmed', not api('get', '/codebase/contract').json()['unconfirmed'], 'still unconfirmed'):
+        left = api('get', '/codebase/contract').json()['unconfirmed']
+        if left:
+            # Say which sections and why: an analysis that failed leaves "What the code is for" empty.
+            with db.connect() as c:
+                job = c.execute("SELECT status, error FROM jobs WHERE project_id=? AND kind='codebase_analyze' ORDER BY created_at DESC LIMIT 1", (pid,)).fetchone()
+            analysis = api('get', '/codebase').json().get('analysis') or {}
+            detail = f"unconfirmed: {', '.join(left)}; analysis job {job['status'] if job else 'missing'}" + (f": {job['error'][:500]}" if job and job['error'] else '')
+            detail += f"; analysis status {analysis.get('status') or 'none'}"
+            case.check('contract confirmed', False, detail)
             return
+        case.check('contract confirmed', True)
 
         case.stage = 'plan'
         cid = api('post', '/codebase/changes', json={'request': spec['request']}).json()['id']
