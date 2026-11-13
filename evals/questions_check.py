@@ -10,6 +10,11 @@ The report's pass definition (Requirements and Testing Report, Table 1, 1.2), pe
   Q4  at least 90% of questions are rated "understandable without developer knowledge" by both of 2 non-engineer
       reviewers. --sheet writes the questions to a CSV for them to rate; --ratings reads it back.
 
+and requirement 2.3, every answer binds what comes after it:
+  Q5  no item of the functional spec states what an answered question (of any origin) or a binding decision ruled
+      out (evals/bindings.py). Decisions that settle one thing two ways are listed too, as a finding about the
+      decision register.
+
 Q3 shows the answer reached the spec writer and that the requirement it is about has an FR. It cannot show the answer
 shaped that FR's wording: that needs a trace of which answer went into which FR, which the pipeline does not record.
 
@@ -23,7 +28,7 @@ from __future__ import annotations
 import argparse, json, re, sqlite3, sys
 from pathlib import Path
 
-from . import human
+from . import bindings, human
 
 MAX_QUESTIONS = 20
 UNDERSTOOD = human.CRITERIA['H1'].threshold  # Q4 is human criterion H1, scored the way 1.2 states it
@@ -52,7 +57,12 @@ def load(conn: sqlite3.Connection, pid: str) -> dict:
     job = conn.execute("SELECT input FROM jobs WHERE project_id=? AND kind='functional_spec' AND status='completed' "
                        'ORDER BY created_at DESC LIMIT 1', (pid,)).fetchone()
     spec = conn.execute('SELECT draft FROM artifacts WHERE project_id=? AND stage=? ORDER BY version DESC LIMIT 1', (pid, SPEC_STAGE)).fetchone()
-    return {'project': pid, 'name': p['system_name'], 'urs': urs, 'questions': questions,
+    answered = [dict(r) for r in conn.execute("SELECT * FROM questions WHERE project_id=? AND status='answered' ORDER BY rowid", (pid,))]
+    try:
+        decisions = [dict(r) for r in conn.execute('SELECT * FROM decisions WHERE project_id=? ORDER BY number', (pid,))]
+    except sqlite3.OperationalError:  # a database from before the decision register
+        decisions = []
+    return {'project': pid, 'name': p['system_name'], 'urs': urs, 'questions': questions, 'answered': answered, 'decisions': decisions,
             'spec_input': _decode(job['input'], {}) if job else None, 'spec': _decode(spec['draft'], {}) if spec else None}
 
 
@@ -139,6 +149,17 @@ def check(run: dict, ratings: dict | None = None) -> dict:
             + [f'"{q["question"][:90]}" rated not understandable' for q in rated if not all(ratings[q['id']])])
         add('Q4', f'At least {UNDERSTOOD:.0%} understandable to both non-engineer reviewers', len(both), len(qs), failures)
 
+    name = 'No FR states what an answer or a binding decision ruled out'
+    if run['spec'] is None:
+        add('Q5', name, 0, 0, [], 'no functional spec written yet')
+    else:
+        items = [i for i in run['spec'].get('items') or [] if not str(i.get('title', '')).startswith(('FEATURE:', 'EPIC:'))]
+        b = bindings.check(run.get('answered') or [], run.get('decisions') or [], items)
+        add('Q5', name, b['checked'] - len(b['contradicted']), b['checked'], b['contradicted'],
+            '' if b['checked'] else (f"none of the {len(b['unchecked'])} answers and decisions has options a contradiction would show in"
+                                     if b['unchecked'] else 'no answered questions or binding decisions'))
+        checks[-1].update(unchecked=b['unchecked'], conflicts=b['conflicts'])
+
     scored = [c for c in checks if c['status'] != 'skipped']
     verdict = 'fail' if any(c['status'] == 'fail' for c in checks) else 'incomplete' if len(scored) < len(checks) else 'pass'
     return {'project': run['project'], 'name': run['name'], 'requirements': len(known), 'questions': len(qs), 'verdict': verdict, 'checks': checks}
@@ -156,8 +177,9 @@ def read_ratings(path: Path) -> dict:
 
 
 def render(results: list[dict]) -> str:
-    out = ['# Requirement 1.2: clarifying questions', '',
-           '| Project | URS items | Questions | Q1 count | Q2 cites URS | Q3 answers used | Q4 understandable | Verdict |', '|---|---|---|---|---|---|---|---|']
+    out = ['# Requirements 1.2 and 2.3: clarifying questions and the answers binding the spec', '',
+           '| Project | URS items | Questions | Q1 count | Q2 cites URS | Q3 answers used | Q4 understandable | Q5 answers bind | Verdict |',
+           '|---|---|---|---|---|---|---|---|---|']
     for r in results:
         cells = []
         for c in r['checks']:
@@ -166,10 +188,12 @@ def render(results: list[dict]) -> str:
     for r in results:
         problems = [(c, f) for c in r['checks'] for f in c['failures']]
         notes = [c for c in r['checks'] if c['note']]
-        if problems or notes:
+        register = [(c, f) for c in r['checks'] for f in c.get('conflicts') or []]
+        if problems or notes or register:
             out += ['', f"## {r['name']} — {r['verdict']}", '']
             out += [f"- {c['id']}: {f}" for c, f in problems]
             out += [f"- {c['id']} skipped: {c['note']}" for c in notes]
+            out += [f"- {c['id']} decision register: {f}" for c, f in register]
     return '\n'.join(out) + '\n'
 
 
