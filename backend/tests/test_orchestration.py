@@ -98,6 +98,34 @@ def test_decision_lifecycle_is_append_only(client,project):
     events=client.get(f'/api/projects/{pid}/decisions/{d["id"]}/events').json()
     assert [e['to_status'] for e in events]==['decided','superseded']
 
+def _question(question,key,options,depends_on=()):
+    return {'question':question,'decision_key':key,'depends_on':list(depends_on),'impact':'medium',
+            'options':[{'label':l,'description':d} for l,d in options]}
+
+def test_a_question_that_reoffers_earlier_answers_supersedes_them(client,project):
+    """Test1, Oct 16: the escalation limit was answered under two keys in two concerns, so neither superseded the
+    other, and the question that settled it left both earlier answers binding beside its own."""
+    pid=project['id']
+    with db.connect() as c:
+        first=ontology.decide_from_answer(c,pid,_question('After how long without action should a stage escalate?','process.escalation_time_limits',
+              [('24h for each stage','A single 24-hour limit'),('4h/8h/24h','Per stage'),('48h for each stage','')]),'24h for each stage','answered')
+        second=ontology.decide_from_answer(c,pid,_question('What time limits trigger escalation? Fixed or configurable?','Escalation limits',
+               [('Fixed: 4 business hours each',''),('Fixed: 1 day each',''),('Configurable per stage','')]),'Fixed: 4 business hours each','answered')
+        unrelated=ontology.decide_from_answer(c,pid,_question('Who is notified of an escalation?','Escalation recipients',
+                  [('Operations managers',''),('The requester','')]),'Operations managers','answered')
+        assert first['key']!=second['key'] and ontology.get(c,pid,first['id'])['status']=='decided', 'two keys, two concerns: no supersede yet'
+        settled=ontology.decide_from_answer(c,pid,_question('Earlier answers conflict: 1 business day, 24 hours and 4 business hours. Which single limit applies?',
+                'Escalation limit conflict',[('4 business hours','Latest answer'),('1 business day','Matches the URS'),('24 hours elapsed','Calendar time')],
+                depends_on=['Escalation limits','process.escalation_time_limits','Escalation recipients']),'4 business hours','answered')
+        # A follow-up depends on the settled decision without offering its position again: it stays binding.
+        follow=ontology.decide_from_answer(c,pid,_question('What defines business hours for the 4-business-hour limit?','Business hours definition',
+               [('Mon-Fri 09:00-17:00',''),('Mon-Fri 08:00-18:00','')],depends_on=['Escalation limit conflict']),'Mon-Fri 09:00-17:00','answered')
+        status={d['ref']:d['status'] for d in ontology.list_decisions(c,pid)}
+        settled=ontology.get(c,pid,settled['id'])
+    assert status=={first['ref']:'superseded',second['ref']:'superseded',unrelated['ref']:'decided',settled['ref']:'decided',follow['ref']:'decided'}
+    assert [r['target'] for r in settled['relations'] if r['type']=='supersedes']==[first['ref'],second['ref']]
+    assert ontology._quantities('Fixed: 4 business hours each')=={'4h'} and ontology._quantities('24 hours elapsed')=={'24h'}
+
 def test_scheduler_dependencies_concurrency_priority_and_leases(client,project,monkeypatch):
     pid=project['id']
     with db.connect() as c:

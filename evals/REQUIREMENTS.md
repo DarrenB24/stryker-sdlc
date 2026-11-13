@@ -25,7 +25,7 @@ recipe-box, roomly) and LabLoan, scored with the tightened rubrics.
 |---|---|---|---|---|---|
 | 2.1 | One grill-down pass asks only the questions that change what gets built, each answerable with a click. | Must | ≤ 12 questions per pass; ≥ 90% have 2–4 options and exactly one recommended answer. | Workspace questions table (`origin = grill`) | Analysis |
 | 2.2 | Human effort stays bounded across grill-down, spec and interface questions. | Should | ≤ 15 questions answered per 10 URS requirements. Baseline: Scoops 16 for 11, LabLoan 10 for 24. | Workspace questions table, all origins | Analysis |
-| 2.3 | Every answer binds what comes after it. | Must | 0 spec items contradict an answered question or a binding decision. | Decision register against spec; proposed check (not built) | Inspection |
+| 2.3 | Every answer binds what comes after it. | Must | 0 spec items state what an answered question or a binding decision ruled out. Baseline (Nov 13): 0 on Test1 (18 bindings checked) and Test1016 (15); Test1's register has 2 conflicting escalation-limit decisions never marked superseded. | Evaluator Q5 (`evals/questions_check.py`, `evals/bindings.py`) | Test |
 
 ## 3. Functional spec
 

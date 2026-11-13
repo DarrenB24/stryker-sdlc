@@ -94,3 +94,66 @@ def test_the_rating_sheet_goes_out_and_comes_back_scored(tmp_path):
     sheet.write_text('\n'.join(filled[:-1]) + '\n')
     q4 = by_id(score(db, qc.read_ratings(sheet)))['Q4']
     assert q4['status'] == 'fail' and '1 question(s) not rated by both reviewers' in q4['failures']
+
+
+# Q5 (requirement 2.3): no FR states what an answer or a binding decision ruled out.
+
+def opts(*labels):
+    return json.dumps([{'label': l, 'description': ''} for l in labels])
+
+
+def with_decisions(path: Path, decisions: list[dict]) -> Path:
+    c = sqlite3.connect(path)
+    c.execute('CREATE TABLE decisions(id TEXT, project_id TEXT, number INTEGER, ref TEXT, key TEXT, question TEXT, statement TEXT, '
+              'options TEXT, status TEXT, decided_at TEXT)')
+    for n, d in enumerate(decisions, 1):
+        c.execute('INSERT INTO decisions VALUES(?,?,?,?,?,?,?,?,?,?)',
+                  (f'd{n}', 'p1', n, f'DEC-{n:03}', d['key'], d.get('question', ''), d['statement'], opts(*d['options']),
+                   d.get('status', 'decided'), d.get('decided_at', f'2026-11-13T10:0{n}:00')))
+    c.commit()
+    return path
+
+
+def title_db(tmp_path, fr_text, decisions=()):
+    qs = [{'question': 'What is the maximum length of a task title?', 'answer': '200 characters', 'targets': ['NFR-001']}]
+    db = make_db(tmp_path / 'w.sqlite3', qs, [{'id': 'FR-001', 'title': 'FR: Add a task', 'description': fr_text,
+                                               'requirement_ids': ['UR-001', 'NFR-001']}])
+    c = sqlite3.connect(db)
+    c.execute("UPDATE questions SET options=?", (opts('100 characters', '200 characters', '500 characters'),))
+    c.commit()
+    return with_decisions(db, list(decisions))
+
+
+def test_q5_fails_an_fr_that_states_a_value_the_answer_ruled_out(tmp_path):
+    q5 = by_id(score(title_db(tmp_path, 'A task title may be up to 500 characters.')))['Q5']
+    assert (q5['status'], q5['passed'], q5['total']) == ('fail', 0, 1)
+    assert q5['failures'] == ['answer topic 0 ("200 characters") ruled that out, but FR-001 states 500 chars: '
+                              '"FR: Add a task A task title may be up to 500 characters."']
+    (tmp_path / 'kept').mkdir()
+    assert by_id(score(title_db(tmp_path / 'kept', 'A task title may be up to 200 characters.')))['Q5']['status'] == 'pass'
+
+
+def test_q5_lets_a_later_decision_settle_it_and_lists_the_conflict(tmp_path):
+    decisions = [{'key': 'scope.title_length', 'question': 'What is the maximum length of a task title?', 'statement': '120 characters',
+                  'options': ['120 characters', '500 characters']}]
+    q5 = by_id(score(title_db(tmp_path, 'A task title may be up to 120 characters.', decisions)))['Q5']
+    assert q5['status'] == 'pass', 'the decision chose 120, so stating it contradicts nothing'
+    assert q5['conflicts'] == ['decision DEC-001 ("120 characters") and answer topic 0 ("200 characters") settle the same '
+                               'thing differently: mark the other superseded']
+
+
+def test_q5_reads_a_ruled_out_option_label_and_skips_what_it_cannot_check(tmp_path):
+    decisions = [{'key': 'scope.notifications', 'question': 'How are notifications delivered?',
+                  'statement': 'In-app notification list', 'options': ['In-app notification list', 'Email to each user', 'Other']}]
+    db = title_db(tmp_path, 'Notifications are sent as an email to each user. Titles hold up to 200 characters.', decisions)
+    q5 = by_id(score(db))['Q5']
+    assert q5['status'] == 'fail' and '"email to each user"' in q5['failures'][0]
+    # Yes/No options and free text name nothing a spec could contradict.
+    checks = by_id(score(make_db(tmp_path / 'yn.sqlite3', [{'question': 'Is the due date optional?', 'targets': ['UR-001']}], [])))
+    assert checks['Q5']['status'] == 'skipped' and 'none of the 1 answers and decisions' in checks['Q5']['note']
+
+
+def test_quantities_read_units_through_business_and_working():
+    from evals import bindings
+    assert bindings.quantities('4 business hours, 1 working day, 2s, 99.5% monthly, 2,000 characters, P1, 3 options') == \
+        {('4', 'h'), ('1', 'd'), ('2', 's'), ('99.5', '%'), ('2000', 'chars')}

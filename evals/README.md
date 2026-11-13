@@ -71,7 +71,7 @@ the **Evals** tab shows it for an imported project (**Score the change**); from 
 python -m evals.brownfield --db data/workspace.sqlite3 --project <id> [--static-only] [--min 0.8]
 ```
 
-## Clarifying questions (`questions_check.py`, requirement 1.2)
+## Clarifying questions (`questions_check.py`, requirements 1.2 and 2.3)
 
 The grill-down questions of a run, scored against 1.2's pass definition from the database alone, with no model:
 
@@ -81,9 +81,17 @@ The grill-down questions of a run, scored against 1.2's pass definition from the
 | Q2 | Every question names at least one UR/NFR ID in its targets, and every ID it names exists in the URS. |
 | Q3 | Every answered question, with its answer, is in the input of the project's functional spec (as the question or as the decision it became), and an FR cites one of its URS items. |
 | Q4 | At least 90% of questions are rated understandable by both of two non-engineer reviewers (human criterion H1, below). |
+| Q5 | No spec item states what an answered question (any origin) or a decided/approved decision ruled out (requirement 2.3, `bindings.py`). |
 
 Q3 shows that an answer reached the spec writer and that its requirement has an FR, not that it shaped the FR's
 wording. Q4 is skipped until the reviewers fill in the sheet.
+
+Q5 reads the options that were put to the user. In spec sentences that share a topic word with the question, it
+fails a quantity with a unit (500 characters, 48 h, 99.9 %) or a full option label (three words or more) that a
+ruled-out option names and no binding on the same topic chose. "No binding chose it" lets a later decision refine or
+override an earlier one. Two bindings that chose different values for one thing are listed as decision-register
+findings ("mark the other superseded"), not failures. A binding whose options carry neither signal (Yes/No, free
+text) is unchecked, and a contradiction worded unlike every option is missed.
 
 ```
 python -m evals.questions_check --db data/workspace.sqlite3 [--project <id>] [--json out.json]

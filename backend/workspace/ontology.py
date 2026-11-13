@@ -372,5 +372,42 @@ def decide_from_answer(conn,pid,question,answer,status):
     if existing and existing['authority']=='baseline' and not same_value(existing['statement'],p['statement']):
         # The URS says otherwise: keep the answer visible and ask for a URS change rather than overriding it.
         return transition(conn,pid,existing,'challenged','user','The answer differs from the URS; update the URS to change this position.',escalated=True,options=_with_option(_with_option(existing['options'],existing['statement'],'Stated in the URS'),p['statement'],'Clarification answer'))
-    if existing:return user_action(conn,pid,existing['id'],'choose',p['statement'],'Answered clarification question')
-    return create(conn,pid,p,'user','decided')
+    decision=user_action(conn,pid,existing['id'],'choose',p['statement'],'Answered clarification question') if existing else create(conn,pid,p,'user','decided')
+    return supersede_reoffered(conn,pid,question,decision)
+
+def _quantities(text):
+    """The values a position states with a unit, read through 'business'/'working'/'calendar': '4 business hours' and
+    '4 hours' both give '4h', '24h for each stage' and '24 hours elapsed' both give '24h'."""
+    value=normalize_value(re.sub(r'(\d)\s+(?:business|working|calendar)\s+',r'\1 ',text or '',flags=re.I))
+    return set(re.findall(r'\d+(?:\.\d+)?(?:%|ms|min|s|h|d)\b',value))
+
+def _offered(statement,options):
+    """Was this position put to the user again as one of a question's options (by its wording or its values)?"""
+    mine=_quantities(statement)
+    for o in options or []:
+        label,text=(o.get('label',''),f"{o.get('label','')} {o.get('description','')}") if isinstance(o,dict) else (str(o),str(o))
+        if same_value(statement,label) or (mine and mine<=_quantities(text)):return True
+    return False
+
+def _slug(key):return normalize_key(key,'scope').split('.',1)[1]
+
+def supersede_reoffered(conn,pid,question,decision):
+    """A question that builds on earlier decisions (its depends_on names their keys) and offers their positions again
+    as options settles them: whatever the user picks, the answer replaces them, so they are marked superseded by it.
+    Otherwise every one stays binding and later agents read several answers to one question (Test1, Oct 16: the
+    escalation limit stayed decided as 24h (DEC-001) and as 4 business hours (DEC-004, DEC-012) after a question
+    offering 24 hours, 1 business day and 4 business hours settled it). A follow-up that depends on a decision without
+    offering its position again (what "business hours" means) leaves it alone, and so does a position the URS states:
+    that changes with a URS revision."""
+    if not decision or decision['status'] not in BINDING:return decision
+    deps=db.decode(question['depends_on']) if isinstance(question.get('depends_on'),str) else question.get('depends_on') or []
+    named={_slug(d) for d in deps if str(d).strip()}
+    options=db.decode(question['options']) if isinstance(question.get('options'),str) else question.get('options') or []
+    for old in list_decisions(conn,pid):
+        if old['id']==decision['id'] or old['status'] not in BINDING or old['authority']=='baseline':continue
+        if _slug(old['key']) not in named or not _offered(old['statement'],options):continue
+        note=f'Settled by {decision["ref"]}: "{question.get("question","")[:120]}"'
+        transition(conn,pid,old,'superseded','user',note,relations=old['relations']+[{'type':'related_to','target':decision['ref'],'note':'superseded by'}])
+        decision=get(conn,pid,decision['id'])
+        decision=transition(conn,pid,decision,decision['status'],'user','Supersedes '+old['ref'],relations=decision['relations']+[{'type':'supersedes','target':old['ref'],'note':note}])
+    return decision
