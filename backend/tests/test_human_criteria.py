@@ -192,3 +192,22 @@ def test_a_project_shows_its_question_checks_and_q4_follows_the_h1_ratings(clien
     h1 = next(c for c in view['criteria'] if c['id'] == 'H1')['result']
     assert (q4['status'], q4['passed']) == ('pass', 10) and (h1['status'], h1['passed']) == ('pass', 10)
     assert h1['pairing']['verdict'] == 'stands in', 'short plain questions with two options: the proxy agrees on all ten'
+
+
+def test_ratings_saved_at_once_are_all_kept_and_only_for_something_to_rate(client, tmp_path):
+    # Two reviewers rating together: each save reads, changes and rewrites the file, so without the lock one is lost.
+    from concurrent.futures import ThreadPoolExecutor
+    q = {'source': 'fixture', 'name': 'scoops-reviews-example'}
+    items = [it['id'] for it in next(c for c in client.get('/api/evals/human', params=q).json()['criteria'] if c['id'] == 'H2')['items']]
+    jobs = [(item, reviewer) for item in items for reviewer in (1, 2)]
+    put = lambda job: client.put('/api/evals/human/rating', json={**q, 'criterion': 'H2', 'item_id': job[0], 'reviewer': job[1], 'value': 'Y'})
+    with ThreadPoolExecutor(8) as pool:
+        assert all(r.status_code == 200 for r in pool.map(put, jobs))
+    ratings = next(c for c in client.get('/api/evals/human', params=q).json()['criteria'] if c['id'] == 'H2')['ratings']
+    assert ratings == {item: {'1': 'Y', '2': 'Y'} for item in items}
+    assert not list((tmp_path / 'evals').glob('*.tmp')), 'the file is swapped in whole, not left half-written'
+    # A reviewer's name is only kept for a project or fixture that exists.
+    for source, name in (('fixture', 'no-such-fixture'), ('project', 'no-such-project')):
+        r = client.put('/api/evals/human/reviewer', json={'source': source, 'name': name, 'reviewer': 1, 'label': 'Ana'})
+        assert r.status_code == 404
+    assert sorted(p.name for p in (tmp_path / 'evals').glob('human-*')) == ['human-fixture-scoops-reviews-example.json']

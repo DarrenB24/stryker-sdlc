@@ -1,6 +1,6 @@
 """Routes for the Evals tab: score a project's spec and build (or a checked-in fixture) against a URS rubric with the
 deterministic evaluator in evals/ (see evals/README.md). The last report per source is kept under data/evals/."""
-import json, sys
+import json, os, sys, threading
 from typing import Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -142,6 +142,10 @@ class HumanReviewerInput(BaseModel):
     reviewer: int
     label: str = ''
 
+# Ratings are read, changed and rewritten whole, so saves take this lock: two reviewers rating at once would otherwise
+# each rewrite the file from what they read, and one's rating would be lost. The app runs as one process.
+_human_lock = threading.Lock()
+
 def _human_path(source: str, name: str):
     return db.data_dir() / 'evals' / f'human-{_key(source, name)}.json'
 
@@ -150,14 +154,20 @@ def _human_saved(source: str, name: str) -> dict:
     saved = json.loads(path.read_text()) if path.exists() else {}
     return {'reviewers': saved.get('reviewers') or {}, 'ratings': saved.get('ratings') or {}}
 
-def _human_run(source: str, name: str) -> dict:
+def _human_source(source: str, name: str):
+    """404 unless the project or fixture exists, so ratings are only kept for something there is to rate."""
     if source == 'project':
         with db.connect() as c:
             db.project(c, name)
+    elif name not in _fixtures():
+        raise HTTPException(404, f'No fixture named {name}')
+
+def _human_run(source: str, name: str) -> dict:
+    _human_source(source, name)
+    if source == 'project':
+        with db.connect() as c:
             run = human.load_conn(c, name)
     else:
-        if name not in _fixtures():
-            raise HTTPException(404, f'No fixture named {name}')
         run = human.load_fixture(EVALS / 'fixtures' / name)
     run['report'] = _saved(_key(source, name))  # H4's proxy reads the last report's B7 scenarios
     return run
@@ -183,7 +193,10 @@ def _human_view(source: str, name: str) -> dict:
 def _human_write(source: str, name: str, saved: dict):
     path = _human_path(source, name)
     path.parent.mkdir(exist_ok=True)
-    path.write_text(json.dumps(saved, indent=1))
+    # Written beside the file and swapped in, so a save cut short leaves the last good file, not half a JSON one.
+    tmp = path.with_name(path.name + '.tmp')
+    tmp.write_text(json.dumps(saved, indent=1))
+    os.replace(tmp, path)
 
 @router.get('/human')
 def human_review(source: Literal['project', 'fixture'], name: str):
@@ -201,20 +214,23 @@ def rate(value: HumanRatingInput):
         raise HTTPException(422, 'Y or N' if c.scale == 'yesno' else 'A rating from 1 to 5')
     if value.item_id not in {it['id'] for it in c.items(_human_run(value.source, value.name))}:
         raise HTTPException(404, f'{c.id} has no item {value.item_id}')
-    saved = _human_saved(value.source, value.name)
-    cells = saved['ratings'].setdefault(c.id, {}).setdefault(value.item_id, {})
-    if cell:
-        cells[str(value.reviewer)] = cell
-    else:
-        cells.pop(str(value.reviewer), None)
-    _human_write(value.source, value.name, saved)
+    with _human_lock:
+        saved = _human_saved(value.source, value.name)
+        cells = saved['ratings'].setdefault(c.id, {}).setdefault(value.item_id, {})
+        if cell:
+            cells[str(value.reviewer)] = cell
+        else:
+            cells.pop(str(value.reviewer), None)
+        _human_write(value.source, value.name, saved)
     return _human_view(value.source, value.name)
 
 @router.put('/human/reviewer')
 def name_reviewer(value: HumanReviewerInput):
     if not 1 <= value.reviewer <= max(c.reviewers for c in human.CRITERIA.values()):
         raise HTTPException(422, 'No such reviewer')
-    saved = _human_saved(value.source, value.name)
-    saved['reviewers'][str(value.reviewer)] = value.label.strip()[:60]
-    _human_write(value.source, value.name, saved)
+    _human_source(value.source, value.name)
+    with _human_lock:
+        saved = _human_saved(value.source, value.name)
+        saved['reviewers'][str(value.reviewer)] = value.label.strip()[:60]
+        _human_write(value.source, value.name, saved)
     return {'reviewers': saved['reviewers']}
