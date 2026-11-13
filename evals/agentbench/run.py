@@ -59,6 +59,7 @@ class Case:
     def __init__(self, spec: dict):
         self.spec, self.checks, self.notes = spec, [], []
         self.stage = 'start'
+        self.plan_only = False  # a scripted run stopped at an approvable plan: building it needs a live coding agent
 
     def check(self, name: str, ok: bool, detail: str = ''):
         self.checks.append({'check': name, 'ok': bool(ok), 'detail': detail if not ok else ''})
@@ -67,6 +68,10 @@ class Case:
     @property
     def passed(self):
         return bool(self.checks) and all(c['ok'] for c in self.checks)
+
+    @property
+    def result(self):
+        return 'FAIL' if not self.passed else 'plan only (needs --live)' if self.plan_only else 'pass'
 
 
 def run_case(spec: dict, live: bool, keep: bool) -> Case:
@@ -183,6 +188,11 @@ def _drive(case: Case, spec: dict, work: Path, live: bool):
         if not case.check('plan can be approved', change['state'] == 'planned' and not plan.get('questions') and files,
                           f"state {change['state']}, questions {plan.get('questions')}, files {sorted(files)}, warnings {plan.get('warnings')}"):
             return
+        if spec.get('needs_live_coder') and not live:
+            # The scripted coder only knows renames: the plan is what this run can score. Approving would only show
+            # that the scripted coder cannot write the feature, which says nothing about the pipeline or the agents.
+            case.plan_only = True
+            return
         r = api('post', f'/codebase/changes/{cid}/approve')
         if not case.check('approved', r.status_code == 200, r.text[:400]):
             return
@@ -252,17 +262,19 @@ def _check_result(case: Case, expect: dict, rec: dict, repo: Path, db, pid: str)
 
 
 def render(cases: list[Case], live: bool) -> str:
-    passed = sum(c.passed for c in cases)
+    passed = sum(c.result == 'pass' for c in cases)
+    plan_only = sum(c.result != 'pass' and c.passed for c in cases)
     total_checks = sum(len(c.checks) for c in cases)
     ok_checks = sum(ch['ok'] for c in cases for ch in c.checks)
     out = [f"# Agent bench — {'live agents' if live else 'scripted demo agents'}", '',
-           f'**{passed}/{len(cases)} cases passed**, {ok_checks}/{total_checks} checks.', '',
+           f'**{passed}/{len(cases)} cases passed**' + (f', {plan_only} checked up to the build (they need a live coding agent)' if plan_only else '')
+           + f', {ok_checks}/{total_checks} checks.', '',
            '| Case | Result | Checks | Time | Stopped at |', '|---|---|---|---|---|']
     for c in cases:
-        out.append(f"| {c.spec['id']} | {'pass' if c.passed else 'FAIL'} | {sum(x['ok'] for x in c.checks)}/{len(c.checks)} | {c.seconds}s | "
+        out.append(f"| {c.spec['id']} | {c.result} | {sum(x['ok'] for x in c.checks)}/{len(c.checks)} | {c.seconds}s | "
                    f"{'' if c.passed else c.stage} |")
     for c in cases:
-        out += ['', f"## {c.spec['id']} — {'pass' if c.passed else 'FAIL'}", '', c.spec['about'], '', f"Request: \"{c.spec['request']}\""]
+        out += ['', f"## {c.spec['id']} — {c.result}", '', c.spec['about'], '', f"Request: \"{c.spec['request']}\""]
         plan = getattr(c, 'plan', None)
         if plan:
             files = [f['path'] for f in (plan.get('files_to_change') or []) + (plan.get('new_files') or [])]
@@ -327,17 +339,19 @@ def main(argv=None):
     for spec in specs:
         print(f"· {spec['id']} …", end=' ', flush=True)
         case = run_case(spec, a.live, a.keep)
-        print('pass' if case.passed else f'FAIL at {case.stage}', f'({case.seconds}s)' + (f' kept in {case.workdir}' if a.keep else ''), flush=True)
+        print(case.result if case.passed else f'FAIL at {case.stage}', f'({case.seconds}s)' + (f' kept in {case.workdir}' if a.keep else ''), flush=True)
         cases.append(case)
     out = a.out / datetime.now().strftime('%Y%m%d-%H%M%S')
     out.mkdir(parents=True, exist_ok=True)
     report = render(cases, a.live)
     (out / 'report.md').write_text(report)
-    (out / 'report.json').write_text(json.dumps([{'id': c.spec['id'], 'passed': c.passed, 'stage': c.stage, 'seconds': c.seconds,
+    (out / 'report.json').write_text(json.dumps([{'id': c.spec['id'], 'passed': c.passed, 'result': c.result, 'stage': c.stage, 'seconds': c.seconds,
                                                   'checks': c.checks, 'plan': getattr(c, 'plan', None), 'changed': getattr(c, 'changed', None),
                                                   'asked': getattr(c, 'asked', None)}
                                                  for c in cases], indent=1))
-    print(f"\n{sum(c.passed for c in cases)}/{len(cases)} cases passed. Report: {out / 'report.md'}")
+    plan_only = sum(c.passed and c.plan_only for c in cases)
+    print(f"\n{sum(c.result == 'pass' for c in cases)}/{len(cases)} cases passed"
+          + (f", {plan_only} checked up to the build (run with --live to build them)" if plan_only else '') + f". Report: {out / 'report.md'}")
     return 0 if all(c.passed for c in cases) else 1
 
 

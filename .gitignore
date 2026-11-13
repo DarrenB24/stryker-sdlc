@@ -10,3 +10,5 @@ __pycache__/
 .coverage
 qa/
 .DS_Store
+# The workspace database when the backend is started from the repository root
+/workspace.sqlite3

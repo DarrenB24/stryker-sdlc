@@ -1311,6 +1311,25 @@ class ChangeTaskState(Model):
     retries: int | None = None
     blocking: list[str] | None = None
 
+class WaitingOption(Model):
+    label: str
+    description: str = ''
+
+class WaitingQuestion(Model):
+    """The multiple-choice question the factory wrote for a stuck task (factory/escalation.py)."""
+    model_config = ConfigDict(extra='ignore')
+    question: str
+    options: list[WaitingOption] = Field(default_factory=list)
+    recommended: str = ''
+    evidence: list[str] = Field(default_factory=list)
+
+class ChangeWaiting(Model):
+    model_config = ConfigDict(extra='ignore')
+    kind: str
+    title: str = ''
+    reason: str = ''
+    question: WaitingQuestion | None = None
+
 class CodeChangeView(Model):
     """A change to an imported codebase (codechanges.py), from request to plan to build."""
     model_config = ConfigDict(extra='ignore')
@@ -1325,6 +1344,7 @@ class CodeChangeView(Model):
     created_at: str = ''
     task_id: str = ''
     task: ChangeTaskState | None = None
+    waiting: ChangeWaiting | None = None  # when needs_you: what the task waits on (code_factory.list_human_items)
 
 class CodeChangeInput(Model):
     request: str = Field(min_length=1, max_length=8000)

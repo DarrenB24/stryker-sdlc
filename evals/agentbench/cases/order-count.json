@@ -1,5 +1,6 @@
 {
   "id": "order-count",
+  "needs_live_coder": true,
   "about": "A new endpoint beside existing ones, without touching shared infrastructure.",
   "repo": {
     "template": "node-web",

@@ -86,8 +86,9 @@ pnpm bench:agent -- --live           # the configured AI and factory backend (e.
 pnpm bench:agent -- --case order-email --keep
 ```
 
-The scripted agents pass the renames and the contract case and fail the feature cases at the build: every plan is
-right, but they cannot write the code. A live agent is measured against that. Reports go to `out/agentbench/<time>/`.
+The scripted agents pass the renames and the contract case. They cannot write a feature, so a case marked
+`needs_live_coder` stops at its approvable plan and reports "plan only (needs --live)", not a failure; `--live` builds
+it. Reports go to `out/agentbench/<time>/`.
 To add a case, add a JSON file: `repo` (a template and/or an overlay folder), `commands`, `request`, an optional
 `answer` for a question the plan should ask, and `expect` (`plan`, `contains`, `lacks`, `unchanged`, `node`, `python`,
 `build: false`).
