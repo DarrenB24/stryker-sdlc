@@ -11,7 +11,7 @@ class CheckerFinding(BaseModel):
 
 class CriterionResult(BaseModel):
     criterion: str
-    status: str = 'met'  # met | missing | untested
+    status: str = 'met'  # met | missing | untested | elsewhere | platform
     evidence: str = ''
 
 class CheckerReport(BaseModel):
@@ -19,9 +19,11 @@ class CheckerReport(BaseModel):
     findings: list[CheckerFinding] = Field(default_factory=list)
 
 def _criterion_findings(criteria: list[CriterionResult]) -> list[CheckerFinding]:
-    """A criterion the diff doesn't meet blocks; one it meets but no test exercises is advisory.
-    Walking the criteria one by one keeps the checker on what the task requires, where free-form
-    findings drifted toward nitpicks and could skip a requirement entirely."""
+    """A criterion the diff doesn't meet blocks, and so does one no test exercises: it goes back to the test author
+    (task_worker's repair rounds), since an untested criterion merged broken more than once (TrainTrack, Nov 6: an
+    unknown role was accepted). If the last repair round still leaves only untested criteria, the task merges with
+    them as advisory notes (task_worker.blocking_only_untested). Walking the criteria one by one keeps the checker on what the task
+    requires, where free-form findings drifted toward nitpicks and could skip a requirement entirely."""
     out = []
     for c in criteria:
         status = c.status.strip().lower()
@@ -31,9 +33,12 @@ def _criterion_findings(criteria: list[CriterionResult]) -> list[CheckerFinding]
         elif status == 'elsewhere':
             out.append(CheckerFinding(criterion=c.criterion, observed=c.evidence or 'Needs code another task builds.',
                                       kind=verdict_module.MISPLACED, severity='blocking'))
+        elif status == 'platform':
+            out.append(CheckerFinding(criterion=c.criterion, observed=c.evidence or 'Met by the platform, not by app code.',
+                                      kind='platform', severity='advisory'))
         elif status == 'untested':
             out.append(CheckerFinding(criterion=c.criterion, observed=c.evidence or 'No test exercises this.',
-                                      kind='untested', severity='advisory'))
+                                      kind=verdict_module.UNTESTED, severity='blocking'))
     return out
 
 SYSTEM = (
@@ -67,7 +72,9 @@ SYSTEM = (
     "command that the task text and contract leave to a different task can meet it (the criterion is "
     "about what happens when something is recorded, and this task never records it). Use 'elsewhere' "
     "only when building it here would go beyond the task, never for something the task simply left "
-    "out, and name in evidence what it needs. Say briefly where in the diff or tests you saw it. A "
+    "out, and name in evidence what it needs. 'platform' only when a platform note is supplied and it "
+    "says the platform itself does what the criterion asks (for example validating tokens), and only "
+    "for the part no code could do. Say briefly where in the diff or tests you saw it. A "
     "missing criterion goes only "
     "in criteria, not again in findings. "
     "FAILED TESTS: when the tests gate is 'fail', decide for each failure whether the code or the "
@@ -117,7 +124,10 @@ async def check(run_id: str, config, task_row, diff_text: str, gate_results: dic
     prompt = (f"Task (verbatim):\n{task_row['backlog_text']}\n\n"
               f"Requirement IDs: {', '.join(db.decode(task_row['req_ids']) or []) or 'none'}\n\n"
               f"Interface contract:\n{contracts or '(none supplied)'}\n\n"
-              f"Gate results: {gate_results}\n\n"
+              + (f"What the platform does with no app code (a criterion only this can meet has status 'platform', with "
+                 f"evidence naming what the platform does and how the diff relies on it; never use it for anything the "
+                 f"code could do):\n{config.platform_provides}\n\n" if config and config.platform_provides else '')
+              + f"Gate results: {gate_results}\n\n"
               + (f"Test command: {test_command}\nTest output:\n{gates_module.failure_report(test_output)}\n\n" if tests_run
                  else "Tests were not executed for this task.\n\n")
               + f"Diff:\n{_review_diff(diff_text)}\n\nCheck this diff against the task.")

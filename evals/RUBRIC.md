@@ -23,6 +23,7 @@ part's score with the weight shown. A **gate** stays out of the score and passes
 | A8 | Spec | Item IDs are unique and dependencies resolve without cycles | the spec as a whole | 0 or 1 | Gate | never |
 | A9 | Spec | Every FR a user acts on (one citing a UR) is served by a screen | user-facing FRs | 0–1 | Scored ×1 | the spec has no screens |
 | A10 | Spec | Every screen has a layout, an empty state and an error state | screens | 0–1 | Gate | the spec has no screens |
+| A11 | Spec | The system can start from no data: the first account and the first records others point to can be created (rubric facets marked `start`) | start facets | 0–1 | Gate | the rubric marks no start facets |
 | B1 | Code | The build's own test suite passes | the build's tests | 0–1 | Scored ×0.5 | no test command, or static only |
 | B2 | Code | Every test-verified FR has a test whose name cites its ID | test-verified FRs | 0–1 | Gate | never |
 | B3 | Code | Every spec item is cited somewhere in the repo | spec items | 0–1 | Gate | never |

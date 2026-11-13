@@ -8,7 +8,7 @@ composed constraints hash changes). A module is Markdown with a small header:
     ---
     title: Node.js, built-in modules only
     summary: One line shown on the Constraints page.
-    scaffold: node-web        (stack modules only: the template the Code Factory starts from)
+    scaffold: node-web        (stack modules only: the template the Code Factory starts from, node-web or azure-functions)
     ---
     The text every agent reads for this slot.
 
@@ -22,13 +22,15 @@ Two more things come from files:
   guided-flow prompts that depend on the kind of system (`prompt.<blank>: text`, see PROMPT_BLANKS). A blank the
   module leaves out keeps the web app's wording, so the node-web prompts read as they always did.
 """
-import os, re
+import os, re, typing
 from pathlib import Path
 from . import db
 from .models import Constraints
 
 SLOTS = ['stack', 'frontend', 'data_storage', 'auth', 'deployment', 'compliance', 'coding_standards', 'architecture', 'other']
 OPTIONAL = {'compliance', 'other'}
+# The runnable starters a stack module can name with `scaffold:` (templates/<name>); any other stack starts empty.
+SCAFFOLDS = tuple(p for p in typing.get_args(Constraints.model_fields['preset'].annotation) if p != 'custom')
 # The runnable Node web app: what a project uses until it picks its own.
 DEFAULT_SELECTION = {'stack': 'node-builtin', 'frontend': 'vanilla-modules', 'data_storage': 'json-file', 'auth': 'name-attribution',
                      'deployment': 'local', 'compliance': '', 'coding_standards': 'vertical-slices', 'architecture': 'node-web', 'other': ''}
@@ -88,7 +90,7 @@ def compose(selection: dict) -> Constraints:
     mods = {slot: {m['id']: m for m in found} for slot, found in catalog().items()}
     fields = {slot: mods[slot][choice]['text'] if choice else '' for slot, choice in selection.items()}
     stack = mods['stack'].get(selection['stack'], {})
-    return Constraints(preset='node-web' if stack.get('scaffold') == 'node-web' else 'custom', modules=selection, **fields)
+    return Constraints(preset=stack.get('scaffold') if stack.get('scaffold') in SCAFFOLDS else 'custom', modules=selection, **fields)
 
 
 DESIGNERS = ('interface', 'platform')

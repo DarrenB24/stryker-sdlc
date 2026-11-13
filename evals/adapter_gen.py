@@ -33,8 +33,18 @@ named. Read the build's server code carefully: use its exact paths, query parame
 spellings of enumerated values. Rules:
 - Use only routes from the ROUTES list. If the build has no route that does what a call means, map the call to null.
   Never point a call at a route that does something else: a missing capability must show up as blocked.
+- A route that does what a call means but is keyed by an ID the rubric doesn't have (the call names a course and a
+  user; the build's route takes the assignment ID) is not missing: map it with "lookup" to read that ID from another
+  call first. A build with no single-item route uses "pick" on its list route. Only when no route does the action is
+  the call null. (TrainTrack, Nov 6: acknowledging a course, submitting a quiz and granting an extension were null
+  although POST /api/assignments/:id/... did each.)
 - Body and path placeholders are {var} names from the call's vars (or values saved earlier in the scenario, listed per
   call). Placeholders that are exactly "{var}" keep the value's type.
+- A value the calls name but no call creates (a user's job role, a ticket's team, a tag) may be a record this build
+  needs to exist first (it takes jobRoleId, not a name). Create each such value in "setup", once, before the scenarios:
+  [{"as": "staff", "route": "POST /api/job-roles", "body": {"name": "assembler"}}], and resolve its id with a lookup
+  where a call needs it. (TrainTrack, Nov 11: no job role existed, so no user could be created and 20 of 21 scenarios
+  stopped at their first step.) Never create in setup what a scenario creates itself.
 - Do not try to make any scenario pass. You do not know what the scenarios expect; describe the build faithfully.
 Reply with the adapter as one JSON object and nothing else.'''
 
@@ -112,28 +122,41 @@ def route_exists(route: str, table: list[str]) -> bool:
 
 def _fold_values(body, values: dict, notes: list[str], call: str):
     """A body value written as {"{result}": {"pass": "Pass"}} (a per-call spelling map the probe doesn't read) becomes
-    "{result}" with its spellings moved to the adapter's top-level "values"."""
+    "{result}" with its spellings moved to that call's own "values" (the same value may be spelled another way elsewhere)."""
     if isinstance(body, dict):
         if len(body) == 1 and re.fullmatch(r'\{[\w.]+\}', next(iter(body))) and isinstance(next(iter(body.values())), dict):
             key, spellings = next(iter(body.items()))
             values.update({k: v for k, v in spellings.items() if isinstance(v, str) and k != v})
-            notes.append(f'{call}: an inline spelling map for {key} moved to "values"')
+            notes.append(f'{call}: an inline spelling map for {key} moved to the call\'s "values"')
             return key
         return {k: _fold_values(v, values, notes, call) for k, v in body.items()}
     return body
 
 
+def _lookups(spec) -> list[dict]:
+    """A call's lookup: one, or a chain of them (probe.py)."""
+    looks = (spec or {}).get('lookup') or []
+    return [x for x in (looks if isinstance(looks, list) else [looks]) if isinstance(x, dict)]
+
+
 def validate(adapter: dict, routes: list[str], calls: dict) -> tuple[dict, list[str]]:
     """The adapter with every call it may not make set to null, and what was changed."""
     notes, mapped = [], dict(adapter.get('calls') or {})
-    values = dict(adapter.get('values') or {})
     for name, spec in mapped.items():
         if spec and 'body' in spec:
+            values = dict(spec.get('values') or {})
             spec['body'] = _fold_values(spec['body'], values, notes, name)
-    if values:
-        adapter['values'] = values
+            if values:
+                spec['values'] = values
+    # A call the rubric doesn't make stays only as a read-only lookup helper (a list that holds the ID another call
+    # needs): removing those blocked every call looked up through them (TrainTrack, Nov 10: 5 calls through list_courses).
+    helpers = {look.get('call') for spec in mapped.values() for look in _lookups(spec)}
     for name in list(mapped):
         if name not in calls:
+            route = str((mapped[name] or {}).get('route', ''))
+            if name in helpers and route.startswith('GET ') and route_exists(route, routes):
+                notes.append(f'{name}: not a call the rubric makes; kept as a lookup helper')
+                continue
             notes.append(f'{name}: not a call the rubric makes; removed')
             del mapped[name]
     for name in calls:
@@ -145,10 +168,20 @@ def validate(adapter: dict, routes: list[str], calls: dict) -> tuple[dict, list[
             spec = None
         mapped[name] = spec
     for name, spec in mapped.items():
-        look = (spec or {}).get('lookup')
-        if look and not mapped.get(look.get('call', '')):
-            notes.append(f"{name}: its lookup uses {look.get('call')!r}, which is not mapped; mapped to null (blocked)")
-            mapped[name] = None
+        for look in _lookups(spec):
+            if 'save' not in look or not {'match', 'within'} & set(look):
+                notes.append(f"{name}: a lookup without save, or without match or within; mapped to null (blocked)")
+                mapped[name] = None
+                break
+            if not mapped.get(look.get('call', '')):
+                notes.append(f"{name}: its lookup uses {look.get('call')!r}, which is not mapped; mapped to null (blocked)")
+                mapped[name] = None
+                break
+    setup = [x for x in adapter.get('setup') or [] if isinstance(x, dict) and route_exists(str(x.get('route', '')), routes)]
+    if len(setup) < len(adapter.get('setup') or []):
+        notes.append(f"setup: {len(adapter['setup']) - len(setup)} step(s) on a route this build does not register; dropped")
+    if adapter.get('setup') is not None:
+        adapter['setup'] = setup
     if not (adapter.get('start') or {}).get('cmd'):
         notes.append('start.cmd missing; using node server.js')
         adapter['start'] = {**(adapter.get('start') or {}), 'cmd': ['node', 'server.js']}
@@ -175,10 +208,17 @@ def _claude(system: str, prompt: str) -> tuple[str, dict]:
 
 
 def _json(text: str) -> dict:
-    m = re.search(r'\{.*\}', text, re.S)
-    if not m:
-        raise ValueError('The reply had no JSON object: ' + text[:300])
-    return json.loads(m.group(0))
+    """The first complete JSON object in the reply. Greedy matching from the first '{' to the last '}' failed when
+    the model added a note with braces after the adapter (TrainTrack, Nov 6: "Extra data")."""
+    decoder = json.JSONDecoder()
+    for m in re.finditer(r'\{', text):
+        try:
+            value, _ = decoder.raw_decode(text, m.start())
+        except ValueError:
+            continue
+        if isinstance(value, dict):
+            return value
+    raise ValueError('The reply had no JSON object: ' + text[:300])
 
 
 def _prompt(f: dict, calls: dict, rules: str, previous: dict | None = None, problems: list[str] | None = None) -> str:
@@ -188,7 +228,8 @@ def _prompt(f: dict, calls: dict, rules: str, previous: dict | None = None, prob
              'COOKIES the server sets: ' + (', '.join(f['cookies']) or 'none found'),
              'package.json start script: ' + (f['start_script'] or 'none'),
              'CALLS the rubric makes (map every one; vars lists the values each var takes across the scenarios, so map '
-             'every enumerated value the build spells differently in "values"; a var that is a list of objects whose '
+             'every enumerated value the build spells differently in "values", or in the call\'s own "values" when '
+             'the build spells it one way on one route and another way on another; a var that is a list of objects whose '
              'keys the build names differently is sent with {"each": "{var}", "as": {"build_key": "{rubric_key}"}}; '
              'saved_before are names a placeholder may use; '
              'fields_read gives, for each response field the rubric reads, the calls whose responses it reads it from. '
@@ -239,6 +280,12 @@ def request_problems(report_code: dict) -> list[str]:
     return [f"{s['id']}: {s['detail']}" for s in b7.get('scenarios') or [] if s['status'] != 'pass' and keep.search(s.get('detail') or '')]
 
 
+def _passed(report: dict) -> int:
+    """Scenarios a report's B7 passed."""
+    b7 = next((c for c in (report.get('code') or {}).get('checks') or [] if c['id'] == 'B7'), {})
+    return b7.get('passed') or 0
+
+
 def commit(repo: Path) -> str:
     out = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=repo, capture_output=True, text=True)
     return out.stdout.strip() if out.returncode == 0 else ''
@@ -258,7 +305,13 @@ def auto(repo: Path, rubric: dict, score, cache: Path | None = None) -> tuple[di
     if problems:
         revised = generate(repo, rubric, problems=problems, previous={k: v for k, v in adapter.items() if k != 'generated'})
         revised['generated']['first_attempt_problems'] = problems
-        adapter, report = revised, score(revised)
+        again = score(revised)
+        # The revision is kept only if it passes at least as many scenarios: TrainTrack's (Nov 11) came back with every
+        # call left out, and keeping it turned 21 scenarios that reached the app into 21 blocked ones.
+        if _passed(again) >= _passed(report):
+            adapter, report = revised, again
+        else:
+            adapter['generated']['revision_dropped'] = f'the revision passed {_passed(again)} scenarios, the first {_passed(report)}'
     adapter['generated'].update(commit=head, rubric=rubric.get('sample'))
     if cache:
         cache.parent.mkdir(parents=True, exist_ok=True)

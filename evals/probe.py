@@ -230,6 +230,16 @@ def _status_ok(expect, status: int) -> bool:
     return str(status)[0] == str(expect)[0]
 
 
+def _spellings(values) -> dict:
+    """An adapter's "values" as one {rubric value: build value} map. The adapter writer sometimes groups them by
+    variable ({"team": {"hardware": "Hardware"}}): read flat, nothing matched, and ServiceDesk (Nov 11) lost every
+    scenario after its first agent account was refused for team "hardware"."""
+    flat = {}
+    for k, v in (values or {}).items():
+        flat.update({ik: iv for ik, iv in v.items() if isinstance(iv, str)} if isinstance(v, dict) else {k: v})
+    return flat
+
+
 def _values(value, mapping):
     """The build's spelling of an enumerated value the rubric writes its own way (adapter "values")."""
     if isinstance(value, dict):
@@ -261,20 +271,31 @@ def _call(client, adapter, name, env, token):
     spec = adapter['calls'].get(name)
     if not spec:
         raise Blocked(f'the build has no "{name}" capability')
-    if 'lookup' in spec:
-        # A build that acts on an id the rubric doesn't know (cancel Ana's RSVP by its RSVP id): read it from another
-        # call's response first, optionally inside the item with id "within", by fields that match.
-        look = spec['lookup']
+    # A build that acts on an id the rubric doesn't know (cancel Ana's RSVP by its RSVP id): read it from another
+    # call's response first, optionally inside the item with id "within", by fields that match ("course.courseCode"
+    # reaches into a nested object), saving the hit's id or the field named by "take". A list of lookups runs in
+    # order, each able to use what the one before saved (TrainTrack: a course's code from its id, then the
+    # employee's assignment for that code).
+    # Without "match" the lookup takes the "within" item itself. An adapter writer can leave a lookup incomplete
+    # (SterileTrack baseline, Nov 11: no "match" and no "within"), and the call is then blocked, not a crash.
+    looks = spec.get('lookup') or []
+    for look in looks if isinstance(looks, list) else [looks]:
+        if not isinstance(look, dict) or not {'call', 'save'} <= set(look) or not ({'match', 'within'} & set(look)):
+            raise Blocked(f'the adapter\'s lookup for "{name}" is incomplete')
         _, data, _, _ = _call(client, adapter, look['call'], env, token)
         id_field = adapter.get('id_field', 'id')
         scope = _locate(data, {id_field: _sub(look['within'], env)}) if 'within' in look else data
-        hit = _locate(scope, _sub(look['match'], env)) if scope is not None else None
+        want = _sub(look['match'], env) if 'match' in look else None
+        hit = (_locate(scope, want) if want is not None else scope) if scope is not None else None
         if hit is None:
-            return 404, {'error': f"lookup found nothing matching {_sub(look['match'], env)}"}, 0, ''
-        env = {**env, look['save']: hit.get(id_field)}
+            return 404, {'error': f"lookup found nothing matching {want or look.get('within')}"}, 0, ''
+        env = {**env, look['save']: _path(hit, look.get('take', id_field))}
     method, path = spec['route'].split(' ', 1)
     path = _sub(path, env, quote=True)
-    body = _values(_body(spec['body'], env), adapter.get('values', {})) if 'body' in spec else (None if method in ('GET', 'DELETE') else {})
+    # A call's own "values" win over the adapter's: a build may spell one value two ways (ServiceDesk, Nov 6: ticket
+    # categories "hardware", teams "Hardware"), and one shared spelling then breaks whichever call it doesn't fit.
+    spellings = {**_spellings(adapter.get('values')), **_spellings(spec.get('values'))}
+    body = _values(_body(spec['body'], env), spellings) if 'body' in spec else (None if method in ('GET', 'DELETE') else {})
     status, data, ms, cookie = client.request(method, path, body, token)
     if 'pick' in spec and 200 <= status < 300:
         # A build without a single-item route: read the item from its list (e.g. GET /api/equipment, pick the id).
@@ -284,10 +305,17 @@ def _call(client, adapter, name, env, token):
     return status, data, ms, cookie
 
 
+def _path(data, key: str):
+    """data's field, or a nested one by a dotted key ("course.courseCode")."""
+    for part in key.split('.'):
+        data = data.get(part) if isinstance(data, dict) else None
+    return data
+
+
 def _locate(data, match: dict):
-    """The first object in a response, at any depth, whose fields equal match's."""
+    """The first object in a response, at any depth, whose fields (dotted keys reach nested ones) equal match's."""
     if isinstance(data, dict):
-        if all(_same(data.get(k), v) for k, v in match.items()):
+        if all(_same(_path(data, k), v) for k, v in match.items()):
             return data
         children = data.values()
     elif isinstance(data, list):
@@ -334,14 +362,19 @@ class _App:
         self.port, self.proc = _free_port(), None
         self.client = Client(self.port, adapter, tamper)
 
-    def start(self) -> str:
+    def start(self, files: bool = True) -> str:
         """'' once the app answers, else why it did not start."""
         start = self.adapter['start']
         self.data_dir.mkdir(parents=True, exist_ok=True)
-        env = {**os.environ, **{k: v.format(port=self.port, tmp=self.data_dir) for k, v in start.get('env', {}).items()}}
+        # PORT is always the free port, unless the adapter names its own: an adapter that left it out sent TrainTrack
+        # (Nov 11) to its default 3000, held by another app, and every scenario failed with the app not starting.
+        env = {**os.environ, 'PORT': str(self.port),
+               **{k: v.format(port=self.port, tmp=self.data_dir) for k, v in start.get('env', {}).items()}}
         # Config files the build reads at startup (a staff allowlist, a bootstrap account), written as a deployment
-        # would: {"{tmp}/staff.json": [{"email": ..., "password": ...}]}. JSON values are written as JSON.
-        for path, content in (start.get('files') or {}).items():
+        # would: {"{tmp}/staff.json": [{"email": ..., "password": ...}]}. JSON values are written as JSON. Only on the
+        # first start: a restart that wrote them again would overwrite a seeded data file and lose what the scenario
+        # stored (TrainTrack, Nov 8: nobody could sign in after a restart).
+        for path, content in (start.get('files') or {}).items() if files else ():
             target = Path(path.format(port=self.port, tmp=self.data_dir))
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(content if isinstance(content, str) else json.dumps(content))
@@ -367,7 +400,7 @@ class _App:
 
     def restart(self) -> str:
         self.stop()
-        return self.start()
+        return self.start(files=False)
 
 
 def run(workdir: Path, rubric: dict, adapter: dict, tamper=None, data_dir: Path | None = None) -> list[dict]:
@@ -443,7 +476,11 @@ def _scenario(app, adapter, sc, state, users, tokens) -> dict:
                 return {'status': 'fail', 'detail': f"step {n} ({step['call']}): no session came back for {step['signs_in']}"}
             tokens[step['signs_in']] = token
         for var, key in step.get('save', {}).items():
-            value = _find(data, key)
+            # The rubric saves a record's "id"; a build may name it otherwise, for one call (SterileTrack, Nov 6:
+            # creating a tray returns {trayId, status}) or everywhere, and a field may be renamed ("fields").
+            call = adapter['calls'].get(step['call']) or {}
+            keys = [key] + ([call.get('id_field'), adapter.get('id_field')] if key == 'id' else []) + [adapter.get('fields', {}).get(key)]
+            value = next((v for k in dict.fromkeys(k for k in keys if k) if (v := _find(data, k)) is not None), None)
             if value is not None:
                 state[var] = value
     return {'status': 'pass', 'detail': ''}

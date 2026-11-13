@@ -27,6 +27,12 @@ class Config:
         (workspace/code_factory.py); empty when the factory runs standalone."""
         return (self.data.get('project_context') or '').strip()
 
+    @property
+    def platform_provides(self) -> str:
+        """What the platform the app runs on does with no app code (sign-in, token checks): the checker records a
+        criterion only it can meet for a person to confirm, rather than failing the task. Empty standalone."""
+        return (self.data.get('platform_provides') or '').strip()
+
     def role(self, name: str) -> dict:
         try:
             return self.data['roles'][name]

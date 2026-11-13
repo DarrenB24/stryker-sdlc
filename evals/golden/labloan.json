@@ -45,6 +45,15 @@
             "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created)|block"
           ],
           "in": "criteria"
+        },
+        "the first lab manager exists from startup configuration": {
+          "all": [
+            "lab[ _-]?manager|manager",
+            "start|startup|start-up|boot|configur|environment|\\benv\\b|seed|first run|first start|initial|allow ?list|allow-list|whitelist",
+            "creat|exist|seed|provision|bootstrap|set up|added|ensur|permit|grant|recogni|treated as|become"
+          ],
+          "in": "criteria",
+          "start": true
         }
       }
     },

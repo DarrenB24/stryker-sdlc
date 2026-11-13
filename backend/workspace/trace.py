@@ -173,14 +173,14 @@ def run_report(pid) -> dict:
     tasks that carry advisory findings ("Needs a look"). Tokens and time, not dollars."""
     factory = _factory(pid)
     if not factory:
-        return {'started': False, 'tasks': [], 'totals': {}, 'needs_a_look': [], 'escalations': [], 'by_role': [], 'models': [], 'cli_versions': []}
+        return {'started': False, 'tasks': [], 'totals': {}, 'needs_a_look': [], 'escalations': [], 'by_role': [], 'models': [], 'cli_versions': [], 'efforts': []}
     try:
         has_runs = 'task_runs' in {r['name'] for r in factory.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         runs = {r['run_id']: r['task_id'] for r in factory.execute('SELECT run_id, task_id FROM task_runs')} if has_runs else {}
         starts = [r['started_at'] for r in factory.execute('SELECT started_at FROM task_runs')] if has_runs else []
         prompt = 'prompt' in _columns(factory, 'provenance')
         calls = [dict(r) for r in factory.execute('SELECT run_id, agent_role, token_counts, created_at'
-                                                   + (', prompt' if prompt else ", '' AS prompt") + ' FROM provenance')]
+                                                   + (', prompt' if prompt else ", '' AS prompt") + ' FROM provenance ORDER BY created_at, rowid')]
         tasks = [dict(r) for r in factory.execute('SELECT id, backlog_text, status, retries FROM tasks ORDER BY created_at')]
         merges = {r['task_id']: r['merged_at'] for r in factory.execute('SELECT task_id, merged_at FROM merges')}
         verdicts = {}
@@ -195,9 +195,9 @@ def run_report(pid) -> dict:
         factory.close()
 
     fields = ('input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens')
-    per_task = {t['id']: {'calls': 0, **dict.fromkeys(fields, 0), 'agent_seconds': 0.0, 'repairs': 0} for t in tasks}
+    per_task = {t['id']: {'calls': 0, **dict.fromkeys(fields, 0), 'agent_seconds': 0.0, 'repairs': 0, 'agent_calls': []} for t in tasks}
     other = {'calls': 0, **dict.fromkeys(fields, 0), 'agent_seconds': 0.0}
-    by_role, models, versions = {}, set(), set()
+    by_role, models, versions, efforts = {}, set(), set(), set()
     for call in calls:
         usage = json.loads(call['token_counts'] or '{}')
         role = by_role.setdefault(call['agent_role'], {'role': call['agent_role'], 'calls': 0, **dict.fromkeys(fields, 0), 'agent_seconds': 0.0})
@@ -208,9 +208,16 @@ def run_report(pid) -> dict:
             bucket['agent_seconds'] += float(usage.get('duration_ms') or 0) / 1000
         models |= set(usage.get('models') or [])
         versions |= {usage['cli_version']} if usage.get('cli_version') else set()
+        efforts |= {usage['effort']} if usage.get('effort') else set()
         bucket = per_task.get(runs.get(call['run_id']), other)
-        if call['agent_role'] == 'implementer' and 'REPAIR ROUND' in (call['prompt'] or '') and 'repairs' in bucket:
+        repair = call['agent_role'] == 'implementer' and 'REPAIR ROUND' in (call['prompt'] or '')
+        if repair and 'repairs' in bucket:
             bucket['repairs'] += 1
+        if 'agent_calls' in bucket:
+            bucket['agent_calls'].append({'role': call['agent_role'], 'at': call['created_at'] or '', 'models': usage.get('models') or [],
+                                          'input_tokens': int(usage.get('input_tokens') or 0), 'output_tokens': int(usage.get('output_tokens') or 0),
+                                          'cache_read_tokens': int(usage.get('cache_read_tokens') or 0), 'turns': int(usage.get('turns') or 0),
+                                          'seconds': round(float(usage.get('duration_ms') or 0) / 1000, 1), 'repair': repair})
     rows, look, escalations = [], [], []
     for t in tasks:
         title = t['backlog_text'].split('\n', 1)[0]
@@ -237,7 +244,7 @@ def run_report(pid) -> dict:
               'parallel': round(agent / wall, 1) if wall and agent else None,
               'checks_minutes': _minutes(other['agent_seconds'])}
     return {'started': True, 'tasks': rows, 'totals': totals, 'needs_a_look': look, 'escalations': escalations,
-            'by_role': sorted(by_role.values(), key=lambda r: -r['input_tokens']), 'models': sorted(models), 'cli_versions': sorted(versions)}
+            'by_role': sorted(by_role.values(), key=lambda r: -r['input_tokens']), 'models': sorted(models), 'cli_versions': sorted(versions), 'efforts': sorted(efforts)}
 
 
 def report_markdown(conn, pid, r) -> str:
@@ -250,7 +257,7 @@ def report_markdown(conn, pid, r) -> str:
     lines += [f'{t["merged"]} of {t["tasks"]} tasks merged. {t["calls"]} agent calls, '
               f'{t["input_tokens"]:,} input tokens ({t["cache_read_tokens"]:,} of them cached reads and '
               f'{t["cache_write_tokens"]:,} cache writes) and {t["output_tokens"]:,} output tokens.',
-              'Models: ' + (', '.join(r['models']) or 'not reported') + '; Claude Code ' + (', '.join(r['cli_versions']) or 'version not reported') + '.',
+              'Models: ' + (', '.join(r['models']) or 'not reported') + ' at effort ' + (', '.join(r.get('efforts') or []) or 'not reported') + '; Claude Code ' + (', '.join(r['cli_versions']) or 'version not reported') + '.',
               f'Wall clock {t["wall_minutes"]} min' + (f'; agent time {t["agent_minutes"]} min, so on average '
                                                       f'{t["parallel"]} agents worked at once.' if t['parallel'] else '.'),
               f'{t["repairs"]} repair round{"s" if t["repairs"] != 1 else ""} fixed failures inside an attempt; '

@@ -5,11 +5,12 @@
 The workspace's jobs give each stage's queue wait, run time and model tokens (grill-down, functional spec, interface
 agent, build). The factory's database (<data>/code-factory/<id>/factory-data/factory.sqlite3) gives each coding task's
 start, merge and attempts, and every agent call's role, tokens, cost and duration (the provenance table). Only the
-factory's current run is there: a re-plan archives the previous one.
+factory's current run is there: a re-plan archives the previous one. On a Mac, minutes leave out the time it slept
+(pmset's log): a closed lid pauses every agent and timer, and SterileTrack's Nov 11 planning showed 79 min for 19.
 """
 from __future__ import annotations
 
-import argparse, json, sqlite3
+import argparse, json, re, sqlite3, subprocess, sys
 from datetime import datetime
 from pathlib import Path
 
@@ -20,8 +21,37 @@ def _t(stamp: str | None):
     return datetime.fromisoformat(stamp) if stamp else None
 
 
+SLEEPS: list = []  # (asleep, awake) spans, from sleeps(); main() fills it on a Mac
+
+
+def sleeps(log: str | None = None) -> list[tuple[datetime, datetime]]:
+    """When the machine slept: each 'Entering Sleep state' to the next full wake in `pmset -g log` (dark wakes keep it
+    asleep for our purposes: the lid is still shut and the agents make no progress)."""
+    if log is None:
+        if sys.platform != 'darwin':
+            return []
+        try:
+            log = subprocess.run(['pmset', '-g', 'log'], capture_output=True, text=True, timeout=30).stdout
+        except (OSError, subprocess.SubprocessError):
+            return []
+    spans, start = [], None
+    for m in re.finditer(r'^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d [+-]\d{4}) (Sleep|Wake) *\t(.*)$', log, re.M):
+        at = datetime.strptime(m[1], '%Y-%m-%d %H:%M:%S %z')
+        if m[2] == 'Sleep' and m[3].startswith('Entering Sleep') and start is None:
+            start = at
+        elif m[2] == 'Wake' and start is not None:
+            spans.append((start, at))
+            start = None
+    return spans
+
+
+def _asleep(a, b) -> float:
+    """Seconds of [a, b] the machine spent asleep."""
+    return sum(max(0.0, (min(b, z) - max(a, s)).total_seconds()) for s, z in SLEEPS)
+
+
 def _mins(a, b) -> str:
-    return f'{(b - a).total_seconds() / 60:.1f}' if a and b else '–'
+    return f'{((b - a).total_seconds() - _asleep(a, b)) / 60:.1f}' if a and b else '–'
 
 
 def _clock(d) -> str:
@@ -60,6 +90,8 @@ def collect(db: Path, pid: str) -> dict:
     out['factory'] = _sum(calls)
     out['models'] = sorted({m for c in calls for m in c.get('models') or []})
     out['cli_versions'] = sorted({c['cli_version'] for c in calls if c.get('cli_version')})
+    out['efforts'] = sorted({c['effort'] for c in calls if c.get('effort')}
+                            | {e for j in jobs for e in json.loads(j['usage'] or '{}').get('efforts') or []})
     out['first_task'] = min((t['started'] for t in out['tasks'] if t['started']), default=None)
     return out
 
@@ -72,7 +104,11 @@ def _sum(calls: list[dict]) -> dict:
 
 
 def render(m: dict) -> str:
-    lines = [f"# Run metrics: {m['name']}", '', 'Times are local; minutes are wall-clock unless marked agent-minutes.', '',
+    starts = [_t(j['started_at']) for j in m['jobs'] if j['started_at']]
+    ends = [_t(j['finished_at']) for j in m['jobs'] if j['finished_at']]
+    slept = _asleep(min(starts), max(ends)) / 60 if starts and ends else 0
+    lines = [f"# Run metrics: {m['name']}", '', 'Times are local; minutes are wall-clock unless marked agent-minutes'
+             + (f', less the {slept:.0f} min the machine slept during the run.' if slept >= 1 else '.'), '',
              '## Stages', '', '| Stage | Status | Queued | Waited (min) | Started | Took (min) | Tokens in | Tokens out |', '|---|---|---|---|---|---|---|---|']
     last_build = next((j for j in reversed(m['jobs']) if j['kind'] == 'build' and j['started_at']), None)
     for j in m['jobs']:
@@ -99,7 +135,7 @@ def render(m: dict) -> str:
     lines += ['', '## Totals', '', f"- Workspace model calls: {_num(ws_in)} tokens in ({_num(ws_cached)} cached reads), {_num(ws_out)} out.",
               f"- Coding agents: {fa['calls']} calls, {fa['agent_min']:.1f} agent-minutes, {_num(fa['tokens_in'])} tokens in "
               f"({_num(fa.get('cached', 0))} cached reads), {_num(fa['tokens_out'])} out, ${fa['cost']:.2f}.",
-              f"- Models: {', '.join(m.get('models') or []) or 'not reported'}; Claude Code {', '.join(m.get('cli_versions') or []) or 'version not reported'}.", '']
+              f"- Models: {', '.join(m.get('models') or []) or 'not reported'} at effort {', '.join(m.get('efforts') or []) or 'not reported'}; Claude Code {', '.join(m.get('cli_versions') or []) or 'version not reported'}.", '']
     return '\n'.join(lines)
 
 
@@ -123,7 +159,7 @@ def log_row(m: dict, settings: str, changed: str, report: dict | None, human_min
     latest = lambda kind: next((j for j in reversed(m['jobs']) if j['kind'] == kind and j['status'] == 'completed'), None)
     spec, ui = latest('functional_spec'), latest('interface_spec')
     build = next((j for j in reversed(m['jobs']) if j['kind'] == 'build' and j['started_at']), None)
-    spec_min = sum((_t(j['finished_at']) - _t(j['started_at'])).total_seconds() / 60 for j in (spec, ui) if j)
+    spec_min = sum(float(_mins(_t(j['started_at']), _t(j['finished_at']))) for j in (spec, ui) if j and j['finished_at'])
     last_merge = max((t['merged'] for t in m['tasks'] if t['merged']), default=None)
     plan = _mins(_t(build['started_at']), _t(m['first_task'])) if build and m.get('first_task') else '–'
     code = _mins(_t(m['first_task']), _t(last_merge)) if m.get('first_task') and last_merge else '–'
@@ -156,6 +192,7 @@ def main(argv=None):
     ap.add_argument('--human-minutes', type=float, default=0,
                     help='hands-on minutes a person spent on this run (answering escalations, retrying, fixing by hand)')
     a = ap.parse_args(argv)
+    SLEEPS[:] = sleeps()
     m = collect(a.db, a.project)
     text = render(m)
     if a.out:

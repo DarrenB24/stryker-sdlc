@@ -9,7 +9,8 @@
     "max_retries": 3,
     "repair_rounds": 2,
     "cohort_size": 5,
-    "cohort_close_policy": "count"
+    "cohort_close_policy": "count",
+    "acceptance_rounds": 2
   },
   "starting_policy": "class_a_only",
   "contract_first_status": "a dependent starts once its dependency's plan freezes the interface it builds on, and is verified only after that dependency merges (factory/scheduler.py)",
@@ -29,7 +30,9 @@
     "implementer": {"provider": "azure", "model": null, "prompt_version": "v1"},
     "test_author": {"provider": "azure", "model": null, "prompt_version": "v1"},
     "per_task_checker": {"provider": "azure", "model": null, "prompt_version": "v1"},
-    "integration_checker": {"provider": "azure", "model": null, "prompt_version": "v1"}
+    "integration_checker": {"provider": "azure", "model": null, "prompt_version": "v1"},
+    "escalation_writer": {"provider": "azure", "model": null, "prompt_version": "v1"},
+    "acceptance_checker": {"provider": "azure", "model": null, "prompt_version": "v1"}
   },
   "safety_class_policy_status": "pending_qa_approval — coverage_min/mutation_min stay null until QA sets them; do not default these",
   "safety_class_policy": {

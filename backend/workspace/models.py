@@ -327,6 +327,8 @@ class StageDraft(StageDocument):
     relationships: list[Relationship] = Field(default_factory=list)
     operations: list[Operation] = Field(default_factory=list)
     screens: list[Screen] = Field(default_factory=list)
+    # The app's own look (VisualDesign), which flow.store_interface saves with the screens; specdocs writes it out as theme.css.
+    design: dict | None = None
 
 class StageEdit(Model):
     base_version: int
@@ -408,8 +410,21 @@ class BacklogLayerInput(Model):
     layer: Literal['stories','tasks']
     draft: StageDraft
 
+class BuildSettings(Model):
+    """The Settings page's build settings (build_settings.py)."""
+    parallel: int = Field(8, ge=1, le=12)  # coding tasks at once
+    coding_model: str = Field('', max_length=60)  # a Claude model or alias ('sonnet', 'opus', 'haiku'); '' = the CLI's default
+    # The per-task and integration checkers, which judge work rather than write it; '' = the coding model
+    checker_model: str = Field('haiku', max_length=60)
+    spec_model: str = Field('', max_length=60)
+    repair_rounds: int = Field(2, ge=0, le=2)  # fixes inside one attempt before it counts as failed
+    max_retries: int = Field(3, ge=1, le=3)  # attempts before a task asks you
+    # An unattended run answers a task's escalated question with the option the factory recommends and builds on
+    answer_escalations: bool = False
+
 class HumanAnswerInput(Model):
-    answer: str = Field(min_length=1, max_length=4000)
+    answer: str = Field('', max_length=4000)
+    choice: str = Field('', max_length=200)  # the label of the option picked from the task's question
 
 class RunInput(Model):
     kind: Literal['draft','review','questions','stage']
@@ -522,9 +537,9 @@ class JobView(Model):
 class Constraints(Model):
     """The constraints / architecture spec of the guided flow: settled choices that grill-down must not
     re-ask, that the functional spec respects and that every coding agent builds within. Composed from the module
-    files a project selected (constraints.py); preset 'node-web' also starts the Code Factory from the runnable
-    templates/node-web scaffold."""
-    preset: Literal['node-web','custom'] = 'node-web'
+    files a project selected (constraints.py); preset is the scaffold the stack module names (templates/<preset>), which
+    the Code Factory starts from, or 'custom' for an empty repository."""
+    preset: Literal['node-web','azure-functions','custom'] = 'node-web'
     modules: dict[str,str] = Field(default_factory=dict)  # slot -> module id, as the project selected them
     stack: str = ''
     frontend: str = ''
@@ -568,10 +583,56 @@ class InterfaceRequirement(Model):
     acceptance_criteria: str = ''
     requirement_ids: list[str] = Field(default_factory=list)
 
+class VisualDesign(Model):
+    """The look the interface agent picks for one app, rendered into the built app's public/theme.css (theme.py).
+    Free text where the renderer can check it (colours), a short word list where it maps to CSS (type, corners)."""
+    direction: str = ''  # one sentence: the mood and why it suits these users
+    accent: str = ''  # hex colours
+    background: str = ''
+    surface: str = ''
+    text: str = ''
+    type: str = ''  # system | humanist | geometric | editorial | technical | rounded
+    corners: str = ''  # sharp | soft | round
+    density: str = ''  # compact | comfortable | airy
+    navigation: str = ''  # top | side
+
+class ScreenStates(Model):
+    id: str
+    states: list[str] = Field(default_factory=list)
+
+class ScreenStatesFix(Model):
+    """The state lines a follow-up call adds to screens that left one out (ai.fill_missing_states)."""
+    screens: list[ScreenStates] = Field(default_factory=list)
+
+class CriterionAdd(Model):
+    fr: str
+    criterion: str
+
+class CriterionTrim(Model):
+    fr: str
+    criterion: str  # the line exactly as the FR has it
+    replacement: str = ''  # the line loosened to what the source allows; '' removes it
+    reason: str = ''
+
+class OperationErrorTrim(Model):
+    operation: str
+    condition: str  # the error's condition exactly as the operation has it
+
+class SpecTrimFix(Model):
+    """Restrictions a follow-up call takes out of a functional spec because no requirement, answer or decision asks for
+    them (ai.trim_unsourced_rules)."""
+    criteria: list[CriterionTrim] = Field(default_factory=list)
+    operation_errors: list[OperationErrorTrim] = Field(default_factory=list)
+
+class SpecSpecificsFix(Model):
+    """The criteria a follow-up call adds to FRs that leave out a specific of a requirement they cite (ai.fill_missing_specifics)."""
+    criteria: list[CriterionAdd] = Field(default_factory=list)
+
 class InterfaceDraft(Model):
     """The interface agent's pass over an accepted functional spec: the screens, any UI behaviour the FRs missed, and
     UI questions for grill-down (flow.store_interface)."""
     summary: str = ''
+    design: VisualDesign = Field(default_factory=VisualDesign)
     screens: list[SpecScreen] = Field(default_factory=list)
     requirements: list[InterfaceRequirement] = Field(default_factory=list)
     assumptions: list[str] = Field(default_factory=list)
@@ -892,6 +953,18 @@ class RunTokens(Model):
     cache_write_tokens: int = 0
     agent_seconds: float = 0.0
 
+class RunCall(Model):
+    """One agent call of a task, in order: the Build page's agent log (after DarrenB24/stryker_sdlc2's)."""
+    role: str
+    at: str = ''
+    models: list[str] = Field(default_factory=list)
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_read_tokens: int = 0
+    turns: int = 0
+    seconds: float = 0.0
+    repair: bool = False
+
 class RunTask(RunTokens):
     task: str
     title: str
@@ -899,6 +972,7 @@ class RunTask(RunTokens):
     attempts: int = 0
     merge_retries: int = 0
     repairs: int = 0
+    agent_calls: list[RunCall] = Field(default_factory=list)
 
 class RunRole(RunTokens):
     role: str
@@ -938,6 +1012,7 @@ class RunReport(Model):
     by_role: list[RunRole] = Field(default_factory=list)
     models: list[str] = Field(default_factory=list)  # what actually answered, e.g. claude-sonnet-...
     cli_versions: list[str] = Field(default_factory=list)  # the Claude Code CLI version(s) the agents ran on
+    efforts: list[str] = Field(default_factory=list)  # the effort level(s) the agents ran at ('default' when none was set)
 
 
 # An imported codebase (codebase.py): where it came from, its profile, its own tests' baseline and the AI analysis.

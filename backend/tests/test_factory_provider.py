@@ -224,3 +224,22 @@ def test_cli_usage_splits_out_cached_tokens_and_names_the_model():
     # input_tokens keeps including cache, as every earlier report counted it; the cache fields say how much.
     assert usage['input_tokens'] == 9812 and usage['cache_read_tokens'] == 9000 and usage['cache_write_tokens'] == 800
     assert usage['models'] == ['claude-sonnet-5-5'] and usage['output_tokens'] == 300
+
+
+def test_the_effort_level_reaches_every_coding_agent_and_is_recorded(tmp_path, monkeypatch):
+    """Same URS, different effort: SDLC_FACTORY_EFFORT (else SDLC_AI_EFFORT) is passed to the CLI and kept with the
+    call's usage, so evals/metrics.py can say which effort a run's tokens and minutes came from."""
+    from factory.provider import ClaudeCLIWriter, cli_effort
+    monkeypatch.setenv('SDLC_AI_EFFORT', 'low')
+    calls = _scripted_cli(tmp_path, monkeypatch, ['done'])
+    backend = ClaudeCLIWriter(None, 'Implement it.')
+    asyncio.run(backend.run(tmp_path, 'Implement.'))
+    argv = calls()[0]['argv']
+    assert argv[argv.index('--effort') + 1] == 'low'
+    monkeypatch.setenv('SDLC_FACTORY_EFFORT', 'high')
+    assert backend.cli_args('x')[-2:] == ['--effort', 'high']
+    monkeypatch.delenv('SDLC_FACTORY_EFFORT'); monkeypatch.delenv('SDLC_AI_EFFORT')
+    assert '--effort' not in backend.cli_args('x')
+    monkeypatch.setenv('SDLC_AI_EFFORT', 'extreme')
+    with pytest.raises(ValueError):
+        cli_effort('SDLC_AI_EFFORT')

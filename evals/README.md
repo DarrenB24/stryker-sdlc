@@ -41,7 +41,7 @@ The report goes to `evals/out/<sample>/report.{json,md}`.
 
 | Check | Asks |
 |---|---|
-| B1 | The build's own test suite passes (`node --test`) |
+| B1 | The build's own test suite passes (`node --test`, or unittest on the azure-functions scaffold) |
 | B2 | Every spec item verified by test is cited by ID in a test |
 | B3 | Every spec item is cited somewhere in the repo |
 | B4 | Every URS capability has a route (regexes over `METHOD /path`) |
@@ -114,14 +114,33 @@ the rubric noticing, so the report flags it. A rubric lists the controls that ap
 `python -m evals.metrics --db <data>/workspace.sqlite3 --project <id>` reports each stage's queue wait, run time and
 model tokens (grill-down, functional spec, interface agent, build and its planning), then each coding task's start,
 merge, attempts, agent-minutes, tokens and cost, and totals by agent role. It reads what the workspace's jobs and the
-factory's provenance table already record. `SDLC_FACTORY_PARALLEL` sets how many coding tasks run at once (default 2).
+factory's provenance table already record. `SDLC_FACTORY_PARALLEL` sets how many coding tasks run at once (default 8, and never more than the plan can run at once); `SDLC_FACTORY_CHECKER_MODEL` the model the per-task and integration checkers run on (default haiku; empty for the coding model);
+`SDLC_AI_EFFORT` sets the Claude CLI's effort (low, medium, high, xhigh or max) for every call and `SDLC_FACTORY_EFFORT`
+overrides it for the coding agents. Each call records the effort it ran at, and the report names it.
+
+## Baseline: Claude Code alone
+
+```sh
+python -m evals.baseline --rubric evals/golden/taskboard.json --db <data>/workspace.sqlite3 --project <id> \
+    --log evals/BASELINES.md
+```
+
+builds the same URS with Claude Code on its own, as a person would: it asks its questions, hears "go with your
+recommended answers" (as the pipeline's grill-down is answered in these runs), then builds and finishes. It starts from
+what the pipeline's agents start from: the URS, the paired run's constraints and the same node-web starter app. It runs
+on the same model, sandboxed like the factory's agents, without the operator's own settings. The build is scored by
+chunk B with an adapter the evaluator writes, as a pipeline build is; B2, B3 and B8 check a build against its spec, so a
+baseline skips them. `evals/BASELINES.md` gets a pair of rows per URS: the baseline next to the paired pipeline run's
+wall time, tokens, cost, code score and delivered requirements. `--urs` runs it without a pipeline run to pair with, and
+`--rescore` scores a finished baseline again.
 
 ## Rubric and adapter
 
 - `golden/<sample>.json` is written once per URS: facets per requirement, out-of-scope terms, required routes and
   source anchors, and the behavioural scenarios. It describes what the URS demands, not any one build. A rubric with
-  no `code` or `probe` scores the spec only: `golden/ncr-router.json`, for the Azure event-driven sample
-  (`samples/ncr-router`), is one, since the HTTP adapter and its scenarios assume a web app.
+  no `probe` scores the code statically: `golden/ncr-router.json`, for the Azure event-driven sample
+  (`samples/ncr-router`), has routes and anchors but no scenarios yet. On the azure-functions scaffold B1 runs
+  `python3 -m unittest discover -s tests -t .` and B4 reads the `@http('POST', 'ncrs/{id}/close')` registrations.
 - `adapters/<build>.json` maps each scenario call to the route and body a particular build uses, and says how it
   holds a session and who is staff. A call the build doesn't have is `null`, and the scenarios that need it fail as
   blocked. A new build needs a new adapter (a few minutes reading its routes), never a new rubric.

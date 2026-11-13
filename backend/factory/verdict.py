@@ -37,6 +37,8 @@ def save(conn, verdict: Verdict, kind: str = 'task') -> str:
     return verdict_id
 
 TEST_DEFECT = 'test_defect'
+UNTESTED = 'untested'  # a criterion the code may meet but no test exercises: the test author adds one
+TEST_SIDE = (TEST_DEFECT, UNTESTED)
 MISPLACED = 'misplaced'  # a criterion only another task's code can meet (recovery.hand_over_misplaced)
 
 def prior_findings(conn, task_id: str, for_tests: bool = False) -> list[str]:
@@ -48,14 +50,14 @@ def prior_findings(conn, task_id: str, for_tests: bool = False) -> list[str]:
 
     Findings go to whoever has to fix them: test defects (a test asserting
     what the contract doesn't, or tests that can't detect the change) go to
-    the test author, of any severity; everything else goes to the planner and
+    the test author, of any severity, and so do criteria no test exercises; everything else goes to the planner and
     implementer, so they don't bend working code to fit a wrong test."""
     if for_tests:
-        rows = conn.execute('SELECT detail, evidence FROM findings WHERE task_id=? AND type=? ORDER BY created_at',
-                            (task_id, TEST_DEFECT))
+        rows = conn.execute('SELECT detail, evidence FROM findings WHERE task_id=? AND type IN (?,?) ORDER BY created_at',
+                            (task_id, *TEST_SIDE))
     else:
         rows = conn.execute("SELECT detail, evidence FROM findings WHERE task_id=? AND severity='blocking' "
-                            'AND type!=? ORDER BY created_at', (task_id, TEST_DEFECT))
+                            'AND type NOT IN (?,?) ORDER BY created_at', (task_id, *TEST_SIDE))
     return [f"{r['detail']}" + (f" (at {r['evidence']})" if r['evidence'] else '') for r in rows]
 
 # A crash of the agent pipeline itself (a timeout, an unreachable API): often transient, so it never counts as the

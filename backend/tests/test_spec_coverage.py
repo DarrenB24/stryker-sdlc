@@ -7,12 +7,22 @@ FULL = {'items': [{'id': 'FR-1', 'title': 'FR: a', 'requirement_ids': ['UR-001',
                   {'id': 'FR-2', 'title': 'FR: b', 'requirement_ids': ['UR-002']}]}
 
 
+class Calls(list):
+    checks: list
+
+
 def _calls(monkeypatch, replies):
-    tasks = []
+    tasks, checks = Calls(), []
     def fake(task, payload, model, deployment='', system=ai.SYSTEM):
+        if task == ai.SPEC_SPECIFICS_TASK:  # the follow-up check for criteria an FR leaves out: nothing to add here
+            checks.append(payload)
+            return {'criteria': []}
+        if task == ai.SPEC_TRIM_TASK:  # the follow-up check for rules nothing asks for: nothing to take out here
+            return {'criteria': [], 'operation_errors': []}
         tasks.append(task)
         return replies[len(tasks) - 1]
     monkeypatch.setattr(ai, 'structured', fake)
+    tasks.checks = checks
     return tasks
 
 
@@ -29,4 +39,4 @@ def test_the_rewrite_is_kept_only_when_it_covers_more(monkeypatch):
 
 def test_a_complete_spec_is_written_once(monkeypatch):
     tasks = _calls(monkeypatch, [FULL])
-    assert ai.generate('functional_spec', {'urs': URS}) == FULL and len(tasks) == 1
+    assert ai.generate('functional_spec', {'urs': URS}) == FULL and len(tasks) == 1 and len(tasks.checks) == 1

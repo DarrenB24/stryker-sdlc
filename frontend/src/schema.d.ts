@@ -620,6 +620,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings/build": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Build Settings */
+        get: operations["get_build_settings_api_settings_build_get"];
+        /** Put Build Settings */
+        put: operations["put_build_settings_api_settings_build_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -977,6 +995,23 @@ export interface paths {
         };
         /** Code Factory Status */
         get: operations["code_factory_status_api_projects__pid__code_factory_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/code-factory/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Code Factory Timeline */
+        get: operations["code_factory_timeline_api_projects__pid__code_factory_timeline_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2108,6 +2143,47 @@ export interface components {
             replan: boolean;
         };
         /**
+         * BuildSettings
+         * @description The Settings page's build settings (build_settings.py).
+         */
+        BuildSettings: {
+            /**
+             * Parallel
+             * @default 8
+             */
+            parallel: number;
+            /**
+             * Coding Model
+             * @default
+             */
+            coding_model: string;
+            /**
+             * Checker Model
+             * @default haiku
+             */
+            checker_model: string;
+            /**
+             * Spec Model
+             * @default
+             */
+            spec_model: string;
+            /**
+             * Repair Rounds
+             * @default 2
+             */
+            repair_rounds: number;
+            /**
+             * Max Retries
+             * @default 3
+             */
+            max_retries: number;
+            /**
+             * Answer Escalations
+             * @default false
+             */
+            answer_escalations: boolean;
+        };
+        /**
          * ChangeRequestInput
          * @description A change to the built app, in the user's words (code_factory.request_change).
          */
@@ -2988,8 +3064,8 @@ export interface components {
          * Constraints
          * @description The constraints / architecture spec of the guided flow: settled choices that grill-down must not
          *     re-ask, that the functional spec respects and that every coding agent builds within. Composed from the module
-         *     files a project selected (constraints.py); preset 'node-web' also starts the Code Factory from the runnable
-         *     templates/node-web scaffold.
+         *     files a project selected (constraints.py); preset is the scaffold the stack module names (templates/<preset>), which
+         *     the Code Factory starts from, or 'custom' for an empty repository.
          */
         Constraints: {
             /**
@@ -2997,7 +3073,7 @@ export interface components {
              * @default node-web
              * @enum {string}
              */
-            preset: "node-web" | "custom";
+            preset: "node-web" | "azure-functions" | "custom";
             /** Modules */
             modules?: {
                 [key: string]: string;
@@ -3853,8 +3929,16 @@ export interface components {
         };
         /** HumanAnswerInput */
         HumanAnswerInput: {
-            /** Answer */
+            /**
+             * Answer
+             * @default
+             */
             answer: string;
+            /**
+             * Choice
+             * @default
+             */
+            choice: string;
         };
         /** JobView */
         JobView: {
@@ -4391,6 +4475,51 @@ export interface components {
             /** Created At */
             created_at: string;
         };
+        /**
+         * RunCall
+         * @description One agent call of a task, in order: the Build page's agent log (after DarrenB24/stryker_sdlc2's).
+         */
+        RunCall: {
+            /** Role */
+            role: string;
+            /**
+             * At
+             * @default
+             */
+            at: string;
+            /** Models */
+            models?: string[];
+            /**
+             * Input Tokens
+             * @default 0
+             */
+            input_tokens: number;
+            /**
+             * Output Tokens
+             * @default 0
+             */
+            output_tokens: number;
+            /**
+             * Cache Read Tokens
+             * @default 0
+             */
+            cache_read_tokens: number;
+            /**
+             * Turns
+             * @default 0
+             */
+            turns: number;
+            /**
+             * Seconds
+             * @default 0
+             */
+            seconds: number;
+            /**
+             * Repair
+             * @default false
+             */
+            repair: boolean;
+        };
         /** RunEscalation */
         RunEscalation: {
             /** Task */
@@ -4441,6 +4570,8 @@ export interface components {
             models?: string[];
             /** Cli Versions */
             cli_versions?: string[];
+            /** Efforts */
+            efforts?: string[];
         };
         /** RunRole */
         RunRole: {
@@ -4530,6 +4661,8 @@ export interface components {
              * @default 0
              */
             repairs: number;
+            /** Agent Calls */
+            agent_calls?: components["schemas"]["RunCall"][];
         };
         /** RunTotals */
         RunTotals: {
@@ -4763,6 +4896,10 @@ export interface components {
             operations?: components["schemas"]["Operation"][];
             /** Screens */
             screens?: components["schemas"]["Screen"][];
+            /** Design */
+            design?: {
+                [key: string]: unknown;
+            } | null;
         };
         /** StageEdit */
         StageEdit: {
@@ -6325,6 +6462,59 @@ export interface operations {
             };
         };
     };
+    get_build_settings_api_settings_build_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuildSettings"];
+                };
+            };
+        };
+    };
+    put_build_settings_api_settings_build_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BuildSettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuildSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     health_api_health_get: {
         parameters: {
             query?: never;
@@ -6999,6 +7189,37 @@ export interface operations {
         };
     };
     code_factory_status_api_projects__pid__code_factory_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    code_factory_timeline_api_projects__pid__code_factory_timeline_get: {
         parameters: {
             query?: never;
             header?: never;

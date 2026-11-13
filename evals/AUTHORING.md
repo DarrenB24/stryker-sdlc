@@ -85,6 +85,17 @@ How to choose facets:
 - The requirement IDs must match the URS. The report lists any rubric ID that isn't in the URS under
   `rubric_requirements_not_in_urs`.
 
+**Starting from no data (gate A11).** Walk the URS from a fresh install with an empty store, and add a facet for
+each thing that must exist before anyone can act, marked `"start": true`: the first account when only an existing
+role can create accounts ("the first supervisor exists from startup configuration"), and the first of a record that
+others must point to ("a top-level manager is created without a manager"). They count in A2 like any facet, and gate
+A11 fails the run when one is missing: a spec that leaves the first account or record impossible gives a build in
+which almost nothing can be used (TrainTrack, Nov 11: 1 of 21 scenarios).
+
+```json
+"the first supervisor exists from startup configuration": {"all": ["supervisor", "start|configur|environment|seed|initial", "creat|exist|seed|bootstrap"], "in": "criteria", "start": true}
+```
+
 ### 1b. `out_of_scope` (A7 and B6)
 
 Take these from the URS's "Out of scope" text. Each one maps a term to a regex. Watch for words with an in-scope
@@ -220,16 +231,18 @@ scenarios use:
 | `start.cmd` / `env` | How to start the app in its temp copy. `{port}` is a free port and `{tmp}` a scratch directory: point the build's data file there so a run starts empty. |
 | `start.ready` | A request that answers once the server is up. Any status counts. |
 | `start.files` | Config files the build reads at startup, written before it starts, e.g. a staff allowlist named by an environment variable: `{"{tmp}/staff.json": [{"email": "sup@example.com", "password": "Staff-pass-2026"}]}`. Use it only for files the build's own code reads; put the same credentials in `staff` |
+| `setup` | Reference records the scenarios name but never create, made before any scenario runs: `[{"as": "staff", "route": "POST /api/job-roles", "body": {"name": "assembler"}}]`. Only for a build that keeps such values (job roles, teams, tags) as records that must exist first; never for what a scenario creates itself. |
 | `auth` | `cookie`: the cookie name to send the session in. `header` (+ `header_prefix`, e.g. `"Bearer "`): send it as a header instead. `token`: the response field that carries the session after login. If that field is absent, the evaluator reads the cookie from `Set-Cookie`. |
 | `staff` | A user the build treats as staff, e.g. an email in its staff allowlist. If the build has a sign-up route, the evaluator registers this user before signing in. |
 | `id_field` | The field that holds a record's ID |
 | `list_keys` | Envelope keys to look in when a list endpoint returns `{"items": [...]}` rather than a bare list |
 | `fields` | The build's name for a response field the rubric reads under another name, e.g. `{"average_rating": "averageRating"}`. It applies to every response, so map a field only when the build spells that same field differently |
-| `values` | The build's spelling of an enumerated value the rubric writes its own way, e.g. `{"pass": "Pass", "in_progress": "In progress"}`. Applied to request bodies; responses are compared ignoring case, spaces and underscores |
+| `values` | The build's spelling of an enumerated value the rubric writes its own way, e.g. `{"pass": "Pass", "in_progress": "In progress"}`. Applied to request bodies; responses are compared ignoring case, spaces and underscores. When the build spells a value differently on different routes, give that call its own spelling in `calls.<action>.values`, which wins over this one |
 | `calls` | Maps each scenario action to `"METHOD /path?query"` plus an optional JSON `body`. Placeholders are filled from the step's `vars` and are URL-encoded in the path. **Map an action to `null` when the build lacks it.** Don't point it at a near-miss route: B7 should report the gap. |
 | `{"each": "{var}", "as": {...}}` | In a body: send the list `var` with each item reshaped, e.g. `{"each": "{instruments}", "as": {"instrument_name": "{name}", "expected_count": "{count}"}}`; the item's fields are the placeholders |
 | `calls.<action>.pick` | For a build with no single-item route: call the list route and keep the item whose ID equals this value, e.g. `"pick": "{event_id}"` |
-| `calls.<action>.lookup` | For a build that acts on an ID the rubric doesn't know: read it from another call's response first. `{"call": "list_events", "within": "{event_id}", "match": {"attendeeName": "{name}"}, "save": "rsvp_id"}` finds Ana's RSVP inside event `{event_id}` and fills `{rsvp_id}` in the route. Nothing found reports a 404. |
+| `calls.<action>.id_field` | The field holding the new record's ID in this call's response when it differs from the top-level `id_field`, e.g. `"trayId"` for a create route that returns `{"trayId": ..., "status": ...}` |
+| `calls.<action>.lookup` | For a build that acts on an ID the rubric doesn't know: read it from another call's response first. `{"call": "list_events", "within": "{event_id}", "match": {"attendeeName": "{name}"}, "save": "rsvp_id"}` finds Ana's RSVP inside event `{event_id}` and fills `{rsvp_id}` in the route. Nothing found reports a 404. A match key may be dotted to reach a nested field (`"course.courseCode"`), `take` saves a field other than the ID, and a list of lookups runs in order, each using what the one before saved: `[{"call": "list_courses", "match": {"id": "{course_id}"}, "take": "courseCode", "save": "code"}, {"call": "my_assignments", "match": {"course.courseCode": "{code}"}, "save": "assignment_id"}]`. A lookup may go through a call the rubric doesn't make (a `GET` list such as `list_courses`), defined under `calls` like any other: it is kept as a lookup helper only while some lookup uses it and the build has its route. |
 
 Then run it:
 

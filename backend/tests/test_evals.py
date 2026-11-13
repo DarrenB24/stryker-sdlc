@@ -84,8 +84,10 @@ def test_api_lists_rubrics_and_scores_a_fixture(client):
     body = {'source': 'fixture', 'fixture': 'scoops-reviews-example', 'rubric': 'scoops-reviews.json', 'static_only': True}
     report = client.post('/api/evals/run', json=body).json()['report']
     # A1, A2 and A7 only: the format gates (A3-A6, A8) are reported apart and stay out of the score.
-    assert report['spec']['score'] == 0.886 and report['by_requirement']['NFR-001']['spec'] == '0.00'
-    assert report['spec']['gates']['total'] == 5
+    assert report['spec']['score'] == 0.889 and report['by_requirement']['NFR-001']['spec'] == '0.00'
+    # A11 joins them and passes: the example's first staff account comes from a startup allowlist (TR-003). A5 fails,
+    # since five architecture TRs cite every UR.
+    assert report['spec']['gates']['total'] == 6 and report['spec']['gates']['failed'] == ['A5']
     saved = client.get('/api/evals/last', params={'source': 'fixture', 'name': 'scoops-reviews-example'}).json()['report']
     assert saved['spec'] == report['spec']
     assert client.post('/api/evals/run', json={**body, 'rubric': '../pyproject.toml'}).status_code == 404
@@ -97,7 +99,7 @@ def test_a_command_line_run_on_a_workspace_project_shows_in_the_evals_tab(client
     run.main(['--db', str(tmp_path / 'workspace.sqlite3'), '--project', 'p1', '--rubric', str(ROOT / 'evals' / 'golden' / 'scoops-reviews.json'),
               '--static-only', '--out', str(tmp_path / 'out')])
     saved = client.get('/api/evals/last', params={'source': 'project', 'name': 'p1'}).json()['report']
-    assert saved['spec']['score'] == 0.886
+    assert saved['spec']['score'] == 0.889
     assert saved['settings'] == {'rubric': 'scoops-reviews.json', 'adapter': '', 'static_only': True}
 
 
@@ -150,13 +152,21 @@ def test_a_body_field_the_step_does_not_give_is_left_out():
         probe._body({'note': 'set by {user_name}'}, {})
 
 
-def test_an_inline_spelling_map_becomes_the_adapters_values():
+def test_the_adapter_reply_is_read_up_to_its_first_complete_object():
+    from evals import adapter_gen
+    reply = 'Here it is:\n```json\n{"start": {"cmd": ["node", "server.js"]}, "calls": {}}\n```\nNote: {team} is sent as {"Hardware"}.'
+    assert adapter_gen._json(reply) == {'start': {'cmd': ['node', 'server.js']}, 'calls': {}}
+    with pytest.raises(ValueError):
+        adapter_gen._json('no object here {oops')
+
+
+def test_an_inline_spelling_map_becomes_the_calls_values():
     from evals import adapter_gen
     written = {'start': {'cmd': ['node', 'server.js']}, 'calls': {'record_calibration': {
         'route': 'POST /api/calibrations', 'body': {'result': {'{result}': {'pass': 'Pass', 'fail': 'Fail'}}, 'date': '{date}'}}}}
     adapter, notes = adapter_gen.validate(written, ['POST /api/calibrations'], {'record_calibration': {}})
     assert adapter['calls']['record_calibration']['body'] == {'result': '{result}', 'date': '{date}'}
-    assert adapter['values'] == {'pass': 'Pass', 'fail': 'Fail'} and notes
+    assert adapter['calls']['record_calibration']['values'] == {'pass': 'Pass', 'fail': 'Fail'} and notes
 
 
 def test_the_adapter_writer_sees_calls_and_values_but_not_the_checks():
@@ -296,6 +306,59 @@ def test_an_adapter_lookup_finds_an_id_the_rubric_does_not_know():
     assert probe._call(client, adapter, 'cancel_rsvp', {'event_id': 'e1', 'name': 'Cy'}, None)[0] == 404
 
 
+def test_lookups_chain_and_reach_into_nested_fields():
+    # TrainTrack: an assignment is keyed by its id and lists its course by code; the rubric has the course's id.
+    class Client:
+        def __init__(self): self.sent = []
+        def request(self, method, path, body, token):
+            self.sent.append(f'{method} {path}')
+            if path == '/api/courses':
+                return 200, {'courses': [{'id': 'c1', 'courseCode': 'SOP-101'}, {'id': 'c2', 'courseCode': 'QZ-201'}]}, 1, ''
+            if path == '/api/assignments/mine':
+                return 200, {'assignments': [{'id': 'a1', 'course': {'courseCode': 'SOP-101'}}, {'id': 'a2', 'course': {'courseCode': 'QZ-201'}}]}, 1, ''
+            return 200, {'ok': True}, 1, ''
+    adapter = {'calls': {'list_courses': {'route': 'GET /api/courses'}, 'mine': {'route': 'GET /api/assignments/mine'},
+                         'submit_quiz': {'route': 'POST /api/assignments/{assignment_id}/submit-score', 'body': {'score': '{score}'}, 'lookup': [
+                             {'call': 'list_courses', 'match': {'id': '{course_id}'}, 'take': 'courseCode', 'save': 'course_code'},
+                             {'call': 'mine', 'match': {'course.courseCode': '{course_code}'}, 'save': 'assignment_id'}]}}}
+    client = Client()
+    assert probe._call(client, adapter, 'submit_quiz', {'course_id': 'c2', 'score': 80}, None)[0] == 200
+    assert client.sent[-1] == 'POST /api/assignments/a2/submit-score'
+    assert probe._call(client, adapter, 'submit_quiz', {'course_id': 'c9', 'score': 80}, None)[0] == 404
+
+
+def test_a_saved_id_follows_the_calls_own_id_field():
+    # SterileTrack: creating a tray returns {trayId, status}, with no "id".
+    class App:
+        class client:
+            @staticmethod
+            def request(method, path, body, token):
+                return (201, {'trayId': 'TR-00001', 'status': 'Decontamination'}, 1, '') if method == 'POST' else (200, {'trayId': path.rsplit('/', 1)[1]}, 1, '')
+    adapter = {'calls': {'create_tray': {'route': 'POST /api/trays', 'body': {}, 'id_field': 'trayId'},
+                         'get_tray': {'route': 'GET /api/trays/{t1}'}}}
+    sc = {'steps': [{'as': 'staff', 'call': 'create_tray', 'expect': '2xx', 'save': {'t1': 'id'}},
+                    {'as': 'staff', 'call': 'get_tray', 'expect': '2xx'}]}
+    assert probe._scenario(App, adapter, sc, {}, {}, {})['status'] == 'pass'
+    adapter['calls']['create_tray'].pop('id_field')
+    assert 'needs {t1}' in probe._scenario(App, adapter, sc, {}, {}, {})['detail']
+
+
+def test_a_call_can_spell_a_value_its_own_way():
+    # ServiceDesk: ticket categories are "hardware", teams are "Hardware".
+    class Client:
+        def __init__(self): self.bodies = []
+        def request(self, method, path, body, token):
+            self.bodies.append(body)
+            return 201, {'id': 'x'}, 1, ''
+    adapter = {'values': {'in progress': 'In progress'},
+               'calls': {'submit_ticket': {'route': 'POST /api/tickets', 'body': {'category': '{category}', 'status': '{status}'}},
+                         'create_user': {'route': 'POST /api/users', 'body': {'team': '{team}'}, 'values': {'hardware': 'Hardware'}}}}
+    client = Client()
+    probe._call(client, adapter, 'submit_ticket', {'category': 'hardware', 'status': 'in progress'}, None)
+    probe._call(client, adapter, 'create_user', {'team': 'hardware'}, None)
+    assert client.bodies == [{'category': 'hardware', 'status': 'In progress'}, {'team': 'Hardware'}]
+
+
 def test_scenario_values_compare_however_the_build_spells_them():
     adapter = {'id_field': 'id', 'list_keys': []}
     assert probe._check({'fields': {'status': 'out_of_service'}}, 200, {'status': 'Out of service'}, 0, {}, adapter) == ''
@@ -370,3 +433,140 @@ def test_a_run_log_row_sums_the_runs_phases_tokens_and_scores():
     report = {'spec': {'score': 1.0}, 'code': {'score': 0.9, 'checks': [{'id': 'B7', 'status': 'fail', 'passed': 5, 'total': 6}]}}
     row = metrics.log_row(m, 'sonnet, parallel 2', 'nothing', report)
     assert '| 1/1 merged | 3 / 5.0 / 10.0 | 6 | 1.00M / 10k | 0.40 | 1.00 | 0.90 (5/6) |' in row
+
+
+def test_a_chained_lookup_through_an_unmapped_call_is_blocked():
+    from evals import adapter_gen
+    adapter = {'start': {'cmd': ['node', 'server.js']}, 'calls': {
+        'list_users': {'route': 'GET /api/users'},
+        'assign': {'route': 'POST /api/assignments', 'lookup': [{'call': 'list_users', 'match': {'name': '{name}'}, 'save': 'uid'},
+                                                               {'call': 'list_courses', 'match': {'code': '{code}'}, 'save': 'cid'}]},
+        'enrol': {'route': 'POST /api/assignments', 'lookup': [{'call': 'list_users', 'match': {'name': '{name}'}, 'save': 'uid'}]}}}
+    out, notes = adapter_gen.validate(adapter, ['GET /api/users', 'POST /api/assignments'], ['list_users', 'list_courses', 'assign', 'enrol'])
+    assert out['calls']['assign'] is None and out['calls']['enrol'] is not None
+    assert any("'list_courses'" in n for n in notes)
+
+
+def test_an_incomplete_lookup_is_blocked_not_a_crash():
+    # SterileTrack baseline, Nov 11: the revised adapter had a lookup with neither match nor within, and scoring crashed.
+    from evals import adapter_gen
+    calls = {'list_loads': {'route': 'GET /api/loads'},
+             'release': {'route': 'POST /api/loads/{lid}/release', 'lookup': {'call': 'list_loads', 'save': 'lid'}},
+             'recall': {'route': 'POST /api/loads/{lid}/recall', 'lookup': {'call': 'list_loads', 'within': '{load_id}', 'take': 'loadId', 'save': 'lid'}}}
+    out, notes = adapter_gen.validate({'start': {'cmd': ['node', 'server.js']}, 'calls': dict(calls)},
+                                      ['GET /api/loads', 'POST /api/loads/:id/release', 'POST /api/loads/:id/recall'], ['list_loads', 'release', 'recall'])
+    assert out['calls']['release'] is None and out['calls']['recall'] is not None and any('release: a lookup without' in n for n in notes)
+    class Client:
+        def __init__(self): self.sent = []
+        def request(self, method, path, body, token):
+            self.sent.append(f'{method} {path}')
+            return 200, ({'loads': [{'id': 'x1', 'loadId': 'L-7'}]} if method == 'GET' else {'ok': True}), 1, ''
+    client = Client()
+    try:
+        probe._call(client, {'calls': calls}, 'release', {}, None)
+        assert False, 'an incomplete lookup must block the call'
+    except probe.Blocked:
+        pass
+    assert probe._call(client, {'calls': calls}, 'recall', {'load_id': 'x1'}, None)[0] == 200 and client.sent[-1] == 'POST /api/loads/L-7/recall'
+
+
+def test_a_read_only_helper_a_lookup_goes_through_is_kept():
+    from evals import adapter_gen
+    adapter = {'start': {'cmd': ['node', 'server.js']}, 'calls': {
+        'list_courses': {'route': 'GET /api/courses'},
+        'delete_everything': {'route': 'DELETE /api/courses/:id'},
+        'list_unused': {'route': 'GET /api/users'},
+        'submit_quiz': {'route': 'POST /api/assignments/{aid}/submit-score',
+                        'lookup': [{'call': 'list_courses', 'match': {'code': '{code}'}, 'save': 'aid'}]}}}
+    out, notes = adapter_gen.validate(adapter, ['GET /api/courses', 'GET /api/users', 'DELETE /api/courses/:id',
+                                                'POST /api/assignments/:id/submit-score'], ['submit_quiz'])
+    assert out['calls']['submit_quiz'] and out['calls']['list_courses'] == {'route': 'GET /api/courses'}
+    assert 'delete_everything' not in out['calls'] and 'list_unused' not in out['calls']
+    assert 'list_courses: not a call the rubric makes; kept as a lookup helper' in notes
+
+
+def test_spellings_grouped_by_variable_are_read_like_flat_ones():
+    from evals import probe
+    assert probe._spellings({'team': {'hardware': 'Hardware'}, 'role': {'team lead': 'team_lead'}, 'pass': 'Pass'}) == \
+        {'hardware': 'Hardware', 'team lead': 'team_lead', 'pass': 'Pass'}
+    assert probe._spellings(None) == {}
+
+
+def test_metrics_leave_out_the_time_the_machine_slept(monkeypatch):
+    from evals import metrics
+    # SterileTrack, Nov 11: the lid shut 9 minutes into planning and opened an hour later; planning showed 79 min for 19.
+    log = ('2026-11-11 14:16:43 -0500 Sleep               \tEntering Sleep state due to \'Clamshell Sleep\':TCPKeepAlive=active\n'
+           '2026-11-11 14:16:44 -0500 Wake Requests       \t[*process=dasd request=SleepService deltaSecs=985]\n'
+           '2026-11-11 14:21:45 -0500 DarkWake            \tDarkWake from Deep Idle [CDNP] : due to smc wifibt\n'
+           '2026-11-11 14:21:55 -0500 Sleep               \tEntering Sleep state due to \'Maintenance Sleep\'\n'
+           '2026-11-11 15:16:54 -0500 Wake                \tWake from Deep Idle [CDNVA] : due to lid\n')
+    spans = metrics.sleeps(log)
+    assert [(s.strftime('%H:%M:%S'), z.strftime('%H:%M:%S')) for s, z in spans] == [('14:16:43', '15:16:54')]
+    monkeypatch.setattr(metrics, 'SLEEPS', spans)
+    start, first_task = metrics._t('2026-11-11T19:07:04+00:00'), metrics._t('2026-11-11T20:26:16+00:00')
+    assert metrics._mins(start, first_task) == '19.0'
+    assert metrics._mins(metrics._t('2026-11-11T21:00:00+00:00'), metrics._t('2026-11-11T21:10:00+00:00')) == '10.0'
+
+
+def test_the_app_gets_the_free_port_even_when_the_adapter_names_none(tmp_path):
+    # TrainTrack, Nov 11: the adapter's start had no env, the app fell back to 3000, another app held it, 0/21 passed.
+    server = tmp_path / 'server.js'
+    server.write_text("require('http').createServer((q, s) => s.end('ok')).listen(Number(process.env.PORT) || 1, '127.0.0.1');\n")
+    app = probe._App(tmp_path, {'start': {'cmd': ['node', 'server.js']}, 'calls': {}}, tmp_path / 'data')
+    try:
+        assert app.start() == ''
+    finally:
+        app.stop()
+
+
+def test_a_revised_adapter_that_passes_fewer_scenarios_is_dropped(monkeypatch, tmp_path):
+    from evals import adapter_gen
+    first = {'start': {'cmd': ['node', 'server.js']}, 'calls': {'login': {'route': 'POST /api/login'}}, 'generated': {}}
+    revised = {'start': {'cmd': ['node', 'server.js']}, 'calls': {'login': None}, 'generated': {}}
+    made = iter([first, revised])
+    monkeypatch.setattr(adapter_gen, 'generate', lambda repo, rubric, problems=None, previous=None: next(made))
+    monkeypatch.setattr(adapter_gen, 'commit', lambda repo: '')
+    b7 = lambda passed, detail: {'code': {'checks': [{'id': 'B7', 'passed': passed, 'scenarios': [
+        {'id': 's1', 'status': 'fail', 'detail': detail}]}]}}
+    scores = {id(first): b7(5, 'step 2 (login): got 404, expected 2xx'), id(revised): b7(0, 'the build has no "login" capability')}
+    adapter, report = adapter_gen.auto(tmp_path, {'sample': 'x'}, lambda a: scores[id(a)])
+    assert adapter is first and adapter_gen._passed(report) == 5 and 'revision passed 0' in adapter['generated']['revision_dropped']
+
+
+def test_setup_steps_on_routes_the_build_lacks_are_dropped():
+    from evals import adapter_gen
+    adapter = {'start': {'cmd': ['node', 'server.js']}, 'calls': {'list_roles': {'route': 'GET /api/job-roles'}},
+               'setup': [{'as': 'staff', 'route': 'POST /api/job-roles', 'body': {'name': 'assembler'}},
+                         {'as': 'staff', 'route': 'POST /api/teams', 'body': {'name': 'Hardware'}}]}
+    out, notes = adapter_gen.validate(adapter, ['GET /api/job-roles', 'POST /api/job-roles'], ['list_roles'])
+    assert [x['route'] for x in out['setup']] == ['POST /api/job-roles'] and any('setup: 1 step' in n for n in notes)
+
+
+def test_an_azure_functions_build_has_its_routes_and_unittest_suite_scored(tmp_path):
+    """The NCR rubric scores code on the azure-functions scaffold: B4 reads @http registrations, B1 runs unittest."""
+    from evals import code_checks
+    from workspace import code_factory
+    repo = tmp_path / 'repo'
+    code_factory.scaffold_and_commit(repo, 'NCR Router', 'azure-functions')
+    (repo / 'functions' / 'ncrs.py').write_text(
+        "from runtime import http, Response\n"
+        "@http('POST', 'ncrs', roles=['Submitter'])\n"
+        "def submit(req, ctx):\n"
+        "    return Response(201, ctx.records('ncrs').create({'site': req.body.get('site')}))\n"
+        "@http('POST', 'ncrs/{ncrNumber}/close', roles=['QualityManager'])\n"
+        "def close(req, ctx):\n"
+        "    return None\n")
+    (repo / 'tests' / 'test_ncrs.py').write_text(
+        "import unittest\nfrom runtime.local import LocalPlatform\n"
+        "class T(unittest.TestCase):\n"
+        "    def test_submit(self):\n"
+        "        self.assertEqual(LocalPlatform().http('POST', '/api/ncrs', {'site': 'Cork'}, user={'id': 'u', 'roles': ['Submitter']}).status, 201)\n"
+        "    def test_broken(self):\n"
+        "        self.assertEqual(1, 2)\n")
+    assert {'POST /api/ncrs', 'POST /api/ncrs/{ncrNumber}/close'} <= set(code_checks.route_table(repo))
+    b1 = code_checks.test_suite(repo, {}, {}, repo)
+    assert b1['status'] != 'skipped' and b1['total'] >= 15 and b1['passed'] == b1['total'] - 1
+    assert any('test_broken' in f for f in b1['failures'])
+    rubric = json.loads((ROOT / 'evals' / 'golden' / 'ncr-router.json').read_text())
+    b4 = code_checks.capabilities(repo, {}, rubric, repo)
+    assert b4['passed'] == 2 and 'UR-011 search' in b4['missing_names']

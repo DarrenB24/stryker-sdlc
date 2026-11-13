@@ -1,5 +1,62 @@
 {
   "$defs": {
+    "RunCall": {
+      "additionalProperties": false,
+      "description": "One agent call of a task, in order: the Build page's agent log (after DarrenB24/stryker_sdlc2's).",
+      "properties": {
+        "role": {
+          "title": "Role",
+          "type": "string"
+        },
+        "at": {
+          "default": "",
+          "title": "At",
+          "type": "string"
+        },
+        "models": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Models",
+          "type": "array"
+        },
+        "input_tokens": {
+          "default": 0,
+          "title": "Input Tokens",
+          "type": "integer"
+        },
+        "output_tokens": {
+          "default": 0,
+          "title": "Output Tokens",
+          "type": "integer"
+        },
+        "cache_read_tokens": {
+          "default": 0,
+          "title": "Cache Read Tokens",
+          "type": "integer"
+        },
+        "turns": {
+          "default": 0,
+          "title": "Turns",
+          "type": "integer"
+        },
+        "seconds": {
+          "default": 0.0,
+          "title": "Seconds",
+          "type": "number"
+        },
+        "repair": {
+          "default": false,
+          "title": "Repair",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "role"
+      ],
+      "title": "RunCall",
+      "type": "object"
+    },
     "RunEscalation": {
       "additionalProperties": false,
       "properties": {
@@ -160,6 +217,13 @@
           "default": 0,
           "title": "Repairs",
           "type": "integer"
+        },
+        "agent_calls": {
+          "items": {
+            "$ref": "#/$defs/RunCall"
+          },
+          "title": "Agent Calls",
+          "type": "array"
         }
       },
       "required": [
@@ -299,6 +363,13 @@
         "type": "string"
       },
       "title": "Cli Versions",
+      "type": "array"
+    },
+    "efforts": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Efforts",
       "type": "array"
     }
   },

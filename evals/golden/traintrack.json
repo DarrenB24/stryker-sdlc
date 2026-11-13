@@ -78,6 +78,24 @@
             "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|recorded|granted)|block|prevent|cannot|can ?not|unable|\\b401\\b|no longer"
           ],
           "in": "criteria"
+        },
+        "the first training administrator exists from startup configuration": {
+          "all": [
+            "(training[ _-]?)?admin",
+            "start|startup|start-up|boot|configur|environment|\\benv\\b|seed|first run|first start|initial|allow ?list|allow-list|whitelist",
+            "creat|exist|seed|provision|bootstrap|set up|added|ensur|permit|grant|recogni|treated as|become"
+          ],
+          "in": "criteria",
+          "start": true
+        },
+        "a top-level manager is created without a manager": {
+          "all": [
+            "manager",
+            "creat|add|sav|accept|allow",
+            "\\b(without|no|none|empty|null|blank|omitt?ed|not set)\\b[^.]{0,30}manager|manager[^.]{0,40}(optional|not required|may be (empty|blank|omitted|left)|can be (empty|blank|omitted|left))|top[- ]level"
+          ],
+          "in": "criteria",
+          "start": true
         }
       }
     },
@@ -307,7 +325,7 @@
         "reassigned 30 days before the completion expires": {
           "all": [
             "\\b30\\b|thirty",
-            "before|prior|ahead|in advance|from (its |the )?expir",
+            "before|prior|ahead|in advance|from (its |the )?expir|days? away|days? (left|remaining)|within (30|thirty) days",
             "expir",
             "assign"
           ],

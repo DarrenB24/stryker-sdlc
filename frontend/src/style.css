@@ -557,6 +557,7 @@ input[type=checkbox]{accent-color:#171717}
 .plan-node-id{font:600 11px ui-monospace,SFMono-Regular,Menlo,monospace;fill:#393a36}.plan-node-state{font-size:10.5px;fill:#62635e}.plan-node-title{font-size:12px;fill:#181818}
 .plan-legend{display:flex;flex-wrap:wrap;gap:16px;margin-top:12px;font-size:11px;color:var(--muted)}.plan-legend span{display:inline-flex;align-items:center;gap:6px}
 .plan-swatch{display:inline-block;width:12px;height:12px;border-radius:3px;border:1.5px solid #c9cdc5;background:#fff}.plan-swatch.green{background:#e8f1e4;border-color:#6b9a5f}.plan-swatch.blue{background:#e6f0fb;border-color:#4a85c8}.plan-swatch.amber{background:#fff3d0;border-color:#c99a1a}.plan-swatch.red{background:#fbe4e1;border-color:#c0544a}
+.plan-merge{display:inline-block;width:3px;height:12px;background:#234c3d}
 .plan-task{scroll-margin-top:16px}.plan-task-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.plan-task-head h3{margin:0;flex:1;min-width:200px}
 .plan-facts{display:grid;grid-template-columns:96px 1fr;gap:8px 14px;margin:16px 0;font-size:12px}.plan-facts dt{color:var(--muted)}.plan-facts dd{margin:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.plan-facts code{background:#f1f1ee;padding:2px 6px;border-radius:4px;font-size:11px}
 .link-chip{padding:2px 8px!important;font:600 11px ui-monospace,SFMono-Regular,Menlo,monospace!important}
@@ -597,3 +598,56 @@ tr.excluded td{opacity:.45;text-decoration:line-through}tr.excluded td:first-chi
 .contract-panel .contract-section{border-top:1px solid var(--line);padding:16px 0 6px}.contract-section>header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}.contract-section>header h3{margin:0;font-size:15px}.contract-section>header button{margin-left:auto}.contract-clause{border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:8px 0;background:#fff}.contract-clause.confirmed{border-left:3px solid #4b7441}.contract-clause.proposed{border-left:3px solid #e2b54a}.contract-clause.open{border-left:3px solid #c97b2a;background:#fffaf0}.contract-clause.removed{opacity:.6}.clause-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}.contract-clause p{font-size:12px;margin:6px 0}.clause-refs code{font-size:11px;background:#f3f5f0;padding:2px 6px;border-radius:4px}.clause-actions{margin-top:6px}.clause-answer{display:flex;gap:8px;align-items:center;margin-top:8px}.clause-answer input{flex:1}.clause-edit{margin:8px 0}.clause-warning{display:flex;align-items:center;gap:6px;color:#936b1d}.clause-generated{font-size:12px;color:#5f6d62}.contract-markdown{margin-top:12px;font-size:12px}.contract-strip{padding-bottom:0}.contract-summary{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 20px;margin-bottom:0;border-left:3px solid #4b7441}.contract-summary.unconfirmed{border-left-color:#e2b54a}.contract-summary .contract-intent{margin:4px 0 8px;font-size:12px;color:#3d4b40;max-width:900px}.contract-summary .chip-row{gap:6px}.contract-summary button{flex-shrink:0}
 .changes-panel .change-card{border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin:12px 0;background:#fff}.change-card.planned,.change-card.needs_you{border-left:3px solid #e2b54a}.change-card.built{border-left:3px solid #4b7441}.change-head{display:flex;align-items:center;gap:10px;justify-content:space-between}.change-head strong{font-size:13px}.change-plan h4{margin:12px 0 6px;font-size:12px;color:#5f6d62}.change-plan p{font-size:12px;margin:6px 0}.plan-files{list-style:none;padding:0;margin:0;border:1px solid var(--line);border-radius:6px}.plan-files li{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 10px;border-bottom:1px solid var(--line);font-size:12px}.plan-files li:last-child{border-bottom:0}.plan-files small{color:var(--muted)}.change-plan .notice ul{margin:6px 0 0;padding-left:18px}.plan-questions .chip-row{margin:6px 0}
 .change-unblock{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+/* Build page run report (runreport.tsx): stat tiles, tokens by agent, each task's agent log. */
+.run-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:0 0 12px}
+.run-stat{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:#fff;min-width:0}
+.run-stat-label{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.run-stat strong{font-size:22px;line-height:1.2;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.run-stat small{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--muted)}
+.run-progress{display:block;height:6px;border-radius:99px;background:var(--line);overflow:hidden}.run-progress>span{display:block;height:100%;background:var(--green);border-radius:inherit}
+.run-roles>summary,.code-factory-report .run-roles>summary{cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.run-roles[open]{flex-basis:100%}
+.run-table{width:100%;border-collapse:collapse;margin-top:8px;font-size:12px;color:var(--text,#1d1d1b)}
+.run-table th{text-align:left;font-size:10.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);padding:4px 8px;border-bottom:1px solid var(--line)}
+.run-table td{padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:middle}.run-table tr:last-child td{border-bottom:0}
+.run-table .num{text-align:right;font-variant-numeric:tabular-nums}.run-table .badge{margin-left:6px}
+.run-bar{display:inline-block;width:80px;height:6px;margin-right:8px;border-radius:99px;background:var(--line);vertical-align:middle;overflow:hidden}.run-bar>span{display:block;height:100%;background:#7a8bb0}
+.task-usage{flex-shrink:0;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+/* A stuck task's multiple-choice question (humanitems.tsx). */
+.human-question{margin:10px 0 8px;font-size:15px;line-height:1.35}
+.human-options{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+.human-option{display:flex!important;flex-direction:row!important;align-items:flex-start;gap:10px;padding:9px 11px;border:1px solid var(--line);border-radius:7px;background:#fff;cursor:pointer}
+.human-option input{position:absolute;opacity:0;pointer-events:none}
+.human-option.chosen{border-color:#c79a2b;background:#fffbe9;box-shadow:0 0 0 1px #c79a2b}
+.human-option-letter{flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;border:1px solid var(--line);font-size:11px;font-weight:700;color:var(--muted)}
+.human-option.chosen .human-option-letter{background:#c79a2b;border-color:#c79a2b;color:#fff}
+.human-option strong{font-size:13px;color:var(--text,#1d1d1b)}.human-option .badge{margin-left:8px}
+.human-option small{display:block;margin-top:2px;font-size:12px;font-weight:400;color:var(--muted);line-height:1.4}
+.human-evidence{margin:0 0 8px;font-size:12px}.human-evidence summary{cursor:pointer;color:var(--muted)}.human-evidence ul{margin:6px 0 0;padding-left:18px}.human-evidence p{margin:6px 0 0}
+/* Trace page (trace.tsx). */
+.trace-page{display:flex;flex-direction:column;gap:14px}
+.trace-gaps h2{display:flex;align-items:center;gap:8px;font-size:15px;margin:0 0 8px}.trace-gaps.ok h2{color:var(--green)}.trace-gaps p{margin:0;color:var(--muted);font-size:13px}
+.trace-gaps ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:12.5px}
+.trace-gaps li{display:grid;grid-template-columns:auto auto 1fr;gap:8px;align-items:baseline}
+.trace-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px;font-size:12.5px}.trace-toolbar .segmented{margin:0}
+.trace-toolbar a{display:inline-flex;align-items:center;gap:4px;color:var(--muted);text-decoration:underline;text-underline-offset:2px}
+.trace-search{flex:1 1 240px;display:flex;align-items:center;gap:6px;padding:0 10px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--muted)}
+.trace-search input{border:0;outline:0;padding:7px 0;width:100%;font:inherit;background:transparent}
+.trace-req{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px;background:#fff}.trace-req.gap{border-color:#f1dd8a;background:#fffdf3}
+.trace-req>header{display:flex;gap:8px;align-items:baseline;font-size:13px}.trace-req>header span{color:var(--muted)}.trace-req>header svg{flex:none;align-self:center}
+.trace-req .ok{color:var(--green)}.trace-req .warn{color:#b7791f}
+.trace-test{display:inline-block;margin:0 4px 2px 0;padding:1px 6px;border-radius:4px;background:#f2f2ee;font-size:11px}
+/* Usage-limit / expired-login banner on the Build page (pausebanner.tsx). */
+.pause-banner{display:flex;gap:10px;align-items:flex-start;padding:11px 14px;margin:0 0 12px;border:1px solid #f1dd8a;border-radius:8px;background:#fffbe9;color:#7a5a12;font-size:12.5px}
+.pause-banner.auth{border-color:#eec3bb;background:#fdf3f1;color:#8f2f22}
+.pause-banner svg{flex:none;margin-top:1px}.pause-banner strong{display:block;font-size:13px;margin-bottom:2px}.pause-banner code{font-size:11.5px}
+/* Jargon tooltips (glossary.tsx). */
+.term{border-bottom:1px dashed currentColor;cursor:help;position:relative}
+.term[data-tip]:hover::after,.term[data-tip]:focus::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:30;width:max-content;max-width:280px;padding:8px 10px;border-radius:7px;background:#1d1d1b;color:#fff;font-size:12px;font-weight:400;font-style:normal;line-height:1.45;white-space:normal;text-transform:none;letter-spacing:0;box-shadow:0 6px 18px rgb(0 0 0/18%)}
+/* Build settings on the Settings page (buildsettings.tsx). */
+.build-settings h3{margin:16px 0 4px;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.build-settings .setting{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--line)}
+.build-settings .setting>span{display:flex;flex-direction:column;gap:2px;min-width:0}.build-settings .setting strong{font-size:13px}.build-settings .setting small{font-size:12px;color:var(--muted)}
+.build-settings .segmented{margin:0;flex:none}.build-settings .actions{margin-top:12px}
+.trace-req>header strong{white-space:nowrap}
+.trace-test{white-space:nowrap}

@@ -1,6 +1,7 @@
 import asyncio, subprocess, sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from . import db, graph, task_worker, merge_queue, integration, recovery, provider, verdict as verdict_module
+from . import db, graph, task_worker, merge_queue, integration, recovery, provider, escalation, verdict as verdict_module
 
 def _load_state(conn):
     """One snapshot of everything readiness needs."""
@@ -189,7 +190,9 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
                 attempt = conn.execute('SELECT retries FROM tasks WHERE id=?', (task_id,)).fetchone()['retries']
                 verdict_module.save(conn, verdict_module.Verdict(task_id=task_id, attempt=attempt, result='fail',
                                                                  findings=[verdict_module.Finding(**finding)]))
-                recovery.apply_retry_or_escalate(conn, task_id, config)
+                status = recovery.apply_retry_or_escalate(conn, task_id, config)
+            if status == 'escalated':
+                await escalation.write_question(db.uid(), config, task_id, 'escalated')
 
     async def drain_queued():
         """A task that passed while merges were paused sits at 'queued' —
@@ -241,10 +244,16 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
                 # The Claude plan's limit stopped the agents before they did the work: wait for it to reset
                 # (up to 6h; 15 min when the CLI gave no time), then put the task back without counting an
                 # attempt. Other tasks that hit the same limit wait the same way, so the run resumes on its own.
+                # An expired login (provider.LoginExpired) waits 5 minutes at a time until someone signs in again.
+                # Either way the Build page says why nothing moves (baseline.paused_reason).
                 wait = min(exc.retry_after or 900, 6 * 3600)
                 print(f'{task_id}: {exc}; waiting {round(wait)}s for it to reset', file=sys.stderr)
+                until = (datetime.now(timezone.utc) + timedelta(seconds=wait)).isoformat()
+                with db.connect() as conn:
+                    conn.execute('UPDATE baseline SET paused_reason=?, paused_until=? WHERE id=1', (exc.reason, until))
                 await asyncio.sleep(wait)
                 with db.connect() as conn:
+                    conn.execute("UPDATE baseline SET paused_reason='', paused_until='' WHERE id=1 AND paused_until<=?", (until,))
                     conn.execute("UPDATE tasks SET status='pending', updated_at=? WHERE id=?", (db.now(), task_id))
                 return None
             except Exception as exc:
@@ -275,7 +284,13 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
             # context pack); escalate to a human once the cap is hit. This
             # overrides the 'failed' status task_worker.run_task just set.
             with db.connect() as conn:
-                recovery.apply_retry_or_escalate(conn, task_id, config)
+                status = recovery.apply_retry_or_escalate(conn, task_id, config)
+            if status == 'escalated':
+                await escalation.write_question(db.uid(), config, task_id, 'escalated')
+            return verdict
+
+        if verdict.result == 'change_request':
+            await escalation.write_question(db.uid(), config, task_id, 'change_request')
             return verdict
 
         if verdict.result == 'pass':

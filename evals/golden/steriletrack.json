@@ -64,6 +64,15 @@
             "reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow"
           ],
           "in": "criteria"
+        },
+        "the first supervisor exists from startup configuration": {
+          "all": [
+            "supervisor",
+            "start|startup|start-up|boot|configur|environment|\\benv\\b|seed|first run|first start|initial|allow ?list|allow-list|whitelist",
+            "creat|exist|seed|provision|bootstrap|set up|added|ensur|permit|grant|recogni|treated as|become"
+          ],
+          "in": "criteria",
+          "start": true
         }
       }
     },
@@ -277,6 +286,9 @@
           ],
           "in": "criteria"
         }
+      },
+      "contradicts": {
+        "results refused until the load is marked as run": "not (open|awaiting results)[^.]{0,120}(record|enter)[^.]{0,40}result[^.]{0,60}(refus|reject|\\b4\\d\\d\\b)"
       }
     },
     "UR-007": {
@@ -473,6 +485,9 @@
           ],
           "in": "criteria"
         }
+      },
+      "contradicts": {
+        "a recall refused unless the load failed": "(load (that |which )?is not failed|not a failed load|only (a |an )?failed load)[^.]{0,80}recall[^.]{0,60}(refus|reject|\\b4\\d\\d\\b)"
       }
     },
     "UR-012": {
@@ -544,7 +559,7 @@
         "only supervisors see the dashboard": {
           "all": [
             "dashboard",
-            "only supervisors?|supervisors? only|technician|coordinator|non-supervisor",
+            "only supervisors?|supervisors? only|technician|coordinator|non-supervisor|neither|not an? supervisor|other than (a )?supervisor",
             "\\b403\\b|forbidden|reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow|only"
           ],
           "in": "criteria"
@@ -605,7 +620,7 @@
         "other roles cannot read it": {
           "all": [
             "audit",
-            "technician|coordinator",
+            "technician|coordinator|neither|not an? (supervisor|auditor)|other roles?|any other role",
             "\\b403\\b|forbidden|reject|refus|error|\\b4\\d\\d\\b|forbidden|denied|not (allowed|permitted|saved|accepted|created|possible)|block|cannot|can ?not|may not|must not|prevent|disallow"
           ],
           "in": "criteria"

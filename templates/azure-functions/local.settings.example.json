@@ -1,0 +1,13 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "FUNCTIONS_WORKER_RUNTIME": "python",
+    "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+    "ServiceBus__fullyQualifiedNamespace": "<namespace>.servicebus.windows.net",
+    "SERVICEBUS_NAMESPACE": "<namespace>.servicebus.windows.net",
+    "COSMOS_ENDPOINT": "https://<account>.documents.azure.com:443/",
+    "COSMOS_DATABASE": "app",
+    "STORAGE_ACCOUNT_URL": "https://<account>.blob.core.windows.net",
+    "KEY_VAULT_URL": "https://<vault>.vault.azure.net/"
+  }
+}

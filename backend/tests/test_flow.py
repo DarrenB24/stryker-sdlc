@@ -205,6 +205,15 @@ def test_screens_get_routes_and_lay_out_the_built_app(client, project):
     assert [s['id'] for s in json.loads(docs['public/screens.json'])] == ['requests', 'assignments', 'approvals']
     md = client.get(f'/api/projects/{pid}/functional-spec.md').text
     assert '### Requests (`requests`)' in md and '- Table: Requests — Title, Requester, Status badge, Approver' in md
+    # The look the interface agent chose is committed with them, as the app's theme.css.
+    assert 'public/theme.css' not in docs
+    with db.connect() as c:
+        row = c.execute("SELECT id, draft FROM artifacts WHERE project_id=? AND stage='backlog' ORDER BY version DESC LIMIT 1", (pid,)).fetchone()
+        c.execute('UPDATE artifacts SET draft=? WHERE id=?', (db.dump({**db.decode(row['draft']), 'design': {
+            'direction': 'Calm and orderly for approvers.', 'accent': '#0f766e', 'navigation': 'side'}}), row['id']))
+        docs = specdocs.repo_documents(c, pid)
+    assert '--accent: #0f766e;' in docs['public/theme.css'] and '232px' in docs['public/theme.css']
+    assert '## Visual design' in client.get(f'/api/projects/{pid}/functional-spec.md').text
 
 
 def test_screen_routes_are_unique_slugs():

@@ -40,4 +40,5 @@ export type ContractViewT=components['schemas']['ContractView'];
 export type Feedback=components['schemas']['ReviewFeedback'];
 export type ConstraintsView=components['schemas']['ConstraintsView'];
 // The server always fills these lists and the totals (pydantic defaults), so they are never missing in a response.
+export type BuildSettings=components['schemas']['BuildSettings'];
 export type RunReport=components['schemas']['RunReport']&{[K in 'totals'|'tasks'|'needs_a_look'|'escalations'|'by_role'|'models'|'cli_versions']-?:NonNullable<components['schemas']['RunReport'][K]>};
