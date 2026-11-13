@@ -82,6 +82,27 @@ SUITE_COMMANDS = {'node-web': 'node --test'}
 CHECKER_ROLES = {'per_task_checker', 'integration_checker'}
 
 
+def widest_wave(task_ids: list[str], edges: list[tuple], contract_first: bool) -> int:
+    """How many of the plan's tasks can be in flight at once. Contract first, a dependent starts as soon as its
+    dependency's plan freezes its interface, so the whole plan can overlap; otherwise a task waits for its
+    dependencies, and the widest wave is the most tasks at one depth of the dependency graph."""
+    ids = set(task_ids)
+    if not ids:
+        return 1
+    if contract_first:
+        return len(ids)
+    deps = {t: {d for x, d in edges if x == t and d in ids} for t in ids}
+    depth: dict = {}
+    def level(t, seen=()):
+        if t not in depth:
+            depth[t] = 0 if not deps[t] or t in seen else 1 + max(level(d, seen + (t,)) for d in deps[t])
+        return depth[t]
+    counts: dict = {}
+    for t in ids:
+        counts[level(t)] = counts.get(level(t), 0) + 1
+    return max(counts.values())
+
+
 def cli_roles(roles: dict, chosen) -> dict:
     """Every factory role on its Claude Code CLI provider: the checkers on the checker model, the rest on the coding
     model ('' for either falls back to the coding model, then the CLI's default)."""
@@ -381,7 +402,14 @@ def run(pid: str) -> dict:
     # falls back to SDLC_FACTORY_PARALLEL / SDLC_FACTORY_MODEL). Each extra parallel task adds merge contention.
     from . import build_settings
     chosen = build_settings.load()
-    parallel = chosen.parallel
+    # The setting is a ceiling: a plan that can only run a few tasks at once gets that many slots, not memory and
+    # merge contention for slots it cannot fill (Luke's FINDINGS: at parallel 4, chained 2-5 task plans left slots idle).
+    if gate['tasks_ready']:
+        wave = widest_wave([t['id'] for t in tasks], manifest_edges or [], bool(cfg_data.get('contract_first')))
+        parallel = max(1, min(chosen.parallel, wave))
+    else:
+        wave, parallel = None, chosen.parallel
+    print(f'Code Factory: {parallel} task(s) at once (setting {chosen.parallel}, widest wave {wave})', file=sys.stderr)
     cfg_data['limits'].update(max_parallel=parallel, repair_rounds=chosen.repair_rounds, max_retries=chosen.max_retries)
     # cohort_size=1 (default is 5): these projects have no safety classification, so every unit is
     # treated as the strict path where a dependent waits for its dependency to be CERTIFIED (not just

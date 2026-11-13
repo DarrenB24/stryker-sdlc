@@ -76,3 +76,15 @@ def test_an_unattended_run_answers_escalations_with_the_recommended_option(clien
     assert rounds == [([{'task_id': 'mf-TASK-004', 'question': 'Which confirmation wording?', 'choice': "Use the test's"}], {'mf-TASK-004': 'pass'})]
     monkeypatch.delenv('SDLC_ANSWER_ESCALATIONS')
     assert worker._answer_escalations('p1', lambda text: None) == []
+
+
+def test_the_parallel_limit_follows_the_plans_widest_wave():
+    ids = ['t1', 't2', 't3', 't4', 't5']
+    chain = [('t2', 't1'), ('t3', 't2'), ('t4', 't3'), ('t5', 't4')]
+    fan = [('t2', 't1'), ('t3', 't1'), ('t4', 't1'), ('t5', 't2')]
+    assert code_factory.widest_wave(ids, chain, contract_first=False) == 1
+    assert code_factory.widest_wave(ids, fan, contract_first=False) == 3
+    assert code_factory.widest_wave(ids, [], contract_first=False) == 5
+    # Contract first, a dependent starts once its dependency's interface is frozen: the whole plan can overlap.
+    assert code_factory.widest_wave(ids, chain, contract_first=True) == 5
+    assert code_factory.widest_wave([], [], contract_first=True) == 1
