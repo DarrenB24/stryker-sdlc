@@ -24,6 +24,7 @@ part's score with the weight shown. A **gate** stays out of the score and passes
 | A9 | Spec | Every FR a user acts on (one citing a UR) is served by a screen | user-facing FRs | 0–1 | Scored ×1 | the spec has no screens |
 | A10 | Spec | Every screen has a layout, an empty state and an error state | screens | 0–1 | Gate | the spec has no screens |
 | A11 | Spec | The system can start from no data: the first account and the first records others point to can be created (rubric facets marked `start`) | start facets | 0–1 | Gate | the rubric marks no start facets |
+| A12 | Spec | Every number a requirement states (limit, range, time) is written in an item citing it; needs no rubric | numbers in cited URS requirements | 0–1 | Scored ×1 | the URS states no numbers |
 | B1 | Code | The build's own test suite passes | the build's tests | 0–1 | Scored ×0.5 | no test command, or static only |
 | B2 | Code | Every test-verified FR has a test whose name cites its ID | test-verified FRs | 0–1 | Gate | never |
 | B3 | Code | Every spec item is cited somewhere in the repo | spec items | 0–1 | Gate | never |
@@ -33,7 +34,8 @@ part's score with the weight shown. A **gate** stays out of the score and passes
 | B7 | Code | The running app passes the rubric's scenarios over HTTP | rubric scenarios | 0–1 | **Scored ×3** | no adapter, or static only |
 | B8 | Code | The app is laid out by the spec's screens: `public/screens.json` lists them and every feature module mounts on one | screens.json + feature modules | 0–1 | Gate | not a node-web build, or no screens |
 
-**Spec score** = (A1 + A2 + A7 + A9) ÷ 4, or (A1 + A2 + A7) ÷ 3 without screens. Range 0–1.
+**Spec score** = (A1 + A2 + A7 + A9 + A12) ÷ 5, leaving out A9 without screens and A12 when the URS states no numbers.
+Range 0–1.
 
 **Code score** = (0.5 × B1 + B4 + B6 + 3 × B7) ÷ 5.5 × D², where D is the share of requirements whose scenarios all
 pass. Range 0–1. A build that delivers nothing scores 0, however its other checks do; one that misses 1 requirement in 5
@@ -45,6 +47,7 @@ scores at most 0.64.
 |---|---|---|---|---|---|
 | **Facets** (`requirements.<id>.facets`) | Each rule a requirement demands, as regexes that must all match in **one sentence** of the acceptance criteria of an FR tracing to that requirement | UR-005: "an overlapping booking is refused" needs `overlap` and `refus\|reject\|4xx\|conflict…` in the same sentence | A2 (spec) | Facets stated ÷ facets | 55 facets |
 | **Contradictions** (`requirements.<id>.contradicts`) | A statement the URS rules out; if the spec says it, the requirement's facets fail | UR-006: "a booking cap other than 8 hours", such as "at most 4 hours" | A2 (spec) | Fails the requirement's facets | 1 per numeric rule |
+| **Numbers to ignore** (`requirements.<id>.numbers_ignore`, optional) | Numbers a requirement states that are not obligations, so A12 does not ask the spec to repeat them | a standard's number ("ISO 13485"), a document version | A12 (spec) | Left out of A12's count | usually 0 |
 | **Out of scope** (`out_of_scope`) | Features the URS excludes, as regexes. Mentions that negate them ("no billing") don't count | billing or invoices, calendar sync, email or SMS libraries (`nodemailer`, `twilio`), barcode scanners, multi-site | A7 (spec), B6 (code) | Terms absent ÷ terms | 5 terms |
 | **Shotgun fraction** (`spec.shotgun_fraction`) | The share of URs at which a single spec item counts as tracing to "everything" | 0.5: an item citing 8 or more of the 16 URs fails | A5 (gate) | Pass/fail | 1 |
 | **Spec controls** (`spec.controls`) | Faults planted in the spec to prove the facets would notice a weak one | strip the numbers, cut items to keywords, drop the criteria | A2 controls | Each must lower A2 | 3 |

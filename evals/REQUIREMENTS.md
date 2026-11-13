@@ -36,6 +36,7 @@ recipe-box, roomly) and LabLoan, scored with the tightened rubrics.
 | 3.3 | The spec is well formed. | Must | All gates pass: IDs resolve, every FR has Given/When/Then criteria and a verification method, no item traces most of the URS, dependencies resolve without cycles. Baseline: ledger failed A8 (stale dependency ids; fixed Oct 29). | Evaluator gates A3–A6, A8 | Test |
 | 3.4 | The spec adds nothing the URS rules out. | Must | 0 out-of-scope terms in spec items. | Evaluator A7 | Test |
 | 3.5 | The rubric would notice a weak spec. | Must | All spec controls caught (numbers stripped, keywords only, criteria dropped). Baseline: 3/3 on every rubric. | Evaluator A2 controls | Test |
+| 3.6 | Every number the URS states reaches the spec. | Must | 100% of the numbers a requirement writes in digits are stated in an item citing it. Baseline (Nov 13): 1.00 on the three Scoops fixtures; Test1016 0.82 (port 3000 and 127.0.0.1 dropped). | Evaluator A12 | Test |
 
 ## 4. Interface (UI agent)
 

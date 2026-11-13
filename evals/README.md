@@ -36,6 +36,7 @@ The report goes to `evals/out/<sample>/report.{json,md}`.
 | A6 | Every item has acceptance criteria and a verification method |
 | A7 | No out-of-scope terms from the URS (cart, payment, ordering…) |
 | A8 | Item IDs are unique; `depends_on` resolves and has no cycles |
+| A12 | Every number a requirement states (the 2000-char limit, 1–5 stars, 2 s) is written in an item that cites it. Needs no rubric; a requirement no item cites is left to A1 |
 
 ## B. Implementation spec → code (`code_checks.py`, `probe.py`)
 
@@ -115,7 +116,7 @@ To add a case, add a JSON file: `repo` (a template and/or an overlay folder), `c
 
 ## Scores, gates and controls
 
-A chunk's score is the weighted mean of its scored checks: A1, A2 and A7 for the spec; B1, B4, B6 and B7 for the code,
+A chunk's score is the weighted mean of its scored checks: A1, A2, A7, A9 and A12 for the spec; B1, B4, B6 and B7 for the code,
 with B7 counted three times, since what the running app does is the strongest evidence, and B1 (the build's own tests)
 counted half, since they pass almost always. The code score is then multiplied by the share of requirements
 **delivered** (every one of their scenarios passes), squared: a build missing 1 requirement in 5 keeps at most 0.64 of
