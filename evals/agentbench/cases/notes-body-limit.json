@@ -1,5 +1,6 @@
 {
   "id": "notes-body-limit",
+  "needs_live_coder": true,
   "about": "A rule in a Python library, in its own style, with its existing tests kept.",
   "repo": {
     "overlay": "notes"

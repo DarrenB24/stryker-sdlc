@@ -2202,6 +2202,22 @@ export interface components {
             /** Blocking */
             blocking?: string[] | null;
         };
+        /** ChangeWaiting */
+        ChangeWaiting: {
+            /** Kind */
+            kind: string;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            question?: components["schemas"]["WaitingQuestion"] | null;
+        };
         /** ChatContext */
         ChatContext: {
             /**
@@ -2389,6 +2405,7 @@ export interface components {
              */
             task_id: string;
             task?: components["schemas"]["ChangeTaskState"] | null;
+            waiting?: components["schemas"]["ChangeWaiting"] | null;
         };
         /** CodeRef */
         CodeRef: {
@@ -5218,6 +5235,33 @@ export interface components {
             source: string;
             /** Created At */
             created_at: string;
+        };
+        /** WaitingOption */
+        WaitingOption: {
+            /** Label */
+            label: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+        };
+        /**
+         * WaitingQuestion
+         * @description The multiple-choice question the factory wrote for a stuck task (factory/escalation.py).
+         */
+        WaitingQuestion: {
+            /** Question */
+            question: string;
+            /** Options */
+            options?: components["schemas"]["WaitingOption"][];
+            /**
+             * Recommended
+             * @default
+             */
+            recommended: string;
+            /** Evidence */
+            evidence?: string[];
         };
         /** WaiveInput */
         WaiveInput: {

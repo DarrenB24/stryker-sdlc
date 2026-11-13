@@ -1037,3 +1037,26 @@ def test_an_approved_test_rewrite_may_change_what_the_change_alters_but_not_drop
     weakened = gates.weakened_tests(bad, base)
     blocking, review = gates.approved_test_rewrites(bad, base, weakened, set())
     assert blocking == weakened and review == [], 'outside an approved plan every weakening blocks, as before'
+
+
+@needs_node
+def test_a_stuck_change_asks_on_its_card_what_the_build_page_asks(client, tmp_path, monkeypatch):
+    """A change the coder cannot build waits on a person. Its card carries the multiple-choice question the factory wrote
+    (factory/escalation.py), the one the Build page's "needs your input" list shows, so both ask the same thing."""
+    monkeypatch.setenv('SDLC_FACTORY_BACKEND', 'fixture')
+    pid = confirmed(client, git_repo(node_app(tmp_path / 'shop')))
+    cid = client.post(f'/api/projects/{pid}/codebase/changes', json={'request': 'Add refunds to orders'}).json()['id']
+    drain()
+    with db.connect() as c:  # a plan the scripted coder cannot build
+        codechanges.store_plan(c, pid, cid, {'summary': 'Add refunds.', 'files_to_change': [{'path': 'routes/orders.js', 'why': 'refund route'}],
+                                             'acceptance_criteria': ['Given an order, when I refund it, then it is marked refunded.']})
+    assert client.post(f'/api/projects/{pid}/codebase/changes/{cid}/approve').status_code == 200
+    drain(40)
+    change = client.get(f'/api/projects/{pid}/codebase/changes').json()[0]
+    assert change['state'] == 'needs_you', change
+    from workspace import code_factory
+    item = next(i for i in code_factory.list_human_items(pid) if i['task_id'] == change['task_id'])
+    assert change['waiting']['question'] == item['question'] and len(item['question']['options']) == 2
+    assert change['waiting']['question']['recommended'] == 'Keep the request as written' and change['waiting']['reason'] == item['reason']
+    built = client.get(f'/api/projects/{pid}/codebase/changes').json()
+    assert all(c['waiting'] is None for c in built if c['state'] != 'needs_you')
