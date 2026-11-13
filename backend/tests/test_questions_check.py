@@ -86,7 +86,7 @@ def test_the_rating_sheet_goes_out_and_comes_back_scored(tmp_path):
     sheet = tmp_path / 'ratings.csv'
     assert qc.main(['--db', str(db), '--project', 'p1', '--sheet', str(sheet)]) == 1
     rows = sheet.read_text().splitlines()
-    assert len(rows) == 11 and rows[0].startswith('question_id,question,options,urs_items,reviewer_1')
+    assert len(rows) == 11 and rows[0] == 'criterion,item_id,item,context,question,scale,reviewer_1,reviewer_2,notes'
     filled = [rows[0]] + [r.replace(',,,', ',Y,' + ('N' if n == 0 else 'Y') + ',') for n, r in enumerate(rows[1:])]
     sheet.write_text('\n'.join(filled) + '\n')
     q4 = by_id(score(db, qc.read_ratings(sheet)))['Q4']

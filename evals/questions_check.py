@@ -20,15 +20,16 @@ shaped that FR's wording: that needs a trace of which answer went into which FR,
 """
 from __future__ import annotations
 
-import argparse, csv, json, re, sqlite3, sys
+import argparse, json, re, sqlite3, sys
 from pathlib import Path
 
+from . import human
+
 MAX_QUESTIONS = 20
-UNDERSTOOD = 0.90
+UNDERSTOOD = human.CRITERIA['H1'].threshold  # Q4 is human criterion H1, scored the way 1.2 states it
 ORIGIN = 'grill'
 SPEC_STAGE = 'backlog'  # flow.SPEC_STAGE: where the guided flow stores the functional spec
 REQ_ID = re.compile(r'^(UR|NFR)-\d+$')
-YES = {'y', 'yes', '1', 'true', 'understandable'}
 
 
 def _decode(text, default):
@@ -144,24 +145,14 @@ def check(run: dict, ratings: dict | None = None) -> dict:
 
 
 def sheet(run: dict, path: Path):
-    """The questions as a CSV for two non-engineer reviewers: Y or N in each reviewer column."""
-    with path.open('w', newline='') as f:
-        w = csv.writer(f)
-        w.writerow(['question_id', 'question', 'options', 'urs_items', 'reviewer_1_understandable', 'reviewer_2_understandable', 'notes'])
-        for q in run['questions']:
-            opts = '; '.join(o.get('label', o) if isinstance(o, dict) else str(o) for o in _decode(q.get('options'), []))
-            w.writerow([q['id'], q['question'], opts, ', '.join(map(str, q['targets'])), '', '', ''])
+    """The questions as rows of human criterion H1 (evals/human.py): Y or N in each reviewer column."""
+    human.write_sheet(run, path, [human.CRITERIA['H1']])
 
 
 def read_ratings(path: Path) -> dict:
-    """{question id: (reviewer 1 says understandable, reviewer 2 says so)} for the rows both reviewers filled in."""
-    out = {}
-    with path.open(newline='') as f:
-        for row in csv.DictReader(f):
-            a, b = (row.get('reviewer_1_understandable') or '').strip().lower(), (row.get('reviewer_2_understandable') or '').strip().lower()
-            if a and b:
-                out[row['question_id']] = (a in YES, b in YES)
-    return out
+    """{question id: (reviewer 1 says understandable, reviewer 2 says so)} for the H1 rows both reviewers filled in."""
+    return {item: tuple(v >= 1 for v in r[:2]) for (cid, item), r in human.read_sheet(path).items()
+            if cid == 'H1' and len(r) >= 2 and None not in r[:2]}
 
 
 def render(results: list[dict]) -> str:

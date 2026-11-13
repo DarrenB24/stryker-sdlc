@@ -216,22 +216,24 @@ def screen_coverage(reqs, spec, rubric):
                  [f"{it['id']} ({it.get('title', '')}) is on no screen" for it in missing])
 
 
+def screen_gaps(sc: dict) -> list[str]:
+    """What a screen leaves unsaid: its layout, its error state and, if it lists things, its empty state. Only a screen
+    that lists things can be empty; a form or a detail view has no empty state. Also the machine proxy of human
+    criterion H3 (evals/human.py)."""
+    states = ' '.join(sc.get('states') or [])
+    lists = any(re.match(r'\s*(list|table|grid|cards?|feed|calendar|timeline|chart|dashboard|results?)\b', r, re.I) for r in sc.get('layout') or [])
+    return [g for g, ok in (('layout', sc.get('layout')),
+                            ('empty state', not lists or re.search(r'\bempty\b|no \w+ yet|nothing', states, re.I)),
+                            ('error state', re.search(r'\berror|fail|refus|reject', states, re.I))) if not ok]
+
+
 def screen_detail(reqs, spec, rubric):
     """Every screen says what it shows, what the user sees when something fails, and, if it lists things, what it shows
     when there is nothing yet."""
     screens = spec.get('screens') or []
     if not screens:
         return check('A10', 'Every screen has a layout, an error state and (if it lists things) an empty state', 0, 0, [], status='skipped')
-    bad = []
-    for sc in screens:
-        states = ' '.join(sc.get('states') or [])
-        # Only a screen that lists things can be empty; a form or a detail view has no empty state.
-        lists = any(re.match(r'\s*(list|table|grid|cards?|feed|calendar|timeline|chart|dashboard|results?)\b', r, re.I) for r in sc.get('layout') or [])
-        gaps = [g for g, ok in (('layout', sc.get('layout')),
-                                ('empty state', not lists or re.search(r'\bempty\b|no \w+ yet|nothing', states, re.I)),
-                                ('error state', re.search(r'\berror|fail|refus|reject', states, re.I))) if not ok]
-        if gaps:
-            bad.append(f"{sc.get('id') or sc.get('name')} lacks: {', '.join(gaps)}")
+    bad = [f"{sc.get('id') or sc.get('name')} lacks: {', '.join(gaps)}" for sc in screens if (gaps := screen_gaps(sc))]
     return check('A10', 'Every screen has a layout, an error state and (if it lists things) an empty state', len(screens) - len(bad), len(screens), bad)
 
 
