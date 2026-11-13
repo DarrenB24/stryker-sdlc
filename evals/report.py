@@ -97,8 +97,9 @@ def render_markdown(report: dict) -> str:
                         'MISSED' if x['measurable'] else 'not measurable (no scenario passed on this build)') for x in c['controls']]
                 out.append('')
         for c in chunk['checks']:
-            if c['failures']:
+            if c['failures'] or c.get('note'):
                 out.append(f"**{c['id']} {c['name']}**")
+                out += [f"- Note: {c['note']}"] if c.get('note') else []
                 out += [f'- {f}' for f in c['failures'][:25]]
                 if len(c['failures']) > 25:
                     out.append(f"- … {len(c['failures']) - 25} more in report.json")

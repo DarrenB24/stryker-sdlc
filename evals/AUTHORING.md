@@ -85,6 +85,10 @@ How to choose facets:
 - The requirement IDs must match the URS. The report lists any rubric ID that isn't in the URS under
   `rubric_requirements_not_in_urs`.
 
+**Numbers that are not obligations (A12).** A12 asks the spec to repeat every number a requirement writes in
+digits, with no rubric needed. When one is not a limit, range or time (a standard's number, a document version), list
+it under the requirement as `"numbers_ignore": ["13485"]`; the lint fails if the requirement does not state it.
+
 **Starting from no data (gate A11).** Walk the URS from a fresh install with an empty store, and add a facet for
 each thing that must exist before anyone can act, marked `"start": true`: the first account when only an existing
 role can create accounts ("the first supervisor exists from startup configuration"), and the first of a record that

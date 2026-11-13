@@ -36,6 +36,7 @@ The report goes to `evals/out/<sample>/report.{json,md}`.
 | A6 | Every item has acceptance criteria and a verification method |
 | A7 | No out-of-scope terms from the URS (cart, payment, ordering…) |
 | A8 | Item IDs are unique; `depends_on` resolves and has no cycles |
+| A12 | Every number a requirement states (the 2000-char limit, 1–5 stars, 2 s) is written in an item that cites it. Needs no rubric; a requirement no item cites is left to A1 |
 
 ## B. Implementation spec → code (`code_checks.py`, `probe.py`)
 
@@ -70,6 +71,59 @@ the **Evals** tab shows it for an imported project (**Score the change**); from 
 python -m evals.brownfield --db data/workspace.sqlite3 --project <id> [--static-only] [--min 0.8]
 ```
 
+## Clarifying questions (`questions_check.py`, requirement 1.2)
+
+The grill-down questions of a run, scored against 1.2's pass definition from the database alone, with no model:
+
+| Check | Passes when |
+|---|---|
+| Q1 | The URS got at most 20 questions. |
+| Q2 | Every question names at least one UR/NFR ID in its targets, and every ID it names exists in the URS. |
+| Q3 | Every answered question, with its answer, is in the input of the project's functional spec (as the question or as the decision it became), and an FR cites one of its URS items. |
+| Q4 | At least 90% of questions are rated understandable by both of two non-engineer reviewers (human criterion H1, below). |
+
+Q3 shows that an answer reached the spec writer and that its requirement has an FR, not that it shaped the FR's
+wording. Q4 is skipped until the reviewers fill in the sheet.
+
+```
+python -m evals.questions_check --db data/workspace.sqlite3 [--project <id>] [--json out.json]
+python -m evals.questions_check --db <db> --project <id> --sheet ratings.csv     # for the two reviewers
+python -m evals.questions_check --db <db> --project <id> --ratings ratings.csv   # scores Q4
+```
+
+## Human criteria (`human.py`)
+
+What only a person can judge, rated on a sheet the way Q4 is, and paired with a machine proxy that might stand in for
+the person. One CSV holds every criterion: a row per item, a column per reviewer (two by default), and an item passes
+when every reviewer passes it. A criterion stays skipped until its rows are rated.
+
+| Criterion | Stage | Reviewers answer | Scale | Passes at | Machine proxy |
+|---|---|---|---|---|---|
+| H1 | Grill-down | Could you answer this question without asking a developer what it means? (Q4) | Y/N | 90% of questions | ≤ 35 words, no developer jargon, 2–4 options |
+| H2 | Functional spec | Reading only this FR, could you say exactly what to try and what must happen? | Y/N | 90% of FRs | Every criterion Given/When/Then, no vague words ("fast", "appropriate") |
+| H3 | Interface | Would a first-time user of this role know how to do the screen's main task, and what to do when it fails? | 1–5 | 80% of screens rated 4+ | A10 for the screen, and every button mapped to an action |
+| H4 | Running app | In the live preview, could you complete this screen's main action without help? | Y/N | 90% of screens | The B7 scenarios of the screen's requirements pass (needs `--report`) |
+
+Each criterion reports three things:
+
+- **Score.** Items passed out of the total. It passes at the threshold once every item is rated.
+- **Agreement.** How often the reviewers agree, raw and as Cohen's kappa. Under 80%, the reviewers read the question
+  in two ways, so reword it before trusting the score.
+- **Pairing.** The proxy against the reviewers on every item both judged. A *lenient* proxy passes an item the
+  reviewers failed; a *strict* one fails an item they passed. The proxy **stands in** for the people when it agrees on
+  at least 90% of at least 10 items and is never lenient. Once it does, the cheap check can run on every build and the
+  reviewers only spot-check. Like the controls, this is evidence about the check, not about the output.
+
+```
+python -m evals.human --db data/workspace.sqlite3 --project <id> --sheet ratings.csv            # for the reviewers
+python -m evals.human --db <db> --project <id> --ratings ratings.csv [--report <out>/report.json]  # scores and pairs
+python -m evals.human --fixture evals/fixtures/scoops-reviews-example --criteria H2 --sheet ratings.csv
+```
+
+To add a criterion, add a `Criterion` to `CRITERIA` in `human.py`: its items (one row each), the reviewers' question,
+the scale and pass mark, the threshold, and a proxy that returns `(passes, why)` for an item, or `None` when it
+cannot judge one.
+
 ## Agent bench (`agentbench/`)
 
 Does the coding agent understand a request about existing code, and change only what it should? Each case in
@@ -95,7 +149,7 @@ To add a case, add a JSON file: `repo` (a template and/or an overlay folder), `c
 
 ## Scores, gates and controls
 
-A chunk's score is the weighted mean of its scored checks: A1, A2 and A7 for the spec; B1, B4, B6 and B7 for the code,
+A chunk's score is the weighted mean of its scored checks: A1, A2, A7, A9 and A12 for the spec; B1, B4, B6 and B7 for the code,
 with B7 counted three times, since what the running app does is the strongest evidence, and B1 (the build's own tests)
 counted half, since they pass almost always. The code score is then multiplied by the share of requirements
 **delivered** (every one of their scenarios passes), squared: a build missing 1 requirement in 5 keeps at most 0.64 of

@@ -216,22 +216,24 @@ def screen_coverage(reqs, spec, rubric):
                  [f"{it['id']} ({it.get('title', '')}) is on no screen" for it in missing])
 
 
+def screen_gaps(sc: dict) -> list[str]:
+    """What a screen leaves unsaid: its layout, its error state and, if it lists things, its empty state. Only a screen
+    that lists things can be empty; a form or a detail view has no empty state. Also the machine proxy of human
+    criterion H3 (evals/human.py)."""
+    states = ' '.join(sc.get('states') or [])
+    lists = any(re.match(r'\s*(list|table|grid|cards?|feed|calendar|timeline|chart|dashboard|results?)\b', r, re.I) for r in sc.get('layout') or [])
+    return [g for g, ok in (('layout', sc.get('layout')),
+                            ('empty state', not lists or re.search(r'\bempty\b|no \w+ yet|nothing', states, re.I)),
+                            ('error state', re.search(r'\berror|fail|refus|reject', states, re.I))) if not ok]
+
+
 def screen_detail(reqs, spec, rubric):
     """Every screen says what it shows, what the user sees when something fails, and, if it lists things, what it shows
     when there is nothing yet."""
     screens = spec.get('screens') or []
     if not screens:
         return check('A10', 'Every screen has a layout, an error state and (if it lists things) an empty state', 0, 0, [], status='skipped')
-    bad = []
-    for sc in screens:
-        states = ' '.join(sc.get('states') or [])
-        # Only a screen that lists things can be empty; a form or a detail view has no empty state.
-        lists = any(re.match(r'\s*(list|table|grid|cards?|feed|calendar|timeline|chart|dashboard|results?)\b', r, re.I) for r in sc.get('layout') or [])
-        gaps = [g for g, ok in (('layout', sc.get('layout')),
-                                ('empty state', not lists or re.search(r'\bempty\b|no \w+ yet|nothing', states, re.I)),
-                                ('error state', re.search(r'\berror|fail|refus|reject', states, re.I))) if not ok]
-        if gaps:
-            bad.append(f"{sc.get('id') or sc.get('name')} lacks: {', '.join(gaps)}")
+    bad = [f"{sc.get('id') or sc.get('name')} lacks: {', '.join(gaps)}" for sc in screens if (gaps := screen_gaps(sc))]
     return check('A10', 'Every screen has a layout, an error state and (if it lists things) an empty state', len(screens) - len(bad), len(screens), bad)
 
 
@@ -249,8 +251,55 @@ def starts_from_empty(reqs, spec, rubric):
     return check('A11', name, len(marked) - len(missing), len(marked), missing)
 
 
+# A number as the URS writes it: 2000, 2,000, 1.5, 07:00, both ends of 1-5. Not part of a word (P1, 2s, v2); IDs
+# (UR-003, ISO-13485) are removed before it runs.
+_NUMBER = re.compile(r'(?<![\w.:])\d+(?:[.,:]\d+)*(?!\w|[.,:]\d)')
+_ID = re.compile(r'\b[A-Z]{1,6}-\d+\b')
+_WORDS = {w: str(n) for n, w in enumerate('zero one two three four five six seven eight nine ten eleven twelve'.split())}
+
+
+def _numbers(text: str, spec: bool = False) -> set[str]:
+    """Every number written in digits, normalised (2,000 -> 2000). On the spec's side (spec=True) also the spelled-out
+    ones up to twelve, and 'every', 'all' or 'each' as 100, since a spec says "every edit is recorded" for a URS's
+    "100% of edits". A URS's own words are not counted ("remove an existing one", "one of three statuses" names its
+    three), so only the limits, ranges and times it writes as numbers are."""
+    text = _ID.sub(' ', str(text or ''))
+    found = {n.replace(',', '') for n in _NUMBER.findall(text)}
+    if spec:
+        found |= {_WORDS[w.lower()] for w in re.findall(r'\b(' + '|'.join(_WORDS) + r')\b', text, re.I)}
+        if re.search(r'\b(every|all|each)\b', text, re.I):
+            found.add('100')
+    return found
+
+
+def numbers_carried(reqs, spec, rubric):
+    """Every number a URS requirement states (a limit, a range, a time, a count) is written in an item that cites it.
+    The functional spec is told to carry them (ai.FUNCTIONAL_SPEC_TASK), and A2 checks the ones a rubric author made a
+    facet of; this one needs no rubric, so it also catches the numbers a facet left out. A requirement no item cites
+    is A1's failure and is not counted again here. A rubric lists a requirement's numbers that are not obligations (a
+    standard's number, a version) under "numbers_ignore"."""
+    items = _items(spec)
+    rubric_reqs = rubric.get('requirements') or {}
+    total, failures, untraced = 0, [], []
+    for r in reqs:
+        ignore = {str(n).replace(',', '') for n in (rubric_reqs.get(r['id']) or {}).get('numbers_ignore') or []}
+        wanted = sorted(_numbers(r['text']) - ignore, key=lambda n: (len(n), n))
+        if not wanted:
+            continue
+        citing = [it for it in items if r['id'] in (it.get('requirement_ids') or [])]
+        if not citing:
+            untraced.append(r['id'])
+            continue
+        stated = set().union(*(_numbers(item_text(it), spec=True) for it in citing))
+        total += len(wanted)
+        failures += [f'{r["id"]}: {n} is not stated in any item citing it' for n in wanted if n not in stated]
+    note = f'not counted, as no item cites them (A1): {", ".join(untraced)}' if untraced else ''
+    return check('A12', "Every number the URS states is carried into the items that cite its requirement",
+                 total - len(failures), total, failures, status='' if total else 'skipped', note=note)
+
+
 CHECKS = [trace_coverage, facet_coverage, dangling_references, untraced_items, trace_precision, verifiability,
-          scope_creep, structure, screen_coverage, screen_detail, starts_from_empty]
+          scope_creep, structure, screen_coverage, screen_detail, starts_from_empty, numbers_carried]
 
 
 def run(reqs: list[dict], spec: dict, rubric: dict) -> list[dict]:

@@ -36,6 +36,8 @@ recipe-box, roomly) and LabLoan, scored with the tightened rubrics.
 | 3.3 | The spec is well formed. | Must | All gates pass: IDs resolve, every FR has Given/When/Then criteria and a verification method, no item traces most of the URS, dependencies resolve without cycles. Baseline: ledger failed A8 (stale dependency ids; fixed Oct 29). | Evaluator gates A3–A6, A8 | Test |
 | 3.4 | The spec adds nothing the URS rules out. | Must | 0 out-of-scope terms in spec items. | Evaluator A7 | Test |
 | 3.5 | The rubric would notice a weak spec. | Must | All spec controls caught (numbers stripped, keywords only, criteria dropped). Baseline: 3/3 on every rubric. | Evaluator A2 controls | Test |
+| 3.6 | Every number the URS states reaches the spec. | Must | 100% of the numbers a requirement writes in digits are stated in an item citing it. Baseline (Nov 13): 1.00 on the three Scoops fixtures; Test1016 0.82 (port 3000 and 127.0.0.1 dropped). | Evaluator A12 | Test |
+| 3.7 | Each FR can be tested by someone who did not write it. | Should | ≥ 90% of FRs rated testable from their text alone by both of 2 reviewers; the proxy (Given/When/Then, no vague words) paired against them. Not measured yet. | Human criterion H2 (`evals/human.py`) | Inspection |
 
 ## 4. Interface (UI agent)
 
@@ -44,6 +46,7 @@ recipe-box, roomly) and LabLoan, scored with the tightened rubrics.
 | 4.1 | Every FR a user acts on appears on a screen. | Must | 100% of user-facing FRs are served by a screen. | Evaluator A9 | Test |
 | 4.2 | Each screen is specified well enough to build without guessing. | Should | 100% of screens have a layout region, an empty state, an error state and feedback after each action. | Evaluator gate A10 | Test |
 | 4.3 | The built app follows the screens. | Should | One page per spec screen; 100% of feature modules mount on a spec screen. Baseline: 100% on the taskboard, ledger and recipe-box rebuilds. | Evaluator gate B8 | Test |
+| 4.4 | A first-time user can do each screen's main task. | Should | ≥ 80% of screens rated 4 or 5 of 5 by both of 2 reviewers; the proxy (A10 per screen, every button mapped) paired against them. Not measured yet. | Human criterion H3 (`evals/human.py`) | Inspection |
 
 ## 5. Build (code factory)
 
@@ -73,4 +76,4 @@ recipe-box, roomly) and LabLoan, scored with the tightened rubrics.
 | 7.2 | Cost per requirement is bounded. | Should | ≤ 5 agent-minutes and ≤ 500k tokens per URS requirement. Baseline: 3.6 min and 420k (our flow), 6.1 min and 630k (Darren's format), Scoops Oct 23. | Factory run report and job usage | Analysis |
 | 7.3 | Results are repeatable. | Could | Spec and code scores vary by ≤ 0.05 across 3 runs of the same URS. Not measured yet. | Evaluator over repeated runs | Analysis |
 | 7.4 | Every result traces from URS to test. | Must | 100% of URS requirements trace to an FR, a screen or task, and a passing test or scenario. | Evaluator by-requirement table (A1, B2, B7) | Analysis |
-| 7.5 | A build is demonstrable from the workspace. | Should | The built app starts in the live preview and a user completes each screen's main action. | Build page live preview; offline browser journey (`scripts/e2e-flow.mjs`) | Demonstration |
+| 7.5 | A build is demonstrable from the workspace. | Should | The built app starts in the live preview and a user completes each screen's main action. | Build page live preview; offline browser journey (`scripts/e2e-flow.mjs`); human criterion H4, paired with B7 (`evals/human.py`) | Demonstration |
