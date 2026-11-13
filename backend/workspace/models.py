@@ -421,6 +421,8 @@ class BuildSettings(Model):
     max_retries: int = Field(3, ge=1, le=3)  # attempts before a task asks you
     # An unattended run answers a task's escalated question with the option the factory recommends and builds on
     answer_escalations: bool = False
+    # 'parallel': the plan's tasks are built by coding agents at once; 'single': the whole app is one task, one agent
+    build_shape: Literal['parallel', 'single'] = 'parallel'
 
 class HumanAnswerInput(Model):
     answer: str = Field('', max_length=4000)
@@ -623,6 +625,10 @@ class SpecTrimFix(Model):
     them (ai.trim_unsourced_rules)."""
     criteria: list[CriterionTrim] = Field(default_factory=list)
     operation_errors: list[OperationErrorTrim] = Field(default_factory=list)
+
+class TaskDetail(Model):
+    """One task's full description, written from the plan's outline (ai.detail_tasks)."""
+    description: str
 
 class SpecSpecificsFix(Model):
     """The criteria a follow-up call adds to FRs that leave out a specific of a requirement they cite (ai.fill_missing_specifics)."""

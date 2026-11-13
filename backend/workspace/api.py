@@ -502,8 +502,9 @@ def build(pid:str,value:BuildInput):
         flow.ensure_constraints(c,pid)
         return {'id':db.enqueue(c,pid,'build',{'pid':pid,'replan':value.replan},dedup_key=f'code-factory:{pid}')}
 
-# baseline: '' for the pipeline's build, or a Claude Code baseline's key ('alone', 'with-spec') to run that app instead.
-BaselineKey=Literal['','alone','with-spec']
+# baseline: '' for the pipeline's build, or a comparison's key to run that app instead: 'single' (the pipeline with one
+# coding agent, evals/baseline.py register), 'alone' or 'with-spec' (Claude Code baselines).
+BaselineKey=Literal['','single','alone','with-spec']
 
 @app.get('/api/projects/{pid}/code-factory/preview')
 def preview_status(pid:str,baseline:BaselineKey=''):

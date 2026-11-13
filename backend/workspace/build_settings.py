@@ -19,7 +19,7 @@ def _saved() -> dict:
 def load() -> BuildSettings:
     env = {'parallel': os.getenv('SDLC_FACTORY_PARALLEL', '').strip(), 'coding_model': os.getenv('SDLC_FACTORY_MODEL', '').strip(),
            'checker_model': os.getenv('SDLC_FACTORY_CHECKER_MODEL', '').strip(), 'spec_model': os.getenv('SDLC_AI_MODEL', '').strip(),
-           'answer_escalations': os.getenv('SDLC_ANSWER_ESCALATIONS', '').strip()}
+           'answer_escalations': os.getenv('SDLC_ANSWER_ESCALATIONS', '').strip(), 'build_shape': os.getenv('SDLC_BUILD_SHAPE', '').strip()}
     defaults = {k: v for k, v in env.items() if v}
     return BuildSettings.model_validate({**defaults, **_saved()})
 

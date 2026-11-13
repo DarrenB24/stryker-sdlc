@@ -186,12 +186,38 @@ def missing_routes(repo_root, commit: str) -> list[dict]:
                             'observed': f'The merged app registers no {method} {path}; this task\'s plan names it.'})
     return out
 
+# Shared helpers a feature may not write for itself once the scaffold provides them (lib/accounts.js).
+OWN_HASHING = r"scryptSync\(|pbkdf2|bcrypt|createHash\(\s*['\"]sha"
+
+def own_helpers(repo_root, commit: str) -> list[dict]:
+    """[{task, criterion, observed}] for each merged feature file that hashes passwords itself although the scaffold's
+    lib/accounts.js does it one way for every feature (SterileTrack, Nov 12: account creation and sign-in each wrote their
+    own format, and no created account could sign in). Nothing on a scaffold without lib/accounts.js."""
+    git = lambda *a: subprocess.run(['git', *a], cwd=repo_root, capture_output=True, text=True).stdout
+    if not git('ls-tree', '--name-only', commit, 'lib/accounts.js').strip():
+        return []
+    files = [f for f in git('grep', '-lE', OWN_HASHING, commit, '--', '.', ':!lib', ':!tests', ':!**/*.test.js').split()]
+    files = [f.split(':', 1)[1] if ':' in f else f for f in files]
+    if not files:
+        return []
+    with db.connect() as conn:
+        units = {r['id']: json.loads(r['file_globs'] or '[]') for r in conn.execute('SELECT id, file_globs FROM units')}
+        tasks = [dict(r) for r in conn.execute("SELECT id, units FROM tasks WHERE status='merged' ORDER BY created_at")]
+    out = []
+    for f in files:
+        owner = next((t['id'] for t in tasks for u in json.loads(t['units'] or '[]')
+                      if any(str(g).split('/')[-1] == f.split('/')[-1] for g in units.get(u, []))), None)
+        if owner:
+            out.append({'task': owner, 'criterion': 'Passwords, sessions and audit entries use lib/accounts.js, the one format every feature reads',
+                        'observed': f'{f} hashes passwords itself; use hashPassword/verifyPassword from lib/accounts.js instead.'})
+    return out
+
 async def run_round(run_id: str, config, repo_root, fallback_commit: str) -> list[str]:
     """Checks the merged app and queues its fix tasks; [] when everything checked passes or nothing has merged."""
     with db.connect() as conn:
         if conn.execute('SELECT merges_paused FROM baseline WHERE id=1').fetchone()['merges_paused']:
             return []
     head = merge_queue._current_integration_head(fallback_commit)
-    failures = missing_routes(repo_root, head) + await check(run_id, config, repo_root, head)
+    failures = missing_routes(repo_root, head) + own_helpers(repo_root, head) + await check(run_id, config, repo_root, head)
     with db.connect() as conn:
         return queue_fixes(conn, failures)

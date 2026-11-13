@@ -217,3 +217,78 @@ def test_the_build_planner_runs_at_medium_effort_and_the_spec_writer_at_the_defa
     with ai.effort_scope(ai.plan_effort()):
         ai.structured('plan', {}, StageDraft)
     assert seen == ['medium', '', 'low']
+
+
+SPEC_UPSTREAM = {'upstream': [{'draft': {'items': [
+    {'id': 'FR-001', 'title': 'FR: Add a tray', 'requirement_ids': ['UR-003'], 'acceptance_criteria': 'Given a tray, when added, then it is listed.'},
+    {'id': 'FR-002', 'title': 'FR: Run a load', 'requirement_ids': ['UR-005'], 'acceptance_criteria': 'Given trays, when loaded, then the load holds them.'}],
+    'data_model': [{'name': 'Tray', 'fields': [{'name': 'id'}, {'name': 'trayId'}, {'name': 'name'}]},
+                   {'name': 'Case', 'fields': [{'name': 'id'}, {'name': 'caseNumber'}]}]}}]}
+
+
+def test_a_route_parameter_named_after_its_records_own_field_takes_the_id():
+    # SterileTrack, Nov 13: /api/trays/:trayId meant the TR code to one task and the record id to another.
+    plan = {'items': [{'id': 'TASK-001', 'description': 'GET /api/trays/:trayId\nPUT /api/trays/:trayId', 'acceptance_criteria': ''},
+                      {'id': 'TASK-002', 'description': 'POST /api/trays/:trayId/assembly and POST /api/cases/:caseId/issue', 'acceptance_criteria': ''}]}
+    out = ai.fix_route_params(plan, SPEC_UPSTREAM)
+    assert out['items'][0]['description'] == 'GET /api/trays/:id\nPUT /api/trays/:id'
+    assert out['items'][1]['description'] == 'POST /api/trays/:id/assembly and POST /api/cases/:caseId/issue'
+    assert '/api/trays/:trayId' in out['assumptions'][0]
+
+
+def test_the_plan_is_an_outline_then_one_description_per_task(monkeypatch):
+    monkeypatch.delenv('SDLC_BUILD_SHAPE', raising=False)
+    calls = []
+    def fake(task, payload, model, deployment='', system=ai.SYSTEM):
+        calls.append(task)
+        if task.startswith('Write the description of one task'):
+            if payload['task']['id'] == 'TASK-002':
+                raise RuntimeError('timed out')
+            assert [o['id'] for o in payload['outline']] == ['TASK-001', 'TASK-002'] and payload['frs'][0]['id'] == 'FR-001'
+            return {'description': 'Stores trays (id, trayId, name) and lists them.'}
+        return {'title': 'Plan', 'summary': 's', 'items': [
+            {'id': 'TASK-001', 'title': 'Trays', 'description': 'POST /api/trays', 'acceptance_criteria': 'FR-001.1'},
+            {'id': 'TASK-002', 'title': 'Loads', 'description': 'POST /api/loads', 'acceptance_criteria': 'FR-002.1'}]}
+    monkeypatch.setattr(ai, 'structured', fake)
+    payload = {**SPEC_UPSTREAM, 'constraints': {}}
+    out = ai.generate('build_tasks', payload)
+    assert 'outline' in calls[0] and sum(c.startswith('Write the description of one task') for c in calls) == 2
+    assert out['items'][0]['description'] == 'POST /api/trays\n\nStores trays (id, trayId, name) and lists them.'
+    assert out['items'][1]['description'] == 'POST /api/loads'  # its call failed: the outline stands
+    assert out['items'][0]['acceptance_criteria'] == 'FR-001: Given a tray, when added, then it is listed.'
+
+
+def test_a_single_agent_build_plans_one_task_with_every_criterion(monkeypatch):
+    monkeypatch.setenv('SDLC_BUILD_SHAPE', 'single')
+    tasks = []
+    def fake(task, payload, model, deployment='', system=ai.SYSTEM):
+        tasks.append(task)
+        return {'title': 'Plan', 'summary': 's', 'items': [
+            {'id': 'TASK-001', 'title': 'Trays', 'description': 'trays', 'acceptance_criteria': 'FR-001.1', 'write_scope': ['routes/trays.js']},
+            {'id': 'TASK-002', 'title': 'Loads', 'description': 'loads', 'acceptance_criteria': 'FR-002.1', 'write_scope': ['routes/loads.js'], 'depends_on': ['TASK-001']}]}
+    monkeypatch.setattr(ai, 'structured', fake)
+    out = ai.generate('build_tasks', {**SPEC_UPSTREAM, 'constraints': {}})
+    assert len(tasks) == 1 and ai.SINGLE_TASK_RULE in tasks[0] and 'outline' not in tasks[0]
+    [one] = out['items']
+    assert one['write_scope'] == ['routes/trays.js', 'routes/loads.js'] and one['depends_on'] == []
+    assert one['acceptance_criteria'].splitlines() == ['FR-001: Given a tray, when added, then it is listed.', 'FR-002: Given trays, when loaded, then the load holds them.']
+
+
+def test_a_feature_that_hashes_passwords_itself_is_sent_back_to_lib_accounts(factory_env, tmp_path):
+    import subprocess
+    repo = tmp_path / 'repo'
+    for path, text in {'lib/accounts.js': 'export function hashPassword() {}\n', 'routes/users.js': "import { scryptSync } from 'node:crypto';\nscryptSync('p', 's', 64);\n",
+                       'routes/trays.js': "import { hashPassword } from '../lib/accounts.js';\n", 'tests/users.test.js': "scryptSync('x')\n"}.items():
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text(text)
+    git = lambda *a: subprocess.run(['git', *a], cwd=repo, check=True, capture_output=True)
+    git('init'); git('-c', 'user.email=f@x', '-c', 'user.name=F', 'add', '.'); git('-c', 'user.email=f@x', '-c', 'user.name=F', 'commit', '-m', 'm')
+    with db.connect() as conn:
+        for unit, glob in (('path:routes/users.js', 'routes/users.js'), ('path:routes/trays.js', 'routes/trays.js')):
+            conn.execute("INSERT INTO units(id,name,description,file_globs,safety_class,status,source,created_at) VALUES(?,?,'',?,NULL,'pending_human_approval','test',?)",
+                         (unit, glob, json.dumps([glob]), db.now()))
+        for task, unit in (('mf-TASK-001', 'path:routes/users.js'), ('mf-TASK-002', 'path:routes/trays.js')):
+            conn.execute("INSERT INTO tasks(id,backlog_text,req_ids,units,safety_class,status,retries,branch_base_commit,worktree,created_at,updated_at) "
+                         "VALUES(?,?,'[]',?,NULL,'merged',0,'','',?,?)", (task, task, json.dumps([unit]), db.now(), db.now()))
+    found = acceptance.own_helpers(repo, 'HEAD')
+    assert [(f['task'], f['observed'].split(' ')[0]) for f in found] == [('mf-TASK-001', 'routes/users.js')]

@@ -59,7 +59,7 @@ def options(project_id: str = ''):
 def last(source: Literal['project', 'fixture'], name: str):
     return {'report': _saved(_key(source, name))}
 
-BASELINE_ORDER = ('alone', 'with-spec')
+BASELINE_ORDER = ('single', 'alone', 'with-spec')
 
 def baselines(project_id: str) -> list[dict]:
     """The Claude Code baselines built from this project's URS (evals/baseline.py records them), alone first, each with

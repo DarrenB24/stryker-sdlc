@@ -66,3 +66,18 @@ test('a feature\'s own css applies inside its section only', async () => {
   assert.equal(scopedCss('x', ''), '');
   assert.equal(scopedCss('a"}b', 'p{}'), '.feature-ab {\np{}\n}\n');
 });
+
+test('accounts: one password format, sessions by cookie, audit entries by store id', async () => {
+  const { hashPassword, verifyPassword, startSession, sessionUser, endSession, audit } = await import('../lib/accounts.js');
+  const store = createStore();
+  const user = store.collection('users').insert({ email: 'a@example.com', passwordHash: hashPassword('correct horse') });
+  assert.ok(verifyPassword('correct horse', user.passwordHash));
+  assert.ok(!verifyPassword('wrong', user.passwordHash));
+  const { token, cookie } = startSession(store, user.id);
+  assert.match(cookie, /^sid=/);
+  assert.equal(sessionUser(store, { cookies: { sid: token } }).id, user.id);
+  assert.ok(endSession(store, { cookies: { sid: token } }));
+  assert.equal(sessionUser(store, { cookies: { sid: token } }), undefined);
+  const entry = audit(store, { actorId: user.id, entityType: 'user', entityId: user.id, action: 'update', before: { role: 'a' }, after: { role: 'b' } });
+  assert.deepEqual(entry.changes, { role: { from: 'a', to: 'b' } });
+});

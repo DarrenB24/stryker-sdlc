@@ -14,6 +14,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.delenv('SDLC_FACTORY_PARALLEL', raising=False)
     monkeypatch.delenv('SDLC_FACTORY_CHECKER_MODEL', raising=False)
     monkeypatch.delenv('SDLC_ANSWER_ESCALATIONS', raising=False)
+    monkeypatch.delenv('SDLC_BUILD_SHAPE', raising=False)
     with TestClient(app) as c:
         yield c
 
@@ -21,7 +22,7 @@ def client(tmp_path, monkeypatch):
 def test_build_settings_fall_back_to_the_environment_until_saved(client, monkeypatch):
     monkeypatch.setenv('SDLC_FACTORY_PARALLEL', '4')
     monkeypatch.setenv('SDLC_AI_MODEL', 'opus')
-    assert client.get('/api/settings/build').json() == {'parallel': 4, 'coding_model': '', 'checker_model': 'haiku', 'spec_model': 'opus', 'repair_rounds': 2, 'max_retries': 3, 'answer_escalations': False}
+    assert client.get('/api/settings/build').json() == {'parallel': 4, 'coding_model': '', 'checker_model': 'haiku', 'spec_model': 'opus', 'repair_rounds': 2, 'max_retries': 3, 'answer_escalations': False, 'build_shape': 'parallel'}
     saved = client.put('/api/settings/build', json={'parallel': 3, 'coding_model': 'sonnet', 'spec_model': '', 'repair_rounds': 1, 'max_retries': 2}).json()
     assert saved['parallel'] == 3 and saved['repair_rounds'] == 1 and build_settings.spec_model() == ''
     assert client.put('/api/settings/build', json={'parallel': 16}).status_code == 422

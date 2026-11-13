@@ -501,7 +501,17 @@ def run(pid: str, changes_only: bool = False, acceptance_check: bool = True) -> 
         # The acceptance check (factory/acceptance.py): the merged app against every criterion, and a fix task per
         # owning task for what fails. A round whose fixes all fail to merge ends it: checking again would find the same.
         from factory import acceptance
+        # A spend cap: the fixes after the build stop once they cost more than $10 or half the build itself, whichever is
+        # more (SDLC_ACCEPTANCE_BUDGET_USD to set it). SterileTrack (Nov 13) spent $60 of its $98 after the build.
+        def spent():
+            with factory_db.connect() as fconn:
+                return sum(json.loads(r[0] or '{}').get('cost_usd', 0) for r in fconn.execute('SELECT token_counts FROM provenance'))
+        before = spent()
+        budget = float(os.getenv('SDLC_ACCEPTANCE_BUDGET_USD', '') or max(10.0, before / 2))
         for _ in range(cfg_data['limits'].get('acceptance_rounds', 0)):
+            if spent() - before > budget:
+                print(f'Acceptance check stopped: fixes after the build cost ${spent() - before:.2f}, over the ${budget:.2f} budget.', file=sys.stderr)
+                break
             try:
                 fixes = asyncio.run(acceptance.run_round(factory_db.uid(), cfg, root, head))
             except Exception as exc:

@@ -174,6 +174,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/evals/baselines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Baselines */
+        get: operations["list_baselines_api_evals_baselines_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/evals/run": {
         parameters: {
             query?: never;
@@ -222,6 +239,57 @@ export interface paths {
         /** Last Brownfield */
         get: operations["last_brownfield_api_evals_brownfield_last_get"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evals/human": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Human Review */
+        get: operations["human_review_api_evals_human_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evals/human/rating": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Rate */
+        put: operations["rate_api_evals_human_rating_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evals/human/reviewer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Name Reviewer */
+        put: operations["name_reviewer_api_evals_human_reviewer_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2182,6 +2250,12 @@ export interface components {
              * @default false
              */
             answer_escalations: boolean;
+            /**
+             * Build Shape
+             * @default parallel
+             * @enum {string}
+             */
+            build_shape: "parallel" | "single";
         };
         /**
          * ChangeRequestInput
@@ -3957,6 +4031,46 @@ export interface components {
              */
             choice: string;
         };
+        /** HumanRatingInput */
+        HumanRatingInput: {
+            /**
+             * Source
+             * @default project
+             * @enum {string}
+             */
+            source: "project" | "fixture";
+            /** Name */
+            name: string;
+            /** Criterion */
+            criterion: string;
+            /** Item Id */
+            item_id: string;
+            /** Reviewer */
+            reviewer: number;
+            /**
+             * Value
+             * @default
+             */
+            value: string;
+        };
+        /** HumanReviewerInput */
+        HumanReviewerInput: {
+            /**
+             * Source
+             * @default project
+             * @enum {string}
+             */
+            source: "project" | "fixture";
+            /** Name */
+            name: string;
+            /** Reviewer */
+            reviewer: number;
+            /**
+             * Label
+             * @default
+             */
+            label: string;
+        };
         /** JobView */
         JobView: {
             /** Id */
@@ -5624,6 +5738,37 @@ export interface operations {
             };
         };
     };
+    list_baselines_api_evals_baselines_get: {
+        parameters: {
+            query: {
+                project_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     run_api_evals_run_post: {
         parameters: {
             query?: never;
@@ -5700,6 +5845,104 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    human_review_api_evals_human_get: {
+        parameters: {
+            query: {
+                source: "project" | "fixture";
+                name: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rate_api_evals_human_rating_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HumanRatingInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    name_reviewer_api_evals_human_reviewer_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HumanReviewerInput"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -7724,7 +7967,9 @@ export interface operations {
     };
     preview_status_api_projects__pid__code_factory_preview_get: {
         parameters: {
-            query?: never;
+            query?: {
+                baseline?: "" | "single" | "alone" | "with-spec";
+            };
             header?: never;
             path: {
                 pid: string;
@@ -7755,7 +8000,9 @@ export interface operations {
     };
     preview_start_api_projects__pid__code_factory_preview_post: {
         parameters: {
-            query?: never;
+            query?: {
+                baseline?: "" | "single" | "alone" | "with-spec";
+            };
             header?: never;
             path: {
                 pid: string;
@@ -7786,7 +8033,9 @@ export interface operations {
     };
     preview_stop_api_projects__pid__code_factory_preview_delete: {
         parameters: {
-            query?: never;
+            query?: {
+                baseline?: "" | "single" | "alone" | "with-spec";
+            };
             header?: never;
             path: {
                 pid: string;
