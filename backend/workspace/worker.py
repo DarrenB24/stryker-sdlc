@@ -251,7 +251,7 @@ def _answer_escalations(pid,progress):
             answers.append({'task_id':item['task_id'],'question':q.get('question',''),'choice':choice})
         if not answers:break
         progress(f'Answered {len(answers)} escalated question(s) with the recommended option; building again')
-        rounds.append((answers,code_factory.run(pid)))
+        rounds.append((answers,code_factory.run(pid,acceptance_check=False)))
     return rounds
 
 def _left_for_you(pid):

@@ -70,9 +70,10 @@ def test_an_unattended_run_answers_escalations_with_the_recommended_option(clien
     answered, runs = [], []
     monkeypatch.setattr(code_factory, 'list_human_items', lambda pid: waiting if not answered else [])
     monkeypatch.setattr(code_factory, 'resolve_human_item', lambda pid, task, answer, choice: answered.append((task, choice)))
-    monkeypatch.setattr(code_factory, 'run', lambda pid: runs.append(pid) or {'mf-TASK-004': 'pass'})
+    monkeypatch.setattr(code_factory, 'run', lambda pid, acceptance_check=True: runs.append((pid, acceptance_check)) or {'mf-TASK-004': 'pass'})
     rounds = worker._answer_escalations('p1', lambda text: None)
-    assert answered == [('mf-TASK-004', "Use the test's")] and runs == ['p1']
+    # The resumed run builds the answered task and starts no new acceptance rounds.
+    assert answered == [('mf-TASK-004', "Use the test's")] and runs == [('p1', False)]
     assert rounds == [([{'task_id': 'mf-TASK-004', 'question': 'Which confirmation wording?', 'choice': "Use the test's"}], {'mf-TASK-004': 'pass'})]
     monkeypatch.delenv('SDLC_ANSWER_ESCALATIONS')
     assert worker._answer_escalations('p1', lambda text: None) == []

@@ -365,7 +365,7 @@ def _prepare_from_manifest(tasks: list[dict], edges: list[tuple], unit_rows: lis
         edge_objs = [factory_deps.DependencyEdge(task_id=t, depends_on_task_id=d, source='task_manifest') for t, d in edges]
         factory_deps.save(fconn, edge_objs)
 
-def run(pid: str, changes_only: bool = False) -> dict:
+def run(pid: str, changes_only: bool = False, acceptance_check: bool = True) -> dict:
     """Runs inside workspace/worker.py's single-job loop - blocking here is
     the same model every other job kind already uses. Real Azure calls
     throughout (factory/provider.py's AzureBackend reuses workspace/ai.py's
@@ -494,7 +494,10 @@ def run(pid: str, changes_only: bool = False) -> dict:
     elif tasks:
         asyncio.run(_prepare(cfg, root, head, tasks))
     results = asyncio.run(scheduler.run_ready_tasks(cfg, root, head, build_command=None, test_command=suite, max_parallel=parallel))
-    if cfg_data['limits'].get('acceptance_rounds'):
+    # acceptance_check=False: a run that resumes after escalations were answered (worker._answer_escalations) builds
+    # those tasks through their own tests and checker, and starts no new acceptance rounds. Each resume started two more:
+    # SterileTrack (Nov 13) reached five rounds and $94, against $35 for the whole Nov 11 build.
+    if acceptance_check and cfg_data['limits'].get('acceptance_rounds'):
         # The acceptance check (factory/acceptance.py): the merged app against every criterion, and a fix task per
         # owning task for what fails. A round whose fixes all fail to merge ends it: checking again would find the same.
         from factory import acceptance
