@@ -209,6 +209,18 @@ def read_sheet(path: Path) -> dict:
     return out
 
 
+def ratings_from_cells(cells: dict) -> dict:
+    """The Evals tab's stored ratings, {criterion: {item id: {"1": "Y", "2": "4"}}}, in read_sheet's form."""
+    out = {}
+    for cid, items in (cells or {}).items():
+        c = CRITERIA.get(cid)
+        if not c:
+            continue
+        for item, by_reviewer in items.items():
+            out[(cid, item)] = [_rating(str(by_reviewer.get(str(n), '')), c.scale) for n in range(1, c.reviewers + 1)]
+    return out
+
+
 # ---------------------------------------------------------------- scoring
 
 def kappa(a: list[bool], b: list[bool]) -> float | None:
@@ -282,18 +294,25 @@ def evaluate(run: dict, ratings: dict | None, criteria: list[Criterion]) -> list
 
 def load_db(db: Path, project: str) -> dict:
     conn = sqlite3.connect(f'file:{db}?mode=ro', uri=True)
-    conn.row_factory = sqlite3.Row
     try:
-        p = conn.execute('SELECT system_name FROM projects WHERE id=?', (project,)).fetchone()
-        if not p:
-            raise SystemExit(f'No project {project} in {db}')
-        try:
-            urs, spec, _ = loaders.load_from_conn(conn, project)
-        except LookupError:
-            urs, spec = json.loads(conn.execute('SELECT urs FROM projects WHERE id=?', (project,)).fetchone()[0]), None
-        questions = [dict(r) for r in conn.execute("SELECT * FROM questions WHERE project_id=? AND origin='grill' ORDER BY rowid", (project,))]
+        return load_conn(conn, project)
+    except LookupError as e:
+        raise SystemExit(f'{e} in {db}')
     finally:
         conn.close()
+
+
+def load_conn(conn: sqlite3.Connection, project: str) -> dict:
+    """The run's URS, newest spec and grill-down questions, from an open workspace connection (the Evals tab's)."""
+    conn.row_factory = sqlite3.Row
+    p = conn.execute('SELECT system_name, urs FROM projects WHERE id=?', (project,)).fetchone()
+    if not p:
+        raise LookupError(f'No project {project}')
+    try:
+        urs, spec, _ = loaders.load_from_conn(conn, project)
+    except LookupError:
+        urs, spec = json.loads(p['urs'] or '{}'), None
+    questions = [dict(r) for r in conn.execute("SELECT * FROM questions WHERE project_id=? AND origin='grill' ORDER BY rowid", (project,))]
     return {'name': p['system_name'], 'urs': urs, 'spec': loaders.normalize_spec(spec) if spec else None, 'questions': questions}
 
 
