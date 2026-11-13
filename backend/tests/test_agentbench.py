@@ -1,6 +1,6 @@
 """The agent bench (evals/agentbench) runs end to end with the scripted agents, so it cannot rot unnoticed between
 live runs: a rename is planned, built and checked; a request against the stack is flagged; a feature the scripted
-coder cannot write fails at the build, for the right reason."""
+coder cannot write is scored up to its plan and reported as needing a live agent, not as a failure."""
 import json, shutil, sys
 from pathlib import Path
 import pytest
@@ -29,9 +29,9 @@ def test_the_bench_scores_a_rename_a_contract_breach_and_a_feature(scripted):
     breach = bench.run_case(spec('stack-rewrite'), live=False, keep=False)
     assert breach.passed and breach.stage == 'plan', breach.checks
     feature = bench.run_case(spec('order-email'), live=False, keep=False)
-    assert not feature.passed and feature.stage == 'build'
-    failed = [c for c in feature.checks if not c['ok']]
-    assert [c['check'] for c in failed] == ['built and merged'], 'the plan was right; only the scripted coder falls short'
+    assert feature.passed and feature.plan_only and feature.result == 'plan only (needs --live)', feature.checks
+    assert feature.checks[-1]['check'] == 'plan can be approved' and 'approved' not in {c['check'] for c in feature.checks}
+    assert '1 checked up to the build' in bench.render([rename, feature], live=False)
 
 
 def test_a_request_naming_a_framework_the_stack_lacks_is_flagged():

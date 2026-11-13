@@ -187,7 +187,10 @@ try{
   if(!Array.isArray(served))throw new Error('The built feature is not served: '+JSON.stringify(served));
   step='the built feature shows in the preview';
   const app=await (await page.waitForSelector('iframe.build-preview-frame')).contentFrame();
-  await app.waitForSelector('#tabs a[data-id="requests"]',{timeout:20000});
+  // About 1 run in 5 (Nov 13) the frame stayed blank: it loaded before the app answered and never tried again. The
+  // app is up by now (it just served /api/requests), so load the frame once more, and say so rather than hide it.
+  try{await app.waitForSelector('#tabs a[data-id="requests"]',{timeout:20000})}
+  catch{console.warn('Warning: the preview frame was blank after 20s; reloaded it once.');await app.goto(preview.url);await app.waitForSelector('#tabs a[data-id="requests"]',{timeout:20000})}
   await shot('08-delivered');
 
   // 9b. A quick change, without a spec: planned on the code, approved, built inside its plan's files.

@@ -35,6 +35,42 @@ def test_dropping_a_requirement_from_the_spec_is_caught():
     assert _check(checks, 'A2')['per_requirement']['UR-003'] == 0
 
 
+def test_a_number_the_urs_states_must_reach_an_item_citing_it():
+    reqs = loaders.requirements_from_urs(URS)
+    a12 = _check(spec_checks.run(reqs, SPEC, RUBRIC), 'A12')
+    # The 2000-character limit and the 1-5 range reach the spec; NFR-001's 2 seconds is A1's gap, not counted twice.
+    assert (a12['status'], a12['passed'], a12['total']) == ('pass', 5, 5)
+    assert a12['note'] == 'not counted, as no item cites them (A1): NFR-001'
+
+    spec = copy.deepcopy(SPEC)
+    for it in spec['items']:
+        for field in ('title', 'description', 'acceptance_criteria', 'expected_result', 'rationale'):
+            if isinstance(it.get(field), str):
+                it[field] = it[field].replace('2,000', 'a limited number of').replace('2000', 'a limited number of')
+    a12 = spec_checks.numbers_carried(reqs, spec, RUBRIC)
+    assert a12['failures'] == ['NFR-002: 2000 is not stated in any item citing it']
+
+    # A number the rubric says is not an obligation is not asked for.
+    ignoring = copy.deepcopy(RUBRIC)
+    ignoring['requirements']['NFR-002']['numbers_ignore'] = ['2,000']
+    assert spec_checks.numbers_carried(reqs, spec, ignoring)['status'] == 'pass'
+
+
+def test_a12_reads_ranges_and_spelled_numbers_but_not_ids():
+    assert spec_checks._numbers('UR-003: rate from 1-5 stars, at most 2,000 characters, by 07:00, on 127.0.0.1') == \
+        {'1', '5', '2000', '07:00', '127.0.0.1'}
+    assert spec_checks._numbers('P1 tickets, ISO-13485, version v2, remove an existing one') == set()
+    assert spec_checks._numbers('one of five stars; every edit is recorded', spec=True) == {'1', '5', '100'}
+
+
+def test_the_rubric_lint_refuses_a_number_to_ignore_the_urs_does_not_state():
+    from evals import lint_rubric
+    rubric = copy.deepcopy(RUBRIC)
+    rubric['requirements']['NFR-002']['numbers_ignore'] = ['2000', '999']
+    errors, _ = lint_rubric.lint(URS, rubric)
+    assert errors == ["NFR-002: numbers_ignore lists '999', which the requirement does not state"]
+
+
 def test_static_report_is_deterministic():
     a = run.evaluate(URS, SPEC, FIXTURE / 'repo', RUBRIC, None, execute=False)
     b = run.evaluate(URS, SPEC, FIXTURE / 'repo', RUBRIC, None, execute=False)
@@ -83,8 +119,8 @@ def test_api_lists_rubrics_and_scores_a_fixture(client):
     assert client.get('/api/evals/last', params={'source': 'fixture', 'name': 'scoops-reviews-example'}).json() == {'report': None}
     body = {'source': 'fixture', 'fixture': 'scoops-reviews-example', 'rubric': 'scoops-reviews.json', 'static_only': True}
     report = client.post('/api/evals/run', json=body).json()['report']
-    # A1, A2 and A7 only: the format gates (A3-A6, A8) are reported apart and stay out of the score.
-    assert report['spec']['score'] == 0.889 and report['by_requirement']['NFR-001']['spec'] == '0.00'
+    # A1, A2, A7 and A12 only: the format gates (A3-A6, A8) are reported apart and stay out of the score.
+    assert report['spec']['score'] == 0.917 and report['by_requirement']['NFR-001']['spec'] == '0.00'
     # A11 joins them and passes: the example's first staff account comes from a startup allowlist (TR-003). A5 fails,
     # since five architecture TRs cite every UR.
     assert report['spec']['gates']['total'] == 6 and report['spec']['gates']['failed'] == ['A5']
@@ -99,7 +135,7 @@ def test_a_command_line_run_on_a_workspace_project_shows_in_the_evals_tab(client
     run.main(['--db', str(tmp_path / 'workspace.sqlite3'), '--project', 'p1', '--rubric', str(ROOT / 'evals' / 'golden' / 'scoops-reviews.json'),
               '--static-only', '--out', str(tmp_path / 'out')])
     saved = client.get('/api/evals/last', params={'source': 'project', 'name': 'p1'}).json()['report']
-    assert saved['spec']['score'] == 0.889
+    assert saved['spec']['score'] == 0.917
     assert saved['settings'] == {'rubric': 'scoops-reviews.json', 'adapter': '', 'static_only': True}
 
 

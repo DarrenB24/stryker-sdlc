@@ -56,6 +56,19 @@ def _fence(payload):
     return '```json\n' + json.dumps(payload) + '\n```'
 
 
+def _question(prompt):
+    """The escalation writer's question (factory/escalation.py) for a stuck task: the same two answers every time,
+    so the stuck-task card and its lettered options are exercised offline too."""
+    title = re.search(r'Task \(verbatim\):\n(?:Change: )?([^\n]+)', prompt)
+    title = title.group(1).strip() if title else 'this task'
+    reason = re.search(r'\n- ([^\n]+)', prompt)
+    return _fence({'question': f'How should the build go on with "{title[:80]}"?',
+                   'options': [{'label': 'Keep the request as written', 'description': 'Recommended: the agent tries again with the same request and its last findings.'},
+                               {'label': 'Narrow the request', 'description': 'The agent builds only the part its checks can show working.'}],
+                   'recommended': 'Keep the request as written',
+                   'evidence': [reason.group(1)[:200]] if reason else []})
+
+
 def _copy(cwd, relative):
     target = Path(cwd) / relative
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -64,6 +77,8 @@ def _copy(cwd, relative):
 
 class FixtureFactoryBackend(DelegatingBackend):
     async def run(self, cwd, task):
+        if self.system.startswith('A coding task in an automated build has stopped'):
+            return _question(task)
         rename = _rename(task)
         if rename:
             return self._rename(cwd, *rename)

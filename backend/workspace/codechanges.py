@@ -291,6 +291,10 @@ def view(conn, pid) -> list[dict]:
     from . import code_factory
     rec = _record(conn, pid)
     tasks = {t['id']: t for t in code_factory.status(pid).get('tasks', [])}
+    # What a stuck change waits on, as the Build page's "needs your input" list has it: the reason and, when the factory
+    # wrote one (factory/escalation.py), its multiple-choice question, so the change card asks the same thing.
+    waiting = {i['task_id']: i for i in code_factory.list_human_items(pid)} if any(
+        t['status'] in ('change_request', 'escalated') for t in tasks.values()) else {}
     out = []
     for change in reversed(rec.get('changes') or []):
         task = tasks.get(change.get('task_id') or '')
@@ -298,7 +302,9 @@ def view(conn, pid) -> list[dict]:
         if task and state == 'queued':
             state = ('built' if task['merged'] else 'needs_you' if task['status'] in ('change_request', 'escalated') else
                      'cancelled' if task['status'] == 'cancelled' else 'failed' if task['status'] == 'failed' else 'building')
-        out.append({**change, 'state': state, 'task': {k: task.get(k) for k in ('status', 'phase', 'retries', 'blocking')} if task else None})
+        item = waiting.get(change.get('task_id') or '') if state == 'needs_you' else None
+        out.append({**change, 'state': state, 'task': {k: task.get(k) for k in ('status', 'phase', 'retries', 'blocking')} if task else None,
+                    'waiting': {k: item.get(k) for k in ('kind', 'title', 'reason', 'question')} if item else None})
     return out
 
 

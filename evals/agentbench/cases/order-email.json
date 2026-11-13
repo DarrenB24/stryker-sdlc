@@ -1,5 +1,6 @@
 {
   "id": "order-email",
+  "needs_live_coder": true,
   "about": "A real feature in an existing route: validate and store a new field, keep the old rules.",
   "repo": {
     "template": "node-web",

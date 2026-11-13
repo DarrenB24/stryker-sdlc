@@ -106,7 +106,8 @@ The example column is the taskboard rebuild of Oct 28–29, which scored 1.00 on
 | B5 | Code | The URS's measurable limits (e.g. 200 characters) appear in the source | Gate | 1/1 |
 | B8 | Code | The built app is laid out by the spec's screens: `public/screens.json` lists them and every feature module mounts on one | Gate | 3/3 |
 
-**Spec score** = (A1 + A2 + A7 + A9) ÷ 4, or (A1 + A2 + A7) ÷ 3 for a spec without screens.
+**Spec score** = (A1 + A2 + A7 + A9 + A12) ÷ 5, leaving out A9 for a spec without screens and A12 for a URS that states
+no numbers.
 
 **Code score** = (0.5 × B1 + B4 + B6 + 3 × B7) ÷ 5.5 × D², where D is the share of requirements **delivered**: those
 whose scenarios all pass. A build's own tests pass almost always, so they count for little; a missing requirement costs

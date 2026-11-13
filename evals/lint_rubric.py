@@ -12,6 +12,7 @@ from pathlib import Path
 
 from . import loaders
 from .probe import BUILTINS, _dates
+from .spec_checks import _numbers
 
 PLACEHOLDER = re.compile(r'\{([\w]+)(?:\.[\w.]+)?(?:\|csv)?\}')
 
@@ -40,6 +41,11 @@ def lint(urs: dict, rubric: dict) -> tuple[list[str], list[str]]:
                 errors.append(f'{rid} {name!r}: no patterns')
             for p in pats:
                 compiles(f'{rid} {name!r}', p)
+    texts = {r['id']: r['text'] for r in loaders.requirements_from_urs(urs)}
+    for rid, r in reqs.items():
+        for n in r.get('numbers_ignore') or []:
+            if rid in texts and str(n).replace(',', '') not in _numbers(texts[rid]):
+                errors.append(f'{rid}: numbers_ignore lists {n!r}, which the requirement does not state')
     for name, p in (rubric.get('out_of_scope') or {}).items():
         compiles(f'out_of_scope {name!r}', p)
     code = rubric.get('code') or {}
