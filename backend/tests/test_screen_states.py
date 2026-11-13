@@ -136,3 +136,25 @@ def test_grill_recommends_the_least_added_structure_and_spec_refuses_only_what_i
     assert 'fewest rules, states, steps and refusals' in ai.GRILL_SYSTEM and 'fewest rules' not in ai.SYSTEM
     assert 'Refuse only what a UR, NFR, answered question or binding decision says to refuse' in ai.FUNCTIONAL_SPEC_TASK
     assert 'never by a new step a user must take first' in ai.FUNCTIONAL_SPEC_TASK
+
+
+def test_the_follow_up_passes_find_frs_in_a_fresh_draft_before_they_are_numbered(monkeypatch):
+    # The writer's items have no ids yet; picking FRs by id found none and both passes skipped every spec (Nov 11-12).
+    from workspace import ai
+    draft = {'items': [{'id': '', 'title': 'FEATURE: Loads', 'acceptance_criteria': ''},
+                       {'id': '', 'title': 'FR: Record load results', 'requirement_ids': ['UR-006'], 'acceptance_criteria':
+                        'Given a load, when results are recorded, then they are saved.\nGiven a load that is not run, when results are recorded, then it is refused.'},
+                       {'id': '', 'title': 'FR: Recall a load', 'requirement_ids': ['UR-011'], 'acceptance_criteria': 'Given a load, when recalled, then its trays are quarantined.'}]}
+    urs = {'user_requirements': [{'id': 'UR-006', 'description': 'Record results.'}, {'id': 'UR-011', 'description': 'Recall a load.'}]}
+    sent = {}
+    def fake(task, payload, model, deployment='', system=ai.SYSTEM):
+        sent[task] = [f['id'] for f in payload['frs']]
+        if task == ai.SPEC_SPECIFICS_TASK:
+            return {'criteria': [{'fr': 'FR-002', 'criterion': 'Given a non-supervisor, when they recall a load, then it is refused with 403.'}]}
+        return {'criteria': [{'fr': 'FR-001', 'criterion': 'Given a load that is not run, when results are recorded, then it is refused.'}], 'operation_errors': []}
+    monkeypatch.setattr(ai, 'structured', fake)
+    out = ai.trim_unsourced_rules(ai.fill_missing_specifics(draft, urs, ai.SYSTEM), urs, {}, ai.SYSTEM)
+    assert sent[ai.SPEC_SPECIFICS_TASK] == ['FR-001', 'FR-002'] and sent[ai.SPEC_TRIM_TASK] == ['FR-001', 'FR-002']
+    assert out['items'][1]['acceptance_criteria'] == 'Given a load, when results are recorded, then they are saved.'
+    assert out['items'][2]['acceptance_criteria'].endswith('then it is refused with 403.') and out['items'][1]['id'] == ''
+    assert out['assumptions'][0].startswith('FR: Record load results: no requirement')

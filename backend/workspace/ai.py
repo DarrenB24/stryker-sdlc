@@ -1,4 +1,4 @@
-import os, json, re, hashlib, threading, time, unicodedata, subprocess
+import os, sys, json, re, hashlib, threading, time, unicodedata, subprocess
 from contextlib import contextmanager
 from urllib.parse import urlparse
 from openai import OpenAI, AzureOpenAI, RateLimitError
@@ -458,21 +458,30 @@ def fill_missing_states(result,data,system):
 SPEC_SPECIFICS_TASK='''Check this functional spec against its URS one requirement at a time. For each UR and NFR in requirements, read its text, then the acceptance criteria of the FRs in frs that cite it, and find each specific the requirement states that none of those criteria states as a testable Given/When/Then line: who may or may not do something (write the refusal: someone outside that role or team tries and is refused, with the status the requirement names, else 403); a required field left out, and a value outside an allowed range (each refused); a number, limit or time; what a special value means; and, where an NFR names the operations or views it applies to, its limit on those FRs. Where the requirement computes something (a date from an interval, a percentage, a clock that pauses), add one worked example with concrete numbers (a completion on 2026-01-15 with a 12-month interval expires on 2027-01-15; 3 of 4 met is 75%). Then walk the system from its first start with no data: where the criteria make a role, record or state impossible to reach (every user needs an existing manager, so no first manager can be created; a first administrator comes only from an administrator), add the criterion that makes it reachable (a top-level manager is created without a manager) to the FR that creates it. Write each as one new Given/When/Then line in the style of the existing criteria and name the FR it belongs to: one that cites that requirement and whose operation enforces it. Never add anything the requirement does not state, never change a value it states, and add nothing for a specific the criteria already state in other words. Return an empty list when nothing is missing.'''
 MAX_ADDED_CRITERIA=40
 
+def _frs(result):
+    """{key: item} for every FR in a fresh draft. The writer's items carry no ids yet (they are numbered when the spec is
+    stored), so FRs are found by their "FR:" title and an unnumbered one is keyed FR-<its place>. Picking them by id
+    found none, and both follow-up passes below skipped every spec from Nov 11 to 12 without a word."""
+    out={}
+    for n,item in enumerate([i for i in result.get('items') or [] if str(i.get('title','')).startswith('FR') or str(i.get('id','')).startswith('FR-')],1):
+        out[str(item.get('id') or '').strip() or f'FR-{n:03d}']=item
+    return out
+
 def fill_missing_specifics(result,urs,system):
     """One follow-up call that adds the criteria an FR leaves out for a requirement it cites. The writer drops a few on
     every large spec although its task asks for each one (Nov 10: "only administrators manage accounts", "a reason is
     required", the worked examples, 3-11 per spec), and the builders and testers work from the criteria alone."""
     from .models import SpecSpecificsFix
-    frs=[i for i in result.get('items') or [] if str(i.get('id','')).startswith('FR-')]
+    by_id=_frs(result)
     reqs=[{k:r.get(k) for k in ('id','description','measurable_criteria','acceptance_criteria') if r.get(k)}
           for r in (urs.get('user_requirements') or [])+(urs.get('non_functional_requirements') or [])]
-    if not frs or not reqs:return result
-    view=[{k:f.get(k) for k in ('id','title','requirement_ids','acceptance_criteria')} for f in frs]
+    if not by_id or not reqs:return result
+    view=[{'id':key,**{k:f.get(k) for k in ('title','requirement_ids','acceptance_criteria')}} for key,f in by_id.items()]
     try:
         fix=structured(SPEC_SPECIFICS_TASK,{'requirements':reqs,'frs':view},SpecSpecificsFix,system=system)
-    except Exception:
+    except Exception as exc:
+        print(f'Spec follow-up (missing criteria) skipped: {type(exc).__name__}: {exc}'[:500],file=sys.stderr)
         return result  # the spec stands as written
-    by_id={f['id']:f for f in frs}
     for add in (fix.get('criteria') or [])[:MAX_ADDED_CRITERIA]:
         fr,line=by_id.get(str(add.get('fr','')).strip()),' '.join(str(add.get('criterion','')).split())
         if fr and line and line not in criteria_lines(fr):
@@ -488,28 +497,28 @@ def trim_unsourced_rules(result,urs,payload,system):
     of a failed load), the builders build them faithfully, and the URS's own flow is then refused: Claude Code given
     that spec scored 0.13 where Claude Code given the URS alone scored 0.48."""
     from .models import SpecTrimFix
-    frs=[i for i in result.get('items') or [] if str(i.get('id','')).startswith('FR-')]
+    by_id=_frs(result)
     reqs=[{k:r.get(k) for k in ('id','description','measurable_criteria','acceptance_criteria') if r.get(k)}
           for r in (urs.get('user_requirements') or [])+(urs.get('non_functional_requirements') or [])]
-    if not frs or not reqs:return result
+    if not by_id or not reqs:return result
     answers=[{'question':q.get('question'),'answer':q.get('answer') or q.get('choice')} for q in payload.get('questions_and_answers') or []
              if q.get('answer') or q.get('choice')]
     decisions=[{'ref':d.get('ref'),'question':d.get('question'),'decision':d.get('statement')} for d in payload.get('decisions') or []]
     ops=[{'name':o.get('name'),'actor':o.get('actor'),'errors':o.get('errors')} for o in result.get('operations') or []]
-    view=[{k:f.get(k) for k in ('id','title','requirement_ids','acceptance_criteria')} for f in frs]
+    view=[{'id':key,**{k:f.get(k) for k in ('title','requirement_ids','acceptance_criteria')}} for key,f in by_id.items()]
     try:
         fix=structured(SPEC_TRIM_TASK,{'requirements':reqs,'answers':answers,'decisions':decisions,'frs':view,'operations':ops},SpecTrimFix,system=system)
-    except Exception:
+    except Exception as exc:
+        print(f'Spec follow-up (unsourced rules) skipped: {type(exc).__name__}: {exc}'[:500],file=sys.stderr)
         return result  # the spec stands as written
     norm=lambda t:' '.join(str(t).split())
-    by_id={f['id']:f for f in frs}
     for trim in (fix.get('criteria') or [])[:MAX_TRIMS]:
         fr=by_id.get(str(trim.get('fr','')).strip())
         lines=criteria_lines(fr) if fr else []
         old,new=norm(trim.get('criterion','')),norm(trim.get('replacement',''))
         if old not in [norm(l) for l in lines] or (len(lines)<2 and not new):continue  # never leave an FR without criteria
         fr['acceptance_criteria']='\n'.join(new if norm(l)==old else l for l in lines if norm(l)!=old or new)
-        result.setdefault('assumptions',[]).append(f"{fr['id']}: no requirement, answer or decision asks for \"{old}\""
+        result.setdefault('assumptions',[]).append(f"{fr.get('title') or fr.get('id')}: no requirement, answer or decision asks for \"{old}\""
                                                    +(f"; it now reads \"{new}\"" if new else '; it was taken out')
                                                    +(f" ({trim['reason']})" if trim.get('reason') else ''))
     by_op={o.get('name'):o for o in result.get('operations') or []}
