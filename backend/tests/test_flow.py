@@ -494,7 +494,7 @@ def test_build_planning_and_coding_agents_are_told_to_carry_spec_ids_into_tests(
     with db.connect() as c:
         context = code_factory.project_context(c, project['id'])
     assert "Name every test after the spec item it verifies" in context and 'FR-008' in context
-    assert 'prefixed with the id of the spec item it came from' in ai.BUILD_TASK
+    assert 'by its number alone' in ai.BUILD_TASK and 'prefixed with their US-/AC- id' in ai.BUILD_TASK
 
 
 def test_factory_jobs_of_different_projects_never_run_at_once(client, project):

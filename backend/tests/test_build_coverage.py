@@ -180,3 +180,19 @@ def test_a_route_a_merged_task_plans_but_the_code_never_registers_becomes_a_fix(
     (repo / 'routes' / 'tickets.js').write_text('app.route("/api/tickets")\n')
     git('-c', 'user.email=f@x', '-c', 'user.name=F', 'commit', '-am', 'n')
     assert acceptance.missing_routes(repo, 'HEAD') == []
+
+
+def test_the_planner_cites_numbered_criteria_and_the_build_writes_them_out():
+    # Retyping every criterion ran ServiceDesk's plan (Nov 12) past the 64,000-token output limit.
+    fr = {'id': 'FR-008', 'title': 'FR: Curriculum', 'acceptance_criteria': 'Given a course added, when saved, then members are assigned.\nGiven a non-admin, when they add, then 403.'}
+    payload = {'upstream': [{'draft': {'items': [{'id': 'FEAT-01', 'title': 'FEATURE: x', 'acceptance_criteria': ''}, fr]}}]}
+    numbered = ai.number_criteria(payload)
+    assert numbered['upstream'][0]['draft']['items'][1]['acceptance_criteria'].splitlines() == [
+        'FR-008.1: Given a course added, when saved, then members are assigned.', 'FR-008.2: Given a non-admin, when they add, then 403.']
+    assert payload['upstream'][0]['draft']['items'][1]['acceptance_criteria'] == fr['acceptance_criteria']
+    plan = {'items': [{'id': 'TASK-001', 'acceptance_criteria': 'FR-008.2\n- FR-008.1: Given a course added\nFR-009.4\nUS-002: Given a story'}]}
+    out = ai.expand_criteria(plan, [fr])
+    assert out['items'][0]['acceptance_criteria'].splitlines() == [
+        'FR-008: Given a non-admin, when they add, then 403.', 'FR-008: Given a course added, when saved, then members are assigned.',
+        'FR-009.4', 'US-002: Given a story']
+    assert 'never retyping its text' in ai.BUILD_TASK
