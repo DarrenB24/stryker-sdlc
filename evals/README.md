@@ -70,6 +70,26 @@ the **Evals** tab shows it for an imported project (**Score the change**); from 
 python -m evals.brownfield --db data/workspace.sqlite3 --project <id> [--static-only] [--min 0.8]
 ```
 
+## Clarifying questions (`questions_check.py`, requirement 1.2)
+
+The grill-down questions of a run, scored against 1.2's pass definition from the database alone, with no model:
+
+| Check | Passes when |
+|---|---|
+| Q1 | The URS got at most 20 questions. |
+| Q2 | Every question names at least one UR/NFR ID in its targets, and every ID it names exists in the URS. |
+| Q3 | Every answered question, with its answer, is in the input of the project's functional spec (as the question or as the decision it became), and an FR cites one of its URS items. |
+| Q4 | At least 90% of questions are rated understandable by both of two non-engineer reviewers |
+
+Q3 shows that an answer reached the spec writer and that its requirement has an FR, not that it shaped the FR's
+wording. Q4 is skipped until the reviewers fill in the sheet.
+
+```
+python -m evals.questions_check --db data/workspace.sqlite3 [--project <id>] [--json out.json]
+python -m evals.questions_check --db <db> --project <id> --sheet ratings.csv     # for the two reviewers
+python -m evals.questions_check --db <db> --project <id> --ratings ratings.csv   # scores Q4
+```
+
 ## Agent bench (`agentbench/`)
 
 Does the coding agent understand a request about existing code, and change only what it should? Each case in
