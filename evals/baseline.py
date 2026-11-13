@@ -151,6 +151,26 @@ def score(urs: dict, repo: Path, rubric: dict, out: Path) -> dict:
     return report
 
 
+def register(data: Path, pid: str, key: str, label: str, base: dict, report: dict, repo: Path) -> dict:
+    """Records a baseline beside the pipeline run it pairs with, in <data>/evals/baselines-<project>.json, one entry per
+    kind ('alone', 'with-spec'), the newest kept: the Evals tab compares them with the run's own score, and the Build
+    page previews the baseline's app from its repo."""
+    code = report.get('code') or {}
+    b7 = next((c for c in code.get('checks') or [] if c['id'] == 'B7'), {})
+    record = {'key': key, 'label': label, 'date': datetime.now(timezone.utc).astimezone().isoformat(timespec='seconds'),
+              'repo': str(repo.resolve()), 'score': code.get('score'), 'delivered': code.get('delivered'),
+              'scenarios': {'passed': b7.get('passed', 0), 'total': b7.get('total', 0)} if b7 else None,
+              'wall_min': base.get('wall_min'), 'cost': base.get('cost'), 'tokens_in': base.get('tokens_in'),
+              'tokens_out': base.get('tokens_out'), 'turns': len(base.get('turns') or []),
+              'by_requirement': {r: row.get('behaviour') for r, row in (report.get('by_requirement') or {}).items()}}
+    path = data / 'evals' / f'baselines-{pid}.json'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    saved = json.loads(path.read_text()) if path.exists() else {}
+    saved[key] = record
+    path.write_text(json.dumps(saved, indent=1) + '\n')
+    return record
+
+
 def pipeline(db: Path, pid: str) -> dict:
     """The paired pipeline run: wall time of its stages (grill-down, spec, interface, build with its coding and
     acceptance check), every model call's tokens, the coding agents' cost, and its last evaluator report."""
@@ -291,6 +311,8 @@ def main(argv=None):
         if fdb.exists():
             n = [r[0] for r in __import__('sqlite3').connect(fdb).execute('SELECT status FROM tasks')]
             tasks = f"{n.count('merged')}/{len(n)} tasks merged"
+    if a.project:
+        register(a.db.parent, a.project, 'with-spec' if a.with_spec else 'alone', label, base, report, repo)
     text = comparison(name, base, report, pipe, label)
     (out / 'comparison.md').write_text(text)
     print(text)

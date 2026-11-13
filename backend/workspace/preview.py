@@ -26,15 +26,29 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
-def _log_path(pid: str) -> Path:
-    return code_factory.factory_data_dir(pid) / 'preview.log'
+# A preview is the pipeline's build (baseline '') or a Claude Code baseline's (evals/baseline.py): each runs on its own,
+# so the Build page can switch between them, with its own log and record beside the factory data.
+def _slot(pid: str, baseline: str = '') -> str:
+    return f'{pid}:{baseline}' if baseline else pid
 
 
-def _tail(pid: str) -> str:
+def _log_path(pid: str, baseline: str = '') -> Path:
+    return code_factory.factory_data_dir(pid) / (f'preview-{baseline}.log' if baseline else 'preview.log')
+
+
+def _tail(pid: str, baseline: str = '') -> str:
     try:
-        return _log_path(pid).read_text(errors='replace')[-LOG_LIMIT:]
+        return _log_path(pid, baseline).read_text(errors='replace')[-LOG_LIMIT:]
     except OSError:
         return ''
+
+
+def _baseline_repo(pid: str, baseline: str) -> Path:
+    from .evals_api import baselines
+    row = next((r for r in baselines(pid) if r.get('key') == baseline), None)
+    if not row or not row.get('repo_ready'):
+        raise LookupError('That baseline has no build to run.')
+    return Path(row['repo'])
 
 
 def _command(root: Path) -> list[str]:
@@ -98,8 +112,8 @@ def _wait_until_listening(port: int, process: subprocess.Popen, seconds: float =
     return False
 
 
-def _record_path(pid: str) -> Path:
-    return code_factory.factory_data_dir(pid) / 'preview.json'
+def _record_path(pid: str, baseline: str = '') -> Path:
+    return code_factory.factory_data_dir(pid) / (f'preview-{baseline}.json' if baseline else 'preview.json')
 
 
 def _process_started(process_id: int) -> str:
@@ -124,14 +138,14 @@ class _Adopted:
         return self.returncode
 
 
-def _adopt(pid: str) -> dict | None:
+def _adopt(pid: str, baseline: str = '') -> dict | None:
     try:
-        record = json.loads(_record_path(pid).read_text())
+        record = json.loads(_record_path(pid, baseline).read_text())
     except (OSError, ValueError):
         return None
     started = record.get('started') or ''
     if not started or _process_started(int(record['pid'])) != started:
-        _record_path(pid).unlink(missing_ok=True)
+        _record_path(pid, baseline).unlink(missing_ok=True)
         return None
     return {'process': _Adopted(int(record['pid']), started), 'port': record['port'], 'started_at': record['started_at'],
             'synced': record.get('synced', False)}
@@ -148,10 +162,10 @@ def _signal_group(process, sig) -> None:
         pass
 
 
-def stop(pid: str) -> dict:
+def stop(pid: str, baseline: str = '') -> dict:
     with _lock:
-        entry = _running.pop(pid, None)
-    entry = entry or _adopt(pid)
+        entry = _running.pop(_slot(pid, baseline), None)
+    entry = entry or _adopt(pid, baseline)
     if entry and entry['process'].poll() is None:
         _signal_group(entry['process'], signal.SIGTERM)
         end = time.time() + 5
@@ -159,20 +173,21 @@ def stop(pid: str) -> dict:
             time.sleep(.1)
         if entry['process'].poll() is None:
             _signal_group(entry['process'], signal.SIGKILL if sys.platform != 'win32' else signal.SIGTERM)
-    _record_path(pid).unlink(missing_ok=True)
+    _record_path(pid, baseline).unlink(missing_ok=True)
     return {'running': False}
 
 
-def start(pid: str) -> dict:
-    root = code_factory.repo_dir(pid)
+def start(pid: str, baseline: str = '') -> dict:
+    root = _baseline_repo(pid, baseline) if baseline else code_factory.repo_dir(pid)
     if not (root / '.git').exists():
         raise LookupError('Nothing has been built yet.')
-    stop(pid)
-    sync = code_factory.show_merged_code(root)
+    stop(pid, baseline)
+    # A baseline's repo is Claude Code's own working tree: nothing to sync from a merge branch.
+    sync = {} if baseline else code_factory.show_merged_code(root)
     port = _free_port()
-    existing = _existing(pid)
+    existing = None if baseline else _existing(pid)
     command = [part.replace('{port}', str(port)) for part in (existing or _command(root))]
-    log_path = _log_path(pid)
+    log_path = _log_path(pid, baseline)
     log_path.parent.mkdir(parents=True, exist_ok=True)
     log = open(log_path, 'w')
     from . import codebase
@@ -182,35 +197,37 @@ def start(pid: str) -> dict:
     process = subprocess.Popen(command, cwd=root, stdout=log, stderr=subprocess.STDOUT, env=env, **group)
     entry = {'process': process, 'port': port, 'started_at': time.time(), 'synced': sync.get('synced', False)}
     with _lock:
-        _running[pid] = entry
-    _record_path(pid).write_text(json.dumps({'pid': process.pid, 'port': port, 'started_at': entry['started_at'],
+        _running[_slot(pid, baseline)] = entry
+    _record_path(pid, baseline).write_text(json.dumps({'pid': process.pid, 'port': port, 'started_at': entry['started_at'],
                                              'synced': entry['synced'], 'started': _process_started(process.pid)}))
     if not _wait_until_listening(port, process, 60 if existing else 15):
-        stop(pid)
+        stop(pid, baseline)
         hint = f' It has to listen on the port in the PORT environment variable ({port}).' if existing else ''
-        raise RuntimeError('The app did not start.' + hint + ' Output:\n' + (_tail(pid) or '(no output)'))
-    return status(pid)
+        raise RuntimeError('The app did not start.' + hint + ' Output:\n' + (_tail(pid, baseline) or '(no output)'))
+    return status(pid, baseline)
 
 
-def status(pid: str) -> dict:
+def status(pid: str, baseline: str = '') -> dict:
+    slot = _slot(pid, baseline)
     with _lock:
-        entry = _running.get(pid)
+        entry = _running.get(slot)
     if not entry:
-        entry = _adopt(pid)
+        entry = _adopt(pid, baseline)
         if not entry:
-            return {'running': False, 'url': '', 'log': _tail(pid)}
+            return {'running': False, 'url': '', 'log': _tail(pid, baseline)}
         with _lock:
-            entry = _running.setdefault(pid, entry)
+            entry = _running.setdefault(slot, entry)
     if entry['process'].poll() is not None:
         with _lock:
-            _running.pop(pid, None)
-        _record_path(pid).unlink(missing_ok=True)
-        return {'running': False, 'url': '', 'exited': entry['process'].returncode, 'log': _tail(pid)}
+            _running.pop(slot, None)
+        _record_path(pid, baseline).unlink(missing_ok=True)
+        return {'running': False, 'url': '', 'exited': entry['process'].returncode, 'log': _tail(pid, baseline)}
     return {'running': True, 'url': f"http://127.0.0.1:{entry['port']}/", 'port': entry['port'],
-            'started_at': entry['started_at'], 'log': _tail(pid)}
+            'started_at': entry['started_at'], 'log': _tail(pid, baseline)}
 
 
 @atexit.register
 def _stop_all():
-    for pid in list(_running):
-        stop(pid)
+    for slot in list(_running):
+        pid, _, baseline = slot.partition(':')
+        stop(pid, baseline)

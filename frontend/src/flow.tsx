@@ -253,20 +253,29 @@ export function BuildLauncher({ctx,prefix,busy,aiReady,act,refresh,toast,go,plan
 }
 
 type PreviewState={running:boolean;url:string;log:string;exited?:number;started_at?:number};
+type PreviewBaseline={key:string;label:string;score:number|null;repo_ready:boolean};
 // Runs the merged app and shows it inline. It starts on its own once a build finishes with merged
-// work, and restarts on the newest code when a later build finishes.
+// work, and restarts on the newest code when a later build finishes. When Claude Code baselines were built
+// from the same URS (evals/baseline.py), a switch runs one of their apps instead, each in its own process.
 export function BuildPreview({prefix,busy,act,toast,mergedCount,finishedAt}:{prefix:string;busy:boolean;act:(fn:()=>Promise<void>)=>void;toast:(message:string)=>void;mergedCount:number;finishedAt:string}){
  const [state,setState]=useState<PreviewState|null>(null),[starting,setStarting]=useState(false),[error,setError]=useState(''),[reload,setReload]=useState(0);
+ const [baselines,setBaselines]=useState<PreviewBaseline[]>([]),[which,setWhich]=useState('');
  const autoStarted=useRef('');
- const poll=()=>api<PreviewState>(prefix+'/code-factory/preview').then(setState).catch(()=>{});
- useEffect(()=>{poll();const id=setInterval(poll,4000);return()=>clearInterval(id)},[prefix]);
- const start=async()=>{setStarting(true);setError('');try{const next=await api<PreviewState>(prefix+'/code-factory/preview','POST');setState(next);setReload(n=>n+1)}catch(e){setError((e as Error).message)}finally{setStarting(false)}};
- useEffect(()=>{if(!finishedAt||!mergedCount||!state||autoStarted.current===finishedAt)return;autoStarted.current=finishedAt;const stale=!state.running||(state.started_at||0)*1000<Date.parse(finishedAt);if(stale)start()},[finishedAt,mergedCount,state?.running]);
+ const url=prefix+'/code-factory/preview'+(which?'?baseline='+which:'');
+ const poll=()=>api<PreviewState>(url).then(setState).catch(()=>{});
+ useEffect(()=>{setState(null);setError('');poll();const id=setInterval(poll,4000);return()=>clearInterval(id)},[url]);
+ useEffect(()=>{let live=true;setWhich('');api<{baselines:PreviewBaseline[]}>('/evals/baselines?project_id='+encodeURIComponent(prefix.split('/').pop()||'')).then(r=>{if(live)setBaselines(r.baselines.filter(b=>b.repo_ready))}).catch(()=>{});return()=>{live=false}},[prefix]);
+ const start=async()=>{setStarting(true);setError('');try{const next=await api<PreviewState>(url,'POST');setState(next);setReload(n=>n+1)}catch(e){setError((e as Error).message)}finally{setStarting(false)}};
+ useEffect(()=>{if(which||!finishedAt||!mergedCount||!state||autoStarted.current===finishedAt)return;autoStarted.current=finishedAt;const stale=!state.running||(state.started_at||0)*1000<Date.parse(finishedAt);if(stale)start()},[finishedAt,mergedCount,state?.running,which]);
  if(!mergedCount)return null;
+ const shown=baselines.find(b=>b.key===which);
  return <section className="build-preview">
-  <header><div><span className="eyebrow">LIVE PREVIEW</span><strong>{state?.running?'Your app is running':'Run the app to try it'}</strong>{state?.running&&<a href={state.url} target="_blank" rel="noreferrer">{state.url}</a>}</div>
-   <div className="actions">{state?.running?<><button disabled={busy||starting} onClick={()=>act(start)}><RefreshCw size={13} className={starting?'spin':''}/>Restart on latest code</button><a className="button" href={state.url} target="_blank" rel="noreferrer"><ExternalLink size={13}/>Open in new tab</a><button disabled={busy} onClick={()=>act(async()=>{setState(await api<PreviewState>(prefix+'/code-factory/preview','DELETE'));toast('App stopped.')})}><Square size={13}/>Stop</button></>
+  <header><div><span className="eyebrow">LIVE PREVIEW{shown?' · BASELINE':''}</span><strong>{shown?(state?.running?`${shown.label}: the app is running`:`Run ${shown.label}'s app to compare`):state?.running?'Your app is running':'Run the app to try it'}</strong>{state?.running&&<a href={state.url} target="_blank" rel="noreferrer">{state.url}</a>}</div>
+   <div className="actions">{state?.running?<><button disabled={busy||starting} onClick={()=>act(start)}><RefreshCw size={13} className={starting?'spin':''}/>{shown?'Restart':'Restart on latest code'}</button><a className="button" href={state.url} target="_blank" rel="noreferrer"><ExternalLink size={13}/>Open in new tab</a><button disabled={busy} onClick={()=>act(async()=>{setState(await api<PreviewState>(url,'DELETE'));toast('App stopped.')})}><Square size={13}/>Stop</button></>
     :<button className="primary" disabled={busy||starting} onClick={()=>act(start)}>{starting?<><RefreshCw size={13} className="spin"/>Starting…</>:<><Play size={13}/>Run app</>}</button>}</div></header>
+  {baselines.length>0&&<div className="segmented build-preview-which" role="radiogroup" aria-label="Which build to preview">
+   <button role="radio" aria-checked={!which} className={!which?'active':''} onClick={()=>setWhich('')}>Pipeline build</button>
+   {baselines.map(b=><button key={b.key} role="radio" aria-checked={which===b.key} className={which===b.key?'active':''} onClick={()=>setWhich(b.key)}>{b.label}{b.score!=null?` · ${Math.round(b.score*100)}%`:''}</button>)}</div>}
   {error&&<pre className="build-preview-log error"><X size={12}/> {error}</pre>}
   {state?.running?<iframe key={state.url+reload} src={state.url} title="Built app preview" className="build-preview-frame"/>
    :state?.log&&!error?<pre className="build-preview-log">{state.log}</pre>:null}

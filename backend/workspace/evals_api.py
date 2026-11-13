@@ -59,6 +59,21 @@ def options(project_id: str = ''):
 def last(source: Literal['project', 'fixture'], name: str):
     return {'report': _saved(_key(source, name))}
 
+BASELINE_ORDER = ('alone', 'with-spec')
+
+def baselines(project_id: str) -> list[dict]:
+    """The Claude Code baselines built from this project's URS (evals/baseline.py records them), alone first, each with
+    whether its repo is still there to preview."""
+    saved = _saved(f'baselines-{project_id}') or {}
+    rows = [dict(v, repo_ready=os.path.isdir(os.path.join(v.get('repo', ''), '.git'))) for v in saved.values()]
+    return sorted(rows, key=lambda r: BASELINE_ORDER.index(r['key']) if r.get('key') in BASELINE_ORDER else len(BASELINE_ORDER))
+
+@router.get('/baselines')
+def list_baselines(project_id: str):
+    with db.connect() as c:
+        db.project(c, project_id)
+    return {'baselines': [{k: v for k, v in r.items() if k != 'repo'} for r in baselines(project_id)]}
+
 @router.post('/run')
 def run(value: EvalRunInput):
     rubric = _pick('golden', value.rubric)

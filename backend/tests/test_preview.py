@@ -66,3 +66,28 @@ def test_a_record_whose_process_id_was_reused_is_dropped_without_touching_that_p
     assert not record.exists() and preview._process_started(os.getpid())  # we are still alive
     preview.stop(built)
     assert preview._process_started(os.getpid())
+
+
+def test_a_baseline_app_runs_beside_the_pipelines_and_stops_on_its_own(built, tmp_path):
+    # The Build page previews a Claude Code baseline (evals/baseline.py) of the same URS from its own repo.
+    from evals import baseline
+    repo = tmp_path / 'baseline-repo'
+    repo.mkdir()
+    for name in ('package.json', 'launcher.js', 'server.js'):
+        (repo / name).write_text((code_factory.repo_dir(built) / name).read_text())
+    git = lambda *a: subprocess.run(['git', *a], cwd=repo, check=True, capture_output=True)
+    git('init'); git('config', 'user.email', 'f@example.com'); git('config', 'user.name', 'F'); git('add', '.'); git('commit', '-m', 'baseline')
+    report = {'code': {'score': 0.48, 'delivered': {'passed': 14, 'total': 19, 'missing': []},
+                       'checks': [{'id': 'B7', 'passed': 18, 'total': 23}]}, 'by_requirement': {'UR-001': {'behaviour': '1/1'}}}
+    base = {'turns': [{}], 'wall_min': 30.4, 'cost': 8.96, 'tokens_in': 1, 'tokens_out': 1}
+    baseline.register(tmp_path / 'data', built, 'with-spec', 'Claude Code + pipeline spec', base, report, repo)
+    from workspace.evals_api import baselines
+    [row] = baselines(built)
+    assert row['repo_ready'] and row['scenarios'] == {'passed': 18, 'total': 23} and row['by_requirement'] == {'UR-001': '1/1'}
+    ours, theirs = preview.start(built), preview.start(built, 'with-spec')
+    assert ours['running'] and theirs['running'] and ours['port'] != theirs['port']
+    assert preview._record_path(built, 'with-spec').exists() and preview._log_path(built, 'with-spec').name == 'preview-with-spec.log'
+    preview.stop(built, 'with-spec')
+    assert not preview.status(built, 'with-spec')['running'] and preview.status(built)['running']
+    with pytest.raises(LookupError):
+        preview.start(built, 'alone')

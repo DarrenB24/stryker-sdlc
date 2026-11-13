@@ -1,5 +1,5 @@
 import React,{useState,useEffect} from 'react';
-import {Gauge,Play,RefreshCw,Check,X,Ban} from 'lucide-react';
+import {Gauge,Play,RefreshCw,Check,X,Ban,Eye,EyeOff} from 'lucide-react';
 import {api} from './api';
 import type {AgentProps} from './agents';
 import {HumanReviewPanel} from './evals-human';
@@ -13,6 +13,11 @@ type SpecItem={id:string;title:string;requirement_ids:string[];description:strin
 type Report={sample:string;inputs:{spec:string;repo:string};spec:Chunk;spec_items?:SpecItem[];code?:Chunk;by_requirement:{[id:string]:{spec?:string;static?:string;behaviour?:string}};rubric_requirements_not_in_urs:string[];adapter?:{description?:string;calls:{[call:string]:{route:string}|null};generated?:{by:string;revision:boolean;validation:string[];first_attempt_problems?:string[]}};settings?:{rubric:string;adapter:string;static_only:boolean}};
 type Options={imported?:boolean;rubrics:{file:string;sample:string;description:string;requirements:string[]}[];adapters:{file:string;description:string}[];fixtures:string[];stages:string[];repo:boolean};
 type Source='project'|'fixture';
+// A Claude Code build of the same URS (evals/baseline.py), scored by the same evaluator, to set the pipeline against.
+export type Baseline={key:string;label:string;date:string;score:number|null;scenarios:{passed:number;total:number}|null;delivered:{passed:number;total:number;missing:string[]}|null;wall_min:number|null;cost:number|null;turns:number;by_requirement:{[id:string]:string|null};repo_ready:boolean};
+const SHOW_BASELINES='evals.showBaselines';
+const readShow=()=>{try{return localStorage.getItem(SHOW_BASELINES)!=='0'}catch{return true}};
+const fmt=(n:number|null|undefined,d=0)=>n==null?'–':n.toFixed(d);
 
 const tone=(score:number)=>score>=0.9?'green':score>=0.7?'amber':'red';
 const pct=(score:number)=>Math.round(score*100)+'%';
@@ -39,6 +44,23 @@ function ChunkPanel({title,intro,chunk}:{title:string;intro:string;chunk?:Chunk}
  </section>;
 }
 
+/** The pipeline's code score next to each baseline's: same rubric, same scenarios, same evaluator. Hideable, remembered. */
+function BaselinePanel({code,baselines,shown,setShown}:{code?:Chunk;baselines:Baseline[];shown:boolean;setShown:(v:boolean)=>void}){
+ const b7=code?.checks.find(c=>c.id==='B7');
+ const toggle=<button onClick={()=>setShown(!shown)}>{shown?<><EyeOff size={13}/>Hide baselines</>:<><Eye size={13}/>Show baselines ({baselines.length})</>}</button>;
+ if(!shown)return <section className="panel eval-baselines collapsed"><div className="section-intro"><div><h2>Baselines hidden</h2><p className="muted">Claude Code builds of the same URS, scored the same way.</p></div>{toggle}</div></section>;
+ return <section className="panel eval-baselines">
+  <div className="section-intro"><div><h2>Against Claude Code alone</h2><p className="muted">The same URS, constraints, starter app and model, built by Claude Code in one session and scored by this evaluator with the same rubric and scenarios. Gates B2, B3 and B8 check a build against its spec, so a baseline has none.</p></div>{toggle}</div>
+  <table className="experiment-table eval-table"><thead><tr><th>Approach</th><th>Code score</th><th>Scenarios</th><th>Requirements delivered</th><th>Wall (min)</th><th>Cost (USD)</th></tr></thead>
+   <tbody>
+    <tr className="eval-baseline-pipeline"><td><strong>Pipeline</strong> <small>this report</small></td><td>{code?<span className={'badge '+tone(code.score)}>{pct(code.score)}</span>:'–'}</td><td>{b7&&b7.status!=='skipped'?`${b7.passed}/${b7.total}`:'–'}</td><td>{code?.delivered?`${code.delivered.passed}/${code.delivered.total}`:'–'}</td><td colSpan={2}><small className="muted">in evals/RUNLOG.md</small></td></tr>
+    {baselines.map(b=><tr key={b.key}><td>{b.label} <small>{b.date.slice(0,10)} · {b.turns} turn{b.turns===1?'':'s'}</small></td>
+     <td>{b.score==null?'–':<span className={'badge '+tone(b.score)}>{pct(b.score)}</span>}</td><td>{b.scenarios?`${b.scenarios.passed}/${b.scenarios.total}`:'–'}</td>
+     <td>{b.delivered?`${b.delivered.passed}/${b.delivered.total}`:'–'}</td><td>{fmt(b.wall_min)}</td><td>{fmt(b.cost,2)}</td></tr>)}
+   </tbody></table>
+ </section>;
+}
+
 type Brownfield=Chunk&{notes:string[];base:string;head:string;files:number;gates:{passed:number;total:number;failed:string[]}};
 
 /** Chunk C, for a project that started from an existing codebase (evals/brownfield.py): did the build change it safely?
@@ -61,6 +83,10 @@ function BrownfieldPanel({busy,act,toast,projectId}:{busy:boolean;act:AgentProps
 export function EvalsPage({busy,act,toast,projectId}:AgentProps&{projectId:string}){
  const [opts,setOpts]=useState<Options|null>(null),[source,setSource]=useState<Source>('project'),[fixture,setFixture]=useState(''),[rubric,setRubric]=useState(''),[adapter,setAdapter]=useState(''),[stage,setStage]=useState(''),[staticOnly,setStaticOnly]=useState(false),[report,setReport]=useState<Report|null>(null),[running,setRunning]=useState(false);
  const name=source==='project'?projectId:fixture;
+ const [baselines,setBaselines]=useState<Baseline[]>([]),[showBaselines,setShowBaselinesState]=useState(readShow);
+ const setShowBaselines=(v:boolean)=>{setShowBaselinesState(v);try{localStorage.setItem(SHOW_BASELINES,v?'1':'0')}catch{}};
+ useEffect(()=>{let live=true;setBaselines([]);if(!projectId)return;api<{baselines:Baseline[]}>('/evals/baselines?project_id='+encodeURIComponent(projectId)).then(r=>{if(live)setBaselines(r.baselines)}).catch(()=>{});return()=>{live=false}},[projectId]);
+ const compared=source==='project'&&showBaselines?baselines:[];
  useEffect(()=>{let live=true;api<Options>('/evals/options?project_id='+encodeURIComponent(projectId)).then(o=>{if(!live)return;setOpts(o);setRubric(r=>r||o.rubrics[0]?.file||'');setFixture(f=>f||o.fixtures[0]||'');if(!o.stages.length&&o.fixtures.length)setSource('fixture')}).catch(()=>{});return()=>{live=false}},[projectId]);
  useEffect(()=>{if(!name)return;let live=true;setReport(null);api<{report:Report|null}>(`/evals/last?source=${source}&name=${encodeURIComponent(name)}`).then(r=>{if(!live||!r.report)return;setReport(r.report);const s=r.report.settings;if(s){setRubric(s.rubric);setAdapter(s.adapter);setStaticOnly(s.static_only)}}).catch(()=>{});return()=>{live=false}},[source,name]);
  const run=()=>act(async()=>{setRunning(true);try{const r=await api<{report:Report}>('/evals/run','POST',{source,project_id:projectId,fixture,rubric,adapter,stage,static_only:staticOnly});setReport(r.report);toast(`Scored: spec ${pct(r.report.spec.score)}${r.report.code?', code '+pct(r.report.code.score):''}.`)}finally{setRunning(false)}});
@@ -91,6 +117,7 @@ export function EvalsPage({busy,act,toast,projectId}:AgentProps&{projectId:strin
     <table className="experiment-table eval-table"><thead><tr><th>ID</th><th>Item</th><th>Traces to</th><th>Acceptance criteria</th></tr></thead>
      <tbody>{report.spec_items.map(it=><tr key={it.id}><td><span className="req-id">{it.id}</span></td><td><strong>{it.title.replace(/^(FEATURE|FR|EPIC|US):\s*/,'')}</strong>{it.description&&<small className="eval-spec-desc">{it.description}</small>}</td><td>{(it.requirement_ids||[]).join(', ')||'–'}</td><td className="prewrap">{it.acceptance_criteria||'–'}</td></tr>)}</tbody></table></details></section>}
    <ChunkPanel title="B · Implementation spec → code" intro={'Code: '+report.inputs.repo} chunk={report.code}/>
+   {source==='project'&&baselines.length>0&&<BaselinePanel code={report.code} baselines={baselines} shown={showBaselines} setShown={setShowBaselines}/>}
    {report.adapter?.generated&&<section className="panel"><h2>Adapter written by the evaluator</h2>
     <p className="muted">Written by {report.adapter.generated.by} from this build's routes and code{report.adapter.generated.revision?', then revised once for request problems in its first run':''}. Every call was checked against the routes the build registers; a call it cannot make is blocked, never pointed at another route.</p>
     <table className="eval-table"><thead><tr><th>Rubric call</th><th>This build's route</th></tr></thead>
@@ -98,8 +125,8 @@ export function EvalsPage({busy,act,toast,projectId}:AgentProps&{projectId:strin
     {report.adapter.generated.validation.length>0&&<><h3>Changed by the route check</h3><ul className="eval-failures">{report.adapter.generated.validation.map(n=><li key={n}>{n}</li>)}</ul></>}
    </section>}
    <section className="panel"><h2>By requirement</h2><p className="muted">Spec: share of the rubric's facets the traced items state. Code: required routes and source anchors found; black-box scenarios passed.</p>
-    <table className="experiment-table eval-table"><thead><tr><th>Requirement</th><th>Spec facets</th><th>Routes + anchors</th><th>Behaviour</th></tr></thead>
-     <tbody>{Object.entries(report.by_requirement).map(([id,row])=><tr key={id}><td><span className="req-id">{id}</span></td><td>{row.spec??'–'}</td><td>{row.static??'–'}</td><td>{row.behaviour??'–'}</td></tr>)}</tbody></table>
+    <table className="experiment-table eval-table"><thead><tr><th>Requirement</th><th>Spec facets</th><th>Routes + anchors</th><th>Behaviour</th>{compared.map(b=><th key={b.key} className="eval-baseline-col">{b.label}</th>)}</tr></thead>
+     <tbody>{Object.entries(report.by_requirement).map(([id,row])=><tr key={id}><td><span className="req-id">{id}</span></td><td>{row.spec??'–'}</td><td>{row.static??'–'}</td><td>{row.behaviour??'–'}</td>{compared.map(b=><td key={b.key} className="eval-baseline-col">{b.by_requirement[id]??'–'}</td>)}</tr>)}</tbody></table>
    </section></>}
   {name&&<HumanReviewPanel source={source} name={name} toast={toast}/>}
  </main>;

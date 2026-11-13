@@ -666,3 +666,8 @@ tr.excluded td{opacity:.45;text-decoration:line-through}tr.excluded td:first-chi
 .build-settings .segmented{margin:0;flex:none}.build-settings .actions{margin-top:12px}
 .trace-req>header strong{white-space:nowrap}
 .trace-test{white-space:nowrap}
+/* Baselines: Claude Code builds of the same URS beside the pipeline (Evals tab), and their apps in the Build preview. */
+.eval-baselines.collapsed{padding-top:12px;padding-bottom:12px}.eval-baselines.collapsed h2{font-size:15px;margin:0}
+.eval-baselines .section-intro>button{flex:none;align-self:flex-start}
+.eval-baseline-pipeline td{background:var(--soft)}.eval-table th.eval-baseline-col,.eval-table td.eval-baseline-col{color:var(--muted)}
+.build-preview-which{margin:10px 16px}

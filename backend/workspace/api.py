@@ -1,6 +1,7 @@
 import os, io, zipfile
 from pathlib import Path
 from urllib.parse import urlparse
+from typing import Literal
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, UploadFile, File, HTTPException, Request
 from fastapi.responses import JSONResponse, FileResponse
@@ -501,22 +502,25 @@ def build(pid:str,value:BuildInput):
         flow.ensure_constraints(c,pid)
         return {'id':db.enqueue(c,pid,'build',{'pid':pid,'replan':value.replan},dedup_key=f'code-factory:{pid}')}
 
+# baseline: '' for the pipeline's build, or a Claude Code baseline's key ('alone', 'with-spec') to run that app instead.
+BaselineKey=Literal['','alone','with-spec']
+
 @app.get('/api/projects/{pid}/code-factory/preview')
-def preview_status(pid:str):
+def preview_status(pid:str,baseline:BaselineKey=''):
     with db.connect() as c:db.project(c,pid)
-    return preview.status(pid)
+    return preview.status(pid,baseline)
 
 @app.post('/api/projects/{pid}/code-factory/preview')
-def preview_start(pid:str):
+def preview_start(pid:str,baseline:BaselineKey=''):
     with db.connect() as c:
         db.project(c,pid)
-    try:return preview.start(pid)
+    try:return preview.start(pid,baseline)
     except RuntimeError as exc:raise HTTPException(409,str(exc))
 
 @app.delete('/api/projects/{pid}/code-factory/preview')
-def preview_stop(pid:str):
+def preview_stop(pid:str,baseline:BaselineKey=''):
     with db.connect() as c:db.project(c,pid)
-    return preview.stop(pid)
+    return preview.stop(pid,baseline)
 
 @app.post('/api/projects/{pid}/code-factory/open-vscode')
 def code_factory_open_vscode(pid: str):

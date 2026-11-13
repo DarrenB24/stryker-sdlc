@@ -83,3 +83,16 @@ def test_with_the_spec_it_builds_from_the_pipelines_documents_without_asking(tmp
     base = {'turns': [{}], 'wall_min': 20, 'tokens_in': 1, 'tokens_out': 1, 'cached': 0, 'cost': 4.0}
     report = {'code': {'score': 0.5, 'delivered': {'passed': 1, 'total': 2}, 'checks': [{'id': 'B7', 'status': 'fail', 'passed': 1, 'total': 2}], 'gates': {'failed': []}}}
     assert '| SterileTrack | Claude Code + pipeline spec | 1 turns |' in baseline.log_rows('SterileTrack', base, report, None, '', 'Claude Code + pipeline spec')
+
+
+def test_a_baseline_is_recorded_beside_the_project_it_pairs_with(tmp_path):
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    report = {'code': {'score': 0.2, 'delivered': {'passed': 8, 'total': 16, 'missing': []}, 'checks': [{'id': 'B7', 'passed': 13, 'total': 21}]},
+              'by_requirement': {'UR-001': {'behaviour': '2/2', 'static': '1/1'}}}
+    base = {'turns': [{}, {}], 'wall_min': 18, 'cost': 3.51, 'tokens_in': 9, 'tokens_out': 1}
+    baseline.register(tmp_path, 'p1', 'alone', 'Claude Code alone', base, report, repo)
+    baseline.register(tmp_path, 'p1', 'with-spec', 'Claude Code + pipeline spec', {**base, 'turns': [{}]}, report, repo)
+    saved = json.loads((tmp_path / 'evals' / 'baselines-p1.json').read_text())
+    assert list(saved) == ['alone', 'with-spec'] and saved['alone']['turns'] == 2 and saved['with-spec']['turns'] == 1
+    assert saved['alone']['scenarios'] == {'passed': 13, 'total': 21} and saved['alone']['by_requirement'] == {'UR-001': '2/2'}
