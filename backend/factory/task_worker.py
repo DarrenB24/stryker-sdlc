@@ -185,7 +185,7 @@ def fallback_test_command(test_files: list[str]) -> str | None:
         commands.append('python3 -m unittest ' + ' '.join(shlex.quote(f) for f in python))
     return ' && '.join(commands) or None
 
-def _merge_test_files(test_wt: worktree.Worktree, impl_wt: worktree.Worktree, base_commit: str) -> dict[str, str]:
+def _merge_test_files(test_wt: worktree.Worktree, impl_wt: worktree.Worktree, base_commit: str) -> dict[str, bytes]:
     """Copy every file the (blind) test author touched into the implementer's
     worktree, and return what it wrote: the implementer may read the tests in a
     repair round but not change them, so they are put back after it
@@ -197,19 +197,20 @@ def _merge_test_files(test_wt: worktree.Worktree, impl_wt: worktree.Worktree, ba
         src = test_wt.path / rel_path
         if not src.is_file():
             continue
-        written[rel_path] = src.read_text()
+        written[rel_path] = src.read_bytes()  # bytes: a test fixture can be an image or other binary file
         dst = impl_wt.path / rel_path
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, dst)
     return written
 
-def _restore_tests(impl_wt: worktree.Worktree, test_files: dict[str, str]):
+def _restore_tests(impl_wt: worktree.Worktree, test_files: dict[str, bytes | str]):
     """Tests are the test author's, written from the contract: an implementer's edit to one is discarded."""
     for rel_path, content in test_files.items():
+        content = content.encode() if isinstance(content, str) else content
         dst = impl_wt.path / rel_path
         dst.parent.mkdir(parents=True, exist_ok=True)
-        if not dst.is_file() or dst.read_text() != content:
-            dst.write_text(content)
+        if not dst.is_file() or dst.read_bytes() != content:
+            dst.write_bytes(content)
 
 def _advance(wt: worktree.Worktree, old_base: str, new_base: str) -> bool:
     """Move a worktree's work from old_base onto new_base, where the dependencies it was built against merged
@@ -428,6 +429,22 @@ async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: st
                 # A weakened test file the test author didn't write was the implementer's edit: it fixes that one.
                 if f['criterion'] == gates_module.WEAKENING_CRITERION and f['location'] not in test_files:
                     f['kind'] = 'contract_violation'
+            # A test file the task's write scope names exactly (not by a wildcard) is one a person approved changing, as an
+            # approved change's plan does (workspace/codechanges.py): rewriting its tests is what the change asks, so it is
+            # reported for review instead of blocking. Without this a rename's second change could never update the test
+            # the first one wrote, and every retry hit the same wall. Every other test file stays protected.
+            # But approval to change a test file is not approval to drop coverage: gates.approved_test_rewrites keeps a
+            # removed test blocking when it still passes on the new code, and a skip blocking always (a live bench run, Nov
+            # 8, rewrote an orders test file and dropped the quantity rule's test with it).
+            named = {g for g in allowed_globs if not any(ch in g for ch in '*?[')}
+            weakened = raw.get('test_weakening') or []
+            if weakened and named and any(path in named for path, _ in weakened):
+                blocking, review = gates_module.approved_test_rewrites(impl_wt, base_commit, weakened, named)
+                gate_findings = [f for f in gate_findings if f['criterion'] != gates_module.WEAKENING_CRITERION]
+                for (path, problem), severity in [(x, 'blocking') for x in blocking] + [(x, 'advisory') for x in review]:
+                    gate_findings.append({'criterion': gates_module.WEAKENING_CRITERION, 'observed': problem, 'location': path,
+                                          'kind': 'test_defect' if path in test_files else 'contract_violation', 'severity': severity})
+                gate_results['test_weakening'] = 'fail' if blocking else 'advisory'
             if detects_change in ('advisory', 'fail'):
                 gate_findings.append({
                     'criterion': "The task's tests must fail on the code before this change",

@@ -1,0 +1,30 @@
+{
+  "id": "rename-ambiguous",
+  "about": "No name given: the plan must ask, not guess. The answer then drives the build.",
+  "repo": {
+    "template": "node-web",
+    "name": "Corner Shop",
+    "overlay": "shop"
+  },
+  "commands": {
+    "install": "",
+    "test": "node --test"
+  },
+  "request": "make the app title nicer",
+  "answer": "Counter Orders",
+  "expect": {
+    "plan": {
+      "asks": true
+    },
+    "contains": {
+      "public/index.html": [
+        "<title>Counter Orders</title>"
+      ]
+    },
+    "unchanged": [
+      "lib/router.js",
+      "lib/store.js",
+      "routes/orders.js"
+    ]
+  }
+}

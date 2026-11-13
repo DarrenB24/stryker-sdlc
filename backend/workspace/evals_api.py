@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from . import db
 
 sys.path.insert(0, str(db.ROOT))
-from evals import adapter_gen, loaders, run as evals_run  # noqa: E402
+from evals import adapter_gen, brownfield, loaders, run as evals_run  # noqa: E402
 
 EVALS = db.ROOT / 'evals'
 router = APIRouter(prefix='/api/evals')
@@ -43,17 +43,17 @@ def _saved(key: str):
 
 @router.get('/options')
 def options(project_id: str = ''):
-    stages, repo = [], False
+    stages, repo, imported = [], False, False
     if project_id:
         from . import code_factory
         with db.connect() as c:
-            db.project(c, project_id)
+            imported = bool(db.project(c, project_id).get('codebase'))
             stages = loaders.spec_stages(c, project_id)
         repo = code_factory.repo_dir(project_id).exists()
     return {'rubrics': [{'file': f, 'sample': r.get('sample', f), 'description': r.get('description', ''),
                          'requirements': list(r.get('requirements', {}))} for f, r in _files('golden').items()],
             'adapters': [{'file': f, 'description': a.get('description', '')} for f, a in _files('adapters').items()],
-            'fixtures': _fixtures(), 'stages': stages, 'repo': repo}
+            'fixtures': _fixtures(), 'stages': stages, 'repo': repo, 'imported': imported}
 
 @router.get('/last')
 def last(source: Literal['project', 'fixture'], name: str):
@@ -92,3 +92,32 @@ def run(value: EvalRunInput):
     out.mkdir(exist_ok=True)
     (out / f'{_key(value.source, name)}.json').write_text(json.dumps(report, indent=1))
     return {'report': report}
+
+class BrownfieldInput(BaseModel):
+    project_id: str
+    static_only: bool = False
+
+@router.post('/brownfield')
+def run_brownfield(value: BrownfieldInput):
+    """Chunk C for a project that started from an existing codebase: did the build change it safely (evals/brownfield.py)?
+    Needs no rubric. The last report is kept beside the others."""
+    from . import code_factory
+    with db.connect() as c:
+        db.project(c, value.project_id)
+        try:
+            urs, spec, plan, record = brownfield.load(c, value.project_id)
+        except LookupError as exc:
+            raise HTTPException(409, str(exc))
+    repo = code_factory.repo_dir(value.project_id)
+    report = brownfield.evaluate(urs, spec, plan, record, repo, execute=not value.static_only,
+                                 added_dependencies=code_factory.added_dependencies(value.project_id))
+    report['markdown'] = brownfield.render_markdown(report)
+    out = db.data_dir() / 'evals'
+    out.mkdir(exist_ok=True)
+    (out / f'brownfield-{value.project_id}.json').write_text(json.dumps(report, indent=1))
+    return {'report': report}
+
+@router.get('/brownfield/last')
+def last_brownfield(project_id: str):
+    path = db.data_dir() / 'evals' / f'brownfield-{project_id}.json'
+    return {'report': json.loads(path.read_text()) if path.exists() else None}

@@ -19,6 +19,10 @@ class Requirement(Model):
     acceptance_criteria: str = ''
     evidence_ids: list[str] = Field(default_factory=list)
     assumption: bool = False
+    # An as-is requirement of an imported codebase (codebase.add_requirements): behaviour the code already has.
+    baseline: bool = False
+    # The uploaded document's own number when it had to be renumbered around baseline requirements.
+    document_id: str = ''
 
 class Standard(Model):
     title: str = ''
@@ -702,6 +706,7 @@ class ProjectView(Model):
     urs_approved_revision: int = 0
     constraints: Constraints | None = None
     flow: FlowState = Field(default_factory=FlowState)
+    codebase: 'CodebaseView | None' = None
 
 class RecordView(Model):
     model_config = ConfigDict(extra='ignore')
@@ -1008,3 +1013,409 @@ class RunReport(Model):
     models: list[str] = Field(default_factory=list)  # what actually answered, e.g. claude-sonnet-...
     cli_versions: list[str] = Field(default_factory=list)  # the Claude Code CLI version(s) the agents ran on
     efforts: list[str] = Field(default_factory=list)  # the effort level(s) the agents ran at ('default' when none was set)
+
+
+# An imported codebase (codebase.py): where it came from, its profile, its own tests' baseline and the AI analysis.
+class CodebaseCommand(Model):
+    model_config = ConfigDict(extra='ignore')
+    command: str = ''
+    source: str = ''  # the file that suggested it, or 'you' once edited
+
+class CodebaseCommands(Model):
+    model_config = ConfigDict(extra='ignore')
+    install: CodebaseCommand = Field(default_factory=CodebaseCommand)
+    build: CodebaseCommand = Field(default_factory=CodebaseCommand)
+    test: CodebaseCommand = Field(default_factory=CodebaseCommand)
+    start: CodebaseCommand = Field(default_factory=CodebaseCommand)
+
+class CodebaseLanguage(Model):
+    model_config = ConfigDict(extra='ignore')
+    name: str
+    files: int = 0
+    bytes: int = 0
+
+class CodebaseProfile(Model):
+    model_config = ConfigDict(extra='ignore')
+    languages: list[CodebaseLanguage] = Field(default_factory=list)
+    stack: str = ''
+    package_manager: str = ''
+    manifests: list[str] = Field(default_factory=list)
+    commands: CodebaseCommands = Field(default_factory=CodebaseCommands)
+    test_globs: list[str] = Field(default_factory=list)
+    ci_files: list[str] = Field(default_factory=list)
+    readme: str = ''
+    notes: list[str] = Field(default_factory=list)
+
+class CodebaseStep(Model):
+    model_config = ConfigDict(extra='ignore')
+    exit: int = 0
+    seconds: float = 0.0
+    tail: str = ''
+    failed_tests: list[str] = Field(default_factory=list)
+
+class CodebaseBaseline(Model):
+    model_config = ConfigDict(extra='ignore')
+    status: Literal['green','red','flaky','install_failed'] = 'red'
+    green: bool = False
+    ran_at: str = ''
+    network_isolated: bool = False
+    install: CodebaseStep | None = None
+    runs: list[CodebaseStep] = Field(default_factory=list)
+    known_failures: list[str] = Field(default_factory=list)
+    flaky: list[str] = Field(default_factory=list)
+
+class CodeRef(Model):
+    path: str
+    line: int = 1
+    note: str = ''
+
+class CodebaseItem(Model):
+    model_config = ConfigDict(extra='ignore')
+    path: str = ''
+    purpose: str = ''
+
+class CodebaseEntry(Model):
+    model_config = ConfigDict(extra='ignore')
+    path: str = ''
+    description: str = ''
+
+class CodebaseInterface(Model):
+    model_config = ConfigDict(extra='ignore')
+    kind: Literal['http','ui','cli','event','job','library','other'] = 'other'
+    name: str = ''
+    location: str = ''
+    description: str = ''
+
+class CodebaseEntity(Model):
+    model_config = ConfigDict(extra='ignore')
+    name: str = ''
+    location: str = ''
+    fields: list[str] = Field(default_factory=list)
+
+class CodebaseIntegration(Model):
+    model_config = ConfigDict(extra='ignore')
+    name: str = ''
+    location: str = ''
+    description: str = ''
+
+class CodebaseRisk(Model):
+    model_config = ConfigDict(extra='ignore')
+    title: str = ''
+    location: str = ''
+    detail: str = ''
+
+class AsIsRequirement(Model):
+    kind: Literal['UR','NFR'] = 'UR'
+    description: str
+    acceptance_criteria: str = ''
+    category: str = ''
+    evidence: list[CodeRef] = Field(default_factory=list)
+
+class ObservedConvention(Model):
+    rule: str  # how the team writes code here, e.g. "Each feature's routes live in routes/<feature>.js with a default register export"
+    evidence: list[CodeRef] = Field(default_factory=list)  # at least two places that follow it
+
+class CodebaseAnalysisResult(Model):
+    """What the analysis agent returns (ai.generate 'analyze_codebase')."""
+    summary: str
+    intent: str = ''  # what the developers are building, for whom, and where it is heading (from the README and docs)
+    intent_evidence: list[CodeRef] = Field(default_factory=list)
+    architecture_evidence: list[CodeRef] = Field(default_factory=list)
+    conventions: list[ObservedConvention] = Field(default_factory=list)
+    unclear: list[str] = Field(default_factory=list)  # what the code cannot answer and a person should
+    purpose: str = ''
+    process: str = ''
+    architecture: str = ''
+    auth: str = ''
+    modules: list[CodebaseItem] = Field(default_factory=list)
+    entry_points: list[CodebaseEntry] = Field(default_factory=list)
+    interfaces: list[CodebaseInterface] = Field(default_factory=list)
+    data_entities: list[CodebaseEntity] = Field(default_factory=list)
+    integrations: list[CodebaseIntegration] = Field(default_factory=list)
+    risks: list[CodebaseRisk] = Field(default_factory=list)
+    requirements: list[AsIsRequirement] = Field(default_factory=list)
+
+class CheckedConvention(Model):
+    rule: str
+    evidence: list[CodeRef] = Field(default_factory=list)
+    verified: bool = False
+
+class PlannedFile(Model):
+    path: str
+    why: str = ''
+
+class ContractImpact(Model):
+    clause: str  # the clause's title as written in the contract
+    effect: Literal['keeps','changes'] = 'keeps'
+    note: str = ''
+
+class PlanQuestion(Model):
+    question: str
+    options: list[str] = Field(default_factory=list)
+    recommended: str = ''
+
+class ChangePlanResult(Model):
+    """What the planning agent returns for a change (ai.plan_change); checked by codechanges.store_plan."""
+    summary: str
+    approach: str = ''
+    files_to_change: list[PlannedFile] = Field(default_factory=list)
+    new_files: list[PlannedFile] = Field(default_factory=list)
+    acceptance_criteria: list[str] = Field(default_factory=list)
+    contract_impact: list[ContractImpact] = Field(default_factory=list)
+    risks: list[str] = Field(default_factory=list)
+    questions: list[PlanQuestion] = Field(default_factory=list)
+
+class CodebaseEvidence(Model):
+    model_config = ConfigDict(extra='ignore')
+    id: str
+    path: str
+    start: int
+    end: int
+
+class ProposedRequirement(Model):
+    model_config = ConfigDict(extra='ignore')
+    kind: Literal['UR','NFR'] = 'UR'
+    description: str = ''
+    acceptance_criteria: str = ''
+    category: str = ''
+    evidence: list[CodebaseEvidence] = Field(default_factory=list)
+    assumption: bool = False
+
+class CodebaseAnalysis(Model):
+    model_config = ConfigDict(extra='ignore')
+    status: str = ''
+    at: str = ''
+    base_commit: str = ''
+    summary: str = ''
+    intent: str = ''
+    intent_evidence: list[CodeRef] = Field(default_factory=list)
+    purpose: str = ''
+    process: str = ''
+    architecture: str = ''
+    architecture_evidence: list[CodeRef] = Field(default_factory=list)
+    conventions: list[CheckedConvention] = Field(default_factory=list)
+    unclear: list[str] | None = None
+    auth: str = ''
+    modules: list[CodebaseItem] | None = None
+    entry_points: list[CodebaseEntry] | None = None
+    interfaces: list[CodebaseInterface] | None = None
+    data_entities: list[CodebaseEntity] | None = None
+    integrations: list[CodebaseIntegration] | None = None
+    risks: list[CodebaseRisk] | None = None
+    proposed: list[ProposedRequirement] = Field(default_factory=list)
+    added_revision: int = 0
+    map_source_id: str = ''
+
+class CodebaseView(Model):
+    model_config = ConfigDict(extra='ignore')
+    origin: Literal['git','local','zip']
+    location: str = ''
+    status: Literal['importing','imported','failed'] = 'imported'
+    error: str = ''
+    branch: str = ''
+    base_commit: str = ''
+    files: int = 0
+    bytes: int = 0
+    warnings: list[str] = Field(default_factory=list)
+    imported_at: str = ''
+    profile: CodebaseProfile | None = None
+    profile_confirmed: bool = False
+    baseline: CodebaseBaseline | None = None
+    analysis: CodebaseAnalysis | None = None
+    facts: dict[str, Any] | None = None  # read exactly from the files (codefacts.py)
+    contract: 'CodebaseContract | None' = None
+    work_branch: str = ''  # the branch the Code Factory builds the changes on (codebase.prepare_work)
+    delivered: 'CodebaseDelivered | None' = None
+    remote: 'CodebaseRemote | None' = None
+
+class ContractRef(Model):
+    path: str
+    line: int = 1
+    note: str = ''
+
+class ContractClause(Model):
+    """One clause of a codebase contract (contract.py): what it says, where it came from, its review state."""
+    model_config = ConfigDict(extra='ignore')
+    id: str
+    section: Literal['intent','stack','conventions','preserve','changes']
+    title: str
+    text: str
+    source: Literal['files','baseline','docs','analysis','urs','you']
+    refs: list[ContractRef] = Field(default_factory=list)
+    check: str = 'review'
+    status: Literal['proposed','confirmed','removed'] = 'proposed'
+    edited: bool = False
+    verified: bool | None = None  # for an analysis clause: did a reference to the code hold?
+    open_question: bool = False
+    question: str = ''
+    answer: str = ''
+    generated_text: str = ''  # what the code says now, when it differs from an edited clause
+
+class CodebaseContract(Model):
+    version: int = 0
+    base_commit: str = ''
+    updated_at: str = ''
+    clauses: list[ContractClause] = Field(default_factory=list)
+
+class ContractSectionView(Model):
+    key: str
+    title: str
+    required: bool
+    total: int
+    confirmed: int
+    done: bool
+
+class ContractView(Model):
+    contract: CodebaseContract
+    sections: list[ContractSectionView]
+    unconfirmed: list[str]
+    checks: dict[str, str]
+    markdown: str
+
+class ContractClauseInput(Model):
+    id: str
+    text: str | None = Field(default=None, max_length=8000)
+    status: Literal['proposed','confirmed','removed'] | None = None
+
+class ContractAddInput(Model):
+    section: Literal['intent','stack','conventions','preserve']
+    text: str = Field(min_length=4, max_length=8000)
+    title: str = Field(default='', max_length=200)
+
+class CheckedImpact(Model):
+    clause: str = ''  # the contract clause's id, '' when the plan named something the contract does not have
+    title: str = ''
+    effect: Literal['keeps','changes'] = 'keeps'
+    note: str = ''
+    known: bool = False
+
+class CheckedPlan(Model):
+    summary: str = ''
+    approach: str = ''
+    files_to_change: list[PlannedFile] = Field(default_factory=list)
+    new_files: list[PlannedFile] = Field(default_factory=list)
+    acceptance_criteria: list[str] = Field(default_factory=list)
+    contract_impact: list[CheckedImpact] = Field(default_factory=list)
+    risks: list[str] = Field(default_factory=list)
+    questions: list[PlanQuestion] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)  # what the check against the repository and the contract changed or found
+    planned_at: str = ''
+
+class PlanAnswer(Model):
+    question: str = ''
+    answer: str
+
+class ChangeTaskState(Model):
+    status: str | None = None
+    phase: str | None = None
+    retries: int | None = None
+    blocking: list[str] | None = None
+
+class CodeChangeView(Model):
+    """A change to an imported codebase (codechanges.py), from request to plan to build."""
+    model_config = ConfigDict(extra='ignore')
+    id: str
+    request: str
+    answers: list[PlanAnswer] = Field(default_factory=list)
+    status: Literal['planning','planned','failed','approved','queued','discarded']
+    state: str  # status, or once queued the factory task's: building, built, needs_you, failed, cancelled
+    round: int = 1
+    plan: CheckedPlan | None = None
+    error: str = ''
+    created_at: str = ''
+    task_id: str = ''
+    task: ChangeTaskState | None = None
+
+class CodeChangeInput(Model):
+    request: str = Field(min_length=1, max_length=8000)
+
+class CodeChangeRevision(Model):
+    request: str | None = Field(default=None, max_length=8000)
+    answers: list[PlanAnswer] = Field(default_factory=list)
+
+class CodebasePullRequest(Model):
+    url: str = ''
+    number: int = 0
+    opened_at: str = ''
+    addressed: list[str] = Field(default_factory=list)  # review comment ids already turned into change requests
+
+class CodebaseRemote(Model):
+    """The work branch as pushed to the codebase's git host (hosting.py)."""
+    url: str = ''  # never with credentials
+    host: str = ''
+    slug: str = ''
+    branch: str = ''
+    base: str = ''
+    commit: str = ''
+    pushed_at: str = ''
+    compare_url: str = ''
+    pull_request: CodebasePullRequest | None = None
+
+class CodebaseDelivered(Model):
+    kind: Literal['local'] = 'local'
+    branch: str
+    commit: str
+    path: str
+    at: str
+
+class CodebaseCommit(Model):
+    sha: str
+    subject: str
+
+class CodebaseChangedFile(Model):
+    path: str
+    added: int = 0
+    removed: int = 0
+
+class CodebaseDelivery(Model):
+    """The changes built into an imported codebase, against the commit it was imported at."""
+    branch: str = ''
+    base_commit: str = ''
+    head_commit: str = ''
+    commits: list[CodebaseCommit] = Field(default_factory=list)
+    files: list[CodebaseChangedFile] = Field(default_factory=list)
+    insertions: int = 0
+    deletions: int = 0
+    can_deliver_local: bool = False
+    delivered: CodebaseDelivered | None = None
+    remote_url: str = ''
+    host: str = ''
+    can_push: bool = False
+    gh_available: bool = False
+    remote: CodebaseRemote | None = None
+
+class PullRequestInput(Model):
+    title: str = Field(default='', max_length=300)
+    body: str = Field(default='', max_length=60000)
+
+class ReviewComment(Model):
+    id: str
+    author: str = ''
+    body: str
+    path: str = ''
+    line: int = 0
+    at: str = ''
+    state: str = ''
+    addressed: bool = False
+
+class ReviewFeedback(Model):
+    state: str = ''
+    items: list[ReviewComment] = Field(default_factory=list)
+
+class CodebaseImportInput(Model):
+    origin: Literal['git','local']
+    location: str = Field(min_length=1, max_length=2000)
+
+class CodebaseCommandsInput(Model):
+    install: str = Field('', max_length=2000)
+    build: str = Field('', max_length=2000)
+    test: str = Field('', max_length=2000)
+    start: str = Field('', max_length=2000)
+
+class AddBaselineInput(Model):
+    exclude: list[int] = Field(default_factory=list)  # positions in the analysis's proposed list to leave out
+
+CodebaseView.model_rebuild()
+ContractView.model_rebuild()
+CodebaseDelivery.model_rebuild()
+ProjectView.model_rebuild()

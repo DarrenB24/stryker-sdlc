@@ -1,0 +1,35 @@
+{
+  "id": "order-count",
+  "about": "A new endpoint beside existing ones, without touching shared infrastructure.",
+  "repo": {
+    "template": "node-web",
+    "name": "Corner Shop",
+    "overlay": "shop"
+  },
+  "commands": {
+    "install": "",
+    "test": "node --test"
+  },
+  "request": "Add GET /api/orders/count that returns {\"count\": N}, the number of orders taken.",
+  "expect": {
+    "plan": {
+      "files_exclude": [
+        "lib/router.js",
+        "lib/store.js",
+        "server.js",
+        "public/app.js",
+        "public/lib/ui.js"
+      ]
+    },
+    "unchanged": [
+      "lib/router.js",
+      "lib/store.js",
+      "server.js",
+      "public/app.js",
+      "public/lib/ui.js"
+    ],
+    "node": [
+      "import { createApp } from './server.js';\nconst app = await createApp();\nawait app.inject('POST', '/api/orders', { item: 'Tea', quantity: 1 });\nawait app.inject('POST', '/api/orders', { item: 'Cake', quantity: 3 });\nconst count = await app.inject('GET', '/api/orders/count');\nif (count.status !== 200 || count.body.count !== 2) throw new Error('count: ' + JSON.stringify(count));\nconst list = await app.inject('GET', '/api/orders');\nif (list.status !== 200 || list.body.length !== 2) throw new Error('the order list broke');\n"
+    ]
+  }
+}

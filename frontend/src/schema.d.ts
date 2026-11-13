@@ -191,6 +191,435 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/evals/brownfield": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Brownfield
+         * @description Chunk C for a project that started from an existing codebase: did the build change it safely (evals/brownfield.py)?
+         *     Needs no rubric. The last report is kept beside the others.
+         */
+        post: operations["run_brownfield_api_evals_brownfield_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evals/brownfield/last": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Last Brownfield */
+        get: operations["last_brownfield_api_evals_brownfield_last_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Codebase */
+        get: operations["get_codebase_api_projects__pid__codebase_get"];
+        put?: never;
+        /**
+         * Import From
+         * @description Import from a git URL or a folder on this machine. The URL or path is checked now; the copy runs as a job.
+         */
+        post: operations["import_from_api_projects__pid__codebase_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/zip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Zip */
+        post: operations["import_zip_api_projects__pid__codebase_zip_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/commands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Confirm Commands
+         * @description The user's confirmation (or correction) of how to install, build, test and start the code. Nothing of the
+         *     repository's runs before this.
+         */
+        put: operations["confirm_commands_api_projects__pid__codebase_commands_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/baseline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run Baseline */
+        post: operations["run_baseline_api_projects__pid__codebase_baseline_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/analyze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Analyze */
+        post: operations["analyze_api_projects__pid__codebase_analyze_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/requirements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Requirements */
+        post: operations["add_requirements_api_projects__pid__codebase_requirements_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/delivery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Delivery
+         * @description What the factory has built into the imported code so far, against the commit it was imported at.
+         */
+        get: operations["get_delivery_api_projects__pid__codebase_delivery_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/delivery/patch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Patch */
+        get: operations["download_patch_api_projects__pid__codebase_delivery_patch_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/delivery/local": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deliver Local
+         * @description Add the built work as a branch of the git repository on this machine it was imported from.
+         */
+        post: operations["deliver_local_api_projects__pid__codebase_delivery_local_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/delivery/push": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Push
+         * @description Push the built work to the codebase's git host as the work branch, with the user's own git credentials.
+         */
+        post: operations["push_api_projects__pid__codebase_delivery_push_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/delivery/pull-request/body": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pull Request Body */
+        get: operations["pull_request_body_api_projects__pid__codebase_delivery_pull_request_body_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/delivery/pull-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open Pull Request */
+        post: operations["open_pull_request_api_projects__pid__codebase_delivery_pull_request_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/delivery/pull-request/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Review Feedback */
+        get: operations["review_feedback_api_projects__pid__codebase_delivery_pull_request_feedback_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/delivery/pull-request/feedback/{item_id}/change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Address Feedback
+         * @description One review comment becomes a change request, built into the branch; the next push updates the pull request.
+         */
+        post: operations["address_feedback_api_projects__pid__codebase_delivery_pull_request_feedback__item_id__change_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/contract": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Contract
+         * @description The codebase contract: what the code is, its stack and conventions, and what must keep working, clause by clause.
+         */
+        get: operations["get_contract_api_projects__pid__codebase_contract_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/contract/sections/{section}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Contract Section */
+        post: operations["confirm_contract_section_api_projects__pid__codebase_contract_sections__section__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/contract/clause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Contract Clause */
+        post: operations["add_contract_clause_api_projects__pid__codebase_contract_clause_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Contract Clause
+         * @description Edit a clause (it becomes yours, confirmed), answer an open question, or confirm, reopen or remove it.
+         */
+        patch: operations["update_contract_clause_api_projects__pid__codebase_contract_clause_patch"];
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Changes */
+        get: operations["list_changes_api_projects__pid__codebase_changes_get"];
+        put?: never;
+        /**
+         * Request Change
+         * @description Describe a change; an agent plans it on the real code, and nothing is built until it is approved.
+         */
+        post: operations["request_change_api_projects__pid__codebase_changes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/changes/{cid}/revise": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revise Change */
+        post: operations["revise_change_api_projects__pid__codebase_changes__cid__revise_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/changes/{cid}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Change
+         * @description The plan becomes a contract clause and one Code Factory task scoped to the files it names.
+         */
+        post: operations["approve_change_api_projects__pid__codebase_changes__cid__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{pid}/codebase/changes/{cid}/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Discard Change */
+        post: operations["discard_change_api_projects__pid__codebase_changes__cid__discard_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settings/build": {
         parameters: {
             query?: never;
@@ -1563,6 +1992,11 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AddBaselineInput */
+        AddBaselineInput: {
+            /** Exclude */
+            exclude?: number[];
+        };
         /** AnswerInput */
         AnswerInput: {
             /** Question Id */
@@ -1675,6 +2109,11 @@ export interface components {
             /** File */
             file: string;
         };
+        /** Body_import_zip_api_projects__pid__codebase_zip_post */
+        Body_import_zip_api_projects__pid__codebase_zip_post: {
+            /** File */
+            file: string;
+        };
         /** Body_recording_api_projects__pid__recordings_post */
         Body_recording_api_projects__pid__recordings_post: {
             /** File */
@@ -1684,6 +2123,16 @@ export interface components {
         Body_upload_api_projects__pid__sources_upload_post: {
             /** File */
             file: string;
+        };
+        /** BrownfieldInput */
+        BrownfieldInput: {
+            /** Project Id */
+            project_id: string;
+            /**
+             * Static Only
+             * @default false
+             */
+            static_only: boolean;
         };
         /** BuildInput */
         BuildInput: {
@@ -1728,6 +2177,11 @@ export interface components {
              * @default 3
              */
             max_retries: number;
+            /**
+             * Answer Escalations
+             * @default false
+             */
+            answer_escalations: boolean;
         };
         /**
          * ChangeRequestInput
@@ -1736,6 +2190,17 @@ export interface components {
         ChangeRequestInput: {
             /** Request */
             request: string;
+        };
+        /** ChangeTaskState */
+        ChangeTaskState: {
+            /** Status */
+            status?: string | null;
+            /** Phase */
+            phase?: string | null;
+            /** Retries */
+            retries?: number | null;
+            /** Blocking */
+            blocking?: string[] | null;
         };
         /** ChatContext */
         ChatContext: {
@@ -1798,6 +2263,746 @@ export interface components {
              */
             target: string;
             context?: components["schemas"]["ChatContext"];
+        };
+        /** CheckedConvention */
+        CheckedConvention: {
+            /** Rule */
+            rule: string;
+            /** Evidence */
+            evidence?: components["schemas"]["CodeRef"][];
+            /**
+             * Verified
+             * @default false
+             */
+            verified: boolean;
+        };
+        /** CheckedImpact */
+        CheckedImpact: {
+            /**
+             * Clause
+             * @default
+             */
+            clause: string;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
+             * Effect
+             * @default keeps
+             * @enum {string}
+             */
+            effect: "keeps" | "changes";
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Known
+             * @default false
+             */
+            known: boolean;
+        };
+        /** CheckedPlan */
+        CheckedPlan: {
+            /**
+             * Summary
+             * @default
+             */
+            summary: string;
+            /**
+             * Approach
+             * @default
+             */
+            approach: string;
+            /** Files To Change */
+            files_to_change?: components["schemas"]["PlannedFile"][];
+            /** New Files */
+            new_files?: components["schemas"]["PlannedFile"][];
+            /** Acceptance Criteria */
+            acceptance_criteria?: string[];
+            /** Contract Impact */
+            contract_impact?: components["schemas"]["CheckedImpact"][];
+            /** Risks */
+            risks?: string[];
+            /** Questions */
+            questions?: components["schemas"]["PlanQuestion"][];
+            /** Warnings */
+            warnings?: string[];
+            /**
+             * Planned At
+             * @default
+             */
+            planned_at: string;
+        };
+        /** CodeChangeInput */
+        CodeChangeInput: {
+            /** Request */
+            request: string;
+        };
+        /** CodeChangeRevision */
+        CodeChangeRevision: {
+            /** Request */
+            request?: string | null;
+            /** Answers */
+            answers?: components["schemas"]["PlanAnswer"][];
+        };
+        /**
+         * CodeChangeView
+         * @description A change to an imported codebase (codechanges.py), from request to plan to build.
+         */
+        CodeChangeView: {
+            /** Id */
+            id: string;
+            /** Request */
+            request: string;
+            /** Answers */
+            answers?: components["schemas"]["PlanAnswer"][];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "planning" | "planned" | "failed" | "approved" | "queued" | "discarded";
+            /** State */
+            state: string;
+            /**
+             * Round
+             * @default 1
+             */
+            round: number;
+            plan?: components["schemas"]["CheckedPlan"] | null;
+            /**
+             * Error
+             * @default
+             */
+            error: string;
+            /**
+             * Created At
+             * @default
+             */
+            created_at: string;
+            /**
+             * Task Id
+             * @default
+             */
+            task_id: string;
+            task?: components["schemas"]["ChangeTaskState"] | null;
+        };
+        /** CodeRef */
+        CodeRef: {
+            /** Path */
+            path: string;
+            /**
+             * Line
+             * @default 1
+             */
+            line: number;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /** CodebaseAnalysis */
+        CodebaseAnalysis: {
+            /**
+             * Status
+             * @default
+             */
+            status: string;
+            /**
+             * At
+             * @default
+             */
+            at: string;
+            /**
+             * Base Commit
+             * @default
+             */
+            base_commit: string;
+            /**
+             * Summary
+             * @default
+             */
+            summary: string;
+            /**
+             * Intent
+             * @default
+             */
+            intent: string;
+            /** Intent Evidence */
+            intent_evidence?: components["schemas"]["CodeRef"][];
+            /**
+             * Purpose
+             * @default
+             */
+            purpose: string;
+            /**
+             * Process
+             * @default
+             */
+            process: string;
+            /**
+             * Architecture
+             * @default
+             */
+            architecture: string;
+            /** Architecture Evidence */
+            architecture_evidence?: components["schemas"]["CodeRef"][];
+            /** Conventions */
+            conventions?: components["schemas"]["CheckedConvention"][];
+            /** Unclear */
+            unclear?: string[] | null;
+            /**
+             * Auth
+             * @default
+             */
+            auth: string;
+            /** Modules */
+            modules?: components["schemas"]["CodebaseItem"][] | null;
+            /** Entry Points */
+            entry_points?: components["schemas"]["CodebaseEntry"][] | null;
+            /** Interfaces */
+            interfaces?: components["schemas"]["CodebaseInterface"][] | null;
+            /** Data Entities */
+            data_entities?: components["schemas"]["CodebaseEntity"][] | null;
+            /** Integrations */
+            integrations?: components["schemas"]["CodebaseIntegration"][] | null;
+            /** Risks */
+            risks?: components["schemas"]["CodebaseRisk"][] | null;
+            /** Proposed */
+            proposed?: components["schemas"]["ProposedRequirement"][];
+            /**
+             * Added Revision
+             * @default 0
+             */
+            added_revision: number;
+            /**
+             * Map Source Id
+             * @default
+             */
+            map_source_id: string;
+        };
+        /** CodebaseBaseline */
+        CodebaseBaseline: {
+            /**
+             * Status
+             * @default red
+             * @enum {string}
+             */
+            status: "green" | "red" | "flaky" | "install_failed";
+            /**
+             * Green
+             * @default false
+             */
+            green: boolean;
+            /**
+             * Ran At
+             * @default
+             */
+            ran_at: string;
+            /**
+             * Network Isolated
+             * @default false
+             */
+            network_isolated: boolean;
+            install?: components["schemas"]["CodebaseStep"] | null;
+            /** Runs */
+            runs?: components["schemas"]["CodebaseStep"][];
+            /** Known Failures */
+            known_failures?: string[];
+            /** Flaky */
+            flaky?: string[];
+        };
+        /** CodebaseChangedFile */
+        CodebaseChangedFile: {
+            /** Path */
+            path: string;
+            /**
+             * Added
+             * @default 0
+             */
+            added: number;
+            /**
+             * Removed
+             * @default 0
+             */
+            removed: number;
+        };
+        /** CodebaseCommand */
+        CodebaseCommand: {
+            /**
+             * Command
+             * @default
+             */
+            command: string;
+            /**
+             * Source
+             * @default
+             */
+            source: string;
+        };
+        /** CodebaseCommands */
+        CodebaseCommands: {
+            install?: components["schemas"]["CodebaseCommand"];
+            build?: components["schemas"]["CodebaseCommand"];
+            test?: components["schemas"]["CodebaseCommand"];
+            start?: components["schemas"]["CodebaseCommand"];
+        };
+        /** CodebaseCommandsInput */
+        CodebaseCommandsInput: {
+            /**
+             * Install
+             * @default
+             */
+            install: string;
+            /**
+             * Build
+             * @default
+             */
+            build: string;
+            /**
+             * Test
+             * @default
+             */
+            test: string;
+            /**
+             * Start
+             * @default
+             */
+            start: string;
+        };
+        /** CodebaseCommit */
+        CodebaseCommit: {
+            /** Sha */
+            sha: string;
+            /** Subject */
+            subject: string;
+        };
+        /** CodebaseContract */
+        CodebaseContract: {
+            /**
+             * Version
+             * @default 0
+             */
+            version: number;
+            /**
+             * Base Commit
+             * @default
+             */
+            base_commit: string;
+            /**
+             * Updated At
+             * @default
+             */
+            updated_at: string;
+            /** Clauses */
+            clauses?: components["schemas"]["ContractClause"][];
+        };
+        /** CodebaseDelivered */
+        CodebaseDelivered: {
+            /**
+             * Kind
+             * @default local
+             * @constant
+             */
+            kind: "local";
+            /** Branch */
+            branch: string;
+            /** Commit */
+            commit: string;
+            /** Path */
+            path: string;
+            /** At */
+            at: string;
+        };
+        /**
+         * CodebaseDelivery
+         * @description The changes built into an imported codebase, against the commit it was imported at.
+         */
+        CodebaseDelivery: {
+            /**
+             * Branch
+             * @default
+             */
+            branch: string;
+            /**
+             * Base Commit
+             * @default
+             */
+            base_commit: string;
+            /**
+             * Head Commit
+             * @default
+             */
+            head_commit: string;
+            /** Commits */
+            commits?: components["schemas"]["CodebaseCommit"][];
+            /** Files */
+            files?: components["schemas"]["CodebaseChangedFile"][];
+            /**
+             * Insertions
+             * @default 0
+             */
+            insertions: number;
+            /**
+             * Deletions
+             * @default 0
+             */
+            deletions: number;
+            /**
+             * Can Deliver Local
+             * @default false
+             */
+            can_deliver_local: boolean;
+            delivered?: components["schemas"]["CodebaseDelivered"] | null;
+            /**
+             * Remote Url
+             * @default
+             */
+            remote_url: string;
+            /**
+             * Host
+             * @default
+             */
+            host: string;
+            /**
+             * Can Push
+             * @default false
+             */
+            can_push: boolean;
+            /**
+             * Gh Available
+             * @default false
+             */
+            gh_available: boolean;
+            remote?: components["schemas"]["CodebaseRemote"] | null;
+        };
+        /** CodebaseEntity */
+        CodebaseEntity: {
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Location
+             * @default
+             */
+            location: string;
+            /** Fields */
+            fields?: string[];
+        };
+        /** CodebaseEntry */
+        CodebaseEntry: {
+            /**
+             * Path
+             * @default
+             */
+            path: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+        };
+        /** CodebaseEvidence */
+        CodebaseEvidence: {
+            /** Id */
+            id: string;
+            /** Path */
+            path: string;
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+        };
+        /** CodebaseImportInput */
+        CodebaseImportInput: {
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "git" | "local";
+            /** Location */
+            location: string;
+        };
+        /** CodebaseIntegration */
+        CodebaseIntegration: {
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Location
+             * @default
+             */
+            location: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+        };
+        /** CodebaseInterface */
+        CodebaseInterface: {
+            /**
+             * Kind
+             * @default other
+             * @enum {string}
+             */
+            kind: "http" | "ui" | "cli" | "event" | "job" | "library" | "other";
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Location
+             * @default
+             */
+            location: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+        };
+        /** CodebaseItem */
+        CodebaseItem: {
+            /**
+             * Path
+             * @default
+             */
+            path: string;
+            /**
+             * Purpose
+             * @default
+             */
+            purpose: string;
+        };
+        /** CodebaseLanguage */
+        CodebaseLanguage: {
+            /** Name */
+            name: string;
+            /**
+             * Files
+             * @default 0
+             */
+            files: number;
+            /**
+             * Bytes
+             * @default 0
+             */
+            bytes: number;
+        };
+        /** CodebaseProfile */
+        CodebaseProfile: {
+            /** Languages */
+            languages?: components["schemas"]["CodebaseLanguage"][];
+            /**
+             * Stack
+             * @default
+             */
+            stack: string;
+            /**
+             * Package Manager
+             * @default
+             */
+            package_manager: string;
+            /** Manifests */
+            manifests?: string[];
+            commands?: components["schemas"]["CodebaseCommands"];
+            /** Test Globs */
+            test_globs?: string[];
+            /** Ci Files */
+            ci_files?: string[];
+            /**
+             * Readme
+             * @default
+             */
+            readme: string;
+            /** Notes */
+            notes?: string[];
+        };
+        /** CodebasePullRequest */
+        CodebasePullRequest: {
+            /**
+             * Url
+             * @default
+             */
+            url: string;
+            /**
+             * Number
+             * @default 0
+             */
+            number: number;
+            /**
+             * Opened At
+             * @default
+             */
+            opened_at: string;
+            /** Addressed */
+            addressed?: string[];
+        };
+        /**
+         * CodebaseRemote
+         * @description The work branch as pushed to the codebase's git host (hosting.py).
+         */
+        CodebaseRemote: {
+            /**
+             * Url
+             * @default
+             */
+            url: string;
+            /**
+             * Host
+             * @default
+             */
+            host: string;
+            /**
+             * Slug
+             * @default
+             */
+            slug: string;
+            /**
+             * Branch
+             * @default
+             */
+            branch: string;
+            /**
+             * Base
+             * @default
+             */
+            base: string;
+            /**
+             * Commit
+             * @default
+             */
+            commit: string;
+            /**
+             * Pushed At
+             * @default
+             */
+            pushed_at: string;
+            /**
+             * Compare Url
+             * @default
+             */
+            compare_url: string;
+            pull_request?: components["schemas"]["CodebasePullRequest"] | null;
+        };
+        /** CodebaseRisk */
+        CodebaseRisk: {
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
+             * Location
+             * @default
+             */
+            location: string;
+            /**
+             * Detail
+             * @default
+             */
+            detail: string;
+        };
+        /** CodebaseStep */
+        CodebaseStep: {
+            /**
+             * Exit
+             * @default 0
+             */
+            exit: number;
+            /**
+             * Seconds
+             * @default 0
+             */
+            seconds: number;
+            /**
+             * Tail
+             * @default
+             */
+            tail: string;
+            /** Failed Tests */
+            failed_tests?: string[];
+        };
+        /** CodebaseView */
+        CodebaseView: {
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "git" | "local" | "zip";
+            /**
+             * Location
+             * @default
+             */
+            location: string;
+            /**
+             * Status
+             * @default imported
+             * @enum {string}
+             */
+            status: "importing" | "imported" | "failed";
+            /**
+             * Error
+             * @default
+             */
+            error: string;
+            /**
+             * Branch
+             * @default
+             */
+            branch: string;
+            /**
+             * Base Commit
+             * @default
+             */
+            base_commit: string;
+            /**
+             * Files
+             * @default 0
+             */
+            files: number;
+            /**
+             * Bytes
+             * @default 0
+             */
+            bytes: number;
+            /** Warnings */
+            warnings?: string[];
+            /**
+             * Imported At
+             * @default
+             */
+            imported_at: string;
+            profile?: components["schemas"]["CodebaseProfile"] | null;
+            /**
+             * Profile Confirmed
+             * @default false
+             */
+            profile_confirmed: boolean;
+            baseline?: components["schemas"]["CodebaseBaseline"] | null;
+            analysis?: components["schemas"]["CodebaseAnalysis"] | null;
+            /** Facts */
+            facts?: {
+                [key: string]: unknown;
+            } | null;
+            contract?: components["schemas"]["CodebaseContract"] | null;
+            /**
+             * Work Branch
+             * @default
+             */
+            work_branch: string;
+            delivered?: components["schemas"]["CodebaseDelivered"] | null;
+            remote?: components["schemas"]["CodebaseRemote"] | null;
         };
         /** ConstraintModule */
         ConstraintModule: {
@@ -1992,6 +3197,136 @@ export interface components {
              * @default interface
              */
             designer: string;
+        };
+        /** ContractAddInput */
+        ContractAddInput: {
+            /**
+             * Section
+             * @enum {string}
+             */
+            section: "intent" | "stack" | "conventions" | "preserve";
+            /** Text */
+            text: string;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+        };
+        /**
+         * ContractClause
+         * @description One clause of a codebase contract (contract.py): what it says, where it came from, its review state.
+         */
+        ContractClause: {
+            /** Id */
+            id: string;
+            /**
+             * Section
+             * @enum {string}
+             */
+            section: "intent" | "stack" | "conventions" | "preserve" | "changes";
+            /** Title */
+            title: string;
+            /** Text */
+            text: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "files" | "baseline" | "docs" | "analysis" | "urs" | "you";
+            /** Refs */
+            refs?: components["schemas"]["ContractRef"][];
+            /**
+             * Check
+             * @default review
+             */
+            check: string;
+            /**
+             * Status
+             * @default proposed
+             * @enum {string}
+             */
+            status: "proposed" | "confirmed" | "removed";
+            /**
+             * Edited
+             * @default false
+             */
+            edited: boolean;
+            /** Verified */
+            verified?: boolean | null;
+            /**
+             * Open Question
+             * @default false
+             */
+            open_question: boolean;
+            /**
+             * Question
+             * @default
+             */
+            question: string;
+            /**
+             * Answer
+             * @default
+             */
+            answer: string;
+            /**
+             * Generated Text
+             * @default
+             */
+            generated_text: string;
+        };
+        /** ContractClauseInput */
+        ContractClauseInput: {
+            /** Id */
+            id: string;
+            /** Text */
+            text?: string | null;
+            /** Status */
+            status?: ("proposed" | "confirmed" | "removed") | null;
+        };
+        /** ContractRef */
+        ContractRef: {
+            /** Path */
+            path: string;
+            /**
+             * Line
+             * @default 1
+             */
+            line: number;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /** ContractSectionView */
+        ContractSectionView: {
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
+            /** Required */
+            required: boolean;
+            /** Total */
+            total: number;
+            /** Confirmed */
+            confirmed: number;
+            /** Done */
+            done: boolean;
+        };
+        /** ContractView */
+        ContractView: {
+            contract: components["schemas"]["CodebaseContract"];
+            /** Sections */
+            sections: components["schemas"]["ContractSectionView"][];
+            /** Unconfirmed */
+            unconfirmed: string[];
+            /** Checks */
+            checks: {
+                [key: string]: string;
+            };
+            /** Markdown */
+            markdown: string;
         };
         /** DecisionAction */
         DecisionAction: {
@@ -2736,12 +4071,34 @@ export interface components {
             /** Focus */
             focus?: string[];
         };
+        /** PlanAnswer */
+        PlanAnswer: {
+            /**
+             * Question
+             * @default
+             */
+            question: string;
+            /** Answer */
+            answer: string;
+        };
         /** PlanLevel */
         PlanLevel: {
             /** Level */
             level: number;
             /** Nodes */
             nodes: string[];
+        };
+        /** PlanQuestion */
+        PlanQuestion: {
+            /** Question */
+            question: string;
+            /** Options */
+            options?: string[];
+            /**
+             * Recommended
+             * @default
+             */
+            recommended: string;
         };
         /** PlanView */
         PlanView: {
@@ -2762,6 +4119,16 @@ export interface components {
             run_id: string;
             /** Notes */
             notes?: string[];
+        };
+        /** PlannedFile */
+        PlannedFile: {
+            /** Path */
+            path: string;
+            /**
+             * Why
+             * @default
+             */
+            why: string;
         };
         /** ProjectInput */
         ProjectInput: {
@@ -2810,6 +4177,7 @@ export interface components {
             urs_approved_revision: number;
             constraints?: components["schemas"]["Constraints"] | null;
             flow?: components["schemas"]["FlowState"];
+            codebase?: components["schemas"]["CodebaseView"] | null;
         };
         /** ProposalView */
         ProposalView: {
@@ -2824,6 +4192,50 @@ export interface components {
             status: string;
             /** Changes */
             changes?: components["schemas"]["SemanticChange"][];
+        };
+        /** ProposedRequirement */
+        ProposedRequirement: {
+            /**
+             * Kind
+             * @default UR
+             * @enum {string}
+             */
+            kind: "UR" | "NFR";
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Acceptance Criteria
+             * @default
+             */
+            acceptance_criteria: string;
+            /**
+             * Category
+             * @default
+             */
+            category: string;
+            /** Evidence */
+            evidence?: components["schemas"]["CodebaseEvidence"][];
+            /**
+             * Assumption
+             * @default false
+             */
+            assumption: boolean;
+        };
+        /** PullRequestInput */
+        PullRequestInput: {
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
+             * Body
+             * @default
+             */
+            body: string;
         };
         /** QuestionView */
         QuestionView: {
@@ -2996,6 +4408,63 @@ export interface components {
              * @default false
              */
             assumption: boolean;
+            /**
+             * Baseline
+             * @default false
+             */
+            baseline: boolean;
+            /**
+             * Document Id
+             * @default
+             */
+            document_id: string;
+        };
+        /** ReviewComment */
+        ReviewComment: {
+            /** Id */
+            id: string;
+            /**
+             * Author
+             * @default
+             */
+            author: string;
+            /** Body */
+            body: string;
+            /**
+             * Path
+             * @default
+             */
+            path: string;
+            /**
+             * Line
+             * @default 0
+             */
+            line: number;
+            /**
+             * At
+             * @default
+             */
+            at: string;
+            /**
+             * State
+             * @default
+             */
+            state: string;
+            /**
+             * Addressed
+             * @default false
+             */
+            addressed: boolean;
+        };
+        /** ReviewFeedback */
+        ReviewFeedback: {
+            /**
+             * State
+             * @default
+             */
+            state: string;
+            /** Items */
+            items?: components["schemas"]["ReviewComment"][];
         };
         /** RevisionSummary */
         RevisionSummary: {
@@ -4131,6 +5600,855 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_brownfield_api_evals_brownfield_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrownfieldInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    last_brownfield_api_evals_brownfield_last_get: {
+        parameters: {
+            query: {
+                project_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_codebase_api_projects__pid__codebase_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodebaseView"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_from_api_projects__pid__codebase_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodebaseImportInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_zip_api_projects__pid__codebase_zip_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_import_zip_api_projects__pid__codebase_zip_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_commands_api_projects__pid__codebase_commands_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodebaseCommandsInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodebaseView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_baseline_api_projects__pid__codebase_baseline_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    analyze_api_projects__pid__codebase_analyze_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_requirements_api_projects__pid__codebase_requirements_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddBaselineInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_delivery_api_projects__pid__codebase_delivery_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodebaseDelivery"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_patch_api_projects__pid__codebase_delivery_patch_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deliver_local_api_projects__pid__codebase_delivery_local_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodebaseView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    push_api_projects__pid__codebase_delivery_push_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodebaseView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pull_request_body_api_projects__pid__codebase_delivery_pull_request_body_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_pull_request_api_projects__pid__codebase_delivery_pull_request_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PullRequestInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodebaseView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_feedback_api_projects__pid__codebase_delivery_pull_request_feedback_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewFeedback"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    address_feedback_api_projects__pid__codebase_delivery_pull_request_feedback__item_id__change_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_contract_api_projects__pid__codebase_contract_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_contract_section_api_projects__pid__codebase_contract_sections__section__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                section: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_contract_clause_api_projects__pid__codebase_contract_clause_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContractAddInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_contract_clause_api_projects__pid__codebase_contract_clause_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContractClauseInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_changes_api_projects__pid__codebase_changes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeChangeView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_change_api_projects__pid__codebase_changes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeChangeInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeChangeView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revise_change_api_projects__pid__codebase_changes__cid__revise_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                cid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeChangeRevision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeChangeView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_change_api_projects__pid__codebase_changes__cid__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                cid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeChangeView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discard_change_api_projects__pid__codebase_changes__cid__discard_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                cid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeChangeView"];
                 };
             };
             /** @description Validation Error */

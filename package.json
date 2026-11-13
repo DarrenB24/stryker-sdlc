@@ -13,8 +13,10 @@
     "test": "node scripts/py.mjs -m pytest backend/tests -q",
     "test:e2e": "node scripts/e2e.mjs",
     "test:e2e:flow": "node scripts/e2e-flow.mjs",
+    "test:e2e:codebase": "node scripts/e2e-codebase.mjs",
     "types": "node scripts/py.mjs scripts/schema.py && openapi-typescript data/openapi.json -o frontend/src/schema.d.ts",
-    "setup": "bash scripts/setup.sh"
+    "setup": "bash scripts/setup.sh",
+    "bench:agent": "node scripts/py.mjs -m evals.agentbench.run"
   },
   "dependencies": {
     "dompurify": "3.4.14",

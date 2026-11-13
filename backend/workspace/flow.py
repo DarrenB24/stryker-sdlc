@@ -78,11 +78,16 @@ def constraints_of(project: dict) -> Constraints | None:
     """The project's saved constraints, composed from the module files it selected. A project saved before the
     constraints became modules still carries its own text, which is used as it is."""
     raw = project.get('constraints')
+    existing = project.get('codebase')
+    if existing and existing.get('status') != 'imported':
+        existing = None
     if not raw:
-        return None
-    if raw.get('modules'):
-        return constraints.compose(raw['modules'])
-    return Constraints.model_validate(raw)
+        # An imported codebase settles its own stack and architecture (codebase.existing_constraints).
+        from . import codebase
+        return codebase.existing_constraints(existing) if existing else None
+    chosen = constraints.compose(raw['modules']) if raw.get('modules') else Constraints.model_validate(raw)
+    # Constraints picked for an imported codebase add to it; they never start the factory from a scaffold.
+    return chosen.model_copy(update={'preset': 'custom'}) if existing else chosen
 
 
 def effective_constraints(project: dict) -> Constraints:
@@ -415,9 +420,15 @@ def _slug(text: str) -> str:
 
 def build_inputs(conn, pid: str) -> dict:
     payload = service.stage_inputs(conn, pid, 'code')
-    c = effective_constraints(db.project(conn, pid))
+    project = db.project(conn, pid)
+    c = effective_constraints(project)
     payload['constraints'] = c.model_dump()
     payload['scaffold'] = scaffold_contract(c)
+    if project.get('codebase'):
+        # The tasks change the imported code: the planner sees its real files to name in each write_scope.
+        from . import codebase
+        payload['existing_code'] = {'files': codebase.files_of(codebase.repo_path(pid), limit=2000),
+                                    'test_command': ((project['codebase'].get('profile') or {}).get('commands') or {}).get('test', {}).get('command', '')}
     return payload
 
 
