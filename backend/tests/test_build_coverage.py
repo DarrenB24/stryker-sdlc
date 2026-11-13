@@ -196,3 +196,24 @@ def test_the_planner_cites_numbered_criteria_and_the_build_writes_them_out():
         'FR-008: Given a non-admin, when they add, then 403.', 'FR-008: Given a course added, when saved, then members are assigned.',
         'FR-009.4', 'US-002: Given a story']
     assert 'never retyping its text' in ai.BUILD_TASK
+
+
+def test_the_build_planner_runs_at_medium_effort_and_the_spec_writer_at_the_default(monkeypatch):
+    # ServiceDesk's planner (Nov 13) thought past the 64,000-token output limit at the default effort, twice.
+    import subprocess as sp
+    seen = []
+    def fake_run(cmd, **kw):
+        seen.append(cmd[cmd.index('--effort') + 1] if '--effort' in cmd else '')
+        return sp.CompletedProcess(cmd, 0, json.dumps({'structured_output': {'title': 'Plan', 'summary': 'A plan.', 'items': []}, 'usage': {}}), '')
+    monkeypatch.setattr(ai.subprocess, 'run', fake_run)
+    monkeypatch.setattr(ai, 'backend', lambda: 'claude-cli')
+    monkeypatch.delenv('SDLC_AI_EFFORT', raising=False)
+    monkeypatch.delenv('SDLC_PLAN_EFFORT', raising=False)
+    from workspace.models import StageDraft
+    with ai.effort_scope(ai.plan_effort()):
+        ai.structured('plan', {}, StageDraft)
+    ai.structured('spec', {}, StageDraft)
+    monkeypatch.setenv('SDLC_PLAN_EFFORT', 'low')
+    with ai.effort_scope(ai.plan_effort()):
+        ai.structured('plan', {}, StageDraft)
+    assert seen == ['medium', '', 'low']

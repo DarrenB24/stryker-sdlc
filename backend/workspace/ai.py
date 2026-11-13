@@ -21,6 +21,22 @@ def usage_scope():
     try:yield _usage.calls
     finally:_usage.calls=None
 
+_effort=threading.local()
+
+@contextmanager
+def effort_scope(level):
+    """Claude CLI calls this thread makes inside the block run at this effort ('' for the CLI's default)."""
+    _effort.level=level
+    try:yield
+    finally:_effort.level=''
+
+def plan_effort():
+    """The build planner's effort: SDLC_PLAN_EFFORT, else SDLC_AI_EFFORT, else medium. Its plan is about 14,000 tokens
+    of output, yet at the default effort ServiceDesk's planner thought past the 64,000-token output limit after 45
+    minutes (Nov 13), twice."""
+    from factory.provider import cli_effort
+    return cli_effort('SDLC_PLAN_EFFORT','SDLC_AI_EFFORT') or 'medium'
+
 def _record_usage(response,prompt_hash=''):
     calls=getattr(_usage,'calls',None);usage=getattr(response,'usage',None)
     if calls is not None:
@@ -355,7 +371,7 @@ def claude_structured(system,task,payload,model):
     from .build_settings import spec_model
     if spec_model():cmd+=['--model',spec_model()]
     from factory.provider import cli_failure,cli_effort
-    effort=cli_effort('SDLC_AI_EFFORT')
+    effort=getattr(_effort,'level','') or cli_effort('SDLC_AI_EFFORT')
     if effort:cmd+=['--effort',effort]
     try:proc=subprocess.run(cmd,input=task+'\nPROJECT DATA\n'+json.dumps(payload,ensure_ascii=False),capture_output=True,text=True,timeout=CLAUDE_CLI_TIMEOUT_SECONDS,env=claude_env())
     except subprocess.TimeoutExpired as exc:raise RuntimeError(f'The Claude CLI did not finish within {CLAUDE_CLI_TIMEOUT_SECONDS}s.') from exc
@@ -697,7 +713,8 @@ def generate(kind,payload):
     if kind in ['analyst','run_stage','critic']:return generate_agent(kind,payload)
     if kind in ['grill','functional_spec','interface_spec','build_tasks']:
         task,model,data,system=_flow_task(kind,payload)
-        result=structured(task,data,model,system=system)
+        with effort_scope(plan_effort() if kind=='build_tasks' else ''):
+            result=structured(task,data,model,system=system)
         if kind=='functional_spec' and (missing:=uncovered(payload.get('urs') or {},result)):
             # The writer sometimes stops early: one TrainTrack spec (Nov 4) cited 4 of its 15 requirements while its summary
             # described all of them, and the build went ahead on it. One rewrite, naming what is missing; the fuller one wins.
