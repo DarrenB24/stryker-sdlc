@@ -128,6 +128,13 @@ python -m evals.human --db <db> --project <id> --ratings ratings.csv [--report <
 python -m evals.human --fixture evals/fixtures/scoops-reviews-example --criteria H2 --sheet ratings.csv
 ```
 
+**In the app.** The **Evals** tab has a Human review section, so reviewers can rate there instead of on a CSV sheet.
+Each reviewer picks their slot (Reviewer 1 or 2), and can add a name. They click Yes/No or 1–5 on each item. The other
+reviewer's ratings and the machine's verdicts stay hidden until the reviewer chooses to show them, so neither sways the
+rating. A criterion's score, agreement and pairing appear once every item has every reviewer's rating. For a project,
+the same section shows Q1–Q5, with Q4 scored from the H1 ratings given there. Ratings are kept in
+`data/evals/human-<source>-<name>.json` and scored by `human.score`, the same as `--ratings`.
+
 To add a criterion, add a `Criterion` to `CRITERIA` in `human.py`: its items (one row each), the reviewers' question,
 the scale and pass mark, the threshold, and a proxy that returns `(passes, why)` for an item, or `None` when it
 cannot judge one.

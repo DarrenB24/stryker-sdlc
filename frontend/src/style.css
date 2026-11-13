@@ -525,6 +525,21 @@ input[type=checkbox]{accent-color:#171717}
 .eval-scenarios li.pass svg{color:#355f2f}.eval-scenarios li.fail svg{color:#8a2c20}.eval-scenarios li.blocked svg{color:#9a7a00}
 .eval-table{width:100%}.eval-table td,.eval-table th{text-align:left}
 @media (max-width:640px){.eval-chunk .section-intro{flex-direction:column}}
+/* Human review (evals-human.tsx) */
+.human-toolbar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 18px;margin:4px 0 6px}.human-toolbar .segmented{margin:0}
+.human-name{min-width:200px;max-width:260px;margin:0}.human-toolbar .check{display:flex;align-items:center;gap:6px}
+.human-question{margin:6px 0 4px}.human-question small{display:block;margin-top:2px}
+.human-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:8px 0 10px;padding:10px 12px;background:#f6f6f2;border-radius:8px}
+.human-summary>div{display:flex;flex-direction:column;gap:2px;font-size:13px}.human-summary .eyebrow{font-size:10px}.human-summary .badge{align-self:flex-start}.human-summary .warn{color:#8a2c20}
+.human-items{list-style:none;margin:6px 0 0;padding:0}
+.human-items>li{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:10px 0;border-top:1px solid #ecece8}
+.human-item-text{flex:1;min-width:0}.human-item-text p{margin:2px 0 3px;font-size:14px;overflow-wrap:anywhere}.human-item-text small{display:block;color:#6b6c66;font-size:12px;overflow-wrap:anywhere}
+.human-reveal{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.human-reveal .badge{display:inline-flex;align-items:center;gap:4px;white-space:normal}
+.human-item-rate{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0}
+.rating-scale{display:inline-flex;border:1px solid #dce2d9;border-radius:7px;overflow:hidden}
+.rating-scale button{border:0;border-radius:0;border-right:1px solid #dce2d9;min-width:40px;min-height:34px;padding:4px 10px;background:#fff}
+.rating-scale button:last-child{border-right:0}.rating-scale button.active{background:#355f2f;color:#fff}
+@media (max-width:640px){.human-items>li{flex-direction:column}.human-item-rate{align-items:flex-start}}
 .eval-spec summary{cursor:pointer;list-style:none}.eval-spec summary h2{display:inline}.eval-spec table{margin-top:12px}.eval-spec td{vertical-align:top;font-size:12px}.eval-spec-desc{display:block;margin-top:4px;color:#626e65;font-size:11.5px;line-height:1.5}
 
 /* Functional spec · screens as wireframes (wireframe.tsx) */
