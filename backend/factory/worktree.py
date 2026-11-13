@@ -1,4 +1,4 @@
-import fnmatch, shutil, subprocess
+import fnmatch, re, shutil, subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 from . import db
@@ -59,7 +59,23 @@ def create(repo_root, task_id: str, base_commit: str, allowed_globs=None) -> Wor
     subprocess.run(['git', 'branch', '-D', branch], cwd=repo_root, capture_output=True, text=True)
     subprocess.run(['git', 'worktree', 'add', '-b', branch, str(path), base_commit],
                    cwd=repo_root, check=True, capture_output=True, text=True)
+    link_shared(repo_root, path)
     return Worktree(repo_root=repo_root, path=path, branch=branch, allowed_globs=allowed_globs or [])
+
+SHARED_LIST = 'sdlc-shared-dirs'
+
+def link_shared(repo_root: Path, path: Path):
+    """Link the dependency folders installed in the repository (an imported codebase's node_modules or .venv, listed
+    in .git/sdlc-shared-dirs by workspace/codebase.share_dependencies) into a new worktree, so its tests run without
+    installing anything. The links are excluded from commits there, and removing a worktree removes only the link."""
+    listing = repo_root / '.git' / SHARED_LIST
+    if not listing.is_file():
+        return
+    for rel in listing.read_text().split():
+        source, target = repo_root / rel, path / rel
+        if source.is_dir() and not target.exists() and not target.is_symlink():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.symlink_to(source, target_is_directory=True)
 
 def remove(wt: Worktree):
     subprocess.run(['git', 'worktree', 'remove', '--force', str(wt.path)],
@@ -73,6 +89,12 @@ def remove(wt: Worktree):
     # already gone.
     subprocess.run(['git', 'branch', '-D', wt.branch], cwd=wt.repo_root, capture_output=True, text=True)
 
+# What running code leaves behind in a working tree: never part of a change, whatever the repository's .gitignore says.
+# A live run on a Python library with no .gitignore (Nov 6) merged tests/__pycache__/*.pyc as a "test file" and crashed
+# reading it as text.
+GENERATED = re.compile(r'(^|/)(__pycache__|\.pytest_cache|\.mypy_cache|\.ruff_cache)/|\.py[co]$|(^|/)\.DS_Store$')
+
+
 def changed_files(path, base_commit: str) -> list[str]:
     """Every file that differs from base_commit in this worktree's current
     working tree, staged first so brand-new (untracked) files are included
@@ -80,7 +102,7 @@ def changed_files(path, base_commit: str) -> list[str]:
     subprocess.run(['git', 'add', '-A'], cwd=path, check=True, capture_output=True, text=True)
     diff = subprocess.run(['git', 'diff', '--name-only', '--cached', base_commit], cwd=path,
                           capture_output=True, text=True)
-    return [line for line in diff.stdout.splitlines() if line.strip()]
+    return [line for line in diff.stdout.splitlines() if line.strip() and not GENERATED.search(line)]
 
 def allowlist_violations(wt: Worktree, base_commit: str) -> list[str]:
     """Backend-agnostic enforcement: checks what actually changed on disk

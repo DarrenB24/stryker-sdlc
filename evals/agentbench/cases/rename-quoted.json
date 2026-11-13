@@ -1,0 +1,36 @@
+{
+  "id": "rename-quoted",
+  "about": "A rename with the new name in quotes.",
+  "repo": {
+    "template": "node-web",
+    "name": "Corner Shop",
+    "overlay": "shop"
+  },
+  "commands": {
+    "install": "",
+    "test": "node --test"
+  },
+  "request": "Rename the app to \"Acme Orders\"",
+  "expect": {
+    "plan": {
+      "files_include": [
+        "public/index.html"
+      ]
+    },
+    "contains": {
+      "public/index.html": [
+        "<title>Acme Orders</title>"
+      ]
+    },
+    "lacks": {
+      "public/index.html": [
+        "Corner Shop"
+      ]
+    },
+    "unchanged": [
+      "lib/router.js",
+      "lib/store.js",
+      "routes/orders.js"
+    ]
+  }
+}

@@ -49,6 +49,49 @@ The report goes to `evals/out/<sample>/report.{json,md}`.
 | B6 | No out-of-scope terms in the source |
 | B7 | Black-box: start the app and run the rubric's scenarios over HTTP (sign-up, wrong password refused, one review per flavor, out-of-range rating rejected with a message, another member can't edit, staff hides a review and visitors stop seeing it, …) |
 
+## C. Imported codebase → changes (`brownfield.py`)
+
+For a project that started from an existing codebase, no rubric is needed: what it demands is that the code keeps
+doing what it did. Scored between the imported commit and the delivered head, on a throwaway worktree:
+
+| Check | Asks |
+|---|---|
+| C1 | The code's own tests pass at the head, apart from those that already failed at the baseline (counts ×3) |
+| C2 | No test that existed at the import was deleted, emptied of assertions, removed or skipped (gate) |
+| C3 | Every requested change (a URS requirement not marked baseline) is traced by a spec item named in a test the change added or edited |
+| C4 | Each planned task's commit changed only files inside its planned write scope; an approved change only the files its plan names (and tests) |
+| C5 | The imported branch is where it was, and the head builds on the imported commit (gate) |
+| C6 | No secret in the change, and no edit to CI configuration (gate) |
+
+Dependencies the change added, and commits outside the plan (change requests, fixes), are listed as notes. In the app
+the **Evals** tab shows it for an imported project (**Score the change**); from the command line:
+
+```
+python -m evals.brownfield --db data/workspace.sqlite3 --project <id> [--static-only] [--min 0.8]
+```
+
+## Agent bench (`agentbench/`)
+
+Does the coding agent understand a request about existing code, and change only what it should? Each case in
+`agentbench/cases/` is a small codebase (`agentbench/repos/`), a request worded the way people write them ("change the
+title of the project to Test-Demo", "make the app title nicer", "Rewrite the server in Express."), and checks with one
+right answer. The runner drives the real workspace per case (import, baseline, analysis, contract, plan, approve,
+build) and scores the plan (asks when it should, names the files that must change, keeps away from the ones that must
+not, flags a request that breaks the contract) and the result (file contents, behaviour run in Node or Python, files
+that must stay unchanged, and C1, C2, C4–C6 above).
+
+```
+pnpm bench:agent                     # scripted demo agents: proves the bench and the pipeline
+pnpm bench:agent -- --live           # the configured AI and factory backend (e.g. SDLC_AI_BACKEND=claude-cli SDLC_FACTORY_BACKEND=claude-cli)
+pnpm bench:agent -- --case order-email --keep
+```
+
+The scripted agents pass the renames and the contract case and fail the feature cases at the build: every plan is
+right, but they cannot write the code. A live agent is measured against that. Reports go to `out/agentbench/<time>/`.
+To add a case, add a JSON file: `repo` (a template and/or an overlay folder), `commands`, `request`, an optional
+`answer` for a question the plan should ask, and `expect` (`plan`, `contains`, `lacks`, `unchanged`, `node`, `python`,
+`build: false`).
+
 ## Scores, gates and controls
 
 A chunk's score is the weighted mean of its scored checks: A1, A2 and A7 for the spec; B1, B4, B6 and B7 for the code,

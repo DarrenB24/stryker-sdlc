@@ -72,6 +72,7 @@ FUNCTIONAL_SPEC_TASK='''Write the functional specification: what the system will
 INTERFACE_TASK='''You are the interface and experience designer. Read the URS (urs), CONSTRAINTS (the settled front-end stack and conventions), the binding decisions and the accepted functional_spec (FEATURE and FR items with their ids, data_model, operations), and design the USER-FACING front end as a UX designer would: what each role needs to see and do, in what order, and what tells them it worked. Write screens: the UI perspective, the pages of the app as a user moves through it. Organise screens around what a user does, not one per feature: a feature can span screens and a screen usually serves several features (a list with its create form and row actions is one screen), so a small app has 1-4 screens. For each screen give an id (a short lowercase slug, its route), name, purpose, actor, and layout: its regions top to bottom, one line each, written "<Kind>: <title> — <fields or columns, comma-separated, with required/optional, limits and formats> [<Button>] [<Button>]", Kind one of Form, Table, List, Detail, Filter, Summary or Message (e.g. "Form: New task — Title (required, up to 200 characters), Due date (optional, date) [Add task]", "Table: Tasks — Title, Due date, Status badge [Mark done] [Reopen] [Delete]"). actions map each button to the operation it calls; navigation says how the user reaches other screens ("Select an event → Event detail"); states give the empty, loading and error states and the feedback after each action ("Empty: No tasks yet — add one above", "Error: the server's message under the field"): every screen has at least one line starting "Error:", and every screen with a List, Table, Grid, Calendar, Timeline, Chart or Dashboard region also has a line starting "Empty:"; serves lists the FR ids the screen delivers.  Every FR that cites a UR appears in the serves of at least one screen, including what the system does on its own: put each on the screen where a user meets its effect (a first account created from startup configuration on the sign-in screen, audit entries where the history is read, records created automatically where they are listed); cite FRs in serves by their ids exactly as given (FR-###), and each screen's actions by the operation names in functional_spec. Build strictly within the CONSTRAINTS front end, and have every screen use the application's own operations rather than inventing another data source. In requirements, add only UI behaviour the FRs leave out that a user needs: a confirmation before a destructive action, a validation message shown at the field, an empty state that says what to do, feedback after an action, keeping a filter when the list refreshes. Each is an FR under the feature it belongs to (feature: its FEAT id), with Given/When/Then acceptance_criteria one per line and the UR/NFR ids it serves; never restate an existing FR and never add what the URS rules out. Usually there are 0-3. When a UI choice would otherwise be a guess, pick a sensible default, record it in assumptions and ask about it in questions (at most question_budget from the project data; when it is 0, ask none), the way grill-down asks: a topic key (usability.subject), one direct question, a one-line rationale, 2-4 short option labels each with a one-line description, the default you chose as recommended, and impact. summary is two sentences on how the interface is organised. Finally choose design, the app's own look, as a product designer would for these users and this domain rather than a generic admin template: direction is one sentence on the mood and why it fits (a calm, clinical tool for a sterile-processing floor; a dense, scannable console for a busy service desk; a warm, friendly app for members of the public); accent, background, surface and text are hex colours that read well together (text at least 4.5:1 on background and surface, the accent strong enough for a button; a dark background only when the users work in a dark setting or watch a screen for hours); type is one of system, humanist, geometric, editorial, technical or rounded; corners sharp, soft or round; density compact (lots of rows, expert users), comfortable or airy (occasional users, few fields); navigation top for up to about five screens, side for more or for a tool kept open all day. Avoid the default indigo on grey unless it truly suits the app.'''
 PLATFORM_TASK='''You are the platform designer. Read the URS (urs), CONSTRAINTS (the settled platform services, identity, deployment and conventions), the binding decisions and the accepted functional_spec (FEATURE and FR items with their ids, data_model, operations), and design how the system runs on that platform, as a cloud architect would: what starts each piece of work, what runs it, what it reads and writes, what it hands on, and what happens when it fails. Write screens as the system's platform components: one per entry point that a person, another system or a schedule starts (an HTTP endpoint, a queue or topic subscriber, a timer, a storage or event trigger) plus each outbound integration a person sees (a chat or email notification, a report), not one per cloud resource; a small system has 2-8. For each give an id (a short lowercase slug), name, purpose, actor (the role, system or schedule that starts it), and layout: one line each, written "<Kind>: <title> — <details, comma-separated>", Kind one of Trigger, Input, Reads, Writes, Emits, Notifies, Identity or Config (e.g. "Trigger: Queue new-reports — max delivery 5, sessions by site", "Input: Report — siteId (required), severity (low, medium or high), description (up to 2000 characters)", "Writes: Records container reports — partitioned by siteId", "Identity: managed identity — send on new-reports, read secrets"). actions map each step to the operation it implements; navigation says what it hands work to next ("Emits report-triaged → notify-owner"); states give its failure handling and feedback: validation errors and what the caller sees, retries, dead-lettering, idempotency on redelivery, timeouts and alerts ("Error: missing siteId → 400 naming the field", "Retry: 5 deliveries, then dead-letter and alert operations"); serves lists the FR ids it delivers. Every FR appears on a component; cite FRs in serves by their ids exactly as given (FR-###), and actions by the operation names in functional_spec. Use only the services the CONSTRAINTS name, and never a web page when the constraints have no web front end. In requirements, add only platform behaviour the FRs leave out that the system needs to run safely: handling a redelivered message once, what happens to a message that keeps failing and who is told, a request that must be validated before it is queued, a secret read from the vault, retention of stored records. Each is an FR under the feature it belongs to (feature: its FEAT id), with Given/When/Then acceptance_criteria one per line and the UR/NFR ids it serves; never restate an existing FR and never add what the URS rules out. Usually there are 0-3. When a platform choice would otherwise be a guess, pick a sensible default, record it in assumptions and ask about it in questions (at most question_budget from the project data; when it is 0, ask none), the way grill-down asks: a topic key (platform.subject), one direct question, a one-line rationale, 2-4 short option labels each with a one-line description, the default you chose as recommended, and impact. summary is two sentences on how the system runs on the platform. Leave design empty: it is the look of a web front end.'''
 BUILD_TASK='''Plan the build of the accepted functional spec (the backlog in upstream: FEATURE and FR items, data_model, operations and screens) for coding agents that work in parallel. Each task delivers working, user-visible behaviour end to end: usually one feature as a vertical slice with {task_parts}, never a horizontal layer such as "all models" or "all endpoints". {task_count} Every acceptance criterion of every FR must be covered by exactly one task: copy the relevant Given/When/Then lines into that task's acceptance_criteria, each prefixed with the id of the spec item it came from ("FR-008: Given …", or the US-/AC- id in a story-based spec), and cite the FR's UR/NFR IDs in requirement_ids. A criterion goes to the task that builds the operation, command or screen its When step exercises, even when that splits one FR's criteria across tasks: a value set when a record is created goes to the task that creates that record. Never give a task a criterion its own code and its dependencies' code can't meet. A criterion that holds for every operation of a kind (an audit entry for every change, a 403 for every out-of-role request) goes to each task that builds such an operation, worded for that task's operations, never to a task that only reads or reports on them. {build_shape} Add depends_on only when a task imports, calls or extends another task's code or files. Reading or writing records another task also uses is not a dependency: the spec's data_model fixes their collections and fields, so name them exactly as data_model does. Anything two tasks must do the same way (hashing and checking a password, reading the session, writing an audit entry) is owned by one task, which exports it and states it in its interface; every other task imports it from there and depends on that task, rather than writing its own (SterileTrack, Nov 12: account creation stored passwords in a format sign-in could not read, so no created user could sign in). Independent feature slices have none. A dependent task is built at the same time as the task it depends on, against that task's interface rather than its code, so a task others depend on states that interface exactly ({interface_terms}) and a dependent task names exactly which parts of it it uses. Respect CONSTRAINTS and binding DECISIONS.'''
+BUILD_EXISTING_RULE=''' The repository is an existing codebase (existing_system describes it; existing_code.files lists its real files). Plan only the changes: an FR whose requirement_ids are all baseline requirements (baseline: true in the URS) is behaviour the code already has, so plan no task for it unless another FR changes that behaviour. Each task changes the existing code in place and follows its layout and conventions: write_scope lists the existing files the task edits and the new files or folders it adds, as real repository paths (an existing path exactly as existing_code.files gives it), and its tests go beside the existing tests in the same framework. Keep tasks that edit the same file apart: make one depend on the other, or merge them into one task. checks are the commands that run the task's tests, based on the project's test command (existing_code.test_command).'''
 BUILD_SCAFFOLD_RULE=''' For each task, write_scope is exactly routes/<feature>.js, public/features/<feature>.js and tests/<feature>.test.js, with a distinct <feature> name per task. Never include shared scaffold files. checks is ["node --test tests/<feature>.test.js"]. Sections describe the features and their API contracts. SCAFFOLD:
 '''
 # The same rule for each scaffold (flow.SCAFFOLD_CONTRACTS), by the constraints' preset.
@@ -138,7 +139,8 @@ def _flow_task(kind,payload):
     if kind=='interface_spec':
         return (PLATFORM_TASK if profile['designer']=='platform' else INTERFACE_TASK),InterfaceDraft,payload,SYSTEM
     task=STAGE_INSTRUCTIONS['code']+' '+fill_blanks(BUILD_TASK,profile['blanks']).replace('{task_count}',task_count_rule(spec_frs(payload)))
-    if payload.get('scaffold'):task+=BUILD_SCAFFOLD_RULES.get((payload.get('constraints') or {}).get('preset'),BUILD_SCAFFOLD_RULE)+payload['scaffold']
+    if payload.get('existing_code'):task+=BUILD_EXISTING_RULE
+    elif payload.get('scaffold'):task+=BUILD_SCAFFOLD_RULES.get((payload.get('constraints') or {}).get('preset'),BUILD_SCAFFOLD_RULE)+payload['scaffold']
     return task,StageDraft,{k:v for k,v in payload.items() if k!='scaffold'},SYSTEM
 
 def azure_endpoint():
@@ -229,7 +231,9 @@ def context(db,pid,urs,limit=100000):
     questions=[dict(r) for r in db.execute('SELECT * FROM questions WHERE project_id=?',(pid,))]
     from . import specdocs
     agreed=specdocs.agent_context(db,pid)
-    return {'evidence':selected,'questions_and_answers':questions,'evidence_selection':{'included':len(selected),'total':len(all_rows)},**({'constraints_spec':agreed} if agreed else {})}
+    from . import codebase
+    existing=codebase.existing_system(db,pid)
+    return {'evidence':selected,'questions_and_answers':questions,'evidence_selection':{'included':len(selected),'total':len(all_rows)},**({'constraints_spec':agreed} if agreed else {}),**({'existing_system':existing} if existing else {})}
 
 def _mermaid_escape(text):
     return text.replace('"',"'").strip()
@@ -534,8 +538,136 @@ def default_verification(result):
     for item in result.get('items') or []:
         if str(item.get('title','')).startswith('FR') and not item.get('verification_method'):item['verification_method']='test'
     return result
+ANALYZE_SYSTEM=('You analyze an existing codebase so a team can change it safely. Read the code; never guess about code you have not '
+ 'read. Describe only what the code actually does today, not what it should do. Never invent features, numbers, products or '
+ 'standards, and say so plainly when something is unclear.')
+ANALYZE_TASK=('Map this codebase and write its as-is requirements. facts holds what was read exactly from the files: the stack '
+ 'and versions, lint and format settings, the team\'s own instruction files, HTTP routes, data models and environment variables, '
+ 'each with its file and line. Take them as given: do not restate, contradict or re-derive them; explain them. Read the team\'s '
+ 'instruction files (facts.instructions) and the README first, then the manifests and entry points, then follow the routes, '
+ 'screens, data models and integrations. Return: summary (2-4 sentences: what the system is and who uses it); intent (one '
+ 'paragraph: what the developers are building, for whom, and where it is heading, from the README, docs and code, never '
+ 'invented); intent_evidence (one to three references to the lines that say so); '
+ 'purpose (one paragraph, for the URS purpose and scope); process (one paragraph: the main business process the code supports); '
+ 'architecture (a short paragraph: components and how a request flows through them) with architecture_evidence (one to three '
+ 'references); conventions (how this team writes code that a contributor must follow and no config file states: where a new '
+ 'feature\'s files go, naming, how errors and validation are handled, how tests are written; each a one-sentence rule with at '
+ 'least two references to code that follows it, and only rules the code consistently follows); unclear (questions about intent '
+ 'or behaviour the code cannot answer and a developer should); auth (how users sign in and what restricts '
+ 'access, or that nothing does); modules (each main folder or package and its purpose); entry_points (files that start the app, '
+ 'a server, a CLI or jobs); interfaces (each HTTP route group, screen, CLI command, event or job: kind, name, file location and what '
+ 'it does); data_entities (each stored record type, its location and main fields); integrations (external services, databases, '
+ 'queues, email, files); risks (real problems you saw: missing validation, missing tests, secrets in code, dead code, each with '
+ 'its location). requirements: the behaviour the code already delivers, written as URS requirements a business user can read: '
+ 'kind UR for what a user can do, NFR for a measurable quality the code enforces (a limit, a timeout, a retention period). Each '
+ 'is one testable "The system shall..." sentence about existing behaviour, with acceptance criteria a tester can check against '
+ 'the running app, and evidence: one to three code references (path relative to the repository root, the line where the '
+ 'behaviour is implemented, and a short note). Cover every user-facing capability you find, one requirement each; leave out '
+ 'internals no user would notice. Do not repeat a requirement listed under existing_requirements.')
+
+def codebase_excerpts(payload,limit=150000):
+    """The files that say most about a codebase, for a backend with no file tools: the README, the manifests, entry
+    points and route, model and screen files, smallest first within each kind, up to `limit` characters."""
+    from pathlib import Path
+    root=Path(payload['repo']);listing=payload.get('listing') or []
+    instructions={'claude.md','agents.md','contributing.md','architecture.md','copilot-instructions.md','.cursorrules','styleguide.md'}
+    rank=lambda p:(0 if p.lower().startswith('readme') or Path(p).name.lower() in instructions else 1 if Path(p).name in {'package.json','pyproject.toml','requirements.txt','pom.xml','build.gradle','go.mod','Cargo.toml'} else
+                   2 if re.search(r'(^|/)(main|app|server|index|manage|program|startup)\.\w+$',p,re.I) else
+                   3 if re.search(r'route|controller|api|view|model|schema|entity|page|screen|handler|service',p,re.I) else 4)
+    picked=[];size=0
+    for p in sorted(listing,key=lambda p:(rank(p),len(p))):
+        if rank(p)==4 and size>limit*0.8:break
+        try:text=(root/p).read_text(encoding='utf-8')
+        except (OSError,UnicodeDecodeError):continue
+        if size+len(text)>limit:continue
+        numbered='\n'.join(f'{n+1:>5}  {line}' for n,line in enumerate(text.splitlines()))
+        picked.append({'path':p,'content':numbered});size+=len(text)
+    return picked
+
+PLAN_SYSTEM=('You plan a change to an existing codebase for a developer, before any code is written. Read the code first; never '
+ 'name a file you have not opened or guess what it contains. The codebase contract states what the team has confirmed about '
+ 'the code: build within it. Prefer the smallest change that does what is asked, in the existing code and its conventions.')
+PLAN_TASK=('Plan this change (request, with the developer\'s answers to earlier questions in answers). Read the files involved, '
+ 'following facts and the listing to find them. Do not write code. Return: summary (two or three sentences a developer can '
+ 'approve: what will change, where); approach (a short paragraph: how, in this codebase\'s own patterns); files_to_change (each '
+ 'existing file the change edits, path exactly as in listing, and why); new_files (each file to create, and why: put new tests '
+ 'beside the existing ones); acceptance_criteria (Given/When/Then lines a test can check, including that existing behaviour '
+ 'still works where the change touches it); contract_impact (each confirmed contract clause the change touches: clause is its '
+ 'title as written in the contract, effect "keeps" or "changes", and a note; any clause it changes must be one the request '
+ 'really asks to change); risks (what could break, briefly); questions (only what the code and the contract cannot settle and '
+ 'would change the plan: question, two to four short options, and your recommended option). Name no file outside what the '
+ 'change needs, and no protected file (CI, lockfiles, applied migrations, env files) unless the request is about it.')
+
+def change_files(payload,limit=60000):
+    """For a backend with no file tools: the files a change most likely touches, by the words they share with the
+    request, plus the manifests and entry points, numbered."""
+    from pathlib import Path
+    root=Path(payload['repo']);listing=payload.get('listing') or []
+    words={w for w in re.findall(r'[a-z][a-z0-9]{2,}',(payload.get('request','')+' '+' '.join(a.get('answer','') for a in payload.get('answers') or [])).lower())}-{'the','and','should','shall','that','with','for','app','from','when','this','into'}
+    def score(p):
+        name=p.lower();s=sum(3 for w in words if w in name)
+        if Path(p).name in {'package.json','pyproject.toml','index.html','server.js','app.py','main.py','main.go'}:s+=2
+        try:text=(root/p).read_text(encoding='utf-8',errors='ignore')[:20000].lower()
+        except OSError:return 0
+        return s+sum(1 for w in words if w in text)
+    ranked=sorted((p for p in listing if (root/p).is_file()),key=lambda p:-score(p))
+    picked=[];size=0
+    for p in ranked[:40]:
+        try:text=(root/p).read_text(encoding='utf-8')
+        except (OSError,UnicodeDecodeError):continue
+        if size+len(text)>limit:continue
+        picked.append({'path':p,'content':'\n'.join(f'{n+1:>5}  {line}' for n,line in enumerate(text.splitlines()))});size+=len(text)
+    return picked
+
+def _read_only_agent(payload,system,task,model):
+    import asyncio
+    from factory.provider import ClaudeCLIReadOnly
+    from factory import jsonreply
+    agent=ClaudeCLIReadOnly(os.getenv('SDLC_AI_MODEL','').strip() or None,system+' When you are done, reply with ONLY a fenced ```json code block holding the result object.')
+    agent.timeout_seconds=CLAUDE_CLI_TIMEOUT_SECONDS
+    data={k:v for k,v in payload.items() if k!='repo'}
+    reply=asyncio.run(agent.run(payload['repo'],task+' Your working directory is the repository. The result must match this JSON schema: '+json.dumps(model.model_json_schema())+'\nPROJECT DATA\n'+json.dumps(data,ensure_ascii=False)))
+    calls=getattr(_usage,'calls',None)
+    if calls is not None:
+        for call in agent.calls:
+            u=call.get('usage') or {}
+            calls.append({'input_tokens':u.get('input_tokens',0),'output_tokens':u.get('output_tokens',0),'cache_read_tokens':u.get('cache_read_tokens',0),
+                          'cache_write_tokens':u.get('cache_write_tokens',0),'models':u.get('models') or [],'prompt_hash':hashlib.sha256(task.encode()).hexdigest()[:16]})
+    return model.model_validate(jsonreply.extract(reply)).model_dump()
+
+def plan_change(payload):
+    """A change planned on the real code (codechanges.py): a read-only agent in the repository on the Claude CLI, or
+    the model with the files most likely involved on Azure."""
+    from .models import ChangePlanResult
+    if backend()=='claude-cli':return _read_only_agent(payload,PLAN_SYSTEM,PLAN_TASK,ChangePlanResult)
+    data={k:v for k,v in payload.items() if k not in ('repo','listing')}
+    return structured(PLAN_TASK,{**data,'listing':(payload.get('listing') or [])[:1500],'files':change_files(payload)},ChangePlanResult,system=PLAN_SYSTEM)
+
+def analyze_codebase(payload):
+    """The codebase analysis: on the Claude CLI a read-only agent explores the repository itself (Read, Glob, Grep, with
+    the repository as its working directory); on Azure the model reads excerpts of the files that say most."""
+    from .models import CodebaseAnalysisResult
+    data={k:v for k,v in payload.items() if k!='repo'}
+    if backend()=='claude-cli':
+        import asyncio
+        from factory.provider import ClaudeCLIReadOnly
+        from factory import jsonreply
+        agent=ClaudeCLIReadOnly(os.getenv('SDLC_AI_MODEL','').strip() or None,ANALYZE_SYSTEM+' When you are done, reply with ONLY a fenced ```json code block holding the result object.')
+        agent.timeout_seconds=CLAUDE_CLI_TIMEOUT_SECONDS
+        schema=json.dumps(CodebaseAnalysisResult.model_json_schema())
+        reply=asyncio.run(agent.run(payload['repo'],ANALYZE_TASK+' Your working directory is the repository. The result must match this JSON schema: '+schema+'\nPROJECT DATA\n'+json.dumps(data,ensure_ascii=False)))
+        calls=getattr(_usage,'calls',None)
+        if calls is not None:
+            for call in agent.calls:
+                u=call.get('usage') or {}
+                calls.append({'input_tokens':u.get('input_tokens',0),'output_tokens':u.get('output_tokens',0),'cache_read_tokens':u.get('cache_read_tokens',0),
+                              'cache_write_tokens':u.get('cache_write_tokens',0),'models':u.get('models') or [],'prompt_hash':hashlib.sha256(ANALYZE_TASK.encode()).hexdigest()[:16]})
+        return CodebaseAnalysisResult.model_validate(jsonreply.extract(reply)).model_dump()
+    return structured(ANALYZE_TASK,{**data,'files':codebase_excerpts(payload)},CodebaseAnalysisResult,system=ANALYZE_SYSTEM)
 
 def generate(kind,payload):
+    if kind=='analyze_codebase':return analyze_codebase(payload)
+    if kind=='plan_change':return plan_change(payload)
     if kind in ['analyst','run_stage','critic']:return generate_agent(kind,payload)
     if kind in ['grill','functional_spec','interface_spec','build_tasks']:
         task,model,data,system=_flow_task(kind,payload)

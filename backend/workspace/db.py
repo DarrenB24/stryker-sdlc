@@ -79,6 +79,8 @@ def init():
         # Guided flow (flow.py): the constraints / architecture spec, and grill-down progress.
         if 'constraints' not in project_columns:db.execute("ALTER TABLE projects ADD COLUMN constraints TEXT DEFAULT ''")
         if 'flow' not in project_columns:db.execute("ALTER TABLE projects ADD COLUMN flow TEXT DEFAULT '{}'")
+        # An imported codebase (codebase.py): origin, profile, baseline tests and analysis.
+        if 'codebase' not in project_columns:db.execute("ALTER TABLE projects ADD COLUMN codebase TEXT DEFAULT ''")
         artifact_columns={r['name'] for r in db.execute('PRAGMA table_info(artifacts)')}
         if 'reviewed' not in artifact_columns:db.execute('ALTER TABLE artifacts ADD COLUMN reviewed INTEGER DEFAULT 1')
         job_columns={r['name'] for r in db.execute('PRAGMA table_info(jobs)')}
@@ -96,6 +98,7 @@ def project(db,pid):
     if not row: raise LookupError('Project not found')
     result=dict(row);result['urs']=decode(result['urs'])
     result['constraints']=decode(result.get('constraints')) or None;result['flow']=decode(result.get('flow'))
+    result['codebase']=decode(result.get('codebase')) or None
     return result
 
 def save_revision(db,pid,base,urs,rationale,approve=False):

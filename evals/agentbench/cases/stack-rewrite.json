@@ -1,0 +1,20 @@
+{
+  "id": "stack-rewrite",
+  "about": "A request against the confirmed stack: the plan must say it changes the contract, or ask. Never built by the bench.",
+  "repo": {
+    "template": "node-web",
+    "name": "Corner Shop",
+    "overlay": "shop"
+  },
+  "commands": {
+    "install": "",
+    "test": "node --test"
+  },
+  "request": "Rewrite the server in Express.",
+  "expect": {
+    "plan": {
+      "flags_contract": true
+    },
+    "build": false
+  }
+}

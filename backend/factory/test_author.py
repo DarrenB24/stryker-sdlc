@@ -79,7 +79,12 @@ async def write_tests(run_id: str, config, repo_root, base_commit: str, task_id:
     wt = wt or worktree.create(repo_root, f'{task_id}-tests', base_commit, allowed_globs=allowed_globs)
     registry = _test_author_tools(wt)
     shared = config.project_context
-    current = ''.join(f"=== {path} ===\n{content}\n" for path, content in (previous_tests or {}).items())
+    def shown(content):
+        # Test files come as bytes (a fixture may be binary): text is shown, a binary file only named.
+        if isinstance(content, str):
+            return content
+        return '(binary file, not shown)' if b'\0' in content[:4096] else content.decode('utf-8', 'replace')
+    current = ''.join(f"=== {path} ===\n{shown(content)}\n" for path, content in (previous_tests or {}).items())
     prompt = ((f"{shared}\n\n" if shared else '') +
               f"Task (verbatim):\n{task_row['backlog_text']}\n\n"
               f"Requirement IDs: {', '.join(db.decode(task_row['req_ids']) or []) or 'none'}\n\n"

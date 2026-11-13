@@ -45,6 +45,13 @@ const specify:Step[]=[
   how:[<>Open <strong>Full SDLC</strong> in the sidebar, then <strong>Technical spec</strong>, and generate it.</>,<>Answer the questions shown beside the document. Use <strong>Review with critics</strong> and <strong>Refine with my answers</strong> until the readiness gates pass, then accept it.</>,<>Generate the other documents one by one, or together from <strong>Agent runs</strong>. Export each to Word, PDF or JSON.</>],
   done:'Technical spec has a check mark.'},
 ];
+// A project that starts from an existing codebase (codebase.tsx) maps it before the URS.
+const existing:Step[]=[
+ {id:'codebase',stage:'0 · EXISTING CODE',tab:'Codebase',title:'Import and map an existing codebase',icon:FolderPlus,go:'codebase',needsProject:true,optional:true,
+  why:'To change an app that already exists instead of building a new one. The code is copied in, never changed in place, and what it already does becomes the baseline the URS adds to.',
+  how:[<>Choose <strong>Existing codebase</strong> when you create the project, and give a git URL, a folder on this machine or a zip.</>,<>On <strong>Codebase</strong>, confirm the install, test and start commands read from its files.</>,<>Run the baseline: its own tests run three times. Known failures and flaky tests are recorded, not refused.</>,<>Analyze: the AI maps the code and proposes the as-is requirements, each citing the lines it was read from. Untick any that are wrong and add the rest to the URS.</>,<>Then upload a URS with the changes you want: its requirements are added after the baseline ones. Building into the imported code comes in the next phase.</>],
+  done:'The as-is requirements are in the URS.'},
+];
 // Tabs you visit when the app asks, not in a fixed order.
 const anytime:Step[]=[
  {id:'decisions',tab:'Decisions',title:'Answer decisions',icon:Scale,go:'decisions',needsProject:true,
@@ -83,6 +90,8 @@ export function GuidePage({hasProject,aiReady,done,busy,onGo,onNewProject,onDemo
   </dl></section>
   <h2 className="guide-section-title">Step by step</h2>
   {steps.map((s,i)=>card(s,i))}
+  <h2 className="guide-section-title">Starting from existing code (optional)</h2>
+  {existing.map(s=>card(s))}
   <h2 className="guide-section-title">Controlled documents (optional)</h2>
   {specify.map(s=>card(s))}
   <h2 className="guide-section-title">Whenever the app asks</h2>
