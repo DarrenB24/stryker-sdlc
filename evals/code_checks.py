@@ -19,6 +19,8 @@ ROUTE_RE = re.compile(r"""^(?!\s*//).*?\b(?:router|app|server)\.(get|post|put|pa
 # A route added to the router's table by hand rather than through router.get(...), e.g. to keep '/api/recipes/search'
 # from being shadowed by '/api/recipes/:id': {method: 'GET', regex: ..., pattern: '/api/recipes/:id', ...}.
 TABLE_RE = re.compile(r"""method:\s*['"`](GET|POST|PUT|PATCH|DELETE)['"`][^}]*?\bpattern:\s*['"`]([^'"`$]+)['"`]""", re.I | re.S)
+# The azure-functions scaffold's handlers: @http('POST', 'ncrs/{ncrNumber}/close', ...) serves POST /api/ncrs/{ncrNumber}/close.
+AZURE_RE = re.compile(r"""^\s*@http\(\s*['"](GET|POST|PUT|PATCH|DELETE)['"]\s*,\s*['"]([^'"]*)['"]""", re.I | re.M)
 ID_RE = re.compile(r'\b(?:TR|FR|UR|NFR|US|ST|TASK|AC|EP)-\d{3}\b')
 
 
@@ -39,11 +41,29 @@ def route_table(repo: Path) -> list[str]:
         if not is_test(p, repo):
             text = p.read_text(errors='ignore')
             routes |= {f'{m.upper()} {path}' for m, path in ROUTE_RE.findall(text) + TABLE_RE.findall(text)}
+            routes |= {f"{m.upper()} /api/{path.strip('/')}".rstrip('/') for m, path in AZURE_RE.findall(text)}
     return sorted(routes)
 
 
+def _python_suite(workdir: Path):
+    """The azure-functions scaffold's suite (unittest, standard library only), as the factory's merge gate runs it."""
+    proc = subprocess.run(['python3', '-m', 'unittest', 'discover', '-s', 'tests', '-t', '.'], cwd=workdir,
+                          capture_output=True, text=True, timeout=600)
+    ran = re.search(r'^Ran (\d+) tests?', proc.stderr, re.M)
+    total = int(ran.group(1)) if ran else 0
+    bad = re.search(r'^FAILED \((.*)\)$', proc.stderr, re.M)
+    failed = sum(int(n) for n in re.findall(r'(?:failures|errors)=(\d+)', bad.group(1))) if bad else 0
+    failures = [line.strip() for line in proc.stderr.splitlines() if line.startswith(('FAIL:', 'ERROR:'))]
+    if total == 0:
+        failures = [f'unittest ran no tests (exit {proc.returncode}): {proc.stderr.strip()[-300:]}']
+    return check('B1', "The build's own test suite passes", total - failed, total, failures)
+
+
 def test_suite(repo: Path, spec, rubric, workdir: Path):
-    """The repo's own tests pass. Node projects run `node --test`; anything else is skipped."""
+    """The repo's own tests pass. Node projects run `node --test`; the azure-functions scaffold runs unittest;
+    anything else is skipped."""
+    if (workdir / 'function_app.py').exists() and (workdir / 'tests').is_dir():
+        return _python_suite(workdir)
     if not (workdir / 'package.json').exists() or not shutil.which('node'):
         return check('B1', "The build's own test suite passes", 0, 0, [], status='skipped')
     proc = subprocess.run(['node', '--test'], cwd=workdir, capture_output=True, text=True, timeout=600)

@@ -56,11 +56,13 @@ def factory_data_dir(pid: str) -> Path:
 def _git(repo_root: Path, *args):
     return subprocess.run(['git', *args], cwd=repo_root, check=True, capture_output=True, text=True)
 
-SCAFFOLDS = {'node-web': workspace_db.ROOT / 'templates' / 'node-web'}
+SCAFFOLDS = {name: workspace_db.ROOT / 'templates' / name for name in ('node-web', 'azure-functions')}
+# Empty folders a scaffold's features go in, kept in git so the agents see where features belong.
+SCAFFOLD_FOLDERS = {'node-web': ('routes', 'public/features')}
 
 def _copy_scaffold(template: Path, repo_root: Path, project_name: str):
     """Copy a runnable starter app into the repo, naming it after the project. Its conventions are what
-    flow.NODE_WEB_CONTRACT tells the agents, so features land in files nothing else edits."""
+    flow.SCAFFOLD_CONTRACTS tells the agents, so features land in files nothing else edits."""
     slug = re.sub(r'[^a-z0-9]+', '-', project_name.lower()).strip('-') or 'app'
     for source in template.rglob('*'):
         if source.is_dir():
@@ -70,13 +72,15 @@ def _copy_scaffold(template: Path, repo_root: Path, project_name: str):
         target.parent.mkdir(parents=True, exist_ok=True)
         text = source.read_text().replace('__APP_SLUG__', slug).replace('__APP_TITLE__', project_name.replace('<', '').replace('>', ''))
         target.write_text(text)
-    for folder in ('routes', 'public/features'):
+    for folder in SCAFFOLD_FOLDERS.get(template.name, ()):
         (repo_root / folder).mkdir(parents=True, exist_ok=True)
         (repo_root / folder / '.gitkeep').write_text('')
 
 # The whole suite for a scaffold whose test runner is known. It runs as each task's test gate, again after the
 # rebase in the merge queue and at every integration check, so one feature cannot break another unnoticed.
-SUITE_COMMANDS = {'node-web': 'node --test'}
+SUITE_COMMANDS = {'node-web': 'node --test', 'azure-functions': 'python3 -m unittest discover -s tests -t .'}
+# The file that shows the scaffold is in the repo (a run started before the stack changed may lack it).
+SCAFFOLD_MARKERS = {'node-web': 'package.json', 'azure-functions': 'function_app.py'}
 # The acceptance check stays on the coding model: on Haiku (SterileTrack, Nov 12) it passed 109 of 109 criteria on an app
 # where no created account could sign in, and queued no fix.
 CHECKER_ROLES = {'per_task_checker', 'integration_checker'}
@@ -117,12 +121,12 @@ def suite_test_command(repo_root: Path, preset: str) -> str | None:
     a repo without the scaffold, or a machine without the runtime."""
     import shutil
     command = SUITE_COMMANDS.get(preset)
-    if not command or not shutil.which(command.split()[0]) or not (repo_root / 'package.json').exists():
+    if not command or not shutil.which(command.split()[0]) or not (repo_root / SCAFFOLD_MARKERS[preset]).exists():
         return None
     return command
 
 def scaffold_and_commit(repo_root: Path, project_name: str, preset: str = 'custom') -> str:
-    """With a scaffold preset (the guided flow's default 'node-web' constraints), commit the runnable
+    """With a scaffold preset (the guided flow's default 'node-web' constraints, or the Azure set's 'azure-functions'), commit the runnable
     starter app so tasks add features to something that already works. Otherwise create an EMPTY git repository - no stack, no files, just an initial
     empty commit so there is a HEAD for the factory's per-task worktrees to
     branch from. The tasks build everything (repo layout, config, README,
@@ -267,8 +271,13 @@ def project_context(conn, pid: str) -> str:
             parts.append('Constraints / architecture spec (settled; build within them):\n' + flow.constraints_text(constraints))
         if flow.scaffold_contract(constraints):
             parts.append(flow.scaffold_contract(constraints))
-    parts.append('Build real, working behaviour: the UI calls the API and shows what it returns, forms validate and '
-                 'report errors, actions update the view in place. No placeholder screens or hard-coded sample data.')
+    from . import constraints as constraint_modules
+    if constraints and constraint_modules.profile(constraints.modules)['designer'] == 'platform':
+        parts.append('Build real, working behaviour: every trigger runs the rules end to end, stores, sends and posts what the spec '
+                     'says, and refuses bad input and out-of-role callers with the spec\'s errors. No stubbed handlers or hard-coded sample data.')
+    else:
+        parts.append('Build real, working behaviour: the UI calls the API and shows what it returns, forms validate and '
+                     'report errors, actions update the view in place. No placeholder screens or hard-coded sample data.')
     # Traceability from spec to test: the evaluator (evals/, checks B2/B3) and a reviewer find each spec item's tests by its id.
     parts.append('Name every test after the spec item it verifies: start the test name with the FR-###, US-### or '
                  'AC-### id that prefixes the acceptance criterion it checks, for example '
@@ -446,6 +455,7 @@ def run(pid: str) -> dict:
         shared_context += ('\n\nEach task\'s test command runs again, together with every earlier task\'s, when it merges '
                            'and at each integration check: a change that breaks another feature\'s tests does not merge.')
     cfg_data['project_context'] = shared_context
+    cfg_data['platform_provides'] = flow.platform_provides(saved) if saved else ''
     cfg = factory_config.Config(cfg_data, factory_config.DEFAULT_PATH)
 
     if manifest_edges is not None:
@@ -624,8 +634,9 @@ def _repo_globs(root: Path) -> list[str]:
         cwd=root, capture_output=True, text=True).stdout.split()
     return [name + '/**' if (root / name).is_dir() else name for name in entries if name not in ('docs', '.gitignore')] + ['.gitignore']
 
-# On the Node scaffold a change may touch any feature's route, UI module and tests, never the shared infrastructure.
-SCAFFOLD_FEATURE_GLOBS = ['routes/**', 'public/features/**', 'tests/**']
+# On a scaffold a change may touch any feature's files, never the shared infrastructure.
+SCAFFOLD_FEATURE_GLOBS = {'node-web': ['routes/**', 'public/features/**', 'tests/**'],
+                          'azure-functions': ['app/**', 'functions/**', 'tests/**', 'infra/**']}
 CHANGE_UNIT = 'change:app'
 
 def request_change(conn, pid: str, request: str) -> dict:
@@ -650,8 +661,8 @@ def request_change(conn, pid: str, request: str) -> dict:
         'question': 'Change requested after the build', 'statement': request, 'authority': 'user', 'impact': 'medium',
         'rationale': 'Requested on the Build page after the app was built.'}, 'user', 'decided')
     c = flow.constraints_of(workspace_db.project(conn, pid))
-    scaffold = bool(c and c.preset == 'node-web' and (root / 'server.js').exists())
-    globs = SCAFFOLD_FEATURE_GLOBS if scaffold else _repo_globs(root)
+    scaffold = bool(c and c.preset in SCAFFOLD_FEATURE_GLOBS and (root / SCAFFOLD_MARKERS[c.preset]).exists())
+    globs = SCAFFOLD_FEATURE_GLOBS[c.preset] if scaffold else _repo_globs(root)
     task_id = 'change-' + workspace_db.uid()[:8]
     text = (f'Change: {title}\n{request}\n\nAcceptance criteria:\n'
             '- The app does what the change asks, and a test shows it.\n'
@@ -750,6 +761,71 @@ def status(pid: str) -> dict:
         t['advisory'] = [f"{f.get('criterion', '')}: {f.get('observed', '')}"[:300]
                          for f in findings if f.get('severity') == 'advisory']
     return {'started': True, 'tasks': tasks, 'repo_path': str(repo_dir(pid)), 'paused': paused}
+
+def timeline(pid: str) -> dict:
+    """What actually ran when, for the Build plan's timeline: each task's attempts (an attempt runs from its start to
+    its last agent call), the agent calls inside them (each recorded when it finished, with its duration) and its
+    merge, in minutes from the first attempt. peak_tasks is the most attempts running at once, against the
+    parallel limit; busy is the share of the build's wall-clock time at least one agent was working."""
+    from datetime import datetime, timedelta
+    db_path = factory_data_dir(pid) / 'factory.sqlite3'
+    empty = {'started': False, 'parallel': max(1, int(os.getenv('SDLC_FACTORY_PARALLEL', '2'))), 'minutes': 0, 'peak_tasks': 0,
+             'peak_agents': 0, 'busy': 0.0, 'tasks': []}
+    if not db_path.exists():
+        return empty
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    try:
+        runs = [dict(r) for r in conn.execute('SELECT run_id, task_id, started_at FROM task_runs ORDER BY started_at')]
+        calls = [dict(r) for r in conn.execute('SELECT run_id, agent_role, token_counts, created_at FROM provenance')]
+        merges = {r['task_id']: r['merged_at'] for r in conn.execute('SELECT task_id, merged_at FROM merges')}
+        statuses = {r['id']: (r['status'], (r['backlog_text'] or '').split('\n')[0]) for r in conn.execute('SELECT id, status, backlog_text FROM tasks')}
+    finally:
+        conn.close()
+    if not runs:
+        return empty
+    at = lambda stamp: datetime.fromisoformat(stamp)
+    origin = at(runs[0]['started_at'])
+    mins = lambda d: round((d - origin).total_seconds() / 60, 2)
+    by_run: dict[str, list] = {}
+    for c in calls:
+        end = at(c['created_at'])
+        ms = float(json.loads(c['token_counts'] or '{}').get('duration_ms') or 0)
+        by_run.setdefault(c['run_id'], []).append({'role': c['agent_role'], 'start': max(origin, end - timedelta(milliseconds=ms)), 'end': end})
+    tasks: dict[str, dict] = {}
+    spans, agent_spans = [], []
+    for r in runs:
+        start, mine = at(r['started_at']), sorted(by_run.get(r['run_id'], []), key=lambda c: c['start'])
+        end = max([start, *(c['end'] for c in mine)])
+        spans.append((start, end))
+        agent_spans += [(c['start'], c['end']) for c in mine]
+        status, title = statuses.get(r['task_id'], ('', ''))
+        t = tasks.setdefault(r['task_id'], {'id': r['task_id'], 'title': title, 'status': status, 'runs': [],
+                                            'merged': mins(at(merges[r['task_id']])) if r['task_id'] in merges else None})
+        t['runs'].append({'start': mins(start), 'end': mins(end),
+                          'calls': [{'role': c['role'], 'start': mins(c['start']), 'end': mins(c['end'])} for c in mine]})
+
+    def peak(intervals):
+        edges = sorted([(a, 1) for a, _ in intervals] + [(b, -1) for _, b in intervals], key=lambda e: (e[0], e[1]))
+        best = current = 0
+        for _, step in edges:
+            current += step
+            best = max(best, current)
+        return best
+
+    def covered(intervals):
+        total, reach = 0.0, None
+        for a, b in sorted(intervals):
+            if reach is None or a > reach:
+                total, reach = total + (b - a).total_seconds(), b
+            elif b > reach:
+                total, reach = total + (b - reach).total_seconds(), b
+        return total
+
+    last = max([e for _, e in spans] + [at(m) for m in merges.values()])
+    wall = max((last - origin).total_seconds(), 1)
+    return {**empty, 'started': True, 'minutes': mins(last), 'peak_tasks': peak(spans), 'peak_agents': peak(agent_spans),
+            'busy': round(covered(agent_spans) / wall, 3), 'tasks': list(tasks.values())}
 
 def list_human_items(pid: str) -> list[dict]:
     """Everything currently waiting on a person: an open change request (the

@@ -364,6 +364,13 @@
       },
       "title": "Cli Versions",
       "type": "array"
+    },
+    "efforts": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Efforts",
+      "type": "array"
     }
   },
   "required": [

@@ -219,7 +219,7 @@ def _claimed(c,job):
 def _usage(calls):
     return {'calls':len(calls),'input_tokens':sum(x['input_tokens'] for x in calls),'output_tokens':sum(x['output_tokens'] for x in calls),
             'cache_read_tokens':sum(x.get('cache_read_tokens',0) for x in calls),'cache_write_tokens':sum(x.get('cache_write_tokens',0) for x in calls),
-            'models':sorted({m for x in calls for m in x.get('models') or []}),'prompt_hashes':sorted({x['prompt_hash'] for x in calls if x.get('prompt_hash')})}
+            'models':sorted({m for x in calls for m in x.get('models') or []}),'efforts':sorted({x['effort'] for x in calls if x.get('effort')}),'prompt_hashes':sorted({x['prompt_hash'] for x in calls if x.get('prompt_hash')})}
 
 def _mark_failed(c,job,payload,error,calls=()):
     scheduler.finish(c,job['id'],'failed',{},error=error[:2000],usage=_usage(list(calls)) if calls else None)

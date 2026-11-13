@@ -87,6 +87,31 @@ def test_the_checker_prompt_states_the_functional_bar(factory_env, monkeypatch):
     asyncio.run(checker.check('run-1', _config('functional'), {'backlog_text': 'TASK: x', 'req_ids': '[]'}, '', {}))
     assert 'FUNCTIONAL' in json.dumps(seen)
 
+def test_a_criterion_only_the_platform_can_meet_is_advisory_and_the_checker_is_told_what_the_platform_does(factory_env, monkeypatch):
+    """The live Azure NCR build escalated a task whose tests all passed over "an expired token gets 403", which
+    App Service authentication does before any code runs."""
+    seen = {}
+    reply = '```json\n' + json.dumps({'criteria': [
+        {'criterion': 'FR-002: an expired token is refused', 'status': 'platform', 'evidence': 'App Service auth validates tokens'},
+        {'criterion': 'FR-003: the NCR is stored', 'status': 'missing'}]}) + '\n```'
+    def create(**kwargs):
+        seen.update(kwargs)
+        return _FakeResponse(reply)
+    class Responses:
+        pass
+    Responses.create = staticmethod(create)
+    class Client:
+        responses = Responses()
+    monkeypatch.setattr(ai, 'client', lambda: Client())
+    cfg = _config('functional')
+    cfg.data['platform_provides'] = 'Entra validates tokens.'
+    findings = asyncio.run(checker.check('run-1', cfg, {'backlog_text': 'TASK: x', 'req_ids': '[]'}, '', {}))
+    assert [(f.kind, f.severity) for f in findings] == [('platform', 'advisory'), ('gap', 'blocking')]
+    assert 'Entra validates tokens.' in json.dumps(seen)
+    seen.clear()
+    asyncio.run(checker.check('run-1', _config('functional'), {'backlog_text': 'TASK: x', 'req_ids': '[]'}, '', {}))
+    assert 'What the platform does' not in json.dumps(seen)
+
 def test_lockfiles_are_left_out_of_the_checkers_diff_and_a_cut_is_announced():
     lock = 'diff --git a/package-lock.json b/package-lock.json\n' + '+x\n' * 100
     code = 'diff --git a/src/app.js b/src/app.js\n+const app = 1;\n'

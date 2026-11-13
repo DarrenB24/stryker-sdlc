@@ -540,3 +540,33 @@ def test_setup_steps_on_routes_the_build_lacks_are_dropped():
                          {'as': 'staff', 'route': 'POST /api/teams', 'body': {'name': 'Hardware'}}]}
     out, notes = adapter_gen.validate(adapter, ['GET /api/job-roles', 'POST /api/job-roles'], ['list_roles'])
     assert [x['route'] for x in out['setup']] == ['POST /api/job-roles'] and any('setup: 1 step' in n for n in notes)
+
+
+def test_an_azure_functions_build_has_its_routes_and_unittest_suite_scored(tmp_path):
+    """The NCR rubric scores code on the azure-functions scaffold: B4 reads @http registrations, B1 runs unittest."""
+    from evals import code_checks
+    from workspace import code_factory
+    repo = tmp_path / 'repo'
+    code_factory.scaffold_and_commit(repo, 'NCR Router', 'azure-functions')
+    (repo / 'functions' / 'ncrs.py').write_text(
+        "from runtime import http, Response\n"
+        "@http('POST', 'ncrs', roles=['Submitter'])\n"
+        "def submit(req, ctx):\n"
+        "    return Response(201, ctx.records('ncrs').create({'site': req.body.get('site')}))\n"
+        "@http('POST', 'ncrs/{ncrNumber}/close', roles=['QualityManager'])\n"
+        "def close(req, ctx):\n"
+        "    return None\n")
+    (repo / 'tests' / 'test_ncrs.py').write_text(
+        "import unittest\nfrom runtime.local import LocalPlatform\n"
+        "class T(unittest.TestCase):\n"
+        "    def test_submit(self):\n"
+        "        self.assertEqual(LocalPlatform().http('POST', '/api/ncrs', {'site': 'Cork'}, user={'id': 'u', 'roles': ['Submitter']}).status, 201)\n"
+        "    def test_broken(self):\n"
+        "        self.assertEqual(1, 2)\n")
+    assert {'POST /api/ncrs', 'POST /api/ncrs/{ncrNumber}/close'} <= set(code_checks.route_table(repo))
+    b1 = code_checks.test_suite(repo, {}, {}, repo)
+    assert b1['status'] != 'skipped' and b1['total'] >= 15 and b1['passed'] == b1['total'] - 1
+    assert any('test_broken' in f for f in b1['failures'])
+    rubric = json.loads((ROOT / 'evals' / 'golden' / 'ncr-router.json').read_text())
+    b4 = code_checks.capabilities(repo, {}, rubric, repo)
+    assert b4['passed'] == 2 and 'UR-011 search' in b4['missing_names']

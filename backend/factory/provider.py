@@ -205,6 +205,27 @@ def cli_usage(stdout: str) -> dict:
             'duration_ms': payload.get('duration_ms', 0)}
 
 
+EFFORTS = ('low', 'medium', 'high', 'xhigh', 'max')
+
+
+def cli_effort(*names: str) -> str:
+    """The Claude CLI effort level from the first of these environment variables that is set ('' leaves the CLI's
+    default). The same URS can then be built at different efforts and the runs compared (evals/metrics.py)."""
+    import os
+    for name in names:
+        value = os.getenv(name, '').strip().lower()
+        if value:
+            if value not in EFFORTS:
+                raise ValueError(f'{name} must be one of {", ".join(EFFORTS)}, not {value!r}')
+            return value
+    return ''
+
+
+def factory_effort() -> str:
+    """The coding agents' effort: SDLC_FACTORY_EFFORT, else the workspace's SDLC_AI_EFFORT."""
+    return cli_effort('SDLC_FACTORY_EFFORT', 'SDLC_AI_EFFORT')
+
+
 _CLI_VERSION: dict = {}
 
 def cli_version() -> str:
@@ -317,7 +338,9 @@ class ClaudeCLIBackend(DelegatingBackend):
         cmd = [claude_cli_path(), '-p', task, '--output-format', 'json', *prompt,
                '--tools', tools, *allowed, '--permission-mode', self.permission_mode,
                '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence']
-        return cmd + (['--model', self.model] if self.model and self.model != 'cli-default' else [])
+        effort = factory_effort()
+        return (cmd + (['--model', self.model] if self.model and self.model != 'cli-default' else [])
+                + (['--effort', effort] if effort else []))
 
     async def _invoke(self, cwd, task: str, call: dict) -> tuple[str, dict]:
         cmd = self.cli_args(task)
@@ -334,6 +357,7 @@ class ClaudeCLIBackend(DelegatingBackend):
         call['usage'] = cli_usage(stdout)
         if call['usage']:
             call['usage']['cli_version'] = cli_version()
+            call['usage']['effort'] = factory_effort() or 'default'
         if proc.returncode != 0:
             message, kind = cli_failure(stdout, stderr)
             _raise_if_limited(message, kind)

@@ -375,6 +375,12 @@ def code_factory_status(pid: str):
     result['job'] = db.job_view(job) if job else None
     return result
 
+@app.get('/api/projects/{pid}/code-factory/timeline')
+def code_factory_timeline(pid: str):
+    with db.connect() as c:
+        db.project(c, pid)
+    return code_factory.timeline(pid)
+
 @app.post('/api/projects/{pid}/code-factory/start')
 def code_factory_start(pid: str):
     with db.connect() as c:

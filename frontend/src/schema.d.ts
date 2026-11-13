@@ -574,6 +574,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{pid}/code-factory/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Code Factory Timeline */
+        get: operations["code_factory_timeline_api_projects__pid__code_factory_timeline_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{pid}/code-factory/start": {
         parameters: {
             query?: never;
@@ -1842,8 +1859,8 @@ export interface components {
          * Constraints
          * @description The constraints / architecture spec of the guided flow: settled choices that grill-down must not
          *     re-ask, that the functional spec respects and that every coding agent builds within. Composed from the module
-         *     files a project selected (constraints.py); preset 'node-web' also starts the Code Factory from the runnable
-         *     templates/node-web scaffold.
+         *     files a project selected (constraints.py); preset is the scaffold the stack module names (templates/<preset>), which
+         *     the Code Factory starts from, or 'custom' for an empty repository.
          */
         Constraints: {
             /**
@@ -1851,7 +1868,7 @@ export interface components {
              * @default node-web
              * @enum {string}
              */
-            preset: "node-web" | "custom";
+            preset: "node-web" | "azure-functions" | "custom";
             /** Modules */
             modules?: {
                 [key: string]: string;
@@ -3084,6 +3101,8 @@ export interface components {
             models?: string[];
             /** Cli Versions */
             cli_versions?: string[];
+            /** Efforts */
+            efforts?: string[];
         };
         /** RunRole */
         RunRole: {
@@ -4852,6 +4871,37 @@ export interface operations {
         };
     };
     code_factory_status_api_projects__pid__code_factory_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    code_factory_timeline_api_projects__pid__code_factory_timeline_get: {
         parameters: {
             query?: never;
             header?: never;
