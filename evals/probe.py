@@ -69,6 +69,7 @@ CONTROLS = {
 class Client:
     def __init__(self, port: int, adapter: dict, tamper=None):
         self.port, self.adapter, self.tamper = port, adapter, tamper
+        self.sets = {}  # what a for_each call with a "key" last sent per record (probe._each)
 
     def request(self, method: str, path: str, body=None, token: str | None = None):
         conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=10)
@@ -267,10 +268,80 @@ def _body(template, env):
     return _sub(template, env)
 
 
+def _env_value(env: dict, key: str):
+    """env's value for a dotted var name, or None."""
+    cur = env
+    for part in key.split('.'):
+        cur = cur.get(part) if isinstance(cur, dict) else None
+    return cur
+
+
+def variant(spec, env: dict):
+    """The mapping to use for this step. A call may be a list of variants, each with an optional "when" naming var
+    values in the rubric's own words ({"status": "waiting on requester"}); the first whose "when" holds is used, and
+    one without "when" is the fallback. A build that changes status through one route per status (ServiceDesk, Nov 13:
+    PATCH .../wait, .../resolve) has no single route for "set_status": mapping every status to one of them sent "in
+    progress" to the wait route. None when no variant fits: that value is a capability the build lacks."""
+    if not isinstance(spec, list):
+        return spec
+    for v in spec:
+        if isinstance(v, dict) and all(_same(_env_value(env, k), want) for k, want in (v.get('when') or {}).items()):
+            return v
+    return None
+
+
 def _call(client, adapter, name, env, token):
     spec = adapter['calls'].get(name)
+    if isinstance(spec, list):
+        chosen = variant(spec, env)
+        if not chosen:
+            whens = '; '.join(', '.join(f'{k}={_env_value(env, k)!r}' for k in (v.get('when') or {})) for v in spec if isinstance(v, dict))
+            raise Blocked(f'the build has no "{name}" for {whens or "these values"}')
+        spec = chosen
     if not spec:
         raise Blocked(f'the build has no "{name}" capability')
+    if spec.get('for_each'):
+        return _each(client, adapter, name, spec, env, token)
+    return _send(client, adapter, name, spec, env, token)
+
+
+def _each(client, adapter, name, spec, env, token):
+    """One request per item of a list var, for a build that takes one item at a time (TrainTrack, Nov 13: a job role's
+    curriculum is set with POST .../curriculum {courseCode, action: "add"} per course, while the rubric sends the
+    whole list). {"for_each": {"in": "{course_ids}", "as": "course_id"}} fills {course_id} per request, and the
+    call's lookups run per item. With "key" the list is the record's whole set ("the curriculum of {job_role}"):
+    only items not already sent for that key go out, and items sent before but missing now go out with "removed"'s
+    fields in place of the call's ({"body": {..., "action": "remove"}}). The first refusal is the answer; otherwise
+    the last response. A set that changes nothing sends nothing and is blocked rather than passed unasked."""
+    each = spec['for_each']
+    items = _sub(each.get('in', ''), env)
+    if not isinstance(items, list):
+        raise Blocked(f"{each.get('in')} is not a list")
+    one = {k: v for k, v in spec.items() if k != 'for_each'}
+    as_ = each.get('as', 'item')
+    sets = getattr(client, 'sets', None)
+    if sets is None:
+        sets = client.sets = {}
+    key = (name, json.dumps(_sub(each['key'], env), sort_keys=True, default=str)) if each.get('key') else None
+    before = sets.get(key, []) if key else []
+    jobs = [(one, item) for item in items if item not in before]
+    if key:
+        jobs += [({**one, **each.get('removed', {})}, item) for item in before if item not in items]
+        if 'removed' not in each and any(item not in items for item in before):
+            raise Blocked(f'the adapter cannot remove items from "{name}"')
+    if not jobs:
+        raise Blocked(f'"{name}" had nothing to send')
+    last = None
+    for sp, item in jobs:
+        last = _send(client, adapter, name, sp, {**env, as_: item}, token)
+        if not 200 <= last[0] < 300:
+            return last
+    if key:
+        sets[key] = list(items)
+    return last
+
+
+def _send(client, adapter, name, spec, env, token):
     # A build that acts on an id the rubric doesn't know (cancel Ana's RSVP by its RSVP id): read it from another
     # call's response first, optionally inside the item with id "within", by fields that match ("course.courseCode"
     # reaches into a nested object), saving the hit's id or the field named by "take". A list of lookups runs in
@@ -478,7 +549,7 @@ def _scenario(app, adapter, sc, state, users, tokens) -> dict:
         for var, key in step.get('save', {}).items():
             # The rubric saves a record's "id"; a build may name it otherwise, for one call (SterileTrack, Nov 6:
             # creating a tray returns {trayId, status}) or everywhere, and a field may be renamed ("fields").
-            call = adapter['calls'].get(step['call']) or {}
+            call = variant(adapter['calls'].get(step['call']), env) or {}
             keys = [key] + ([call.get('id_field'), adapter.get('id_field')] if key == 'id' else []) + [adapter.get('fields', {}).get(key)]
             value = next((v for k in dict.fromkeys(k for k in keys if k) if (v := _find(data, k)) is not None), None)
             if value is not None:

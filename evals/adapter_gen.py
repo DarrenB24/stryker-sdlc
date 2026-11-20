@@ -25,6 +25,9 @@ from .code_checks import is_test, route_table, source_files
 ROOT = Path(__file__).resolve().parents[1]
 MAX_SOURCE = 90_000  # characters of server code put in the prompt
 TIMEOUT = int(os.getenv('SDLC_CLAUDE_TIMEOUT_SECONDS', '1800'))
+# Bumped when the adapter format gains something a written adapter should use: a cached adapter from an older format is
+# written again (2: variants by value and for_each, Nov 19).
+FORMAT = 2
 
 SYSTEM = '''You write the adapter that lets a black-box evaluator drive one particular build of a web app.
 The evaluator's rubric describes scenarios as abstract calls ("create_review" with vars flavor_id, rating, text). The
@@ -45,6 +48,17 @@ spellings of enumerated values. Rules:
   [{"as": "staff", "route": "POST /api/job-roles", "body": {"name": "assembler"}}], and resolve its id with a lookup
   where a call needs it. (TrainTrack, Nov 11: no job role existed, so no user could be created and 20 of 21 scenarios
   stopped at their first step.) Never create in setup what a scenario creates itself.
+- A call whose vars name a value the build does through a different route per value (set_status with "in progress",
+  "waiting on requester"; the build has PATCH .../wait and .../resolve) is a list of variants, each with "when":
+  [{"when": {"status": "waiting on requester"}, "route": "PATCH /api/tickets/{ticket_id}/wait"}, ...]. Give a variant
+  only for values a route really does; a value no route does gets no variant and stays blocked. Never send one value
+  to the route of another. (ServiceDesk, Nov 13: "in progress" was sent to the wait route.)
+- A call that sends a list the build takes one item per request (a curriculum's courses, added one by one) uses
+  "for_each": {"in": "{course_ids}", "as": "course_id"}, with {course_id} in the route, body or lookups. When the list
+  is the record's whole set (set_curriculum names every course the role should have), add "key" naming the record
+  ("{job_role}") and, if the build removes items through a route or body, "removed" with the fields that differ
+  ({"body": {"courseCode": "{course_code}", "action": "remove"}}). (TrainTrack, Nov 13: the whole list was sent as one
+  course code and refused.)
 - Do not try to make any scenario pass. You do not know what the scenarios expect; describe the build faithfully.
 Reply with the adapter as one JSON object and nothing else.'''
 
@@ -133,27 +147,46 @@ def _fold_values(body, values: dict, notes: list[str], call: str):
     return body
 
 
+def _variants(spec) -> list[dict]:
+    """A call's mappings: the one mapping, or each of its variants (probe.variant)."""
+    if isinstance(spec, list):
+        return [v for v in spec if isinstance(v, dict)]
+    return [spec] if isinstance(spec, dict) else []
+
+
 def _lookups(spec) -> list[dict]:
-    """A call's lookup: one, or a chain of them (probe.py)."""
-    looks = (spec or {}).get('lookup') or []
-    return [x for x in (looks if isinstance(looks, list) else [looks]) if isinstance(x, dict)]
+    """A call's lookups, across its variants: one, or a chain of them (probe.py)."""
+    out = []
+    for v in _variants(spec):
+        looks = v.get('lookup') or []
+        out += [x for x in (looks if isinstance(looks, list) else [looks]) if isinstance(x, dict)]
+    return out
+
+
+def _routes_ok(v: dict, routes: list[str]) -> str:
+    """'' when a variant's routes (its own and a for_each's "removed" one) are registered, else the first that isn't."""
+    for route in [v.get('route')] + [((v.get('for_each') or {}).get('removed') or {}).get('route')]:
+        if route is not None and not route_exists(str(route), routes):
+            return str(route)
+    return '' if v.get('route') else '(none)'
 
 
 def validate(adapter: dict, routes: list[str], calls: dict) -> tuple[dict, list[str]]:
     """The adapter with every call it may not make set to null, and what was changed."""
     notes, mapped = [], dict(adapter.get('calls') or {})
     for name, spec in mapped.items():
-        if spec and 'body' in spec:
-            values = dict(spec.get('values') or {})
-            spec['body'] = _fold_values(spec['body'], values, notes, name)
-            if values:
-                spec['values'] = values
+        for v in _variants(spec):
+            if 'body' in v:
+                values = dict(v.get('values') or {})
+                v['body'] = _fold_values(v['body'], values, notes, name)
+                if values:
+                    v['values'] = values
     # A call the rubric doesn't make stays only as a read-only lookup helper (a list that holds the ID another call
     # needs): removing those blocked every call looked up through them (TrainTrack, Nov 10: 5 calls through list_courses).
     helpers = {look.get('call') for spec in mapped.values() for look in _lookups(spec)}
     for name in list(mapped):
         if name not in calls:
-            route = str((mapped[name] or {}).get('route', ''))
+            route = str((mapped[name] or {}).get('route', '')) if isinstance(mapped[name], dict) else ''
             if name in helpers and route.startswith('GET ') and route_exists(route, routes):
                 notes.append(f'{name}: not a call the rubric makes; kept as a lookup helper')
                 continue
@@ -163,8 +196,20 @@ def validate(adapter: dict, routes: list[str], calls: dict) -> tuple[dict, list[
         spec = mapped.get(name, None)
         if name not in mapped:
             notes.append(f'{name}: left out; mapped to null (blocked)')
-        elif spec is not None and not route_exists(str(spec.get('route', '')), routes):
-            notes.append(f"{name}: {spec.get('route')!r} is not a route this build registers; mapped to null (blocked)")
+        elif isinstance(spec, list):
+            # Variants by value: each must use a registered route; a bad one is dropped, so its values stay blocked.
+            kept = []
+            for v in _variants(spec):
+                bad = _routes_ok(v, routes)
+                if bad:
+                    notes.append(f"{name}: the variant for {v.get('when') or 'other values'} uses {bad!r}, not a route this build registers; dropped (blocked)")
+                else:
+                    kept.append(v)
+            spec = kept or None
+            if not kept:
+                notes.append(f'{name}: no variant left; mapped to null (blocked)')
+        elif spec is not None and (not isinstance(spec, dict) or _routes_ok(spec, routes)):
+            notes.append(f"{name}: {_routes_ok(spec, routes) if isinstance(spec, dict) else spec!r} is not a route this build registers; mapped to null (blocked)")
             spec = None
         mapped[name] = spec
     for name, spec in mapped.items():
@@ -276,7 +321,7 @@ def request_problems(report_code: dict) -> list[str]:
     """Failures that point at how a call was made rather than at what the build does: blocked calls, a 404 or 405 on
     a route, a request the build refused for a missing or malformed field, a response the probe could not read."""
     b7 = next((c for c in report_code.get('checks') or [] if c['id'] == 'B7'), {})
-    keep = re.compile(r'has no "|got 40[45]|required|Missing|must be|Invalid|lacks \[|needs \{|could not|not a list', re.I)
+    keep = re.compile(r'has no "|got 40[45]|required|Missing|must be|Invalid|lacks \[|needs \{|could not|not a list|nothing to send|cannot remove', re.I)
     return [f"{s['id']}: {s['detail']}" for s in b7.get('scenarios') or [] if s['status'] != 'pass' and keep.search(s.get('detail') or '')]
 
 
@@ -297,7 +342,8 @@ def auto(repo: Path, rubric: dict, score, cache: Path | None = None) -> tuple[di
     head = commit(repo)
     if cache and cache.exists():
         cached = json.loads(cache.read_text())
-        if head and cached.get('generated', {}).get('commit') == head and cached.get('generated', {}).get('rubric') == rubric.get('sample'):
+        gen = cached.get('generated', {})
+        if head and gen.get('commit') == head and gen.get('rubric') == rubric.get('sample') and gen.get('format', 1) >= FORMAT:
             return cached, score(cached)
     adapter = generate(repo, rubric)
     report = score(adapter)
@@ -312,7 +358,7 @@ def auto(repo: Path, rubric: dict, score, cache: Path | None = None) -> tuple[di
             adapter, report = revised, again
         else:
             adapter['generated']['revision_dropped'] = f'the revision passed {_passed(again)} scenarios, the first {_passed(report)}'
-    adapter['generated'].update(commit=head, rubric=rubric.get('sample'))
+    adapter['generated'].update(commit=head, rubric=rubric.get('sample'), format=FORMAT)
     if cache:
         cache.parent.mkdir(parents=True, exist_ok=True)
         cache.write_text(json.dumps(adapter, indent=2) + '\n')

@@ -620,3 +620,80 @@ def test_files_the_scaffold_ships_unchanged_are_not_scope_creep(tmp_path):
     assert code_checks.scope_creep(repo, {}, rubric, repo)['failures'] == []
     (repo / 'lib' / 'accounts.js').write_text('// user accounts, changed by a task\n')
     assert code_checks.scope_creep(repo, {}, rubric, repo)['failures'] == ['lib/accounts.js mentions out-of-scope "accounts"']
+
+
+def test_a_call_can_take_a_different_route_per_value():
+    # ServiceDesk, Nov 13: no "set status" route, one route per status; "in progress" had been sent to the wait route.
+    class Client:
+        def __init__(self): self.sent = []
+        def request(self, method, path, body, token):
+            self.sent.append((f'{method} {path}', body))
+            return 200, {'id': 't1'}, 1, ''
+    adapter = {'calls': {'set_status': [
+        {'when': {'status': 'waiting on requester'}, 'route': 'PATCH /api/tickets/{ticket_id}/wait'},
+        {'when': {'status': 'resolved'}, 'route': 'PATCH /api/tickets/{ticket_id}/resolve', 'body': {'note': '{note}'}}]}}
+    client = Client()
+    assert probe._call(client, adapter, 'set_status', {'ticket_id': 't1', 'status': 'Waiting_on_requester'}, None)[0] == 200
+    probe._call(client, adapter, 'set_status', {'ticket_id': 't1', 'status': 'resolved', 'note': 'done'}, None)
+    assert client.sent == [('PATCH /api/tickets/t1/wait', {}), ('PATCH /api/tickets/t1/resolve', {'note': 'done'})]
+    with pytest.raises(probe.Blocked, match='in progress'):   # no route does it: blocked, never another value's route
+        probe._call(client, adapter, 'set_status', {'ticket_id': 't1', 'status': 'in progress'}, None)
+    adapter['calls']['set_status'].append({'route': 'PATCH /api/tickets/{ticket_id}/status', 'body': {'status': '{status}'}})
+    probe._call(client, adapter, 'set_status', {'ticket_id': 't1', 'status': 'in progress'}, None)
+    assert client.sent[-1][0] == 'PATCH /api/tickets/t1/status'   # a variant without "when" is the fallback
+
+
+def test_a_list_can_be_sent_one_item_per_request_and_kept_as_a_set():
+    # TrainTrack, Nov 13: POST /api/job-roles/:id/curriculum takes one courseCode and action add|remove per request.
+    class Client:
+        def __init__(self): self.sent = []
+        def request(self, method, path, body, token):
+            if method == 'GET':
+                return 200, {'courses': [{'id': 'c1', 'code': 'SOP-101'}, {'id': 'c2', 'code': 'QZ-201'}, {'id': 'c3', 'code': 'QZ-301'}]}, 1, ''
+            self.sent.append((body['courseCode'], body['action']))
+            return (400, {'error': 'Unknown course code'}, 1, '') if body['courseCode'] is None else (201, {'ok': True}, 1, '')
+    adapter = {'calls': {'list_courses': {'route': 'GET /api/courses'}, 'set_curriculum': {
+        'route': 'POST /api/job-roles/{job_role}/curriculum', 'body': {'courseCode': '{course_code}', 'action': 'add'},
+        'lookup': [{'call': 'list_courses', 'match': {'id': '{course_id}'}, 'take': 'code', 'save': 'course_code'}],
+        'for_each': {'in': '{course_ids}', 'as': 'course_id', 'key': '{job_role}',
+                     'removed': {'body': {'courseCode': '{course_code}', 'action': 'remove'}}}}}}
+    client = Client()
+    call = lambda ids, role='assembler': probe._call(client, adapter, 'set_curriculum', {'job_role': role, 'course_ids': ids}, None)[0]  # noqa: E731
+    assert call(['c1', 'c2']) == 201
+    assert client.sent == [('SOP-101', 'add'), ('QZ-201', 'add')]
+    assert call(['c2', 'c3']) == 201                      # the role's whole set: add c3, remove c1, leave c2
+    assert client.sent[2:] == [('QZ-301', 'add'), ('SOP-101', 'remove')]
+    assert call(['c3'], role='packer') == 201              # another role's set is its own
+    with pytest.raises(probe.Blocked, match='nothing to send'):
+        call(['c2', 'c3'])
+    assert call(['c9']) == 404                             # an unknown course: the lookup's refusal is the answer
+
+
+def test_a_written_adapter_drops_variants_on_routes_the_build_lacks():
+    from evals import adapter_gen
+    routes = ['PATCH /api/tickets/:id/wait', 'POST /api/job-roles/:id/curriculum']
+    adapter = {'start': {'cmd': ['node', 'server.js']}, 'calls': {
+        'set_status': [{'when': {'status': 'waiting on requester'}, 'route': 'PATCH /api/tickets/{ticket_id}/wait'},
+                       {'when': {'status': 'in progress'}, 'route': 'PATCH /api/tickets/{ticket_id}/start'}],
+        'close': [{'when': {'status': 'closed'}, 'route': 'PATCH /api/tickets/{ticket_id}/close'}],
+        'set_curriculum': {'route': 'POST /api/job-roles/{r}/curriculum', 'for_each': {
+            'in': '{course_ids}', 'as': 'c', 'key': '{r}', 'removed': {'route': 'DELETE /api/job-roles/{r}/curriculum/{c}'}}}}}
+    out, notes = adapter_gen.validate(adapter, routes, ['set_status', 'close', 'set_curriculum'])
+    assert [v['when'] for v in out['calls']['set_status']] == [{'status': 'waiting on requester'}]
+    assert out['calls']['close'] is None
+    assert out['calls']['set_curriculum'] is None          # its removal route isn't registered
+    assert any('/start' in n for n in notes)
+
+
+def test_a_cached_adapter_from_an_older_format_is_written_again(tmp_path, monkeypatch):
+    from evals import adapter_gen
+    monkeypatch.setattr(adapter_gen, 'commit', lambda repo: 'abc')
+    written = []
+    monkeypatch.setattr(adapter_gen, 'generate', lambda repo, rubric, **kw: written.append(1) or {'calls': {}, 'generated': {}})
+    cache = tmp_path / 'adapter.json'
+    cache.write_text(json.dumps({'calls': {}, 'generated': {'commit': 'abc', 'rubric': 's'}}))
+    score = lambda a: {'code': {'checks': []}}  # noqa: E731
+    adapter_gen.auto(tmp_path, {'sample': 's'}, score, cache)
+    assert written == [1] and json.loads(cache.read_text())['generated']['format'] == adapter_gen.FORMAT
+    adapter_gen.auto(tmp_path, {'sample': 's'}, score, cache)
+    assert written == [1]                                  # the current format is reused
