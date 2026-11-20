@@ -1,0 +1,70 @@
+{
+  "description": "Recipe Box build: anonymous recipe creation, lookup, ingredient search and star ratings. No accounts/sessions route exists (lib/accounts.js is unused by any routes/*.js), so every call is made as a visitor with no auth.",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json"
+    },
+    "ready": "GET /api/health"
+  },
+  "id_field": "id",
+  "list_keys": [
+    "recipes",
+    "ingredients"
+  ],
+  "fields": {
+    "average_rating": "averageRating",
+    "prep_minutes": "prepTimeMinutes"
+  },
+  "calls": {
+    "create_recipe": {
+      "route": "POST /api/recipes",
+      "body": {
+        "title": "{title}",
+        "ingredients": "{ingredients}",
+        "prepTimeMinutes": "{prep_minutes}"
+      },
+      "id_field": "recipe.id"
+    },
+    "get_recipe": {
+      "route": "GET /api/recipes/{recipe_id}"
+    },
+    "search_ingredient": {
+      "route": "GET /api/recipes?ingredient={ingredient}"
+    },
+    "rate_recipe": {
+      "route": "POST /api/recipes/{recipe_id}/ratings",
+      "body": {
+        "value": "{stars}"
+      }
+    }
+  },
+  "generated": {
+    "by": "sonnet",
+    "at": "2026-11-13T18:56:27+00:00",
+    "prompt_sha": "9c6dc9de0fe1c065",
+    "revision": false,
+    "validation": [],
+    "source_files": [
+      "routes/add-recipe.js",
+      "routes/rate-recipe.js",
+      "routes/search-recipes.js",
+      "routes/view-recipe.js",
+      "lib/accounts.js",
+      "lib/router.js",
+      "lib/store.js",
+      "server.js"
+    ],
+    "tokens": {
+      "in": 13758,
+      "out": 2857
+    },
+    "commit": "f6049be1a1449208eb56c55d9d1360ca28259304",
+    "rubric": "recipe-box"
+  }
+}

@@ -118,9 +118,19 @@ def anchors(repo: Path, spec, rubric, workdir: Path):
                  missing_names=[m.split(':')[0] for m in missing])
 
 
+SCAFFOLDS = Path(__file__).resolve().parents[1] / 'templates'
+
+
+def _from_scaffold(rel: str, text: str) -> bool:
+    """A file the starter app ships unchanged: the build did not write it, so its words are not scope creep
+    (Taskboard, Nov 13: lib/accounts.js, the scaffold's shared sign-in helpers, tripped "user accounts")."""
+    return any((t / rel).is_file() and (t / rel).read_text(errors='ignore') == text for t in SCAFFOLDS.iterdir() if t.is_dir())
+
+
 def scope_creep(repo: Path, spec, rubric, workdir: Path):
     terms = rubric.get('out_of_scope', {})
-    texts = [(p.relative_to(repo).as_posix(), p.read_text(errors='ignore')) for p in source_files(repo) if not is_test(p, repo)]
+    texts = [(rel, text) for p in source_files(repo) if not is_test(p, repo)
+             for rel, text in [(p.relative_to(repo).as_posix(), p.read_text(errors='ignore'))] if not _from_scaffold(rel, text)]
     hits = scope_hits(terms, texts)
     return check('B6', 'The code stays inside the URS scope', len(terms) - len({t for t, _ in hits}), len(terms),
                  [f'{where} mentions out-of-scope "{t}"' for t, where in hits])

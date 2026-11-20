@@ -606,3 +606,17 @@ def test_an_azure_functions_build_has_its_routes_and_unittest_suite_scored(tmp_p
     rubric = json.loads((ROOT / 'evals' / 'golden' / 'ncr-router.json').read_text())
     b4 = code_checks.capabilities(repo, {}, rubric, repo)
     assert b4['passed'] == 2 and 'UR-011 search' in b4['missing_names']
+
+
+def test_files_the_scaffold_ships_unchanged_are_not_scope_creep(tmp_path):
+    # Taskboard (Nov 13): "user accounts" is out of scope, and the scaffold's lib/accounts.js tripped it in every build.
+    from evals import code_checks
+    repo = tmp_path / 'repo'
+    (repo / 'lib').mkdir(parents=True)
+    (repo / 'routes').mkdir()
+    (repo / 'lib' / 'accounts.js').write_text((ROOT / 'templates' / 'node-web' / 'lib' / 'accounts.js').read_text())
+    (repo / 'routes' / 'tasks.js').write_text('export default function register(router) {}\n')
+    rubric = {'out_of_scope': {'accounts': 'accounts?'}}
+    assert code_checks.scope_creep(repo, {}, rubric, repo)['failures'] == []
+    (repo / 'lib' / 'accounts.js').write_text('// user accounts, changed by a task\n')
+    assert code_checks.scope_creep(repo, {}, rubric, repo)['failures'] == ['lib/accounts.js mentions out-of-scope "accounts"']

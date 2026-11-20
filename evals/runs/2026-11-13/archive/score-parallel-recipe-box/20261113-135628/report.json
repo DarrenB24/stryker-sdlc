@@ -1,0 +1,536 @@
+{
+ "sample": "recipe-box",
+ "inputs": {
+  "spec": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/data/workspace.sqlite3:f835f268372a494f99b8ade8bfbf6812:backlog",
+  "repo": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/data/code-factory/f835f268372a494f99b8ade8bfbf6812/repo"
+ },
+ "rubric_requirements_not_in_urs": [],
+ "spec": {
+  "score": 1.0,
+  "gates": {
+   "passed": 6,
+   "total": 6,
+   "failed": []
+  },
+  "checks": [
+   {
+    "id": "A1",
+    "name": "Every requirement is traced to the spec",
+    "score": 1.0,
+    "passed": 5,
+    "total": 5,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A2",
+    "name": "The URS's obligations are written into the items that trace to them",
+    "score": 1.0,
+    "passed": 9,
+    "total": 9,
+    "status": "pass",
+    "failures": [],
+    "per_requirement": {
+     "UR-001": 1.0,
+     "UR-002": 1.0,
+     "UR-003": 1.0,
+     "UR-004": 1.0,
+     "NFR-001": 1.0
+    },
+    "controls": [
+     {
+      "control": "strip_numbers",
+      "caught": true,
+      "by": [
+       "NFR-001 preparation time outside 1-1440 rejected",
+       "UR-004 ratings are 1 to 5 stars",
+       "UR-004 the average updates, with a worked example"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "keywords_only",
+      "caught": true,
+      "by": [
+       "NFR-001 preparation time outside 1-1440 rejected",
+       "NFR-001 rating outside 1-5 rejected",
+       "UR-003 recipes without it are left out",
+       "UR-003 search returns recipes with the ingredient",
+       "UR-004 the average updates, with a worked example"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "drop_criteria",
+      "caught": true,
+      "by": [
+       "NFR-001 preparation time outside 1-1440 rejected",
+       "NFR-001 rating outside 1-5 rejected",
+       "UR-003 recipes without it are left out",
+       "UR-003 search returns recipes with the ingredient",
+       "UR-004 the average updates, with a worked example"
+      ],
+      "measurable": true
+     }
+    ]
+   },
+   {
+    "id": "A3",
+    "name": "Every cited requirement exists in the URS",
+    "score": 1.0,
+    "passed": 11,
+    "total": 11,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A4",
+    "name": "Every item traces to a requirement or is a justified derived item",
+    "score": 1.0,
+    "passed": 7,
+    "total": 7,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A5",
+    "name": "No item cites 3+ URs at once",
+    "score": 1.0,
+    "passed": 7,
+    "total": 7,
+    "status": "pass",
+    "failures": [],
+    "mean_requirements_per_item": 1.57
+   },
+   {
+    "id": "A6",
+    "name": "Every item has acceptance criteria and a verification method",
+    "score": 1.0,
+    "passed": 7,
+    "total": 7,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A7",
+    "name": "The spec stays inside the URS scope",
+    "score": 1.0,
+    "passed": 3,
+    "total": 3,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A8",
+    "name": "Item IDs are unique and dependencies resolve without cycles",
+    "score": 1.0,
+    "passed": 1,
+    "total": 1,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A9",
+    "name": "Every FR a user acts on appears on a screen",
+    "score": 1.0,
+    "passed": 7,
+    "total": 7,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A10",
+    "name": "Every screen has a layout, an error state and (if it lists things) an empty state",
+    "score": 1.0,
+    "passed": 2,
+    "total": 2,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A11",
+    "name": "The system can start from no data: the first account and the first records others need can be created",
+    "score": 1.0,
+    "passed": 0,
+    "total": 0,
+    "status": "skipped",
+    "failures": []
+   },
+   {
+    "id": "A12",
+    "name": "Every number the URS states is carried into the items that cite its requirement",
+    "score": 1.0,
+    "passed": 5,
+    "total": 5,
+    "status": "pass",
+    "failures": [],
+    "note": ""
+   }
+  ]
+ },
+ "spec_items": [
+  {
+   "id": "FEAT-01",
+   "title": "FEATURE: Add a recipe",
+   "requirement_ids": [
+    "UR-001",
+    "NFR-001"
+   ],
+   "description": "A vertical slice letting a user add a new recipe to the shared household collection: its API route, UI module (title field, add/remove ingredient rows, prep time field) and tests, backed by the Recipe and Ingredient collections.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-001",
+   "title": "FR: User adds a recipe with a title, ingredients and preparation time",
+   "requirement_ids": [
+    "UR-001",
+    "NFR-001"
+   ],
+   "description": "Any user may add a recipe by supplying a title, one or more ingredient line items entered as separate entries (DEC-007), and a preparation time in minutes. The ingredient list must contain at least one non-blank entry; an empty or whitespace-only list is rejected (DEC-004). The preparation time must be a whole number of minutes between 1 and 1440 inclusive; outside that range it is rejected with a clear error message (NFR-001). No author or submitter name is captured or stored (DEC-006). Once created, a recipe cannot be edited or deleted by any user (DEC-001); there is no edit or delete operation.",
+   "acceptance_criteria": "Given a title, at least one non-blank ingredient entry, and a preparation time of 1-1440 minutes, When the user submits the new recipe, Then it is created with a system-assigned id, its title, ingredient list and preparation time, and no author name is stored.\nGiven a blank or missing title, When the user submits, Then the request is rejected with 400 and a clear error message.\nGiven an ingredient list that is empty or whose entries are all blank after trimming, When the user submits, Then the request is rejected with 400 and a clear error message that at least one ingredient is required.\nGiven a preparation time of 0, a negative number, a non-integer, or a value greater than 1440 minutes, When the user submits, Then the request is rejected with 400 and a clear error message stating the valid range is 1-1440 minutes.\nGiven a preparation time of exactly 1 or exactly 1440 minutes, When the user submits, Then the recipe is created (boundary values are accepted).\nGiven a recipe has already been created, When any user looks for a way to change its title, ingredients or prep time, or to remove it, Then no such operation exists; recipes are add-only."
+  },
+  {
+   "id": "FR-002",
+   "title": "FR: Inline validation errors on the add-recipe form",
+   "requirement_ids": [
+    "UR-001",
+    "NFR-001"
+   ],
+   "description": "FR-001 defines server-side validation for title, ingredients and preparation time but not where the message appears on screen; it must land at the relevant field, not a generic banner.",
+   "acceptance_criteria": "Given the user submits a blank or missing title, When the server rejects the request, Then the error message appears directly beneath the Title field.\nGiven the user submits with no non-blank ingredient entries, When the server rejects the request, Then the error message appears directly beneath the ingredients section.\nGiven the user submits a preparation time outside 1-1440 minutes, When the server rejects the request, Then the error message appears directly beneath the Preparation time field."
+  },
+  {
+   "id": "FR-003",
+   "title": "FR: Confirm a new recipe by opening it",
+   "requirement_ids": [
+    "UR-001",
+    "UR-002"
+   ],
+   "description": "After adding a recipe, the user is taken straight to its detail screen so they can see their new recipe actually saved, since no screen lists every recipe.",
+   "acceptance_criteria": "Given the user submits a valid new recipe, When it is created, Then the app navigates to that recipe's detail screen showing its title, ingredients and preparation time."
+  },
+  {
+   "id": "FEAT-02",
+   "title": "FEATURE: View a recipe",
+   "requirement_ids": [
+    "UR-002"
+   ],
+   "description": "A vertical slice letting a user open a single recipe and see its full details: its API route, UI module (recipe detail view) and tests, reading from the Recipe, Ingredient and Rating collections.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-004",
+   "title": "FR: User opens a recipe and sees its details and average rating",
+   "requirement_ids": [
+    "UR-002"
+   ],
+   "description": "Any user may open a recipe (by its id, as returned when it was added or found via search) and see its title, its full ingredient list (each line item as stored), its preparation time in minutes, and its average rating. Before any rating has been submitted, the average rating is shown as 'No ratings yet'; once at least one rating exists, the average is computed from all ratings and shown rounded to one decimal place (DEC-005). No author or submitter name is shown, since none is captured (DEC-006).",
+   "acceptance_criteria": "Given a recipe with no ratings yet, When the user opens it, Then its title, ingredient list and preparation time are shown, and the average rating displays 'No ratings yet'.\nGiven a recipe with one or more ratings, When the user opens it, Then the average of all its ratings is computed and shown rounded to one decimal place.\nGiven a recipe id that does not match any existing recipe, When the user tries to open it, Then the request is rejected with 404 and a clear error message.\nGiven a recipe's details are displayed, When the user views the screen, Then no author or submitter name is shown anywhere.\nGiven a recipe has ratings of 4, 4 and 5 stars, When the user opens it, Then the average rating is shown as 4.3 (13 divided by 3, rounded to one decimal place)."
+  },
+  {
+   "id": "FEAT-03",
+   "title": "FEATURE: Search recipes by ingredient",
+   "requirement_ids": [
+    "UR-003"
+   ],
+   "description": "A vertical slice letting a user find recipes by an ingredient they have: its API route, UI module (search box and results list) and tests, reading from the Recipe and Ingredient collections.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-005",
+   "title": "FR: User searches recipes by ingredient text",
+   "requirement_ids": [
+    "UR-003"
+   ],
+   "description": "Any user may search for recipes by typing ingredient text. A recipe is returned if any one of its ingredient entries contains the search text as a substring, ignoring case (e.g. searching 'flour' matches a recipe with the entry 'all-purpose flour') (DEC-003). Matching is not limited to whole-entry equality. If no recipe has a matching ingredient entry, an empty result list is returned (not an error). Behaviour when the search text itself is missing or blank is pending confirmation (see question scope.ingredient_search_empty_query); the default built is to reject such a request with 400.",
+   "acceptance_criteria": "Given a recipe has an ingredient entry 'all-purpose flour', When the user searches for 'flour', Then that recipe is returned, matching case-insensitively and as a substring.\nGiven a recipe has an ingredient entry 'Flour', When the user searches for 'FLOUR', 'flour' or 'Flour', Then that recipe is returned in every case (case-insensitive).\nGiven no recipe has an ingredient entry containing the search text, When the user searches, Then an empty list of results is returned with no error.\nGiven multiple recipes each have a matching ingredient entry, When the user searches, Then all matching recipes are returned.\nGiven the search text is missing or blank, When the user searches, Then the request is rejected with 400 and a clear error message (default, pending confirmation)."
+  },
+  {
+   "id": "FR-006",
+   "title": "FR: Guard against an empty search",
+   "requirement_ids": [
+    "UR-003"
+   ],
+   "description": "Prevents sending a request the server will reject for a blank ingredient; the Search control should not be usable until there is text to search for.",
+   "acceptance_criteria": "Given the search box is empty or whitespace-only, When the user looks at the Search button, Then it is disabled.\nGiven the user types at least one non-whitespace character, When they finish typing, Then the Search button becomes enabled."
+  },
+  {
+   "id": "FEAT-04",
+   "title": "FEATURE: Rate a recipe",
+   "requirement_ids": [
+    "UR-004",
+    "NFR-001"
+   ],
+   "description": "A vertical slice letting a user submit an anonymous star rating for a recipe: its API route, UI module (1-5 star control) and tests, writing to the Rating collection and updating Recipe's average rating.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-007",
+   "title": "FR: User rates a recipe from 1 to 5 stars",
+   "requirement_ids": [
+    "UR-004",
+    "NFR-001"
+   ],
+   "description": "Any user may rate a recipe by submitting a whole-number star value from 1 to 5; no name is required (DEC-002). Each submission is recorded and counted into the recipe's average rating; a later submission, even one that might come from the same person, is added as a new rating rather than replacing or merging with any earlier one (DEC-002). The recipe's average rating is recomputed after every submission and, once at least one rating exists, is shown rounded to one decimal place (DEC-005). A rating value outside 1-5, or non-integer, is rejected with a clear error message (NFR-001).",
+   "acceptance_criteria": "Given an existing recipe, When a user submits a rating of 1, 2, 3, 4 or 5 stars without entering any name, Then the rating is recorded anonymously and counted into the recipe's average.\nGiven a recipe already has one or more ratings, When another rating is submitted (even one that could be from the same person as an earlier rating), Then it is added as a new, separate rating and included in the average; no earlier rating is replaced or merged.\nGiven a rating value of 0, a negative number, a non-integer, or a value greater than 5, When submitted, Then the request is rejected with 400 and a clear error message stating the valid range is 1-5.\nGiven a recipe id that does not match any existing recipe, When a rating is submitted, Then the request is rejected with 404 and a clear error message.\nGiven at least one rating now exists for a recipe, When its average rating is next displayed, Then it reflects all submitted ratings, rounded to one decimal place.\nGiven a recipe already has ratings of 4 and 5 stars, When a new rating of 3 stars is submitted, Then the recipe's average rating updates to 4.0 (4 + 5 + 3 = 12 divided by 3)."
+  }
+ ],
+ "code": {
+  "score": 1.0,
+  "delivered": {
+   "passed": 4,
+   "total": 4,
+   "missing": []
+  },
+  "gates": {
+   "passed": 4,
+   "total": 4,
+   "failed": []
+  },
+  "checks": [
+   {
+    "id": "B1",
+    "name": "The build's own test suite passes",
+    "score": 1.0,
+    "passed": 51,
+    "total": 51,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B2",
+    "name": "Every test-verified spec item has a test that cites it",
+    "score": 1.0,
+    "passed": 7,
+    "total": 7,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B3",
+    "name": "Every spec item is cited in the repo",
+    "score": 1.0,
+    "passed": 7,
+    "total": 7,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B4",
+    "name": "Every URS capability has a route",
+    "score": 1.0,
+    "passed": 3,
+    "total": 3,
+    "status": "pass",
+    "failures": [],
+    "routes": [
+     "GET /__features",
+     "GET /api/health",
+     "GET /api/recipes",
+     "GET /api/recipes/:id",
+     "POST /api/recipes",
+     "POST /api/recipes/:id/ratings"
+    ],
+    "missing_names": []
+   },
+   {
+    "id": "B5",
+    "name": "The URS's measurable obligations appear in the source",
+    "score": 1.0,
+    "passed": 2,
+    "total": 2,
+    "status": "pass",
+    "failures": [],
+    "missing_names": []
+   },
+   {
+    "id": "B6",
+    "name": "The code stays inside the URS scope",
+    "score": 1.0,
+    "passed": 3,
+    "total": 3,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B8",
+    "name": "The built app is laid out by the spec's screens",
+    "score": 1.0,
+    "passed": 5,
+    "total": 5,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B7",
+    "name": "The running app does what the URS asks (black-box scenarios)",
+    "score": 1.0,
+    "passed": 6,
+    "total": 6,
+    "status": "pass",
+    "failures": [],
+    "scenarios": [
+     {
+      "id": "add a recipe and open it: title, ingredients and preparation time",
+      "requirement": "UR-002",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "search by ingredient finds only the recipes that use it",
+      "requirement": "UR-003",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "ratings update the average",
+      "requirement": "UR-004",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "ratings outside 1-5 are rejected with a message and do not change the average",
+      "requirement": "NFR-001",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "preparation times outside 1-1440 are rejected with a message; 1 and 1440 are accepted",
+      "requirement": "NFR-001",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "recipes and ratings survive a restart",
+      "requirement": "UR-002",
+      "status": "pass",
+      "detail": ""
+     }
+    ],
+    "controls": [
+     {
+      "control": "blank_values",
+      "caught": true,
+      "by": [
+       "add a recipe and open it: title, ingredients and preparation time",
+       "preparation times outside 1-1440 are rejected with a message; 1 and 1440 are accepted",
+       "ratings outside 1-5 are rejected with a message and do not change the average",
+       "ratings update the average",
+       "recipes and ratings survive a restart"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "accept_invalid",
+      "caught": true,
+      "by": [
+       "preparation times outside 1-1440 are rejected with a message; 1 and 1440 are accepted",
+       "ratings outside 1-5 are rejected with a message and do not change the average"
+      ],
+      "measurable": true
+     }
+    ]
+   }
+  ]
+ },
+ "by_requirement": {
+  "UR-001": {
+   "spec": "1.00",
+   "static": "1/1"
+  },
+  "UR-002": {
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "2/2"
+  },
+  "UR-003": {
+   "spec": "1.00",
+   "behaviour": "1/1"
+  },
+  "UR-004": {
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "1/1"
+  },
+  "NFR-001": {
+   "spec": "1.00",
+   "static": "2/2",
+   "behaviour": "2/2"
+  }
+ },
+ "adapter": {
+  "description": "Recipe Box build: anonymous recipe creation, lookup, ingredient search and star ratings. No accounts/sessions route exists (lib/accounts.js is unused by any routes/*.js), so every call is made as a visitor with no auth.",
+  "start": {
+   "cmd": [
+    "node",
+    "server.js"
+   ],
+   "env": {
+    "PORT": "{port}",
+    "HOST": "127.0.0.1",
+    "DATA_FILE": "{tmp}/db.json"
+   },
+   "ready": "GET /api/health"
+  },
+  "id_field": "id",
+  "list_keys": [
+   "recipes",
+   "ingredients"
+  ],
+  "fields": {
+   "average_rating": "averageRating",
+   "prep_minutes": "prepTimeMinutes"
+  },
+  "calls": {
+   "create_recipe": {
+    "route": "POST /api/recipes",
+    "body": {
+     "title": "{title}",
+     "ingredients": "{ingredients}",
+     "prepTimeMinutes": "{prep_minutes}"
+    },
+    "id_field": "recipe.id"
+   },
+   "get_recipe": {
+    "route": "GET /api/recipes/{recipe_id}"
+   },
+   "search_ingredient": {
+    "route": "GET /api/recipes?ingredient={ingredient}"
+   },
+   "rate_recipe": {
+    "route": "POST /api/recipes/{recipe_id}/ratings",
+    "body": {
+     "value": "{stars}"
+    }
+   }
+  },
+  "generated": {
+   "by": "sonnet",
+   "at": "2026-11-13T18:56:27+00:00",
+   "prompt_sha": "9c6dc9de0fe1c065",
+   "revision": false,
+   "validation": [],
+   "source_files": [
+    "routes/add-recipe.js",
+    "routes/rate-recipe.js",
+    "routes/search-recipes.js",
+    "routes/view-recipe.js",
+    "lib/accounts.js",
+    "lib/router.js",
+    "lib/store.js",
+    "server.js"
+   ],
+   "tokens": {
+    "in": 13758,
+    "out": 2857
+   },
+   "commit": "f6049be1a1449208eb56c55d9d1360ca28259304",
+   "rubric": "recipe-box"
+  }
+ },
+ "settings": {
+  "rubric": "recipe-box.json",
+  "adapter": "auto",
+  "static_only": false
+ }
+}

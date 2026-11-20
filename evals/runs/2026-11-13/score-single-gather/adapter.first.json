@@ -1,0 +1,79 @@
+{
+  "description": "Gather (events/RSVP) build \u2014 vanilla Node http server, no npm deps. No account/session routes exist anywhere in this build, so POST /api/events (which requires a signed-in organiser) can never be satisfied by any actor.",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json"
+    },
+    "ready": "GET /api/health"
+  },
+  "id_field": "id",
+  "list_keys": [
+    "events",
+    "attendees",
+    "rsvps"
+  ],
+  "fields": {
+    "spots_left": "spotsRemaining"
+  },
+  "calls": {
+    "create_event": null,
+    "list_events": {
+      "route": "GET /api/events"
+    },
+    "rsvp": {
+      "route": "POST /api/rsvps",
+      "body": {
+        "eventId": "{event_id}",
+        "name": "{name}"
+      }
+    },
+    "list_attendees": {
+      "route": "GET /api/events/{event_id}"
+    },
+    "cancel_rsvp": {
+      "route": "POST /api/rsvps/{rsvp_id}/cancel",
+      "lookup": {
+        "call": "list_attendees",
+        "match": {
+          "name": "{name}"
+        },
+        "save": "rsvp_id"
+      }
+    }
+  },
+  "generated": {
+    "by": "sonnet",
+    "at": "2026-11-13T19:23:24+00:00",
+    "prompt_sha": "054ced9f6e2be202",
+    "revision": true,
+    "validation": [],
+    "source_files": [
+      "routes/event-creation.js",
+      "routes/event-detail.js",
+      "routes/events-listing.js",
+      "routes/rsvp-cancellation.js",
+      "lib/accounts.js",
+      "lib/router.js",
+      "lib/store.js",
+      "server.js"
+    ],
+    "tokens": {
+      "in": 13806,
+      "out": 8143
+    },
+    "first_attempt_problems": [
+      "RSVP by name: the name is on the attendee list and a spot is taken: step 1 (rsvp): needs {e1}, which an earlier step did not produce",
+      "a full event refuses another RSVP with a message and does not list the name: step 1 (rsvp): needs {e1}, which an earlier step did not produce",
+      "cancelling an RSVP removes the name and frees the spot: step 1 (cancel_rsvp): needs {e1}, which an earlier step did not produce",
+      "events and RSVPs survive a restart: step 2 (list_events) check: needs {e1}, which an earlier step did not produce"
+    ],
+    "commit": "370e506167ecafcd302e077af9279707e9126acd",
+    "rubric": "gather"
+  }
+}

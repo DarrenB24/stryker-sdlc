@@ -1,0 +1,273 @@
+{
+ "sample": "gather",
+ "inputs": {
+  "spec": "none (Claude Code baseline)",
+  "repo": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/baseline-with-spec-gather/repo"
+ },
+ "rubric_requirements_not_in_urs": [],
+ "spec": null,
+ "code": {
+  "score": 1.0,
+  "delivered": {
+   "passed": 6,
+   "total": 6,
+   "missing": []
+  },
+  "gates": {
+   "passed": 1,
+   "total": 1,
+   "failed": []
+  },
+  "checks": [
+   {
+    "id": "B1",
+    "name": "The build's own test suite passes",
+    "score": 1.0,
+    "passed": 44,
+    "total": 44,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B2",
+    "name": "Every test-verified spec item has a test that cites it",
+    "score": 1.0,
+    "passed": 0,
+    "total": 0,
+    "status": "skipped",
+    "failures": [],
+    "note": "a baseline has no spec"
+   },
+   {
+    "id": "B3",
+    "name": "Every spec item is cited in the repo",
+    "score": 1.0,
+    "passed": 0,
+    "total": 0,
+    "status": "skipped",
+    "failures": [],
+    "note": "a baseline has no spec"
+   },
+   {
+    "id": "B4",
+    "name": "Every URS capability has a route",
+    "score": 1.0,
+    "passed": 4,
+    "total": 4,
+    "status": "pass",
+    "failures": [],
+    "routes": [
+     "DELETE /api/rsvps/:id",
+     "GET /__features",
+     "GET /api/events",
+     "GET /api/events/:id",
+     "GET /api/health",
+     "POST /api/events",
+     "POST /api/events/:id/rsvps"
+    ],
+    "missing_names": []
+   },
+   {
+    "id": "B5",
+    "name": "The URS's measurable obligations appear in the source",
+    "score": 1.0,
+    "passed": 1,
+    "total": 1,
+    "status": "pass",
+    "failures": [],
+    "missing_names": []
+   },
+   {
+    "id": "B6",
+    "name": "The code stays inside the URS scope",
+    "score": 1.0,
+    "passed": 2,
+    "total": 2,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B8",
+    "name": "The built app is laid out by the spec's screens",
+    "score": 1.0,
+    "passed": 0,
+    "total": 0,
+    "status": "skipped",
+    "failures": [],
+    "note": "a baseline has no spec"
+   },
+   {
+    "id": "B7",
+    "name": "The running app does what the URS asks (black-box scenarios)",
+    "score": 1.0,
+    "passed": 6,
+    "total": 6,
+    "status": "pass",
+    "failures": [],
+    "scenarios": [
+     {
+      "id": "create an event; the list shows its name, date and remaining spots",
+      "requirement": "UR-001",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "RSVP by name: the name is on the attendee list and a spot is taken",
+      "requirement": "UR-003",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a full event refuses another RSVP with a message and does not list the name",
+      "requirement": "UR-004",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "cancelling an RSVP removes the name and frees the spot",
+      "requirement": "UR-005",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "capacity outside 1-500 is rejected with a message; 1 and 500 are accepted",
+      "requirement": "NFR-001",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "events and RSVPs survive a restart",
+      "requirement": "UR-002",
+      "status": "pass",
+      "detail": ""
+     }
+    ],
+    "controls": [
+     {
+      "control": "blank_values",
+      "caught": true,
+      "by": [
+       "RSVP by name: the name is on the attendee list and a spot is taken",
+       "a full event refuses another RSVP with a message and does not list the name",
+       "cancelling an RSVP removes the name and frees the spot",
+       "capacity outside 1-500 is rejected with a message; 1 and 500 are accepted",
+       "create an event; the list shows its name, date and remaining spots",
+       "events and RSVPs survive a restart"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "accept_invalid",
+      "caught": true,
+      "by": [
+       "a full event refuses another RSVP with a message and does not list the name",
+       "capacity outside 1-500 is rejected with a message; 1 and 500 are accepted"
+      ],
+      "measurable": true
+     }
+    ]
+   }
+  ]
+ },
+ "by_requirement": {
+  "UR-001": {
+   "static": "1/1",
+   "behaviour": "1/1"
+  },
+  "UR-002": {
+   "static": "1/1",
+   "behaviour": "1/1"
+  },
+  "UR-003": {
+   "static": "1/1",
+   "behaviour": "1/1"
+  },
+  "UR-004": {
+   "behaviour": "1/1"
+  },
+  "UR-005": {
+   "static": "1/1",
+   "behaviour": "1/1"
+  },
+  "NFR-001": {
+   "static": "1/1",
+   "behaviour": "1/1"
+  }
+ },
+ "adapter": {
+  "description": "Gather events app: public event creation/listing, RSVP signup, attendee listing (embedded in event detail), and RSVP cancellation. No auth routes are registered (accounts.js exists but no route in routes/ uses it), so all calls are unauthenticated.",
+  "start": {
+   "cmd": [
+    "node",
+    "server.js"
+   ],
+   "env": {
+    "PORT": "{port}",
+    "HOST": "127.0.0.1",
+    "DATA_FILE": "{tmp}/db.json"
+   },
+   "ready": "GET /api/health"
+  },
+  "id_field": "id",
+  "list_keys": [
+   "attendees"
+  ],
+  "fields": {
+   "spots_left": "spotsRemaining"
+  },
+  "calls": {
+   "create_event": {
+    "route": "POST /api/events",
+    "body": {
+     "name": "{name}",
+     "date": "{date}",
+     "capacity": "{capacity}"
+    }
+   },
+   "list_events": {
+    "route": "GET /api/events"
+   },
+   "rsvp": {
+    "route": "POST /api/events/{event_id}/rsvps",
+    "body": {
+     "name": "{name}"
+    }
+   },
+   "list_attendees": {
+    "route": "GET /api/events/{event_id}"
+   },
+   "cancel_rsvp": {
+    "route": "DELETE /api/rsvps/{rsvp_id}",
+    "lookup": {
+     "call": "list_attendees",
+     "within": "{event_id}",
+     "match": {
+      "name": "{name}"
+     },
+     "save": "rsvp_id"
+    }
+   }
+  },
+  "generated": {
+   "by": "sonnet",
+   "at": "2026-11-13T20:10:58+00:00",
+   "prompt_sha": "a1e98a7f0908d0c6",
+   "revision": false,
+   "validation": [],
+   "source_files": [
+    "routes/event-detail.js",
+    "routes/events.js",
+    "lib/accounts.js",
+    "lib/router.js",
+    "lib/store.js",
+    "server.js"
+   ],
+   "tokens": {
+    "in": 12695,
+    "out": 4011
+   },
+   "commit": "e52ddf8754fba7ef7dacfe6b01a6cf14defac328",
+   "rubric": "gather"
+  }
+ }
+}

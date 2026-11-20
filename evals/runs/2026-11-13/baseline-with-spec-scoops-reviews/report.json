@@ -1,0 +1,455 @@
+{
+ "sample": "scoops-reviews",
+ "inputs": {
+  "spec": "none (Claude Code baseline)",
+  "repo": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/baseline-with-spec-scoops-reviews/repo"
+ },
+ "rubric_requirements_not_in_urs": [],
+ "spec": null,
+ "code": {
+  "score": 1.0,
+  "delivered": {
+   "passed": 10,
+   "total": 10,
+   "missing": []
+  },
+  "gates": {
+   "passed": 0,
+   "total": 1,
+   "failed": [
+    "B5"
+   ]
+  },
+  "checks": [
+   {
+    "id": "B1",
+    "name": "The build's own test suite passes",
+    "score": 1.0,
+    "passed": 33,
+    "total": 33,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B2",
+    "name": "Every test-verified spec item has a test that cites it",
+    "score": 1.0,
+    "passed": 0,
+    "total": 0,
+    "status": "skipped",
+    "failures": [],
+    "note": "a baseline has no spec"
+   },
+   {
+    "id": "B3",
+    "name": "Every spec item is cited in the repo",
+    "score": 1.0,
+    "passed": 0,
+    "total": 0,
+    "status": "skipped",
+    "failures": [],
+    "note": "a baseline has no spec"
+   },
+   {
+    "id": "B4",
+    "name": "Every URS capability has a route",
+    "score": 1.0,
+    "passed": 11,
+    "total": 11,
+    "status": "pass",
+    "failures": [],
+    "routes": [
+     "DELETE /api/flavors/:id",
+     "DELETE /api/reviews/:id",
+     "GET /__features",
+     "GET /api/auth/session",
+     "GET /api/flavors",
+     "GET /api/flavors/:id",
+     "GET /api/health",
+     "PATCH /api/flavors/:id",
+     "PATCH /api/reviews/:id",
+     "POST /api/auth/signin",
+     "POST /api/auth/signout",
+     "POST /api/auth/signup",
+     "POST /api/flavors",
+     "POST /api/flavors/:flavorId/reviews",
+     "POST /api/reviews/:id/hide"
+    ],
+    "missing_names": []
+   },
+   {
+    "id": "B5",
+    "name": "The URS's measurable obligations appear in the source",
+    "score": 0.75,
+    "passed": 3,
+    "total": 4,
+    "status": "fail",
+    "failures": [
+     "NFR-002 rating bounded 1..5: not found in source"
+    ],
+    "missing_names": [
+     "NFR-002 rating bounded 1..5"
+    ]
+   },
+   {
+    "id": "B6",
+    "name": "The code stays inside the URS scope",
+    "score": 1.0,
+    "passed": 6,
+    "total": 6,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B8",
+    "name": "The built app is laid out by the spec's screens",
+    "score": 1.0,
+    "passed": 0,
+    "total": 0,
+    "status": "skipped",
+    "failures": [],
+    "note": "a baseline has no spec"
+   },
+   {
+    "id": "B7",
+    "name": "The running app does what the URS asks (black-box scenarios)",
+    "score": 1.0,
+    "passed": 17,
+    "total": 17,
+    "status": "pass",
+    "failures": [],
+    "scenarios": [
+     {
+      "id": "member can create an account",
+      "requirement": "UR-004",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "wrong password is refused at sign-in",
+      "requirement": "UR-004",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "staff adds a flavor; the catalog shows its name, description and tags",
+      "requirement": "UR-007",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "members cannot add or edit flavors",
+      "requirement": "UR-007",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "staff edit a flavor and the catalog shows the change",
+      "requirement": "UR-007",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "member reviews a flavor; the review shows and the average updates",
+      "requirement": "UR-005",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "second review on the same flavor is refused",
+      "requirement": "UR-005",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "ratings outside 1-5 and text over 2000 characters are rejected with a message; rating 1 with 2000 characters is accepted",
+      "requirement": "NFR-002",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "another member cannot edit or delete a review, and it stays as written",
+      "requirement": "NFR-003",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "member edits their own review and the average follows",
+      "requirement": "UR-006",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "search, tag filter, minimum rating and sort narrow and order the catalog; review text is optional",
+      "requirement": "UR-003",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "staff hide a review and visitors no longer see it; members cannot",
+      "requirement": "UR-008",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "staff remove a review and visitors no longer see it",
+      "requirement": "UR-008",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "member deletes their own review",
+      "requirement": "UR-006",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "staff remove a flavor and it leaves the catalog",
+      "requirement": "UR-007",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "catalog responds within 2 seconds",
+      "requirement": "NFR-001",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "the catalog and moderation survive a restart",
+      "requirement": "UR-001",
+      "status": "pass",
+      "detail": ""
+     }
+    ],
+    "controls": [
+     {
+      "control": "reverse_lists",
+      "caught": true,
+      "by": [
+       "search, tag filter, minimum rating and sort narrow and order the catalog; review text is optional"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "blank_values",
+      "caught": true,
+      "by": [
+       "another member cannot edit or delete a review, and it stays as written",
+       "member edits their own review and the average follows",
+       "member reviews a flavor; the review shows and the average updates",
+       "ratings outside 1-5 and text over 2000 characters are rejected with a message; rating 1 with 2000 characters is accepted",
+       "staff adds a flavor; the catalog shows its name, description and tags",
+       "staff edit a flavor and the catalog shows the change",
+       "staff remove a review and visitors no longer see it"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "accept_invalid",
+      "caught": true,
+      "by": [
+       "another member cannot edit or delete a review, and it stays as written",
+       "member edits their own review and the average follows",
+       "members cannot add or edit flavors",
+       "ratings outside 1-5 and text over 2000 characters are rejected with a message; rating 1 with 2000 characters is accepted",
+       "second review on the same flavor is refused",
+       "staff hide a review and visitors no longer see it; members cannot",
+       "staff remove a review and visitors no longer see it",
+       "the catalog and moderation survive a restart",
+       "wrong password is refused at sign-in"
+      ],
+      "measurable": true
+     }
+    ]
+   }
+  ]
+ },
+ "by_requirement": {
+  "UR-001": {
+   "static": "1/1",
+   "behaviour": "1/1"
+  },
+  "UR-002": {
+   "static": "1/1"
+  },
+  "UR-003": {
+   "behaviour": "1/1"
+  },
+  "UR-004": {
+   "static": "3/3",
+   "behaviour": "2/2"
+  },
+  "UR-005": {
+   "static": "1/1",
+   "behaviour": "2/2"
+  },
+  "UR-006": {
+   "static": "2/2",
+   "behaviour": "2/2"
+  },
+  "UR-007": {
+   "static": "3/3",
+   "behaviour": "4/4"
+  },
+  "UR-008": {
+   "static": "1/1",
+   "behaviour": "2/2"
+  },
+  "NFR-001": {
+   "behaviour": "1/1"
+  },
+  "NFR-002": {
+   "static": "1/2",
+   "behaviour": "1/1"
+  },
+  "NFR-003": {
+   "static": "1/1",
+   "behaviour": "1/1"
+  }
+ },
+ "adapter": {
+  "description": "Scoops flavor catalog & reviews build: Node http server with routes/auth.js (signup/signin/signout, staff from allowlist file), routes/catalog.js (flavor list with name/tag/minRating/sortBy query params, detail, staff create/patch/delete) and routes/flavor-detail.js (one review per member per flavor, author-or-staff edit/delete, staff-only hide).",
+  "start": {
+   "cmd": [
+    "node",
+    "server.js"
+   ],
+   "env": {
+    "PORT": "{port}",
+    "HOST": "127.0.0.1",
+    "DATA_FILE": "{tmp}/db.json",
+    "STAFF_ALLOWLIST_FILE": "{tmp}/staff-allowlist.json"
+   },
+   "files": {
+    "{tmp}/staff-allowlist.json": [
+     "staff@example.com"
+    ]
+   },
+   "ready": "GET /api/health"
+  },
+  "auth": {
+   "cookie": "sid"
+  },
+  "staff": {
+   "email": "staff@example.com",
+   "password": "Staff-pass-2026",
+   "name": "Staff"
+  },
+  "id_field": "id",
+  "list_keys": [
+   "items",
+   "data",
+   "results",
+   "flavors",
+   "reviews"
+  ],
+  "fields": {
+   "average_rating": "avgRating"
+  },
+  "calls": {
+   "register": {
+    "route": "POST /api/auth/signup",
+    "body": {
+     "email": "{email}",
+     "password": "{password}"
+    }
+   },
+   "login": {
+    "route": "POST /api/auth/signin",
+    "body": {
+     "email": "{email}",
+     "password": "{password}"
+    }
+   },
+   "create_flavor": {
+    "route": "POST /api/flavors",
+    "body": {
+     "name": "{name}",
+     "description": "{description}",
+     "tags": "{tags}"
+    }
+   },
+   "list_flavors": {
+    "route": "GET /api/flavors"
+   },
+   "update_flavor": {
+    "route": "PATCH /api/flavors/{flavor_id}",
+    "body": {
+     "name": "{name}",
+     "description": "{description}",
+     "tags": "{tags}"
+    }
+   },
+   "get_flavor": {
+    "route": "GET /api/flavors/{flavor_id}"
+   },
+   "create_review": {
+    "route": "POST /api/flavors/{flavor_id}/reviews",
+    "body": {
+     "rating": "{rating}",
+     "text": "{text}"
+    }
+   },
+   "list_reviews": {
+    "route": "GET /api/flavors/{flavor_id}"
+   },
+   "update_review": {
+    "route": "PATCH /api/reviews/{review_id}",
+    "body": {
+     "rating": "{rating}",
+     "text": "{text}"
+    }
+   },
+   "delete_review": {
+    "route": "DELETE /api/reviews/{review_id}"
+   },
+   "search_flavors": {
+    "route": "GET /api/flavors?name={query}"
+   },
+   "filter_by_tag": {
+    "route": "GET /api/flavors?tag={tag}"
+   },
+   "filter_min_rating": {
+    "route": "GET /api/flavors?minRating={min_rating}"
+   },
+   "sort_by_rating": {
+    "route": "GET /api/flavors?sortBy=rating"
+   },
+   "sort_by_popularity": {
+    "route": "GET /api/flavors?sortBy=popularity"
+   },
+   "hide_review": {
+    "route": "POST /api/reviews/{review_id}/hide"
+   },
+   "remove_review": {
+    "route": "DELETE /api/reviews/{review_id}"
+   },
+   "delete_flavor": {
+    "route": "DELETE /api/flavors/{flavor_id}"
+   }
+  },
+  "generated": {
+   "by": "Claude CLI default",
+   "at": "2026-11-19T15:36:45+00:00",
+   "prompt_sha": "2b1edb8b7bda7c06",
+   "revision": false,
+   "validation": [],
+   "source_files": [
+    "routes/auth.js",
+    "routes/catalog.js",
+    "routes/flavor-detail.js",
+    "lib/accounts.js",
+    "lib/router.js",
+    "lib/store.js",
+    "server.js"
+   ],
+   "tokens": {
+    "in": 18559,
+    "out": 2755
+   },
+   "commit": "27cf2cac3d26ff70e900aa1130b6ea06a8f55958",
+   "rubric": "scoops-reviews"
+  }
+ }
+}

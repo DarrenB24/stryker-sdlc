@@ -1,0 +1,224 @@
+{
+  "description": "SterileTrack (SPD tray/load tracking) build: node http router (lib/router.js) + JSON file store, session cookie \"sid\", bootstrap supervisor from env vars. Tray identity is inconsistent across routes: GET/PUT /api/trays/:trayId match the human-readable trayId code (e.g. \"TR-10001\"), while every other tray-keyed route (assembly, return, load creation, case issue, history) matches the tray's internal id. Saved tray references ({t1}, {b01}, ...) are captured as the internal id so the majority of routes (which take arrays or are load/case-linked) work; GET/PUT /api/trays/:trayId and the audit trail's trayId filter are mapped to their real routes but will not resolve a saved tray reference correctly, which is a genuine inconsistency in this build, not an adapter mistake.",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json",
+      "BOOTSTRAP_SUPERVISOR_EMAIL": "supervisor@example.com",
+      "BOOTSTRAP_SUPERVISOR_PASSWORD": "Super-pass-2026"
+    },
+    "ready": "GET /api/health"
+  },
+  "auth": {
+    "cookie": "sid"
+  },
+  "staff": {
+    "email": "supervisor@example.com",
+    "password": "Super-pass-2026",
+    "name": "Staff"
+  },
+  "id_field": "id",
+  "list_keys": [
+    "trays",
+    "loads",
+    "cases",
+    "records",
+    "issues"
+  ],
+  "fields": {
+    "loads_run": "loadsRun",
+    "failed_percent": "percentFailed",
+    "trays_reprocessing": "traysReprocessed",
+    "tray_id": "trayId",
+    "method": "sterilizationMethod",
+    "implants": "hasImplants",
+    "expiry_date": "expiryDate"
+  },
+  "values": {
+    "or coordinator": "or_coordinator",
+    "low-temperature": "low_temperature",
+    "rigid container": "rigid_container",
+    "needs repair": "needs_repair"
+  },
+  "calls": {
+    "create_user": {
+      "route": "POST /api/users",
+      "body": {
+        "email": "{email}",
+        "password": "{password}",
+        "role": "{role}"
+      }
+    },
+    "login": {
+      "route": "POST /api/sessions",
+      "body": {
+        "email": "{email}",
+        "password": "{password}"
+      }
+    },
+    "logout": {
+      "route": "DELETE /api/sessions"
+    },
+    "search_trays": {
+      "route": "GET /api/trays?keyword={query}"
+    },
+    "change_role": {
+      "route": "PATCH /api/users/{user_id}/role",
+      "body": {
+        "role": "{role}"
+      }
+    },
+    "audit_by_date": {
+      "route": "GET /api/audit-records?startDate={from}&endDate={to}"
+    },
+    "create_tray": {
+      "route": "POST /api/trays",
+      "body": {
+        "trayId": "{tray_id}",
+        "name": "{name}",
+        "serviceLine": "{service_line}",
+        "sterilizationMethod": "{method}",
+        "wrapping": "{wrapping}",
+        "hasImplants": "{implants}",
+        "instruments": {
+          "each": "{instruments}",
+          "as": {
+            "name": "{name}",
+            "expectedCount": "{count}"
+          }
+        }
+      }
+    },
+    "update_tray": {
+      "route": "PUT /api/trays/{tray}",
+      "body": {
+        "name": "{name}"
+      }
+    },
+    "get_tray": {
+      "route": "GET /api/trays/{tray}"
+    },
+    "assemble_tray": {
+      "route": "POST /api/trays/{tray}/assembly",
+      "body": {
+        "counts": {
+          "each": "{counts}",
+          "as": {
+            "instrumentName": "{name}",
+            "countFound": "{count}"
+          }
+        }
+      }
+    },
+    "create_load": {
+      "route": "POST /api/loads",
+      "body": {
+        "loadNumber": "{load_number}",
+        "sterilizerId": "{sterilizer_id}",
+        "cycleType": "{cycle_type}",
+        "trayIds": "{trays}"
+      }
+    },
+    "record_results": null,
+    "release_load": {
+      "route": "POST /api/loads/{load}/release"
+    },
+    "record_bi": {
+      "route": "POST /api/loads/{load}/results",
+      "body": {
+        "resultType": "biological",
+        "outcome": "{biological}"
+      }
+    },
+    "create_case": null,
+    "issue_tray": {
+      "route": "POST /api/cases/{case}/issue",
+      "body": {
+        "trayId": "{tray}"
+      }
+    },
+    "return_tray": {
+      "route": "POST /api/trays/{tray}/return"
+    },
+    "tray_history": {
+      "route": "GET /api/trays/{tray}/history"
+    },
+    "dashboard": {
+      "route": "GET /api/dashboard?startDate={from}&endDate={to}"
+    },
+    "recall_load": {
+      "route": "POST /api/loads/{load}/recall"
+    },
+    "filter_status": {
+      "route": "GET /api/trays?status={status}"
+    },
+    "filter_service_line": {
+      "route": "GET /api/trays?serviceLine={service_line}"
+    },
+    "list_audit": {
+      "route": "GET /api/audit-records?trayId={tray}"
+    },
+    "audit_by_load": {
+      "route": "GET /api/audit-records?loadId={load}"
+    },
+    "deactivate_user": {
+      "route": "POST /api/users/{user_id}/deactivate"
+    }
+  },
+  "generated": {
+    "by": "sonnet",
+    "at": "2026-11-13T12:21:21+00:00",
+    "prompt_sha": "3f8c0aa14f03e187",
+    "revision": true,
+    "validation": [],
+    "source_files": [
+      "routes/audit.js",
+      "routes/auth.js",
+      "routes/case-fulfillment.js",
+      "routes/case-request.js",
+      "routes/dashboard.js",
+      "routes/load-create.js",
+      "routes/load-outcomes.js",
+      "routes/load-release.js",
+      "routes/load-results.js",
+      "routes/recall.js",
+      "routes/session.js",
+      "routes/tray-add.js",
+      "routes/tray-assembly.js",
+      "routes/tray-edit.js",
+      "routes/tray-lookup.js",
+      "routes/user-create.js",
+      "routes/user-manage.js",
+      "lib/router.js",
+      "lib/store.js",
+      "server.js"
+    ],
+    "tokens": {
+      "in": 41861,
+      "out": 62965
+    },
+    "first_attempt_problems": [
+      "the supervisor adds and edits trays; tray IDs are unique; other roles cannot: step 20 (update_tray): the build has no \"update_tray\" capability",
+      "matching counts make a tray Assembled; a short count makes it Needs repair: step 3 (get_tray): the build has no \"get_tray\" capability",
+      "a load is released only by a technician other than its creator: step 1 (record_results): needs {l1}, which an earlier step did not produce",
+      "a released wrap tray is Sterile with an expiry of release date + 30 days: step 1 (get_tray): the build has no \"get_tray\" capability",
+      "a steam load with an implant tray is held while its biological indicator is pending: step 1 (record_results): needs {l2}, which an earlier step did not produce",
+      "a failed load is not released and its trays need reprocessing: step 1 (record_results): needs {l3}, which an earlier step did not produce",
+      "a coordinator requests trays; a technician issues only Sterile trays, to one case at a time: step 1 (create_case): the build has no \"create_case\" capability",
+      "a returned tray goes to Decontamination; its history is newest first: step 1 (tech_a return_tray): got 400, expected 2xx {\"error\": \"Tray must be Issued to be returned\"}",
+      "a recall lists the cases its trays went to and quarantines the trays still on the shelf: step 1 (recall_load): needs {l1}, which an earlier step did not produce",
+      "any signed-in user searches by tray ID or name and filters by status and service line: step 1 (coordinator search_trays): 19db1f70-1d44-4b2a-ad65-75682ffa7bd7 missing from the list",
+      "the audit trail is filtered by tray and load and readable by supervisors and auditors only: step 1 (staff list_audit): 'TR-10001' missing from the response",
+      "an auditor changes nothing; out-of-role requests get 403: step 2 (release_load): needs {l3}, which an earlier step did not produce",
+      "a tray search and a tray history each answer within 2 seconds: step 1 (coordinator search_trays): 19db1f70-1d44-4b2a-ad65-75682ffa7bd7 missing from the list",
+      "trays, loads, cases, recalls and the audit trail survive a restart: step 3 (tech_a search_trays): 19db1f70-1d44-4b2a-ad65-75682ffa7bd7 missing from the list"
+    ],
+    "commit": "b23f38c32c62c8f755d43e974a130204425cdbd2",
+    "rubric": "steriletrack"
+  }
+}

@@ -1,0 +1,241 @@
+{
+  "description": "SterileTrack (SPD tray tracking) build: node:http router in lib/router.js, routes/*.js feature modules, JSON-file store. No public sign-up; the first supervisor comes from BOOTSTRAP_SUPERVISOR_EMAIL/PASSWORD and creates every other account via POST /api/accounts. Sessions are a sid cookie.",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json",
+      "BOOTSTRAP_SUPERVISOR_EMAIL": "admin@spd.example",
+      "BOOTSTRAP_SUPERVISOR_PASSWORD": "Admin-Sterile-pass-26"
+    },
+    "ready": "GET /api/health"
+  },
+  "auth": {
+    "cookie": "sid"
+  },
+  "staff": {
+    "email": "admin@spd.example",
+    "password": "Admin-Sterile-pass-26",
+    "name": "Admin"
+  },
+  "id_field": "id",
+  "list_keys": [],
+  "setup": [
+    {
+      "as": "staff",
+      "route": "POST /api/service-lines",
+      "body": {
+        "name": "general surgery"
+      }
+    },
+    {
+      "as": "staff",
+      "route": "POST /api/service-lines",
+      "body": {
+        "name": "orthopedics"
+      }
+    },
+    {
+      "as": "staff",
+      "route": "POST /api/service-lines",
+      "body": {
+        "name": "plastics"
+      }
+    }
+  ],
+  "fields": {
+    "expiry_date": "expiresAt",
+    "tray_id": "trayId",
+    "loads_run": "loadsRun",
+    "failed_percent": "pctFailed",
+    "trays_reprocessing": "traysReprocessed"
+  },
+  "values": {
+    "or coordinator": "or_coordinator",
+    "low-temperature": "low-temp",
+    "rigid container": "rigid"
+  },
+  "calls": {
+    "create_user": {
+      "route": "POST /api/accounts",
+      "body": {
+        "email": "{email}",
+        "password": "{password}",
+        "role": "{role}"
+      }
+    },
+    "login": {
+      "route": "POST /api/auth/login",
+      "body": {
+        "email": "{email}",
+        "password": "{password}"
+      }
+    },
+    "logout": {
+      "route": "POST /api/auth/logout"
+    },
+    "change_role": {
+      "route": "PATCH /api/accounts/{user_id}",
+      "body": {
+        "role": "{role}"
+      }
+    },
+    "deactivate_user": {
+      "route": "PATCH /api/accounts/{user_id}",
+      "body": {
+        "active": false
+      }
+    },
+    "search_trays": {
+      "route": "GET /api/trays?q={query}"
+    },
+    "filter_status": {
+      "route": "GET /api/trays?status={status}",
+      "values": {
+        "needs repair": "Needs repair"
+      }
+    },
+    "filter_service_line": {
+      "route": "GET /api/trays?serviceLine={service_line}"
+    },
+    "create_tray": {
+      "route": "POST /api/trays",
+      "body": {
+        "trayId": "{tray_id}",
+        "name": "{name}",
+        "serviceLine": "{service_line}",
+        "method": "{method}",
+        "wrapping": "{wrapping}",
+        "implants": "{implants}",
+        "instruments": "{instruments}"
+      }
+    },
+    "update_tray": null,
+    "get_tray": {
+      "route": "GET /api/trays/{tray}"
+    },
+    "tray_history": {
+      "route": "GET /api/trays/{tray}/history"
+    },
+    "assemble_tray": {
+      "route": "POST /api/trays/{tray}/assemble",
+      "body": {
+        "found": "{counts}"
+      }
+    },
+    "return_tray": {
+      "route": "POST /api/trays/{tray}/return"
+    },
+    "create_load": {
+      "route": "POST /api/loads",
+      "body": {
+        "loadNumber": "{load_number}",
+        "sterilizerId": "{sterilizer_id}",
+        "cycleType": "{cycle_type}",
+        "trayIds": "{trays}"
+      }
+    },
+    "record_results": {
+      "route": "PATCH /api/loads/{load}/results",
+      "body": {
+        "physical": "{physical}",
+        "chemical": "{chemical}",
+        "biological": "{biological}"
+      }
+    },
+    "record_bi": {
+      "route": "PATCH /api/loads/{load}/results",
+      "body": {
+        "biological": "{biological}"
+      }
+    },
+    "release_load": {
+      "route": "POST /api/loads/{load}/release"
+    },
+    "recall_load": {
+      "route": "POST /api/recalls",
+      "body": {
+        "loadId": "{load}"
+      }
+    },
+    "create_case": {
+      "route": "POST /api/cases",
+      "body": {
+        "caseNumber": "{case_number}",
+        "dateTime": "{date}T{time}:00",
+        "operatingRoom": "{operating_room}",
+        "items": {
+          "each": "{trays}",
+          "as": {
+            "name": "{item}",
+            "quantity": 1
+          }
+        }
+      }
+    },
+    "issue_tray": {
+      "route": "POST /api/cases/{case}/issue",
+      "body": {
+        "trayId": "{tray}"
+      }
+    },
+    "dashboard": {
+      "route": "GET /api/dashboard?from={from}&to={to}"
+    },
+    "audit_by_date": {
+      "route": "GET /api/audit?from={from}&to={to}"
+    },
+    "audit_by_load": {
+      "route": "GET /api/audit?loadId={load}"
+    },
+    "list_audit": {
+      "route": "GET /api/audit?trayId={tray}"
+    }
+  },
+  "generated": {
+    "by": "Claude CLI default",
+    "at": "2026-11-13T14:00:46+00:00",
+    "prompt_sha": "5b824ca30b5062ab",
+    "revision": true,
+    "validation": [
+      "update_tray: a lookup without save, or without match or within; mapped to null (blocked)"
+    ],
+    "source_files": [
+      "routes/accounts.js",
+      "routes/assembly.js",
+      "routes/audit.js",
+      "routes/auth.js",
+      "routes/cases.js",
+      "routes/dashboard.js",
+      "routes/loads.js",
+      "routes/recalls.js",
+      "routes/service-lines.js",
+      "routes/trays.js",
+      "lib/audit.js",
+      "lib/auth.js",
+      "lib/router.js",
+      "lib/sort.js",
+      "lib/store.js",
+      "lib/trays.js",
+      "server.js"
+    ],
+    "tokens": {
+      "in": 38082,
+      "out": 12548
+    },
+    "first_attempt_problems": [
+      "the supervisor adds and edits trays; tray IDs are unique; other roles cannot: step 20 (staff update_tray): got 400, expected 2xx {\"error\": \"Missing required fields: serviceLine, method, wrapping\"}",
+      "a coordinator requests trays; a technician issues only Sterile trays, to one case at a time: step 1 (coordinator create_case): got 400, expected 2xx {\"error\": \"items[].name is required.\"}",
+      "a recall lists the cases its trays went to and quarantines the trays still on the shelf: step 2 (staff recall_load): 'C-1001' missing from the response",
+      "any signed-in user searches by tray ID or name and filters by status and service line: step 3 (tech_b filter_status): d95920b8-a02b-42b9-b4c3-65ac9c75c0c1 missing from the list",
+      "the audit trail is filtered by tray and load and readable by supervisors and auditors only: step 1 (staff list_audit): 'Basic laparotomy tray' missing from the response",
+      "trays, loads, cases, recalls and the audit trail survive a restart: step 5 (tech_a tray_history): 'C-1001' missing from the response"
+    ],
+    "commit": "09dc7001420f69cac3744ed47c4516a8029b53ec",
+    "rubric": "steriletrack"
+  }
+}

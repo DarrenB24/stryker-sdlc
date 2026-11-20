@@ -1,0 +1,193 @@
+10:32:10 taskboard imported 4 URs 1 NFRs
+10:32:13 recipe-box imported 4 URs 1 NFRs
+10:32:16 gather imported 5 URs 1 NFRs
+10:32:19 ledger imported 4 URs 2 NFRs
+10:32:22 roomly imported 5 URs 1 NFRs
+10:32:25 scoops-reviews imported 8 URs 3 NFRs
+10:32:28 traintrack imported 11 URs 4 NFRs
+10:32:31 servicedesk imported 12 URs 4 NFRs
+10:32:34 steriletrack imported 14 URs 6 NFRs
+10:32:37 labloan imported 16 URs 8 NFRs
+10:33:45 taskboard grill completed 
+10:33:48 recipe-box grill completed 
+10:34:21 gather grill completed 
+10:35:24 ledger grill completed 
+10:35:27 roomly grill completed 
+10:36:30 scoops-reviews grill completed 
+10:38:03 traintrack grill completed 
+10:38:06 servicedesk grill completed 
+10:38:12 taskboard BASELINE alone | Code score (scenarios) | 0.91 (6/6) | – |
+10:39:09 steriletrack grill completed 
+10:40:12 labloan grill completed 
+10:41:50 taskboard spec completed 
+10:43:53 recipe-box spec completed 
+10:44:56 gather spec completed 
+10:46:29 ledger spec completed 
+10:48:32 roomly spec completed 
+10:55:09 scoops-reviews spec completed 
+11:19:25 traintrack spec completed 
+11:20:58 servicedesk spec completed 
+11:22:17 taskboard interface completed 
+11:22:17 taskboard PART A 1.0 gates failed []
+11:25:20 recipe-box interface completed 
+11:25:20 recipe-box PART A 1.0 gates failed []
+11:27:23 gather interface completed 
+11:27:23 gather PART A 0.96 gates failed []
+11:29:26 ledger interface completed 
+11:29:26 ledger PART A 0.986 gates failed []
+11:30:59 roomly interface completed 
+11:30:59 roomly PART A 1.0 gates failed ['A5']
+11:31:01 steriletrack spec completed 
+11:32:04 labloan spec completed 
+11:35:32 scoops-reviews interface completed 
+11:35:32 scoops-reviews PART A 0.97 gates failed ['A11']
+11:35:35 traintrack interface completed 
+11:35:35 traintrack PART A 0.982 gates failed ['A11']
+11:36:38 servicedesk interface completed 
+11:36:38 servicedesk PART A 0.996 gates failed []
+11:40:41 steriletrack interface completed 
+11:40:41 steriletrack PART A 0.986 gates failed ['A4']
+11:43:14 labloan interface completed 
+11:43:14 labloan PART A 0.986 gates failed []
+11:51:52 taskboard single BUILD completed 
+11:52:10 taskboard single SCORED code 0.909 B7 6/6 delivered 5/5 gates []
+11:52:18 taskboard single registered 16.3 1.95
+11:57:59 taskboard BASELINE with-spec | Code score (scenarios) | 0.91 (6/6) | 1.00 (6/6) |
+13:10:42 taskboard parallel BUILD completed 
+13:11:03 taskboard parallel SCORED code 0.016 B7 1/6 delivered 1/5 gates ['B2', 'B3']
+13:11:09 taskboard DONE
+13:17:56 recipe-box BASELINE alone | Code score (scenarios) | 1.00 (6/6) | – |
+13:36:05 recipe-box single BUILD completed 
+13:36:32 recipe-box single SCORED code 1.0 B7 6/6 delivered 4/4 gates []
+13:36:39 recipe-box single registered 14.0 1.84
+13:43:18 recipe-box BASELINE with-spec | Code score (scenarios) | 1.00 (6/6) | 1.00 (6/6) |
+13:55:56 recipe-box parallel BUILD completed 
+13:56:28 recipe-box parallel SCORED code 1.0 B7 6/6 delivered 4/4 gates []
+13:56:34 recipe-box DONE
+14:05:05 gather BASELINE alone | Code score (scenarios) | 1.00 (6/6) | – |
+14:20:30 gather single BUILD completed 
+14:23:25 gather single SCORED code 0.0 B7 0/6 delivered 0/6 gates []
+14:23:37 gather single registered 23.6 3.41
+15:11:05 gather BASELINE with-spec | Code score (scenarios) | 1.00 (6/6) | 0.00 (0/6) |
+15:21:00 gather parallel BUILD completed 
+15:22:44 gather parallel SCORED code 1.0 B7 6/6 delivered 6/6 gates ['B2']
+15:22:51 gather DONE
+15:28:36 ledger BASELINE alone | Code score (scenarios) | 0.17 (3/7) | – |
+15:37:46 ledger single BUILD completed 
+15:38:15 ledger single SCORED code 1.0 B7 7/7 delivered 6/6 gates ['B2', 'B3']
+15:38:21 ledger single registered 14.6 2.24
+15:46:13 ledger BASELINE with-spec | Code score (scenarios) | 1.00 (7/7) | 1.00 (7/7) |
+19:19:09 ledger parallel BUILD completed 
+19:19:09 ledger parallel WAITING FOR ANSWERS 1 question(s): fix-26a260403dcd4cd7b6bd050d9688de3a
+19:39:10 ledger parallel questions left unanswered: 1
+19:39:28 ledger parallel SCORED code 1.0 B7 7/7 delivered 6/6 gates ['B8']
+19:39:35 ledger DONE
+19:44:51 roomly BASELINE alone | Code score (scenarios) | 1.00 (6/6) | – |
+23:03:14 roomly single BUILD completed 
+23:03:14 roomly single WAITING FOR ANSWERS 1 question(s): fix-d6bf6951250740cbb99f088fc04fedd0
+23:23:38 roomly single questions left unanswered: 1
+23:30:49 roomly single SCORED code 1.0 B7 6/6 delivered 5/5 gates ['B2']
+23:31:00 roomly single registered 203.4 7.55
+00:26:24 roomly BASELINE with-spec | Code score (scenarios) | 1.00 (6/6) | 1.00 (6/6) |
+11:42:21 roomly parallel BUILD timeout 
+12:07:57 roomly parallel SCORED code 0.0 B7 0/6 delivered 0/5 gates ['B2', 'B3', 'B5']
+12:08:06 roomly DONE
+14:18:07 scoops-reviews BASELINE alone | Code score (scenarios) | 0.01 (2/17) | – |
+16:00:42 scoops-reviews single BUILD completed 
+16:00:42 scoops-reviews single WAITING FOR ANSWERS 1 question(s): accept-f7369065a1
+16:20:43 scoops-reviews single questions left unanswered: 1
+16:26:23 scoops-reviews single SCORED code 0.005 B7 2/17 delivered 1/10 gates ['B2', 'B3']
+16:30:16 scoops-reviews single registered 30.6 12.2
+10:15:19 scoops-reviews parallel BUILD timeout 
+10:16:02 scoops-reviews BASELINE with-spec r-sdlc-ui/evals/baseline.py", line 85, in claude_turn
+    raise RuntimeError(f'claude CLI failed ({proc.returncode}): {message}')
+RuntimeError: claude CLI failed (1): Not logged in · Please run /login
+10:16:08 scoops-reviews parallel SCORE FAILED [Errno 2] No such file or directory: '/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/score-parallel-scoops-reviews/report.json'
+10:16:34 scoops-reviews DONE
+10:17:04 traintrack BASELINE alone in claude_turn
+    raise RuntimeError(f'claude CLI failed ({proc.returncode}): {message}')
+RuntimeError: claude CLI failed (1): Failed to authenticate: OAuth session expired and could not be refreshed
+10:21:29 traintrack single BUILD failed The Claude CLI failed: Failed to authenticate: OAuth session expired and could not be refreshed
+10:21:30 traintrack single SCORE FAILED 'code'
+10:21:40 traintrack parallel BUILD failed The Claude CLI failed: Failed to authenticate: OAuth session expired and could not be refreshed
+10:21:40 traintrack parallel SCORE FAILED 'code'
+10:21:47 traintrack DONE
+10:22:06 servicedesk BASELINE alone in claude_turn
+    raise RuntimeError(f'claude CLI failed ({proc.returncode}): {message}')
+RuntimeError: claude CLI failed (1): Failed to authenticate: OAuth session expired and could not be refreshed
+10:22:12 servicedesk single BUILD failed The Claude CLI failed: Failed to authenticate: OAuth session expired and could not be refreshed
+10:22:12 servicedesk single SCORE FAILED 'code'
+10:22:22 servicedesk parallel BUILD failed The Claude CLI failed: Failed to authenticate: OAuth session expired and could not be refreshed
+10:22:22 servicedesk parallel SCORE FAILED 'code'
+10:22:29 servicedesk DONE
+10:22:37 steriletrack BASELINE alone in claude_turn
+    raise RuntimeError(f'claude CLI failed ({proc.returncode}): {message}')
+RuntimeError: claude CLI failed (1): Failed to authenticate: OAuth session expired and could not be refreshed
+10:22:54 steriletrack single BUILD failed The Claude CLI failed: Failed to authenticate: OAuth session expired and could not be refreshed
+10:22:54 steriletrack single SCORE FAILED 'code'
+10:23:04 steriletrack parallel BUILD failed The Claude CLI failed: Failed to authenticate: OAuth session expired and could not be refreshed
+10:23:04 steriletrack parallel SCORE FAILED 'code'
+10:23:12 steriletrack DONE
+10:23:37 labloan single BUILD failed The Claude CLI failed: Failed to authenticate: OAuth session expired and could not be refreshed
+10:23:37 labloan single SCORE FAILED 'code'
+10:23:39 labloan BASELINE alone in claude_turn
+    raise RuntimeError(f'claude CLI failed ({proc.returncode}): {message}')
+RuntimeError: claude CLI failed (1): Failed to authenticate: OAuth session expired and could not be refreshed
+10:23:47 labloan parallel BUILD failed The Claude CLI failed: Failed to authenticate: OAuth session expired and could not be refreshed
+10:23:47 labloan parallel SCORE FAILED 'code'
+10:23:55 labloan DONE
+10:24:25 ALL DONE
+10:24:51 roomly parallel (rescore) SCORED code 1.0 B7 6/6 delivered 5/5 gates []
+10:36:06 scoops-reviews parallel BUILD completed 
+10:36:06 scoops-reviews parallel WAITING FOR ANSWERS 1 question(s): mf-TASK-001
+10:36:36 scoops-reviews parallel questions left unanswered: 0
+10:36:52 scoops-reviews BASELINE with-spec | Code score (scenarios) | 1.00 (17/17) | 0.01 (2/17) |
+10:36:54 scoops-reviews parallel SCORED code 0.0 B7 0/17 delivered 0/10 gates ['B2', 'B3', 'B5']
+10:36:59 scoops-reviews DONE
+10:55:26 scoops-reviews parallel RESUME finished; questions open: 1
+10:55:27 scoops-reviews parallel (rescore after resume) SCORED code 0.0 B7 0/17 delivered 0/10 gates ['B2', 'B3', 'B5']
+11:00:31 traintrack BASELINE alone | Code score (scenarios) | 0.21 (12/21) | – |
+11:51:40 traintrack single BUILD completed 
+11:51:58 traintrack single SCORED code 0.0 B7 0/21 delivered 0/15 gates ['B2', 'B3', 'B5']
+11:52:03 traintrack single registered 55.9 6.3
+Traceback (most recent call last):
+  File "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/rerun2.py", line 61, in <module>
+    main()
+  File "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/rerun2.py", line 48, in main
+    r.build(key, pid, 'parallel', True)
+  File "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/rerun.py", line 122, in build
+    call('POST', f'/projects/{pid}/build', {'replan': replan}); time.sleep(10)
+  File "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/rerun.py", line 41, in call
+    with urllib.request.urlopen(req, timeout=60) as r:
+  File "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/urllib/request.py", line 214, in urlopen
+    return opener.open(url, data, timeout)
+  File "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/urllib/request.py", line 523, in open
+    response = meth(req, response)
+  File "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/urllib/request.py", line 632, in http_response
+    response = self.parent.error(
+  File "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/urllib/request.py", line 561, in error
+    return self._call_chain(*args)
+  File "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/urllib/request.py", line 494, in _call_chain
+    result = func(*args)
+  File "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/urllib/request.py", line 641, in http_error_default
+    raise HTTPError(req.full_url, code, msg, hdrs, fp)
+urllib.error.HTTPError: HTTP Error 409: Conflict
+13:20:14 scoops-reviews parallel RESUME finished; questions open: 0
+13:20:54 scoops-reviews parallel (rescore after resume) SCORED code 1.0 B7 17/17 delivered 10/10 gates []
+14:10:24 traintrack single WAITING FOR ANSWERS 1 question(s): mf-TASK-001
+14:30:26 traintrack single questions left unanswered: 1
+14:30:26 traintrack single settled completed (rerun3: waited for the resume)
+14:30:27 traintrack single SCORED code 0.0 B7 0/21 delivered 0/15 gates ['B2', 'B3', 'B5']
+14:30:32 traintrack single registered 55.9 9.07
+14:55:36 traintrack BASELINE with-spec line 85, in claude_turn
+    raise RuntimeError(f'claude CLI failed ({proc.returncode}): {message}')
+RuntimeError: claude CLI failed (1): You've hit your session limit · resets 3:20pm (America/Detroit)
+16:28:50 traintrack parallel BUILD completed 
+16:28:50 traintrack parallel WAITING FOR ANSWERS 1 question(s): accept-ed93a1117f
+16:29:40 traintrack parallel RESUMED after an answer
+18:22:21 traintrack parallel SCORED code 0.041 B7 6/21 delivered 4/15 gates []
+18:22:25 traintrack DONE
+18:48:17 servicedesk BASELINE alone | Code score (scenarios) | 0.49 (17/21) | – |
+19:49:38 servicedesk single BUILD completed 
+19:50:46 servicedesk single SCORED code 0.726 B7 19/21 delivered 14/16 gates ['B2', 'B3']
+19:50:51 servicedesk single registered 86.8 21.11

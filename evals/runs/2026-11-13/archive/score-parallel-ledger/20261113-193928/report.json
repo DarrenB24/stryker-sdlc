@@ -1,0 +1,580 @@
+{
+ "sample": "ledger",
+ "inputs": {
+  "spec": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/data/workspace.sqlite3:b1deec39dc1b4ceab4d8254b7adf6c7a:backlog",
+  "repo": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/data/code-factory/b1deec39dc1b4ceab4d8254b7adf6c7a/repo"
+ },
+ "rubric_requirements_not_in_urs": [],
+ "spec": {
+  "score": 0.986,
+  "gates": {
+   "passed": 6,
+   "total": 6,
+   "failed": []
+  },
+  "checks": [
+   {
+    "id": "A1",
+    "name": "Every requirement is traced to the spec",
+    "score": 1.0,
+    "passed": 6,
+    "total": 6,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A2",
+    "name": "The URS's obligations are written into the items that trace to them",
+    "score": 0.929,
+    "passed": 13,
+    "total": 14,
+    "status": "fail",
+    "failures": [
+     "NFR-002: \"any other category rejected\" is not stated in any item tracing to it"
+    ],
+    "per_requirement": {
+     "UR-001": 1.0,
+     "UR-002": 1.0,
+     "UR-003": 1.0,
+     "UR-004": 1.0,
+     "NFR-001": 1.0,
+     "NFR-002": 0.0
+    },
+    "controls": [
+     {
+      "control": "strip_numbers",
+      "caught": true,
+      "by": [
+       "NFR-001 amounts of 0 or less rejected",
+       "NFR-001 amounts over 10,000 rejected",
+       "UR-002 total of the listed expenses with a worked example"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "keywords_only",
+      "caught": true,
+      "by": [
+       "NFR-001 amounts of 0 or less rejected",
+       "NFR-001 amounts over 10,000 rejected",
+       "UR-002 listed newest first",
+       "UR-002 total of the listed expenses with a worked example",
+       "UR-003 filter by category"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "drop_criteria",
+      "caught": true,
+      "by": [
+       "NFR-001 amounts of 0 or less rejected",
+       "NFR-001 amounts over 10,000 rejected",
+       "NFR-001 rejection carries a clear message",
+       "UR-002 total of the listed expenses with a worked example",
+       "UR-003 filter by category"
+      ],
+      "measurable": true
+     }
+    ]
+   },
+   {
+    "id": "A3",
+    "name": "Every cited requirement exists in the URS",
+    "score": 1.0,
+    "passed": 14,
+    "total": 14,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A4",
+    "name": "Every item traces to a requirement or is a justified derived item",
+    "score": 1.0,
+    "passed": 8,
+    "total": 8,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A5",
+    "name": "No item cites 3+ URs at once",
+    "score": 1.0,
+    "passed": 8,
+    "total": 8,
+    "status": "pass",
+    "failures": [],
+    "mean_requirements_per_item": 1.75
+   },
+   {
+    "id": "A6",
+    "name": "Every item has acceptance criteria and a verification method",
+    "score": 1.0,
+    "passed": 8,
+    "total": 8,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A7",
+    "name": "The spec stays inside the URS scope",
+    "score": 1.0,
+    "passed": 3,
+    "total": 3,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A8",
+    "name": "Item IDs are unique and dependencies resolve without cycles",
+    "score": 1.0,
+    "passed": 1,
+    "total": 1,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A9",
+    "name": "Every FR a user acts on appears on a screen",
+    "score": 1.0,
+    "passed": 8,
+    "total": 8,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A10",
+    "name": "Every screen has a layout, an error state and (if it lists things) an empty state",
+    "score": 1.0,
+    "passed": 1,
+    "total": 1,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A11",
+    "name": "The system can start from no data: the first account and the first records others need can be created",
+    "score": 1.0,
+    "passed": 0,
+    "total": 0,
+    "status": "skipped",
+    "failures": []
+   },
+   {
+    "id": "A12",
+    "name": "Every number the URS states is carried into the items that cite its requirement",
+    "score": 1.0,
+    "passed": 2,
+    "total": 2,
+    "status": "pass",
+    "failures": [],
+    "note": ""
+   }
+  ]
+ },
+ "spec_items": [
+  {
+   "id": "FEAT-01",
+   "title": "FEATURE: Record an expense",
+   "requirement_ids": [
+    "UR-001",
+    "NFR-001",
+    "NFR-002"
+   ],
+   "description": "A user can record a new expense giving an amount, a category, a date and an optional note. The server validates every field before storing the record.",
+   "acceptance_criteria": "Given a user submits a valid amount, category, date and note, when the expense is created, then it is stored and shown with the submitted values."
+  },
+  {
+   "id": "FR-001",
+   "title": "FR: User records a new expense with amount, category, date and optional note",
+   "requirement_ids": [
+    "UR-001",
+    "NFR-001",
+    "NFR-002"
+   ],
+   "description": "Fields: amount (decimal, required, up to two decimal places, must be greater than 0 and no more than 10,000 per NFR-001); category (required, exactly one of food, travel, supplies or other per NFR-002); date (required, any valid calendar date, including past or future dates); note (optional free text, may be blank or omitted). No name or attribution field is captured \u2014 Ledger is a single shared list with no per-entry owner. Amounts of 0 or less, amounts over 10,000, and amounts with more than two decimal places are rejected with a clear error message. Categories other than the four accepted values are rejected with a clear error message. Values that are not valid calendar dates are rejected. On success the system assigns the expense a unique id and stores the record exactly as submitted.",
+   "acceptance_criteria": "Given a user submits amount 25.50, category \"food\", date 2026-11-13 and note \"lunch\", when the expense is created, then it is stored with a system-assigned id and all submitted field values.\nGiven a user submits an expense with no note, when it is created, then the expense is accepted and the note is stored as blank/absent.\nGiven a user submits amount 0, when the expense is created, then the system rejects it with a clear error message.\nGiven a user submits amount -5, when the expense is created, then the system rejects it with a clear error message.\nGiven a user submits amount 10000, when the expense is created, then the system accepts it.\nGiven a user submits amount 10000.01, when the expense is created, then the system rejects it with a clear error message.\nGiven a user submits amount 12.345 (more than two decimal places), when the expense is created, then the system rejects it with a clear error message.\nGiven a user submits category \"entertainment\", when the expense is created, then the system rejects it with a clear error message.\nGiven a user submits category \"food\", \"travel\", \"supplies\" or \"other\", when the expense is created, then the system accepts it.\nGiven a user submits a future date, when the expense is created, then the system accepts it.\nGiven a user submits a value that is not a valid calendar date, when the expense is created, then the system rejects it with a clear error message.\nGiven a user omits amount, category or date, when the expense is created, then the system rejects it with a clear error message.\nGiven two users record expenses with no sign-in, when either expense is created, then neither record stores who entered it."
+  },
+  {
+   "id": "FR-002",
+   "title": "FR: Show validation errors at the field in the expense form",
+   "requirement_ids": [
+    "UR-001",
+    "UR-004",
+    "NFR-001",
+    "NFR-002"
+   ],
+   "description": "When the server rejects a create or edit submission, the error message is shown next to the specific invalid field (amount, category or date) rather than only as a generic banner, so the user knows exactly what to fix.",
+   "acceptance_criteria": "Given the server rejects the amount, when the error returns, then the message is shown under the amount field.\nGiven the server rejects the category, when the error returns, then the message is shown under the category field.\nGiven the server rejects the date, when the error returns, then the message is shown under the date field."
+  },
+  {
+   "id": "FEAT-02",
+   "title": "FEATURE: View and filter the expense list",
+   "requirement_ids": [
+    "UR-002",
+    "UR-003"
+   ],
+   "description": "A user can view all recorded expenses newest first with a running total, and narrow the list to a single category with the total updating to match.",
+   "acceptance_criteria": "Given expenses exist, when the user opens the list, then expenses are shown newest first with the total of what is listed; applying a category filter narrows both the list and the total to that category."
+  },
+  {
+   "id": "FR-003",
+   "title": "FR: User views expenses listed newest first with a total",
+   "requirement_ids": [
+    "UR-002"
+   ],
+   "description": "The system lists all expenses ordered by date, newest first, and shows the total amount of the expenses currently listed. With no filter applied, every stored expense is included in the list and the total.",
+   "acceptance_criteria": "Given expenses exist with different dates, when the user views the list, then expenses are ordered with the newest date first.\nGiven the list is displayed, when the total is shown, then it equals the sum of the amounts of exactly the expenses listed.\nGiven no expenses have been recorded, when the user views the list, then an empty list is shown and the total is 0.\nGiven expenses of 10.00, 15.50 and 4.50, when the user views the list, then the total shown is 30.00."
+  },
+  {
+   "id": "FR-004",
+   "title": "FR: User filters expenses by category with the total reflecting the filter",
+   "requirement_ids": [
+    "UR-003"
+   ],
+   "description": "The system lets a user filter the expense list to a single category (food, travel, supplies or other); the list and the total both reflect only the matching expenses. With no filter selected, the full list and total from the list feature apply. A filter value outside the four accepted categories is rejected with a clear error message, consistent with NFR-002.",
+   "acceptance_criteria": "Given expenses exist in multiple categories, when the user filters by \"food\", then only food expenses are listed, newest first.\nGiven a category filter is applied, when the total is shown, then it equals the sum of only the filtered expenses' amounts.\nGiven no filter is applied, when the list is viewed, then all expenses are listed as in the unfiltered view.\nGiven the user filters by a value that is not one of food, travel, supplies or other, when the filter is applied, then the system rejects it with a clear error message.\nGiven a filter matches no expenses, when it is applied, then the list is empty and the total is 0.\nGiven an expense of 10.00 in category \"food\" and an expense of 20.00 in category \"travel\", when the user filters by \"food\", then the total shown is 10.00."
+  },
+  {
+   "id": "FR-005",
+   "title": "FR: Empty list tells the user what to do next",
+   "requirement_ids": [
+    "UR-002",
+    "UR-003"
+   ],
+   "description": "When there are no expenses at all, or none match the active filter, the list area shows a message guiding the next action instead of a blank table.",
+   "acceptance_criteria": "Given no expenses have ever been recorded, when the list is viewed, then a message invites the user to add one using the form above.\nGiven a category filter matches no expenses, when the list is viewed, then a message says none match and suggests changing or clearing the filter."
+  },
+  {
+   "id": "FEAT-03",
+   "title": "FEATURE: Edit an expense",
+   "requirement_ids": [
+    "UR-004"
+   ],
+   "description": "A user can edit an existing expense by resubmitting the complete record (full replace); the submission is revalidated exactly as on creation.",
+   "acceptance_criteria": "Given an existing expense, when the user submits a full replacement with new field values, then the stored expense reflects the new values after passing the same validation as creation."
+  },
+  {
+   "id": "FR-006",
+   "title": "FR: User edits an expense by resubmitting the complete record",
+   "requirement_ids": [
+    "UR-004"
+   ],
+   "description": "Editing an expense requires resubmitting every field \u2014 amount, category, date, and note \u2014 as a full replace of the record; there is no partial/single-field update. The resubmitted amount, category and date are revalidated using the same rules as creation: amount must be greater than 0, no more than 10,000 and have at most two decimal places (NFR-001); category must be one of food, travel, supplies or other (NFR-002); date must be a valid calendar date, any value including future dates allowed. Note is optional and, if omitted from the resubmission, is stored blank (cleared), since the whole record is replaced. Editing an id that does not match any existing expense is refused with a clear not-found error. Any user may edit any expense; there is no attribution or ownership restriction.",
+   "acceptance_criteria": "Given an existing expense, when the user submits a full replace with amount 30, category \"travel\", date 2026-01-01 and note \"trip\", then the stored expense reflects exactly these values.\nGiven an edit submission with amount 0, negative, greater than 10,000, or with more than two decimal places, when submitted, then the system rejects it with a clear error message and the existing expense is unchanged.\nGiven an edit submission with a category not among food, travel, supplies or other, when submitted, then the system rejects it with a clear error message and the existing expense is unchanged.\nGiven an edit submission with a date that is not a valid calendar date, when submitted, then the system rejects it with a clear error message and the existing expense is unchanged.\nGiven an edit submission omitting amount, category or date, when submitted, then the system rejects it with a clear error message, since full replace requires every required field.\nGiven an edit submission omitting the note, when submitted and accepted, then the stored note becomes blank.\nGiven an id that does not match any existing expense, when an edit is submitted for it, then the system rejects it with a clear not-found error."
+  },
+  {
+   "id": "FEAT-04",
+   "title": "FEATURE: Delete an expense",
+   "requirement_ids": [
+    "UR-004"
+   ],
+   "description": "A user can permanently delete an expense; it is removed from storage with no way to recover it.",
+   "acceptance_criteria": "Given an existing expense, when the user deletes it, then it is permanently removed and no longer appears in any list, filter or total."
+  },
+  {
+   "id": "FR-007",
+   "title": "FR: User permanently deletes an expense",
+   "requirement_ids": [
+    "UR-004"
+   ],
+   "description": "Deleting an expense permanently removes it from the store (hard delete); it is not flagged or hidden, and there is no restore or recovery capability. Once deleted, the expense is immediately excluded from the list, any category filter, and all total calculations. Deleting an id that does not match any existing expense is refused with a clear not-found error. Any user may delete any expense; there is no attribution or ownership restriction.",
+   "acceptance_criteria": "Given an existing expense, when the user deletes it, then it is permanently removed from storage.\nGiven an expense has been deleted, when the list or a filtered list is viewed afterward, then it no longer appears and its amount is excluded from the total.\nGiven an id that does not match any existing expense, when deletion is requested, then the system rejects it with a clear not-found error.\nGiven an expense has been deleted, when it is looked up directly by id afterward, then it cannot be retrieved \u2014 there is no recovery."
+  },
+  {
+   "id": "FR-008",
+   "title": "FR: Confirm before permanently deleting an expense",
+   "requirement_ids": [
+    "UR-004"
+   ],
+   "description": "Because deletion is a permanent hard delete with no recovery, the user is shown a confirmation naming the specific expense before it is removed.",
+   "acceptance_criteria": "Given a user clicks Delete on an expense, when the confirmation prompt appears, then it names that expense's date, category and amount.\nGiven the user confirms, when deletion proceeds, then the expense is removed and the list and total update.\nGiven the user cancels, when the prompt is dismissed, then the expense is not deleted and nothing changes."
+  }
+ ],
+ "code": {
+  "score": 1.0,
+  "delivered": {
+   "passed": 6,
+   "total": 6,
+   "missing": []
+  },
+  "gates": {
+   "passed": 3,
+   "total": 4,
+   "failed": [
+    "B8"
+   ]
+  },
+  "checks": [
+   {
+    "id": "B1",
+    "name": "The build's own test suite passes",
+    "score": 1.0,
+    "passed": 148,
+    "total": 148,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B2",
+    "name": "Every test-verified spec item has a test that cites it",
+    "score": 1.0,
+    "passed": 8,
+    "total": 8,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B3",
+    "name": "Every spec item is cited in the repo",
+    "score": 1.0,
+    "passed": 8,
+    "total": 8,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B4",
+    "name": "Every URS capability has a route",
+    "score": 1.0,
+    "passed": 4,
+    "total": 4,
+    "status": "pass",
+    "failures": [],
+    "routes": [
+     "DELETE /api/expenses/:id",
+     "GET /__features",
+     "GET /api/expenses",
+     "GET /api/health",
+     "POST /api/expenses",
+     "PUT /api/expenses/:id"
+    ],
+    "missing_names": []
+   },
+   {
+    "id": "B5",
+    "name": "The URS's measurable obligations appear in the source",
+    "score": 1.0,
+    "passed": 1,
+    "total": 1,
+    "status": "pass",
+    "failures": [],
+    "missing_names": []
+   },
+   {
+    "id": "B6",
+    "name": "The code stays inside the URS scope",
+    "score": 1.0,
+    "passed": 3,
+    "total": 3,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B8",
+    "name": "The built app is laid out by the spec's screens",
+    "score": 0.857,
+    "passed": 6,
+    "total": 7,
+    "status": "fail",
+    "failures": [
+     "public/features/expense-date-rules.js mounts on no screen, not one of the spec's"
+    ]
+   },
+   {
+    "id": "B7",
+    "name": "The running app does what the URS asks (black-box scenarios)",
+    "score": 1.0,
+    "passed": 7,
+    "total": 7,
+    "status": "pass",
+    "failures": [],
+    "scenarios": [
+     {
+      "id": "record expenses; the list shows each one newest first with the total",
+      "requirement": "UR-001",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "filter by category; the total reflects the filter",
+      "requirement": "UR-003",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "edit an expense; the list and total follow",
+      "requirement": "UR-004",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "delete an expense; the list and total follow",
+      "requirement": "UR-004",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "amounts of 0 or less or over 10,000 are rejected with a message; 10,000 is accepted",
+      "requirement": "NFR-001",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a category outside the four is rejected with a message",
+      "requirement": "NFR-002",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "expenses survive a restart",
+      "requirement": "UR-002",
+      "status": "pass",
+      "detail": ""
+     }
+    ],
+    "controls": [
+     {
+      "control": "reverse_lists",
+      "caught": true,
+      "by": [
+       "filter by category; the total reflects the filter",
+       "record expenses; the list shows each one newest first with the total"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "blank_values",
+      "caught": true,
+      "by": [
+       "a category outside the four is rejected with a message",
+       "amounts of 0 or less or over 10,000 are rejected with a message; 10,000 is accepted",
+       "delete an expense; the list and total follow",
+       "edit an expense; the list and total follow",
+       "expenses survive a restart",
+       "filter by category; the total reflects the filter",
+       "record expenses; the list shows each one newest first with the total"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "accept_invalid",
+      "caught": true,
+      "by": [
+       "a category outside the four is rejected with a message",
+       "amounts of 0 or less or over 10,000 are rejected with a message; 10,000 is accepted"
+      ],
+      "measurable": true
+     }
+    ]
+   }
+  ]
+ },
+ "by_requirement": {
+  "UR-001": {
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "1/1"
+  },
+  "UR-002": {
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "1/1"
+  },
+  "UR-003": {
+   "spec": "1.00",
+   "behaviour": "1/1"
+  },
+  "UR-004": {
+   "spec": "1.00",
+   "static": "2/2",
+   "behaviour": "2/2"
+  },
+  "NFR-001": {
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "1/1"
+  },
+  "NFR-002": {
+   "spec": "0.00",
+   "behaviour": "1/1"
+  }
+ },
+ "adapter": {
+  "description": "Expense tracker (ledger) build: no auth/session routes are registered, only /api/expenses CRUD and /api/health and /__features. All scenario actors are anonymous visitors.",
+  "start": {
+   "cmd": [
+    "node",
+    "server.js"
+   ],
+   "env": {
+    "PORT": "{port}",
+    "HOST": "127.0.0.1",
+    "DATA_FILE": "{tmp}/db.json"
+   },
+   "ready": "GET /api/health"
+  },
+  "id_field": "id",
+  "list_keys": [
+   "expenses"
+  ],
+  "calls": {
+   "create_expense": {
+    "route": "POST /api/expenses",
+    "body": {
+     "amount": "{amount}",
+     "category": "{category}",
+     "date": "{date}",
+     "note": "{note}"
+    }
+   },
+   "list_expenses": {
+    "route": "GET /api/expenses"
+   },
+   "filter_food": {
+    "route": "GET /api/expenses?category=food"
+   },
+   "update_expense": {
+    "route": "PUT /api/expenses/{expense_id}",
+    "body": {
+     "amount": "{amount}",
+     "category": "{category}",
+     "date": "{date}",
+     "note": "{note}"
+    }
+   },
+   "delete_expense": {
+    "route": "DELETE /api/expenses/{expense_id}"
+   }
+  },
+  "generated": {
+   "by": "sonnet",
+   "at": "2026-11-14T00:39:27+00:00",
+   "prompt_sha": "9c1af9a886c21df0",
+   "revision": false,
+   "validation": [],
+   "source_files": [
+    "routes/create-expense.js",
+    "routes/delete-expense.js",
+    "routes/edit-expense.js",
+    "routes/expense-date-rules.js",
+    "routes/expense-form-feedback.js",
+    "routes/list-expenses.js",
+    "lib/accounts.js",
+    "lib/router.js",
+    "lib/store.js",
+    "server.js"
+   ],
+   "tokens": {
+    "in": 14128,
+    "out": 1527
+   },
+   "commit": "e5b12d0d606d3727a5e7d713577ca4f0f39e908c",
+   "rubric": "ledger"
+  }
+ },
+ "settings": {
+  "rubric": "ledger.json",
+  "adapter": "auto",
+  "static_only": false
+ }
+}

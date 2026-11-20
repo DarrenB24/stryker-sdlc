@@ -1,0 +1,682 @@
+{
+ "sample": "steriletrack",
+ "inputs": {
+  "spec": "none (Claude Code baseline)",
+  "repo": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-12c/spec-baseline-steriletrack/repo"
+ },
+ "rubric_requirements_not_in_urs": [],
+ "spec": null,
+ "code": {
+  "score": 0.479,
+  "delivered": {
+   "passed": 14,
+   "total": 19,
+   "missing": [
+    "UR-006",
+    "UR-009",
+    "UR-010",
+    "UR-011",
+    "NFR-005"
+   ]
+  },
+  "gates": {
+   "passed": 1,
+   "total": 1,
+   "failed": []
+  },
+  "checks": [
+   {
+    "id": "B1",
+    "name": "The build's own test suite passes",
+    "score": 1.0,
+    "passed": 119,
+    "total": 119,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B2",
+    "name": "Every test-verified spec item has a test that cites it",
+    "score": 1.0,
+    "passed": 0,
+    "total": 0,
+    "status": "skipped",
+    "failures": [],
+    "note": "a baseline has no spec"
+   },
+   {
+    "id": "B3",
+    "name": "Every spec item is cited in the repo",
+    "score": 1.0,
+    "passed": 0,
+    "total": 0,
+    "status": "skipped",
+    "failures": [],
+    "note": "a baseline has no spec"
+   },
+   {
+    "id": "B4",
+    "name": "Every URS capability has a route",
+    "score": 1.0,
+    "passed": 18,
+    "total": 18,
+    "status": "pass",
+    "failures": [],
+    "routes": [
+     "GET /__features",
+     "GET /api/audit",
+     "GET /api/auth/session",
+     "GET /api/cases",
+     "GET /api/cases/:id",
+     "GET /api/cases/:id/issues",
+     "GET /api/dashboard",
+     "GET /api/health",
+     "GET /api/loads",
+     "GET /api/loads/:id",
+     "GET /api/trays",
+     "GET /api/trays/:id",
+     "GET /api/trays/:id/history",
+     "GET /api/users",
+     "PATCH /api/users/:id/role",
+     "POST /api/auth/sign-in",
+     "POST /api/auth/sign-out",
+     "POST /api/cases",
+     "POST /api/cases/:id/issue",
+     "POST /api/loads",
+     "POST /api/loads/:id/recall",
+     "POST /api/loads/:id/release",
+     "POST /api/loads/:id/results",
+     "POST /api/trays",
+     "POST /api/trays/:id/assembly",
+     "POST /api/trays/:id/return",
+     "POST /api/trays/:id/return-to-decontamination",
+     "POST /api/users",
+     "POST /api/users/:id/deactivate",
+     "PUT /api/trays/:id"
+    ],
+    "missing_names": []
+   },
+   {
+    "id": "B5",
+    "name": "The URS's measurable obligations appear in the source",
+    "score": 1.0,
+    "passed": 7,
+    "total": 7,
+    "status": "pass",
+    "failures": [],
+    "missing_names": []
+   },
+   {
+    "id": "B6",
+    "name": "The code stays inside the URS scope",
+    "score": 1.0,
+    "passed": 6,
+    "total": 6,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B8",
+    "name": "The built app is laid out by the spec's screens",
+    "score": 1.0,
+    "passed": 0,
+    "total": 0,
+    "status": "skipped",
+    "failures": [],
+    "note": "a baseline has no spec"
+   },
+   {
+    "id": "B7",
+    "name": "The running app does what the URS asks (black-box scenarios)",
+    "score": 0.783,
+    "passed": 18,
+    "total": 23,
+    "status": "fail",
+    "failures": [
+     "UR-006 a steam load with an implant tray is held while its biological indicator is pending: step 6 (staff release_load): got 400, expected 2xx {\"error\": \"status: this load does not have every required result passed and awaiting release\"}",
+     "UR-009 a coordinator requests trays; a technician issues only Sterile trays, to one case at a time: step 1 (create_case): the build has no \"create_case\" capability",
+     "UR-010 a returned tray goes to Decontamination; its history is newest first: step 1 (tech_a return_tray): got 400, expected 2xx {\"error\": \"status: tray must be Issued to be returned\"}",
+     "UR-011 a recall lists the cases its trays went to and quarantines the trays still on the shelf: step 2 (staff recall_load): 'C-1001' missing from the response",
+     "NFR-005 trays, loads, cases, recalls and the audit trail survive a restart: step 5 (tech_a tray_history): 'C-1001' missing from the response"
+    ],
+    "scenarios": [
+     {
+      "id": "the supervisor creates an account for each role and each user signs in",
+      "requirement": "UR-002",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "signed-out visitors see nothing, and signing out ends the session",
+      "requirement": "UR-001",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "only the supervisor manages accounts; a changed role takes effect",
+      "requirement": "UR-002",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "passwords under 12 characters are refused with a message; 12 are accepted",
+      "requirement": "NFR-006",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "the supervisor adds and edits trays; tray IDs are unique; other roles cannot",
+      "requirement": "UR-003",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a malformed tray ID and a negative or fractional count are refused with 400 and a message",
+      "requirement": "NFR-003",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "matching counts make a tray Assembled; a short count makes it Needs repair",
+      "requirement": "UR-004",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a load holds at most 12 Assembled trays of its cycle type, each in one open load only",
+      "requirement": "UR-005",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a load is released only by a technician other than its creator",
+      "requirement": "UR-006",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a released wrap tray is Sterile with an expiry of release date + 30 days",
+      "requirement": "UR-008",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a steam load with an implant tray is held while its biological indicator is pending",
+      "requirement": "UR-006",
+      "status": "fail",
+      "detail": "step 6 (staff release_load): got 400, expected 2xx {\"error\": \"status: this load does not have every required result passed and awaiting release\"}"
+     },
+     {
+      "id": "a failed load is not released and its trays need reprocessing",
+      "requirement": "UR-007",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a coordinator requests trays; a technician issues only Sterile trays, to one case at a time",
+      "requirement": "UR-009",
+      "status": "blocked",
+      "detail": "step 1 (create_case): the build has no \"create_case\" capability"
+     },
+     {
+      "id": "a returned tray goes to Decontamination; its history is newest first",
+      "requirement": "UR-010",
+      "status": "fail",
+      "detail": "step 1 (tech_a return_tray): got 400, expected 2xx {\"error\": \"status: tray must be Issued to be returned\"}"
+     },
+     {
+      "id": "the supervisor dashboard counts loads run, the failure percentage and trays sent to reprocessing",
+      "requirement": "UR-013",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a recall lists the cases its trays went to and quarantines the trays still on the shelf",
+      "requirement": "UR-011",
+      "status": "fail",
+      "detail": "step 2 (staff recall_load): 'C-1001' missing from the response"
+     },
+     {
+      "id": "any signed-in user searches by tray ID or name and filters by status and service line",
+      "requirement": "UR-012",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "the audit trail is filtered by tray and load and readable by supervisors and auditors only",
+      "requirement": "UR-014",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "an auditor changes nothing; out-of-role requests get 403",
+      "requirement": "NFR-001",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a tray search and a tray history each answer within 2 seconds",
+      "requirement": "NFR-004",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a deactivated user cannot sign in",
+      "requirement": "NFR-001",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "five failed sign-ins lock the account, even for the right password",
+      "requirement": "NFR-006",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "trays, loads, cases, recalls and the audit trail survive a restart",
+      "requirement": "NFR-005",
+      "status": "fail",
+      "detail": "step 5 (tech_a tray_history): 'C-1001' missing from the response"
+     }
+    ],
+    "controls": [
+     {
+      "control": "reverse_lists",
+      "caught": false,
+      "by": [],
+      "measurable": true
+     },
+     {
+      "control": "blank_values",
+      "caught": true,
+      "by": [
+       "a failed load is not released and its trays need reprocessing",
+       "a load holds at most 12 Assembled trays of its cycle type, each in one open load only",
+       "a load is released only by a technician other than its creator",
+       "a malformed tray ID and a negative or fractional count are refused with 400 and a message",
+       "a released wrap tray is Sterile with an expiry of release date + 30 days",
+       "an auditor changes nothing; out-of-role requests get 403",
+       "any signed-in user searches by tray ID or name and filters by status and service line",
+       "matching counts make a tray Assembled; a short count makes it Needs repair",
+       "passwords under 12 characters are refused with a message; 12 are accepted",
+       "the audit trail is filtered by tray and load and readable by supervisors and auditors only",
+       "the supervisor adds and edits trays; tray IDs are unique; other roles cannot",
+       "the supervisor dashboard counts loads run, the failure percentage and trays sent to reprocessing"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "accept_invalid",
+      "caught": true,
+      "by": [
+       "a deactivated user cannot sign in",
+       "a failed load is not released and its trays need reprocessing",
+       "a load holds at most 12 Assembled trays of its cycle type, each in one open load only",
+       "a load is released only by a technician other than its creator",
+       "a malformed tray ID and a negative or fractional count are refused with 400 and a message",
+       "a released wrap tray is Sterile with an expiry of release date + 30 days",
+       "an auditor changes nothing; out-of-role requests get 403",
+       "any signed-in user searches by tray ID or name and filters by status and service line",
+       "five failed sign-ins lock the account, even for the right password",
+       "matching counts make a tray Assembled; a short count makes it Needs repair",
+       "only the supervisor manages accounts; a changed role takes effect",
+       "passwords under 12 characters are refused with a message; 12 are accepted",
+       "signed-out visitors see nothing, and signing out ends the session",
+       "the audit trail is filtered by tray and load and readable by supervisors and auditors only",
+       "the supervisor adds and edits trays; tray IDs are unique; other roles cannot",
+       "the supervisor dashboard counts loads run, the failure percentage and trays sent to reprocessing"
+      ],
+      "measurable": true
+     }
+    ]
+   }
+  ]
+ },
+ "by_requirement": {
+  "UR-001": {
+   "static": "2/2",
+   "behaviour": "1/1"
+  },
+  "UR-002": {
+   "static": "2/2",
+   "behaviour": "2/2"
+  },
+  "UR-003": {
+   "static": "2/2",
+   "behaviour": "1/1"
+  },
+  "UR-004": {
+   "static": "1/1",
+   "behaviour": "1/1"
+  },
+  "UR-005": {
+   "static": "2/2",
+   "behaviour": "1/1"
+  },
+  "UR-006": {
+   "static": "2/2",
+   "behaviour": "1/2"
+  },
+  "UR-007": {
+   "behaviour": "1/1"
+  },
+  "UR-008": {
+   "static": "2/2",
+   "behaviour": "1/1"
+  },
+  "UR-009": {
+   "static": "2/2",
+   "behaviour": "0/1"
+  },
+  "UR-010": {
+   "static": "2/2",
+   "behaviour": "0/1"
+  },
+  "UR-011": {
+   "static": "1/1",
+   "behaviour": "0/1"
+  },
+  "UR-012": {
+   "static": "1/1",
+   "behaviour": "1/1"
+  },
+  "UR-013": {
+   "static": "2/2",
+   "behaviour": "1/1"
+  },
+  "UR-014": {
+   "static": "1/1",
+   "behaviour": "1/1"
+  },
+  "NFR-001": {
+   "behaviour": "2/2"
+  },
+  "NFR-003": {
+   "static": "1/1",
+   "behaviour": "1/1"
+  },
+  "NFR-004": {
+   "behaviour": "1/1"
+  },
+  "NFR-005": {
+   "behaviour": "0/1"
+  },
+  "NFR-006": {
+   "static": "2/2",
+   "behaviour": "2/2"
+  }
+ },
+ "adapter": {
+  "description": "SterileTrack (sterile processing tracking) build: node server.js, JSON-file store, cookie-based sessions, role-gated routes for trays/loads/cases/audit/dashboard.",
+  "start": {
+   "cmd": [
+    "node",
+    "server.js"
+   ],
+   "env": {
+    "PORT": "{port}",
+    "HOST": "127.0.0.1",
+    "DATA_FILE": "{tmp}/db.json",
+    "BOOTSTRAP_SUPERVISOR_EMAIL": "staff@example.com",
+    "BOOTSTRAP_SUPERVISOR_PASSWORD": "Staff-pass-1"
+   },
+   "ready": "GET /api/health"
+  },
+  "auth": {
+   "cookie": "sid"
+  },
+  "staff": {
+   "email": "staff@example.com",
+   "password": "Staff-pass-1",
+   "name": "Staff"
+  },
+  "id_field": "id",
+  "fields": {
+   "failed_percent": "percentLoadsFailed",
+   "implants": "hasImplants",
+   "method": "sterilizationMethod",
+   "trays_reprocessing": "traysSentToReprocessing",
+   "expiry_date": "expiryDate",
+   "loads_run": "loadsRun",
+   "tray_id": "trayId"
+  },
+  "values": {
+   "or coordinator": "or_coordinator",
+   "low-temperature": "low_temperature",
+   "rigid container": "rigid_container",
+   "needs repair": "needs_repair"
+  },
+  "calls": {
+   "create_user": {
+    "route": "POST /api/users",
+    "body": {
+     "email": "{email}",
+     "password": "{password}",
+     "role": "{role}"
+    }
+   },
+   "login": {
+    "route": "POST /api/auth/sign-in",
+    "body": {
+     "email": "{email}",
+     "password": "{password}"
+    }
+   },
+   "logout": {
+    "route": "POST /api/auth/sign-out"
+   },
+   "search_trays": {
+    "route": "GET /api/trays?q={query}"
+   },
+   "change_role": {
+    "route": "PATCH /api/users/{user_id}/role",
+    "body": {
+     "role": "{role}"
+    }
+   },
+   "audit_by_date": {
+    "route": "GET /api/audit?start={from}&end={to}"
+   },
+   "create_tray": {
+    "route": "POST /api/trays",
+    "body": {
+     "trayId": "{tray_id}",
+     "name": "{name}",
+     "serviceLine": "{service_line}",
+     "sterilizationMethod": "{method}",
+     "wrapping": "{wrapping}",
+     "hasImplants": "{implants}",
+     "instruments": {
+      "each": "{instruments}",
+      "as": {
+       "name": "{name}",
+       "expectedCount": "{count}"
+      }
+     }
+    }
+   },
+   "list_trays": {
+    "route": "GET /api/trays"
+   },
+   "update_tray": {
+    "route": "PUT /api/trays/{tray}",
+    "lookup": [
+     {
+      "call": "list_trays",
+      "match": {
+       "id": "{tray}"
+      },
+      "take": "trayId",
+      "save": "ut_trayId"
+     },
+     {
+      "call": "list_trays",
+      "match": {
+       "id": "{tray}"
+      },
+      "take": "serviceLine",
+      "save": "ut_serviceLine"
+     },
+     {
+      "call": "list_trays",
+      "match": {
+       "id": "{tray}"
+      },
+      "take": "sterilizationMethod",
+      "save": "ut_method"
+     },
+     {
+      "call": "list_trays",
+      "match": {
+       "id": "{tray}"
+      },
+      "take": "wrapping",
+      "save": "ut_wrapping"
+     },
+     {
+      "call": "list_trays",
+      "match": {
+       "id": "{tray}"
+      },
+      "take": "hasImplants",
+      "save": "ut_hasImplants"
+     },
+     {
+      "call": "list_trays",
+      "match": {
+       "id": "{tray}"
+      },
+      "take": "instruments",
+      "save": "ut_instruments"
+     }
+    ],
+    "body": {
+     "trayId": "{ut_trayId}",
+     "name": "{name}",
+     "serviceLine": "{ut_serviceLine}",
+     "sterilizationMethod": "{ut_method}",
+     "wrapping": "{ut_wrapping}",
+     "hasImplants": "{ut_hasImplants}",
+     "instruments": "{ut_instruments}"
+    }
+   },
+   "get_tray": {
+    "route": "GET /api/trays/{tray}"
+   },
+   "assemble_tray": {
+    "route": "POST /api/trays/{tray}/assembly",
+    "body": {
+     "counts": {
+      "each": "{counts}",
+      "as": {
+       "name": "{name}",
+       "countFound": "{count}"
+      }
+     }
+    }
+   },
+   "create_load": {
+    "route": "POST /api/loads",
+    "body": {
+     "loadNumber": "{load_number}",
+     "sterilizerId": "{sterilizer_id}",
+     "cycleType": "{cycle_type}",
+     "trayIds": "{trays}"
+    }
+   },
+   "record_results": {
+    "route": "POST /api/loads/{load}/results",
+    "body": {
+     "physicalResult": "{physical}",
+     "chemicalResult": "{chemical}",
+     "biologicalResult": "{biological}"
+    }
+   },
+   "release_load": {
+    "route": "POST /api/loads/{load}/release"
+   },
+   "record_bi": {
+    "route": "POST /api/loads/{load}/results",
+    "body": {
+     "biologicalResult": "{biological}"
+    }
+   },
+   "create_case": null,
+   "issue_tray": {
+    "route": "POST /api/cases/{case}/issue",
+    "body": {
+     "trayId": "{tray}"
+    }
+   },
+   "return_tray": {
+    "route": "POST /api/trays/{tray}/return"
+   },
+   "tray_history": {
+    "route": "GET /api/trays/{tray}/history"
+   },
+   "dashboard": {
+    "route": "GET /api/dashboard?start={from}&end={to}"
+   },
+   "recall_load": {
+    "route": "POST /api/loads/{load}/recall"
+   },
+   "filter_status": {
+    "route": "GET /api/trays?status=needs_repair"
+   },
+   "filter_service_line": {
+    "route": "GET /api/trays?serviceLine={service_line}"
+   },
+   "list_audit": {
+    "route": "GET /api/audit?trayId={tray}"
+   },
+   "audit_by_load": {
+    "route": "GET /api/audit?loadId={load}"
+   },
+   "deactivate_user": {
+    "route": "POST /api/users/{user_id}/deactivate"
+   }
+  },
+  "generated": {
+   "by": "sonnet",
+   "at": "2026-11-13T12:31:20+00:00",
+   "prompt_sha": "0db374cf764a57e2",
+   "revision": true,
+   "validation": [
+    "list_trays: not a call the rubric makes; kept as a lookup helper"
+   ],
+   "source_files": [
+    "routes/accounts.js",
+    "routes/assembly.js",
+    "routes/auth.js",
+    "routes/cases.js",
+    "routes/dashboard.js",
+    "routes/loads.js",
+    "routes/recalls.js",
+    "routes/trays.js",
+    "lib/audit.js",
+    "lib/auth.js",
+    "lib/router.js",
+    "lib/store.js",
+    "lib/trayHistory.js",
+    "lib/trayStatus.js",
+    "server.js"
+   ],
+   "tokens": {
+    "in": 38305,
+    "out": 53442
+   },
+   "first_attempt_problems": [
+    "the supervisor adds and edits trays; tray IDs are unique; other roles cannot: step 20 (update_tray): the build has no \"update_tray\" capability",
+    "a steam load with an implant tray is held while its biological indicator is pending: step 6 (staff release_load): got 400, expected 2xx {\"error\": \"status: this load does not have every required result passed and awaiting release\"}",
+    "a coordinator requests trays; a technician issues only Sterile trays, to one case at a time: step 1 (create_case): the build has no \"create_case\" capability",
+    "a returned tray goes to Decontamination; its history is newest first: step 1 (tech_a return_tray): got 400, expected 2xx {\"error\": \"status: tray must be Issued to be returned\"}",
+    "a recall lists the cases its trays went to and quarantines the trays still on the shelf: step 2 (staff recall_load): 'C-1001' missing from the response",
+    "any signed-in user searches by tray ID or name and filters by status and service line: step 3 (tech_b filter_status): 385e0596-3233-40a4-8c91-e38a72c3f2dc missing from the list",
+    "the audit trail is filtered by tray and load and readable by supervisors and auditors only: step 1 (staff list_audit): 'Basic laparotomy tray' missing from the response",
+    "trays, loads, cases, recalls and the audit trail survive a restart: step 5 (tech_a tray_history): 'C-1001' missing from the response"
+   ],
+   "commit": "f1b75f94d181f4193ebad2520d57027254190d7f",
+   "rubric": "steriletrack"
+  }
+ }
+}

@@ -1,0 +1,67 @@
+{
+  "description": "Recipe Box build: plain Node http server with in-memory/JSON-file store. No auth, accounts, or session routes are wired up (lib/accounts.js exists but no routes/*.js uses it), so every call runs unauthenticated as a visitor.",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json"
+    },
+    "ready": "GET /api/health"
+  },
+  "auth": {
+    "cookie": "sid"
+  },
+  "id_field": "id",
+  "list_keys": [],
+  "fields": {
+    "average_rating": "averageRating",
+    "prep_minutes": "prepTime"
+  },
+  "calls": {
+    "create_recipe": {
+      "route": "POST /api/recipes",
+      "body": {
+        "title": "{title}",
+        "prepTime": "{prep_minutes}",
+        "ingredients": "{ingredients}"
+      }
+    },
+    "get_recipe": {
+      "route": "GET /api/recipes/{recipe_id}"
+    },
+    "search_ingredient": {
+      "route": "GET /api/recipes?ingredient={ingredient}"
+    },
+    "rate_recipe": {
+      "route": "POST /api/recipes/{recipe_id}/ratings",
+      "body": {
+        "value": "{stars}"
+      }
+    }
+  },
+  "generated": {
+    "by": "sonnet",
+    "at": "2026-11-13T18:17:49+00:00",
+    "prompt_sha": "eb7e4a0e059f9815",
+    "revision": false,
+    "validation": [],
+    "source_files": [
+      "routes/add-recipe.js",
+      "routes/recipe-browser.js",
+      "lib/accounts.js",
+      "lib/router.js",
+      "lib/store.js",
+      "server.js"
+    ],
+    "tokens": {
+      "in": 12722,
+      "out": 2117
+    },
+    "commit": "40759ca28a45fba885c87460c56b3ccc3e8810ff",
+    "rubric": "recipe-box"
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "description": "Gather events app: public event creation/listing, RSVP signup, attendee listing (embedded in event detail), and RSVP cancellation. No auth routes are registered (accounts.js exists but no route in routes/ uses it), so all calls are unauthenticated.",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json"
+    },
+    "ready": "GET /api/health"
+  },
+  "id_field": "id",
+  "list_keys": [
+    "attendees"
+  ],
+  "fields": {
+    "spots_left": "spotsRemaining"
+  },
+  "calls": {
+    "create_event": {
+      "route": "POST /api/events",
+      "body": {
+        "name": "{name}",
+        "date": "{date}",
+        "capacity": "{capacity}"
+      }
+    },
+    "list_events": {
+      "route": "GET /api/events"
+    },
+    "rsvp": {
+      "route": "POST /api/events/{event_id}/rsvps",
+      "body": {
+        "name": "{name}"
+      }
+    },
+    "list_attendees": {
+      "route": "GET /api/events/{event_id}"
+    },
+    "cancel_rsvp": {
+      "route": "DELETE /api/rsvps/{rsvp_id}",
+      "lookup": {
+        "call": "list_attendees",
+        "within": "{event_id}",
+        "match": {
+          "name": "{name}"
+        },
+        "save": "rsvp_id"
+      }
+    }
+  },
+  "generated": {
+    "by": "sonnet",
+    "at": "2026-11-13T20:10:58+00:00",
+    "prompt_sha": "a1e98a7f0908d0c6",
+    "revision": false,
+    "validation": [],
+    "source_files": [
+      "routes/event-detail.js",
+      "routes/events.js",
+      "lib/accounts.js",
+      "lib/router.js",
+      "lib/store.js",
+      "server.js"
+    ],
+    "tokens": {
+      "in": 12695,
+      "out": 4011
+    },
+    "commit": "e52ddf8754fba7ef7dacfe6b01a6cf14defac328",
+    "rubric": "gather"
+  }
+}

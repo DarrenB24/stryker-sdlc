@@ -1,0 +1,65 @@
+{
+  "description": "Roomly room-booking build: plain POST/GET/DELETE routes, no auth, no sessions.",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json"
+    },
+    "ready": "GET /api/health"
+  },
+  "auth": {},
+  "id_field": "id",
+  "list_keys": [],
+  "calls": {
+    "create_room": {
+      "route": "POST /api/rooms",
+      "body": {
+        "name": "{name}",
+        "capacity": "{capacity}"
+      }
+    },
+    "book": {
+      "route": "POST /api/bookings",
+      "body": {
+        "roomId": "{room_id}",
+        "bookerName": "{name}",
+        "startTime": "{start}",
+        "endTime": "{end}"
+      }
+    },
+    "day_bookings": {
+      "route": "GET /api/rooms/{room_id}/bookings?day={day}"
+    },
+    "cancel_booking": {
+      "route": "DELETE /api/bookings/{booking_id}"
+    }
+  },
+  "generated": {
+    "by": "sonnet",
+    "at": "2026-11-14T05:26:14+00:00",
+    "prompt_sha": "b778210311ec6302",
+    "revision": false,
+    "validation": [],
+    "source_files": [
+      "routes/book-room.js",
+      "routes/cancel-booking.js",
+      "routes/day-view.js",
+      "routes/rooms.js",
+      "lib/accounts.js",
+      "lib/router.js",
+      "lib/store.js",
+      "server.js"
+    ],
+    "tokens": {
+      "in": 13354,
+      "out": 822
+    },
+    "commit": "3eef661a790341a16050617b67eb3caf9d4888c8",
+    "rubric": "roomly"
+  }
+}

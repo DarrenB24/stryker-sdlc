@@ -1,0 +1,83 @@
+{
+  "description": "Gather events/RSVP app (routes/event-creation.js, events-listing.js, event-detail.js, rsvp-signup.js, rsvp-cancellation.js). No accounts, sessions or staff allowlist are wired into any route table; the only identity concept is the implicit 'organiser' default on event creation.",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json"
+    },
+    "ready": "GET /api/health"
+  },
+  "id_field": "id",
+  "list_keys": [
+    "events",
+    "attendees"
+  ],
+  "fields": {
+    "spots_left": "spotsRemaining"
+  },
+  "calls": {
+    "create_event": {
+      "route": "POST /api/events",
+      "body": {
+        "name": "{name}",
+        "date": "{date}",
+        "capacity": "{capacity}"
+      }
+    },
+    "list_events": {
+      "route": "GET /api/events"
+    },
+    "rsvp": {
+      "route": "POST /api/events/{event_id}/rsvps",
+      "body": {
+        "name": "{name}"
+      }
+    },
+    "list_attendees": {
+      "route": "GET /api/events/{event_id}"
+    },
+    "cancel_rsvp": {
+      "route": "DELETE /api/rsvps/{rsvp_id}",
+      "lookup": {
+        "call": "list_attendees",
+        "match": {
+          "name": "{name}"
+        },
+        "save": "rsvp_id"
+      }
+    }
+  },
+  "generated": {
+    "by": "sonnet",
+    "at": "2026-11-13T20:22:43+00:00",
+    "prompt_sha": "c9360788a5b8e0a7",
+    "revision": true,
+    "validation": [],
+    "source_files": [
+      "routes/event-creation.js",
+      "routes/event-detail.js",
+      "routes/events-listing.js",
+      "routes/rsvp-cancellation.js",
+      "routes/rsvp-signup.js",
+      "lib/accounts.js",
+      "lib/router.js",
+      "lib/store.js",
+      "server.js"
+    ],
+    "tokens": {
+      "in": 14361,
+      "out": 6687
+    },
+    "first_attempt_problems": [
+      "cancelling an RSVP removes the name and frees the spot: step 1 (visitor cancel_rsvp): got 404, expected 2xx {\"error\": \"lookup found nothing matching {'name': 'Ana'}\"}",
+      "events and RSVPs survive a restart: step 3 (visitor list_attendees): 'Cy' missing from the response"
+    ],
+    "commit": "3faba050c5a82836eeb337e14b1a721f50b642ca",
+    "rubric": "gather"
+  }
+}

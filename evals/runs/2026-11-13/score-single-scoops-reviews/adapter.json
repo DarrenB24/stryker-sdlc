@@ -1,0 +1,159 @@
+{
+  "description": "Scoops ice-cream flavor catalog: sign-up/sign-in with cookie sessions, staff-only flavor CRUD, member reviews (one per flavor per member), staff review hiding, and flavor browsing with name/tag/rating filters and sorting.",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json"
+    },
+    "ready": "GET /api/health",
+    "files": {
+      "data/staff-allowlist.txt": "staff@example.com\n"
+    }
+  },
+  "auth": {
+    "cookie": "sid",
+    "token": "sessionId"
+  },
+  "staff": {
+    "email": "staff@example.com",
+    "password": "Staff-pass-1",
+    "name": "Staff"
+  },
+  "id_field": "id",
+  "list_keys": [
+    "items",
+    "flavors",
+    "reviews",
+    "data",
+    "results"
+  ],
+  "fields": {
+    "average_rating": "averageRating"
+  },
+  "calls": {
+    "register": {
+      "route": "POST /api/auth/signup",
+      "body": "{user}"
+    },
+    "login": {
+      "route": "POST /api/auth/signin",
+      "body": {
+        "email": "{email}",
+        "password": "{password}"
+      }
+    },
+    "create_flavor": {
+      "route": "POST /api/flavors",
+      "body": {
+        "name": "{name}",
+        "description": "{description}",
+        "tags": "{tags}"
+      }
+    },
+    "list_flavors": {
+      "route": "GET /api/flavors"
+    },
+    "update_flavor": {
+      "route": "PUT /api/flavors/{flavor_id}",
+      "body": {
+        "name": "{name}",
+        "description": "{description}",
+        "tags": "{tags}"
+      }
+    },
+    "get_flavor": {
+      "route": "GET /api/flavors/{flavor_id}"
+    },
+    "create_review": {
+      "route": "POST /api/reviews",
+      "body": {
+        "flavorId": "{flavor_id}",
+        "rating": "{rating}",
+        "text": "{text}"
+      }
+    },
+    "list_reviews": {
+      "route": "GET /api/flavors/{flavor_id}"
+    },
+    "update_review": {
+      "route": "PUT /api/reviews/{review_id}",
+      "body": {
+        "rating": "{rating}",
+        "text": "{text}"
+      }
+    },
+    "delete_review": {
+      "route": "DELETE /api/reviews/{review_id}"
+    },
+    "search_flavors": {
+      "route": "GET /api/flavors?name={query}"
+    },
+    "filter_by_tag": {
+      "route": "GET /api/flavors?tag={tag}"
+    },
+    "filter_min_rating": {
+      "route": "GET /api/flavors?minRating={min_rating}"
+    },
+    "sort_by_rating": {
+      "route": "GET /api/flavors?sortBy=rating"
+    },
+    "sort_by_popularity": {
+      "route": "GET /api/flavors?sortBy=popularity"
+    },
+    "hide_review": {
+      "route": "POST /api/reviews/{review_id}/hide"
+    },
+    "remove_review": {
+      "route": "DELETE /api/reviews/{review_id}"
+    },
+    "delete_flavor": {
+      "route": "DELETE /api/flavors/{flavor_id}"
+    }
+  },
+  "generated": {
+    "by": "sonnet",
+    "at": "2026-11-14T21:26:21+00:00",
+    "prompt_sha": "4ca19a38f45c6aab",
+    "revision": true,
+    "validation": [],
+    "source_files": [
+      "routes/auth.js",
+      "routes/catalog.js",
+      "routes/flavor-mgmt.js",
+      "routes/moderation.js",
+      "routes/reviews.js",
+      "lib/accounts.js",
+      "lib/router.js",
+      "lib/store.js",
+      "server.js"
+    ],
+    "tokens": {
+      "in": 20950,
+      "out": 20048
+    },
+    "first_attempt_problems": [
+      "member can create an account: step 1 (visitor register): got 400, expected 2xx {\"error\": \"Missing required fields: email, password\"}",
+      "staff adds a flavor; the catalog shows its name, description and tags: step 1 (staff create_flavor): got 401, expected 2xx {\"error\": \"Sign in required\"}",
+      "members cannot add or edit flavors: step 2 (update_flavor): needs {flavor_1}, which an earlier step did not produce",
+      "staff edit a flavor and the catalog shows the change: step 1 (update_flavor): needs {flavor_1}, which an earlier step did not produce",
+      "member reviews a flavor; the review shows and the average updates: step 1 (create_review): needs {flavor_1}, which an earlier step did not produce",
+      "second review on the same flavor is refused: step 1 (create_review): needs {flavor_1}, which an earlier step did not produce",
+      "ratings outside 1-5 and text over 2000 characters are rejected with a message; rating 1 with 2000 characters is accepted: step 1 (create_review): needs {flavor_1}, which an earlier step did not produce",
+      "another member cannot edit or delete a review, and it stays as written: step 1 (update_review): needs {review_1}, which an earlier step did not produce",
+      "member edits their own review and the average follows: step 1 (update_review): needs {review_1}, which an earlier step did not produce",
+      "search, tag filter, minimum rating and sort narrow and order the catalog; review text is optional: step 1 (staff create_flavor): got 401, expected 2xx {\"error\": \"Sign in required\"}",
+      "staff hide a review and visitors no longer see it; members cannot: step 1 (hide_review): needs {review_1}, which an earlier step did not produce",
+      "staff remove a review and visitors no longer see it: step 1 (remove_review): needs {review_b1}, which an earlier step did not produce",
+      "member deletes their own review: step 1 (create_review): needs {flavor_2}, which an earlier step did not produce",
+      "staff remove a flavor and it leaves the catalog: step 1 (delete_flavor): needs {flavor_2}, which an earlier step did not produce",
+      "the catalog and moderation survive a restart: step 2 (list_flavors) check: needs {flavor_1}, which an earlier step did not produce"
+    ],
+    "commit": "8bd6a8ee8c620610d4aa42b31dbf735fedf0a78a",
+    "rubric": "scoops-reviews"
+  }
+}

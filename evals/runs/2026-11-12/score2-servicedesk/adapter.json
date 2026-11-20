@@ -1,0 +1,207 @@
+{
+  "description": "ServiceDesk ticketing build: node:http router (lib/router.js) over a JSON-file store, routes/*.js auto-loaded. Session cookie 'sid'. Administrator-only user creation, fixed Hardware/Software/Access teams seeded at startup, ticket intake with derived priority/team/SLA, assign/resolve/reopen/wait/unwait workflow (no generic set-status route - wait/unwait are the only status-setting endpoints, each a one-way toggle gated on current status), comments with public/internal visibility, KB articles with publish/unpublish/search, one-time ticket rating, SLA breach+soon-due listing. No ticket-text-search route (only KB search) and no reporting/CSV-export routes exist.",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json",
+      "BOOTSTRAP_ADMIN_EMAIL": "admin@example.com",
+      "BOOTSTRAP_ADMIN_PASSWORD": "Staff-pass-2026"
+    },
+    "ready": "GET /api/health"
+  },
+  "auth": {
+    "cookie": "sid"
+  },
+  "staff": {
+    "email": "admin@example.com",
+    "password": "Staff-pass-2026",
+    "name": "Admin"
+  },
+  "id_field": "id",
+  "list_keys": [
+    "breached",
+    "soonDue"
+  ],
+  "fields": {
+    "assignee_id": "assignee",
+    "first_response_at": "respondedAt",
+    "resolution_due": "resolutionDueAt",
+    "response_due": "responseDueAt"
+  },
+  "calls": {
+    "create_user": {
+      "route": "POST /api/users",
+      "body": {
+        "email": "{email}",
+        "password": "{password}",
+        "role": "{role}",
+        "team": "{team}"
+      },
+      "values": {
+        "team lead": "team_lead",
+        "hardware": "Hardware",
+        "software": "Software"
+      }
+    },
+    "login": {
+      "route": "POST /api/auth/login",
+      "body": {
+        "email": "{email}",
+        "password": "{password}"
+      }
+    },
+    "list_tickets": {
+      "route": "GET /api/tickets"
+    },
+    "logout": {
+      "route": "POST /api/auth/logout"
+    },
+    "deactivate_user": {
+      "route": "POST /api/users/{user_id}/deactivate"
+    },
+    "submit_ticket": {
+      "route": "POST /api/tickets",
+      "body": {
+        "title": "{title}",
+        "description": "{description}",
+        "category": "{category}",
+        "impact": "{impact}",
+        "urgency": "{urgency}"
+      }
+    },
+    "get_ticket": {
+      "route": "GET /api/tickets/{ticket_id}"
+    },
+    "list_unrouted": {
+      "route": "GET /api/tickets?unroutedOnly=true"
+    },
+    "route_ticket": {
+      "route": "POST /api/tickets/{ticket_id}/assign",
+      "body": {
+        "team": "{team}"
+      },
+      "values": {
+        "hardware": "Hardware",
+        "software": "Software",
+        "access": "Access"
+      }
+    },
+    "search_tickets": null,
+    "set_status": null,
+    "assign_ticket": {
+      "route": "POST /api/tickets/{ticket_id}/assign",
+      "body": {
+        "assigneeId": "{assignee_id}"
+      }
+    },
+    "resolve_ticket": {
+      "route": "POST /api/tickets/{ticket_id}/resolve",
+      "body": {
+        "resolutionNote": "{resolution_note}"
+      }
+    },
+    "reopen_ticket": {
+      "route": "POST /api/tickets/{ticket_id}/reopen"
+    },
+    "get_history": {
+      "route": "GET /api/tickets/{ticket_id}/history"
+    },
+    "add_internal_note": {
+      "route": "POST /api/tickets/{ticket_id}/comments",
+      "body": {
+        "body": "{body}",
+        "visibility": "internal"
+      }
+    },
+    "add_comment": {
+      "route": "POST /api/tickets/{ticket_id}/comments",
+      "body": {
+        "body": "{body}"
+      }
+    },
+    "list_comments": {
+      "route": "GET /api/tickets/{ticket_id}/comments"
+    },
+    "list_breached_or_due_soon": {
+      "route": "GET /api/tickets/breaches"
+    },
+    "create_article": {
+      "route": "POST /api/kb-articles",
+      "body": {
+        "title": "{title}",
+        "body": "{body}",
+        "category": "{category}"
+      }
+    },
+    "publish_article": {
+      "route": "POST /api/kb-articles/{article_id}/publish"
+    },
+    "search_articles": {
+      "route": "GET /api/kb-articles/search?q={query}"
+    },
+    "unpublish_article": {
+      "route": "POST /api/kb-articles/{article_id}/unpublish"
+    },
+    "get_article": {
+      "route": "GET /api/kb-articles",
+      "pick": "{article_id}"
+    },
+    "rate_ticket": {
+      "route": "POST /api/tickets/{ticket_id}/rating",
+      "body": {
+        "stars": "{stars}",
+        "comment": "{comment}"
+      }
+    },
+    "get_report": null,
+    "export_report_csv": null
+  },
+  "generated": {
+    "by": "Claude CLI default",
+    "at": "2026-11-13T02:48:20+00:00",
+    "prompt_sha": "0d3681c2fc78a16f",
+    "revision": true,
+    "validation": [
+      "set_status: 'POST /api/tickets/{ticket_id}/{status}' is not a route this build registers; mapped to null (blocked)"
+    ],
+    "source_files": [
+      "routes/account-create.js",
+      "routes/account-status.js",
+      "routes/auth.js",
+      "routes/knowledge-base.js",
+      "routes/rating.js",
+      "routes/sla-breach-tracking.js",
+      "routes/team-password-admin.js",
+      "routes/ticket-assignment.js",
+      "routes/ticket-comments.js",
+      "routes/ticket-history.js",
+      "routes/ticket-intake.js",
+      "routes/ticket-list-visibility.js",
+      "routes/ticket-resolve-reopen.js",
+      "routes/ticket-workflow-waiting.js",
+      "lib/router.js",
+      "lib/store.js",
+      "server.js"
+    ],
+    "tokens": {
+      "in": 43169,
+      "out": 9071
+    },
+    "first_attempt_problems": [
+      "requesters see only their own tickets; administrators see all: step 3 (search_tickets): the build has no \"search_tickets\" capability",
+      "another requester's ticket is not found and reveals nothing; out-of-role and out-of-team requests get 403: step 2 (set_status): the build has no \"set_status\" capability",
+      "the status workflow: resolving needs a note; the requester reopens a resolved ticket back to In progress: step 1 (set_status): the build has no \"set_status\" capability",
+      "team leads see a soon-due P1 ticket on their breached and soon-due list: step 2 (lead_hw list_breached_or_due_soon): 93261348-bd63-4b22-b159-68ea494ed475 missing from the list",
+      "the requester rates a resolved ticket once, from 1 to 5 stars: step 1 (set_status): the build has no \"set_status\" capability",
+      "the report and its CSV export are for team leads and administrators only: step 1 (get_report): the build has no \"get_report\" capability",
+      "a team's ticket list and a ticket search each answer within 2 seconds: step 2 (search_tickets): the build has no \"search_tickets\" capability"
+    ],
+    "commit": "f798a48707cbcc35a74d84fc9aa3b35b38ed1d2e",
+    "rubric": "servicedesk"
+  }
+}

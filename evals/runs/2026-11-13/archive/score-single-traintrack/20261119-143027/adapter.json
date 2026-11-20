@@ -1,0 +1,95 @@
+{
+  "description": "TrainTrack build with no feature routes: server.js auto-loads routes/*.js but this build registers only GET /api/health and GET /__features. No account, course, assignment, curriculum, compliance, audit or export route exists, so every rubric call is unmapped and every scenario is blocked at its first step.",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json"
+    },
+    "ready": "GET /api/health"
+  },
+  "auth": {
+    "cookie": "sid"
+  },
+  "staff": {
+    "email": "root@traintrack.example",
+    "password": "Root-Train-pass-2026",
+    "name": "Root User"
+  },
+  "id_field": "id",
+  "list_keys": [
+    "items",
+    "users",
+    "courses",
+    "assignments",
+    "records",
+    "audit",
+    "data",
+    "results"
+  ],
+  "calls": {
+    "create_user": null,
+    "login": null,
+    "logout": null,
+    "my_assignments": null,
+    "team_compliance": null,
+    "create_course": null,
+    "set_curriculum": null,
+    "get_assignment": null,
+    "update_user": null,
+    "acknowledge_course": null,
+    "submit_quiz": null,
+    "reset_attempts": null,
+    "grant_extension": null,
+    "new_course_version": null,
+    "export_records": null,
+    "list_audit": null,
+    "deactivate_user": null
+  },
+  "generated": {
+    "by": "Claude CLI default",
+    "at": "2026-11-19T16:51:57+00:00",
+    "prompt_sha": "ea0faac7a66b0a84",
+    "revision": true,
+    "validation": [],
+    "source_files": [
+      "lib/accounts.js",
+      "lib/router.js",
+      "lib/store.js",
+      "server.js"
+    ],
+    "tokens": {
+      "in": 17445,
+      "out": 600
+    },
+    "first_attempt_problems": [
+      "the training administrator creates a manager, employees and an auditor, and each signs in: step 1 (create_user): the build has no \"create_user\" capability",
+      "signed-out visitors see nothing, a wrong password is refused, and signing out ends the session: step 1 (my_assignments): the build has no \"my_assignments\" capability",
+      "an account without a job role or with an unknown system role is rejected with a message: step 1 (create_user): needs {manager_a_id}, which an earlier step did not produce",
+      "the administrator adds courses: unique codes, quiz pass mark 80 unless set, staff only: step 1 (create_course): the build has no \"create_course\" capability",
+      "a job role's curriculum assigns its courses to everyone in the role, due in 30 days: step 1 (set_curriculum): needs {course_sop}, which an earlier step did not produce",
+      "a user given the job role later is assigned its curriculum too: step 1 (create_user): needs {manager_b_id}, which an earlier step did not produce",
+      "signing a read-and-acknowledge course needs the password again; a wrong one records nothing: step 1 (acknowledge_course): needs {course_sop}, which an earlier step did not produce",
+      "a quiz passed at exactly the pass mark is recorded with code, version, score and signature: step 1 (submit_quiz): needs {course_qz}, which an earlier step did not produce",
+      "three failed quiz attempts lock the assignment until the employee's manager resets it: step 1 (acknowledge_course): needs {course_sop}, which an earlier step did not produce",
+      "a quiz with its own pass mark of 90 fails at 85 and completes at 90: step 1 (submit_quiz): needs {course_qz90}, which an earlier step did not produce",
+      "the manager sees each team member's assignment status: step 1 (get_assignment): needs {emp_b_id}, which an earlier step did not produce",
+      "requests outside the role, or about another team, are refused with 403: step 1 (create_user): needs {manager_a_id}, which an earlier step did not produce",
+      "a manager sees their team's compliance percentage and no one else's: step 1 (team_compliance): the build has no \"team_compliance\" capability",
+      "a manager grants one extension of at most 14 days, with a reason, to their own team only: step 1 (grant_extension): needs {emp_b_id}, which an earlier step did not produce",
+      "a new course version reassigns those who completed it, due in 14 days, and they no longer count as trained: step 1 (new_course_version): needs {course_sop}, which an earlier step did not produce",
+      "removing a course from a curriculum removes open assignments but keeps completions: step 1 (create_course): the build has no \"create_course\" capability",
+      "administrators and auditors export CSV records and read the filtered audit trail; others cannot: step 1 (export_records): needs {emp_a_id}, which an earlier step did not produce",
+      "the audit trail keeps a changed field's old and new values with a UTC time: step 1 (list_audit): the build has no \"list_audit\" capability",
+      "the team compliance view and the assignment list answer within 2 seconds: step 1 (team_compliance): the build has no \"team_compliance\" capability",
+      "a deactivated account can no longer sign in: step 1 (deactivate_user): needs {emp_c_id}, which an earlier step did not produce",
+      "completions and assignments survive a restart: step 2 (login): the build has no \"login\" capability"
+    ],
+    "commit": "ae60c8f450d515e867fba413d0777155b5268df0",
+    "rubric": "traintrack"
+  }
+}

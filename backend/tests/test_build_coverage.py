@@ -157,6 +157,7 @@ def test_shared_records_are_not_a_dependency():
 
 def test_a_route_a_merged_task_plans_but_the_code_never_registers_becomes_a_fix(factory_env, tmp_path):
     # ServiceDesk, Nov 11: every task merged, yet no route set a ticket's status, and no single criterion check noticed.
+    # Ledger, Nov 13: a colon ending the plan's sentence ("GET /api/tickets/:id: reads it") is not part of the route.
     import subprocess
     repo = tmp_path / 'repo'
     (repo / 'routes').mkdir(parents=True)
@@ -166,7 +167,7 @@ def test_a_route_a_merged_task_plans_but_the_code_never_registers_becomes_a_fix(
     (repo / 'tests' / 'tickets.test.js').write_text("router.post('/api/tickets/:id/status', () => {});\n")
     git = lambda *a: subprocess.run(['git', *a], cwd=repo, check=True, capture_output=True, text=True)
     git('init'); git('-c', 'user.email=f@x', '-c', 'user.name=F', 'add', '.'); git('-c', 'user.email=f@x', '-c', 'user.name=F', 'commit', '-m', 'm')
-    plan = ('Tickets\nPOST /api/tickets creates one; GET /api/tickets/:id reads it; POST /api/tickets/:id/status moves it.\n'
+    plan = ('Tickets\nPOST /api/tickets creates one; GET /api/tickets/:id: reads it; POST /api/tickets/:id/status moves it.\n'
             'Acceptance criteria:\n- FR-004: Given a ticket When an agent sets In progress Then it moves')
     with db.connect() as conn:
         for task_id, status in (('mf-TASK-001', 'merged'), ('mf-TASK-002', 'escalated')):

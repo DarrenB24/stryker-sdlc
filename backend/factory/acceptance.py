@@ -162,7 +162,9 @@ PLANNED_ROUTE = re.compile(r'\b(GET|POST|PUT|PATCH|DELETE) (/api/[\w/:{}.-]+)')
 REGISTERED_ROUTE = re.compile(r"""router\.(get|post|put|patch|delete)\(\s*['"`](/[^'"`]+)['"`]""")
 
 def _route_key(method: str, path: str) -> str:
-    return method.upper() + ' ' + re.sub(r':\w+|\{\w+\}', ':', path.rstrip('/.') or '/')
+    # rstrip ':' too: a plan writes "PUT /api/expenses/:id: replaces the expense" (Ledger, Nov 13), and the colon
+    # ending the sentence is not part of the route.
+    return method.upper() + ' ' + re.sub(r':\w+|\{\w+\}', ':', path.rstrip('/.:') or '/')
 
 def missing_routes(repo_root, commit: str) -> list[dict]:
     """[{task, criterion, observed}] for each route a merged task's plan names that the merged code never registers.

@@ -1,0 +1,73 @@
+{
+  "description": "Expense tracker (ledger) build: no auth/session routes are registered, only /api/expenses CRUD and /api/health and /__features. All scenario actors are anonymous visitors.",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json"
+    },
+    "ready": "GET /api/health"
+  },
+  "id_field": "id",
+  "list_keys": [
+    "expenses"
+  ],
+  "calls": {
+    "create_expense": {
+      "route": "POST /api/expenses",
+      "body": {
+        "amount": "{amount}",
+        "category": "{category}",
+        "date": "{date}",
+        "note": "{note}"
+      }
+    },
+    "list_expenses": {
+      "route": "GET /api/expenses"
+    },
+    "filter_food": {
+      "route": "GET /api/expenses?category=food"
+    },
+    "update_expense": {
+      "route": "PUT /api/expenses/{expense_id}",
+      "body": {
+        "amount": "{amount}",
+        "category": "{category}",
+        "date": "{date}",
+        "note": "{note}"
+      }
+    },
+    "delete_expense": {
+      "route": "DELETE /api/expenses/{expense_id}"
+    }
+  },
+  "generated": {
+    "by": "sonnet",
+    "at": "2026-11-14T00:39:27+00:00",
+    "prompt_sha": "9c1af9a886c21df0",
+    "revision": false,
+    "validation": [],
+    "source_files": [
+      "routes/create-expense.js",
+      "routes/delete-expense.js",
+      "routes/edit-expense.js",
+      "routes/expense-date-rules.js",
+      "routes/expense-form-feedback.js",
+      "routes/list-expenses.js",
+      "lib/accounts.js",
+      "lib/router.js",
+      "lib/store.js",
+      "server.js"
+    ],
+    "tokens": {
+      "in": 14128,
+      "out": 1527
+    },
+    "commit": "e5b12d0d606d3727a5e7d713577ca4f0f39e908c",
+    "rubric": "ledger"
+  }
+}

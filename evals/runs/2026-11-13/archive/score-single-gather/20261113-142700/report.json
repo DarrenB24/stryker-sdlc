@@ -1,0 +1,567 @@
+{
+ "sample": "gather",
+ "inputs": {
+  "spec": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/data/workspace.sqlite3:44e92d5cf52e41a88c986b5fe6a72637:backlog",
+  "repo": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/single-gather/repo"
+ },
+ "rubric_requirements_not_in_urs": [],
+ "spec": {
+  "score": 0.96,
+  "gates": {
+   "passed": 6,
+   "total": 6,
+   "failed": []
+  },
+  "checks": [
+   {
+    "id": "A1",
+    "name": "Every requirement is traced to the spec",
+    "score": 1.0,
+    "passed": 6,
+    "total": 6,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A2",
+    "name": "The URS's obligations are written into the items that trace to them",
+    "score": 0.8,
+    "passed": 8,
+    "total": 10,
+    "status": "fail",
+    "failures": [
+     "UR-004: \"a full event refuses the RSVP\" is not stated in any item tracing to it",
+     "NFR-001: \"the bounds 1 and 500 are accepted\" is not stated in any item tracing to it"
+    ],
+    "per_requirement": {
+     "UR-001": 1.0,
+     "UR-002": 1.0,
+     "UR-003": 1.0,
+     "UR-004": 0.0,
+     "UR-005": 1.0,
+     "NFR-001": 0.75
+    },
+    "controls": [
+     {
+      "control": "strip_numbers",
+      "caught": true,
+      "by": [
+       "NFR-001 capacity above 500 rejected",
+       "NFR-001 capacity below 1 rejected",
+       "UR-002 remaining spots shown with a worked example"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "keywords_only",
+      "caught": true,
+      "by": [
+       "NFR-001 capacity above 500 rejected",
+       "NFR-001 capacity below 1 rejected",
+       "UR-002 only upcoming events listed",
+       "UR-002 remaining spots shown with a worked example",
+       "UR-003 RSVP by name puts the name on the attendee list"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "drop_criteria",
+      "caught": true,
+      "by": [
+       "NFR-001 capacity above 500 rejected",
+       "NFR-001 capacity below 1 rejected",
+       "UR-002 remaining spots shown with a worked example",
+       "UR-003 RSVP by name puts the name on the attendee list",
+       "UR-005 cancelling frees the spot"
+      ],
+      "measurable": true
+     }
+    ]
+   },
+   {
+    "id": "A3",
+    "name": "Every cited requirement exists in the URS",
+    "score": 1.0,
+    "passed": 12,
+    "total": 12,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A4",
+    "name": "Every item traces to a requirement or is a justified derived item",
+    "score": 1.0,
+    "passed": 8,
+    "total": 8,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A5",
+    "name": "No item cites 3+ URs at once",
+    "score": 1.0,
+    "passed": 8,
+    "total": 8,
+    "status": "pass",
+    "failures": [],
+    "mean_requirements_per_item": 1.5
+   },
+   {
+    "id": "A6",
+    "name": "Every item has acceptance criteria and a verification method",
+    "score": 1.0,
+    "passed": 8,
+    "total": 8,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A7",
+    "name": "The spec stays inside the URS scope",
+    "score": 1.0,
+    "passed": 2,
+    "total": 2,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A8",
+    "name": "Item IDs are unique and dependencies resolve without cycles",
+    "score": 1.0,
+    "passed": 1,
+    "total": 1,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A9",
+    "name": "Every FR a user acts on appears on a screen",
+    "score": 1.0,
+    "passed": 8,
+    "total": 8,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A10",
+    "name": "Every screen has a layout, an error state and (if it lists things) an empty state",
+    "score": 1.0,
+    "passed": 2,
+    "total": 2,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A11",
+    "name": "The system can start from no data: the first account and the first records others need can be created",
+    "score": 1.0,
+    "passed": 0,
+    "total": 0,
+    "status": "skipped",
+    "failures": []
+   },
+   {
+    "id": "A12",
+    "name": "Every number the URS states is carried into the items that cite its requirement",
+    "score": 1.0,
+    "passed": 2,
+    "total": 2,
+    "status": "pass",
+    "failures": [],
+    "note": ""
+   }
+  ]
+ },
+ "spec_items": [
+  {
+   "id": "FEAT-01",
+   "title": "FEATURE: Event creation",
+   "requirement_ids": [
+    "UR-001"
+   ],
+   "description": "An organiser posts a new event by giving it a name, a date and a capacity. Events are immutable once created: there is no edit or delete operation (DEC-004), and no organiser identity is captured or stored (DEC-001).",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-001",
+   "title": "FR: Organiser creates an event with name, date and capacity",
+   "requirement_ids": [
+    "UR-001",
+    "NFR-001"
+   ],
+   "description": "An organiser creates an event by submitting a name, a date and a capacity (the maximum number of attendee spots). Capacity must be an integer between 1 and 500 inclusive; a value outside that range is rejected with 400 and a clear error message (NFR-001). The date may be in the past; no past-date check is applied (DEC-006). Events are immutable: the system provides no operation to edit or delete an event after creation (DEC-004). The event record stores only name, date and capacity \u2014 the creator's identity is never captured or displayed (DEC-001). Per ASM-1, the date is a calendar date with no time of day. Per ASM-2, a blank or whitespace-only name is rejected with 400 {error}.",
+   "acceptance_criteria": "Given a name, a date and a capacity between 1 and 500, when the organiser creates the event, then the system stores the event and returns it with a system-assigned id.\nGiven a capacity of 0, when the organiser creates the event, then the system returns 400 with an error message stating capacity must be between 1 and 500 and does not create the event.\nGiven a capacity of 501, when the organiser creates the event, then the system returns 400 with an error message stating capacity must be between 1 and 500 and does not create the event.\nGiven a capacity of exactly 1, when the organiser creates the event, then the system creates the event with capacity 1.\nGiven a capacity of exactly 500, when the organiser creates the event, then the system creates the event with capacity 500.\nGiven a date already in the past, when the organiser creates the event, then the system creates the event and does not reject it for being in the past.\nGiven a blank or whitespace-only name, when the organiser creates the event, then the system returns 400 {error} and does not create the event.\nGiven a successfully created event, when it is stored and later retrieved, then no organiser name or identity is present on the record.\nGiven a successfully created event, when the organiser later attempts to find an edit or delete operation, then none exists; the event's name, date and capacity remain fixed.\nGiven a user who is not an organiser, when they attempt to create an event, then the system returns 403 and does not create the event.\nGiven no date is provided, when the organiser attempts to create the event, then the system returns 400 {error} and does not create the event.\nGiven no capacity is provided, when the organiser attempts to create the event, then the system returns 400 {error} and does not create the event."
+  },
+  {
+   "id": "FR-002",
+   "title": "FR: Inline validation messages on the event creation form",
+   "requirement_ids": [
+    "UR-001",
+    "NFR-001"
+   ],
+   "description": "When event creation is rejected, the error is shown under the relevant field on the New event form rather than only as a generic message, so the organiser knows exactly what to fix.",
+   "acceptance_criteria": "Given the server rejects a capacity outside 1\u2013500, when the error is returned, then the message is shown under the Capacity field.\nGiven the server rejects a blank or whitespace-only name, when the error is returned, then the message is shown under the Name field."
+  },
+  {
+   "id": "FEAT-02",
+   "title": "FEATURE: Events listing",
+   "requirement_ids": [
+    "UR-002"
+   ],
+   "description": "The public can see which events are still upcoming and how many spots remain in each, without needing an account.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-003",
+   "title": "FR: System lists upcoming events with remaining spots",
+   "requirement_ids": [
+    "UR-002"
+   ],
+   "description": "Anyone can retrieve the list of upcoming events. Only events dated today or later are included; events whose date has passed are omitted from the list (DEC-005). For each event, the list shows its name, date, capacity, and spots remaining, computed as capacity minus the count of that event's active (non-cancelled) RSVPs. Per ASM-3, events are ordered by date ascending (soonest first).",
+   "acceptance_criteria": "Given events with future dates and events with past dates both exist, when the list is requested, then only events dated today or later are returned.\nGiven an event with capacity 10 and 3 active RSVPs, when the list is requested, then that event shows 7 spots remaining.\nGiven an event with capacity 5 and 5 active RSVPs, when the list is requested, then that event shows 0 spots remaining.\nGiven an RSVP on an event was cancelled, when the list is next requested, then that event's spots remaining reflects the freed spot.\nGiven multiple upcoming events with different dates, when the list is requested, then they are returned ordered by date ascending, soonest first.\nGiven no events exist, when the list is requested, then an empty list is returned."
+  },
+  {
+   "id": "FEAT-03",
+   "title": "FEATURE: Event attendee list and RSVP signup",
+   "requirement_ids": [
+    "UR-003",
+    "UR-004"
+   ],
+   "description": "A person views an event's attendee list and reserves a spot by entering their name; the RSVP is refused once the event is full.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-004",
+   "title": "FR: Event detail shows the attendee list for an event",
+   "requirement_ids": [
+    "UR-003"
+   ],
+   "description": "Anyone can view an event's detail, which includes its attendee list: the name of each person who has RSVP'd, each entry shown with its own RSVP id so a cancel control can target that specific entry (DEC-002). Because duplicate names are allowed (DEC-003), the same name may appear more than once, each as a separate entry with a distinct RSVP id.",
+   "acceptance_criteria": "Given an event with RSVPs from \"Alex\" and \"Sam\", when its detail is requested, then both names appear in the attendee list, each with its own RSVP id.\nGiven two RSVPs for the same event both named \"Alex\", when the detail is requested, then both entries appear separately, each with its own distinct RSVP id.\nGiven an event with no RSVPs, when its detail is requested, then an empty attendee list is returned.\nGiven an RSVP on the event was cancelled, when the event detail is requested afterward, then that entry no longer appears in the attendee list.\nGiven an eventId that does not match any existing event, when its detail is requested, then the system returns 400 {error} and no attendee list."
+  },
+  {
+   "id": "FR-005",
+   "title": "FR: Person RSVPs to an event by name",
+   "requirement_ids": [
+    "UR-003",
+    "UR-004"
+   ],
+   "description": "A person reserves a spot at an event by submitting their name. The RSVP is refused once the event is full, i.e. when spots remaining is 0 (UR-004). Duplicate names are allowed: the same name may RSVP to the same event more than once as long as a spot remains, since there are no accounts distinguishing people (DEC-003). Per ASM-2, a blank or whitespace-only name is rejected with 400 {error}.",
+   "acceptance_criteria": "Given an event with at least one spot remaining, when a person RSVPs with a non-blank name, then the system creates the RSVP with a system-assigned id and the name appears on the event's attendee list.\nGiven an event with 0 spots remaining, when a person attempts to RSVP, then the system returns 400 {error} and does not create the RSVP.\nGiven another person already RSVP'd to the event with the same name, when a person RSVPs with that same name and a spot remains, then the system accepts the RSVP as a separate entry (duplicate names allowed).\nGiven a blank or whitespace-only name, when a person attempts to RSVP, then the system returns 400 {error} and does not create the RSVP.\nGiven an eventId that does not match any existing event, when a person attempts to RSVP, then the system returns 400 {error} and does not create the RSVP.\nGiven an event with exactly 1 spot remaining, when a person RSVPs successfully, then spots remaining becomes 0 for that event."
+  },
+  {
+   "id": "FR-006",
+   "title": "FR: RSVP form disabled and full message shown when an event has no spots remaining",
+   "requirement_ids": [
+    "UR-003",
+    "UR-004"
+   ],
+   "description": "On the event detail screen, when spots remaining is 0 the RSVP form is replaced by a message that the event is full, instead of letting the viewer submit a name that the server would refuse.",
+   "acceptance_criteria": "Given an event has 0 spots remaining, when its detail is viewed, then the RSVP form is replaced by a message stating the event is full and no name can be submitted.\nGiven an event has at least 1 spot remaining, when its detail is viewed, then the RSVP form is shown and enabled."
+  },
+  {
+   "id": "FEAT-04",
+   "title": "FEATURE: RSVP cancellation",
+   "requirement_ids": [
+    "UR-005"
+   ],
+   "description": "A person frees their reserved spot by cancelling their RSVP directly from the public attendee list, with no login or name re-entry required.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-007",
+   "title": "FR: Person cancels their RSVP from the attendee list",
+   "requirement_ids": [
+    "UR-005"
+   ],
+   "description": "A person cancels their own RSVP using the cancel control shown next to their name in the event's public attendee list; the control is tied to that specific RSVP's id, not to the name (DEC-002). Cancelling removes the RSVP and frees its spot, so the event's spots remaining increases by one (UR-005). No name re-entry or login is used to identify which RSVP to cancel.",
+   "acceptance_criteria": "Given an RSVP exists on an event's attendee list, when its cancel control is used, then the system removes that RSVP and it no longer appears on the attendee list.\nGiven an RSVP is cancelled, when the event's spots remaining is next computed, then it is one greater than it was immediately before the cancellation.\nGiven two RSVPs with the same name on the same event, when one is cancelled via its own cancel control, then only that specific RSVP is removed and the other remains on the attendee list.\nGiven an rsvpId that does not match any existing or already-cancelled RSVP, when cancellation is attempted, then the system returns 400 {error} and no attendee list changes."
+  },
+  {
+   "id": "FR-008",
+   "title": "FR: Confirm before cancelling an RSVP",
+   "requirement_ids": [
+    "UR-005"
+   ],
+   "description": "Cancelling an RSVP permanently removes it with no undo, so the attendee list asks for confirmation before the cancel control takes effect.",
+   "acceptance_criteria": "Given a person selects Cancel next to an attendee entry, when the action would permanently remove that RSVP, then the system asks for confirmation before cancelling.\nGiven the person confirms, when the confirmation is accepted, then the RSVP is cancelled and removed from the attendee list.\nGiven the person dismisses the confirmation, when no confirmation is given, then the RSVP remains unchanged on the attendee list."
+  }
+ ],
+ "code": {
+  "score": 0.0,
+  "delivered": {
+   "passed": 0,
+   "total": 6,
+   "missing": [
+    "UR-001",
+    "UR-003",
+    "UR-004",
+    "UR-005",
+    "NFR-001",
+    "UR-002"
+   ]
+  },
+  "gates": {
+   "passed": 4,
+   "total": 4,
+   "failed": []
+  },
+  "checks": [
+   {
+    "id": "B1",
+    "name": "The build's own test suite passes",
+    "score": 1.0,
+    "passed": 55,
+    "total": 55,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B2",
+    "name": "Every test-verified spec item has a test that cites it",
+    "score": 1.0,
+    "passed": 8,
+    "total": 8,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B3",
+    "name": "Every spec item is cited in the repo",
+    "score": 1.0,
+    "passed": 8,
+    "total": 8,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B4",
+    "name": "Every URS capability has a route",
+    "score": 1.0,
+    "passed": 4,
+    "total": 4,
+    "status": "pass",
+    "failures": [],
+    "routes": [
+     "GET /__features",
+     "GET /api/events",
+     "GET /api/events/:id",
+     "GET /api/health",
+     "POST /api/events",
+     "POST /api/rsvps",
+     "POST /api/rsvps/:id/cancel"
+    ],
+    "missing_names": []
+   },
+   {
+    "id": "B5",
+    "name": "The URS's measurable obligations appear in the source",
+    "score": 1.0,
+    "passed": 1,
+    "total": 1,
+    "status": "pass",
+    "failures": [],
+    "missing_names": []
+   },
+   {
+    "id": "B6",
+    "name": "The code stays inside the URS scope",
+    "score": 1.0,
+    "passed": 2,
+    "total": 2,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B8",
+    "name": "The built app is laid out by the spec's screens",
+    "score": 1.0,
+    "passed": 5,
+    "total": 5,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B7",
+    "name": "The running app does what the URS asks (black-box scenarios)",
+    "score": 0.0,
+    "passed": 0,
+    "total": 6,
+    "status": "fail",
+    "failures": [
+     "UR-001 create an event; the list shows its name, date and remaining spots: step 1 (create_event): the build has no \"create_event\" capability",
+     "UR-003 RSVP by name: the name is on the attendee list and a spot is taken: step 1 (rsvp): needs {e1}, which an earlier step did not produce",
+     "UR-004 a full event refuses another RSVP with a message and does not list the name: step 1 (rsvp): needs {e1}, which an earlier step did not produce",
+     "UR-005 cancelling an RSVP removes the name and frees the spot: step 1 (cancel_rsvp): needs {e1}, which an earlier step did not produce",
+     "NFR-001 capacity outside 1-500 is rejected with a message; 1 and 500 are accepted: step 1 (create_event): the build has no \"create_event\" capability",
+     "UR-002 events and RSVPs survive a restart: step 2 (list_events) check: needs {e1}, which an earlier step did not produce"
+    ],
+    "scenarios": [
+     {
+      "id": "create an event; the list shows its name, date and remaining spots",
+      "requirement": "UR-001",
+      "status": "blocked",
+      "detail": "step 1 (create_event): the build has no \"create_event\" capability"
+     },
+     {
+      "id": "RSVP by name: the name is on the attendee list and a spot is taken",
+      "requirement": "UR-003",
+      "status": "blocked",
+      "detail": "step 1 (rsvp): needs {e1}, which an earlier step did not produce"
+     },
+     {
+      "id": "a full event refuses another RSVP with a message and does not list the name",
+      "requirement": "UR-004",
+      "status": "blocked",
+      "detail": "step 1 (rsvp): needs {e1}, which an earlier step did not produce"
+     },
+     {
+      "id": "cancelling an RSVP removes the name and frees the spot",
+      "requirement": "UR-005",
+      "status": "blocked",
+      "detail": "step 1 (cancel_rsvp): needs {e1}, which an earlier step did not produce"
+     },
+     {
+      "id": "capacity outside 1-500 is rejected with a message; 1 and 500 are accepted",
+      "requirement": "NFR-001",
+      "status": "blocked",
+      "detail": "step 1 (create_event): the build has no \"create_event\" capability"
+     },
+     {
+      "id": "events and RSVPs survive a restart",
+      "requirement": "UR-002",
+      "status": "blocked",
+      "detail": "step 2 (list_events) check: needs {e1}, which an earlier step did not produce"
+     }
+    ],
+    "controls": [
+     {
+      "control": "blank_values",
+      "caught": false,
+      "by": [],
+      "measurable": false
+     },
+     {
+      "control": "accept_invalid",
+      "caught": false,
+      "by": [],
+      "measurable": false
+     }
+    ]
+   }
+  ]
+ },
+ "by_requirement": {
+  "UR-001": {
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "0/1"
+  },
+  "UR-002": {
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "0/1"
+  },
+  "UR-003": {
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "0/1"
+  },
+  "UR-004": {
+   "spec": "0.00",
+   "behaviour": "0/1"
+  },
+  "UR-005": {
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "0/1"
+  },
+  "NFR-001": {
+   "spec": "0.75",
+   "static": "1/1",
+   "behaviour": "0/1"
+  }
+ },
+ "adapter": {
+  "description": "Gather event-RSVP build: events, list, event detail (with attendees), RSVP create/cancel. There is no accounts/session route of any kind in this build (no register/login), so the organiser-only create_event route can never be reached by a signed-in organiser: the call is blocked for every caller, including the rubric's visitor, and is mapped to null rather than pointed at a route it cannot actually complete.",
+  "start": {
+   "cmd": [
+    "node",
+    "server.js"
+   ],
+   "env": {
+    "PORT": "{port}",
+    "HOST": "127.0.0.1",
+    "DATA_FILE": "{tmp}/db.json"
+   },
+   "ready": "GET /api/health"
+  },
+  "id_field": "id",
+  "list_keys": [
+   "attendees"
+  ],
+  "fields": {
+   "spots_left": "spotsRemaining"
+  },
+  "calls": {
+   "create_event": null,
+   "list_events": {
+    "route": "GET /api/events"
+   },
+   "rsvp": {
+    "route": "POST /api/rsvps",
+    "body": {
+     "eventId": "{event_id}",
+     "name": "{name}"
+    }
+   },
+   "list_attendees": {
+    "route": "GET /api/events/{event_id}"
+   },
+   "cancel_rsvp": {
+    "route": "POST /api/rsvps/{rsvp_id}/cancel",
+    "lookup": {
+     "call": "list_attendees",
+     "match": {
+      "name": "{name}"
+     },
+     "save": "rsvp_id"
+    }
+   }
+  },
+  "generated": {
+   "by": "Claude CLI default",
+   "at": "2026-11-13T19:26:59+00:00",
+   "prompt_sha": "84e517f789bca51c",
+   "revision": true,
+   "validation": [],
+   "source_files": [
+    "routes/event-creation.js",
+    "routes/event-detail.js",
+    "routes/events-listing.js",
+    "routes/rsvp-cancellation.js",
+    "lib/accounts.js",
+    "lib/router.js",
+    "lib/store.js",
+    "server.js"
+   ],
+   "tokens": {
+    "in": 13826,
+    "out": 2073
+   },
+   "first_attempt_problems": [
+    "RSVP by name: the name is on the attendee list and a spot is taken: step 1 (rsvp): needs {e1}, which an earlier step did not produce",
+    "a full event refuses another RSVP with a message and does not list the name: step 1 (rsvp): needs {e1}, which an earlier step did not produce",
+    "cancelling an RSVP removes the name and frees the spot: step 1 (cancel_rsvp): needs {e1}, which an earlier step did not produce",
+    "events and RSVPs survive a restart: step 2 (list_events) check: needs {e1}, which an earlier step did not produce"
+   ],
+   "commit": "370e506167ecafcd302e077af9279707e9126acd",
+   "rubric": "gather"
+  }
+ },
+ "settings": {
+  "rubric": "gather.json",
+  "adapter": "auto",
+  "static_only": false
+ }
+}

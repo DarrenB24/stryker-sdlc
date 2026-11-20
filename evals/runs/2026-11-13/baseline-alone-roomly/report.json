@@ -1,0 +1,259 @@
+{
+ "sample": "roomly",
+ "inputs": {
+  "spec": "none (Claude Code baseline)",
+  "repo": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/baseline-alone-roomly/repo"
+ },
+ "rubric_requirements_not_in_urs": [],
+ "spec": null,
+ "code": {
+  "score": 1.0,
+  "delivered": {
+   "passed": 5,
+   "total": 5,
+   "missing": []
+  },
+  "gates": {
+   "passed": 1,
+   "total": 1,
+   "failed": []
+  },
+  "checks": [
+   {
+    "id": "B1",
+    "name": "The build's own test suite passes",
+    "score": 1.0,
+    "passed": 24,
+    "total": 24,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B2",
+    "name": "Every test-verified spec item has a test that cites it",
+    "score": 1.0,
+    "passed": 0,
+    "total": 0,
+    "status": "skipped",
+    "failures": [],
+    "note": "a baseline has no spec"
+   },
+   {
+    "id": "B3",
+    "name": "Every spec item is cited in the repo",
+    "score": 1.0,
+    "passed": 0,
+    "total": 0,
+    "status": "skipped",
+    "failures": [],
+    "note": "a baseline has no spec"
+   },
+   {
+    "id": "B4",
+    "name": "Every URS capability has a route",
+    "score": 1.0,
+    "passed": 4,
+    "total": 4,
+    "status": "pass",
+    "failures": [],
+    "routes": [
+     "DELETE /api/bookings/:id",
+     "GET /__features",
+     "GET /api/bookings",
+     "GET /api/health",
+     "GET /api/rooms",
+     "POST /api/bookings",
+     "POST /api/rooms"
+    ],
+    "missing_names": []
+   },
+   {
+    "id": "B5",
+    "name": "The URS's measurable obligations appear in the source",
+    "score": 1.0,
+    "passed": 1,
+    "total": 1,
+    "status": "pass",
+    "failures": [],
+    "missing_names": []
+   },
+   {
+    "id": "B6",
+    "name": "The code stays inside the URS scope",
+    "score": 1.0,
+    "passed": 2,
+    "total": 2,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B8",
+    "name": "The built app is laid out by the spec's screens",
+    "score": 1.0,
+    "passed": 0,
+    "total": 0,
+    "status": "skipped",
+    "failures": [],
+    "note": "a baseline has no spec"
+   },
+   {
+    "id": "B7",
+    "name": "The running app does what the URS asks (black-box scenarios)",
+    "score": 1.0,
+    "passed": 6,
+    "total": 6,
+    "status": "pass",
+    "failures": [],
+    "scenarios": [
+     {
+      "id": "add a room and book it; the day view shows the booking",
+      "requirement": "UR-002",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "overlapping bookings are refused with a message; back-to-back and other rooms are allowed",
+      "requirement": "UR-003",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "the day view shows only that room's bookings on that day",
+      "requirement": "UR-004",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "cancelling a booking frees the slot",
+      "requirement": "UR-005",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "bookings that do not end after they start or run over 4 hours are rejected; exactly 4 hours is accepted",
+      "requirement": "NFR-001",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "bookings survive a restart",
+      "requirement": "UR-004",
+      "status": "pass",
+      "detail": ""
+     }
+    ],
+    "controls": [
+     {
+      "control": "blank_values",
+      "caught": true,
+      "by": [
+       "add a room and book it; the day view shows the booking",
+       "bookings survive a restart",
+       "bookings that do not end after they start or run over 4 hours are rejected; exactly 4 hours is accepted",
+       "overlapping bookings are refused with a message; back-to-back and other rooms are allowed",
+       "the day view shows only that room's bookings on that day"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "accept_invalid",
+      "caught": true,
+      "by": [
+       "bookings survive a restart",
+       "bookings that do not end after they start or run over 4 hours are rejected; exactly 4 hours is accepted",
+       "overlapping bookings are refused with a message; back-to-back and other rooms are allowed",
+       "the day view shows only that room's bookings on that day"
+      ],
+      "measurable": true
+     }
+    ]
+   }
+  ]
+ },
+ "by_requirement": {
+  "UR-001": {
+   "static": "1/1"
+  },
+  "UR-002": {
+   "static": "1/1",
+   "behaviour": "1/1"
+  },
+  "UR-003": {
+   "behaviour": "1/1"
+  },
+  "UR-004": {
+   "static": "1/1",
+   "behaviour": "2/2"
+  },
+  "UR-005": {
+   "static": "1/1",
+   "behaviour": "1/1"
+  },
+  "NFR-001": {
+   "static": "1/1",
+   "behaviour": "1/1"
+  }
+ },
+ "adapter": {
+  "description": "Roomly \u2014 room booking app (rooms + bookings, no auth).",
+  "start": {
+   "cmd": [
+    "node",
+    "server.js"
+   ],
+   "env": {
+    "PORT": "{port}",
+    "HOST": "127.0.0.1",
+    "DATA_FILE": "{tmp}/db.json"
+   },
+   "ready": "GET /api/health"
+  },
+  "id_field": "id",
+  "list_keys": [],
+  "calls": {
+   "create_room": {
+    "route": "POST /api/rooms",
+    "body": {
+     "name": "{name}",
+     "capacity": "{capacity}"
+    }
+   },
+   "book": {
+    "route": "POST /api/bookings",
+    "body": {
+     "roomId": "{room_id}",
+     "name": "{name}",
+     "start": "{start}",
+     "end": "{end}"
+    }
+   },
+   "day_bookings": {
+    "route": "GET /api/bookings?roomId={room_id}&date={day}"
+   },
+   "cancel_booking": {
+    "route": "DELETE /api/bookings/{booking_id}"
+   }
+  },
+  "generated": {
+   "by": "sonnet",
+   "at": "2026-11-14T00:44:44+00:00",
+   "prompt_sha": "e8a0f72844854bc6",
+   "revision": false,
+   "validation": [],
+   "source_files": [
+    "routes/bookings.js",
+    "routes/rooms.js",
+    "lib/accounts.js",
+    "lib/router.js",
+    "lib/store.js",
+    "server.js"
+   ],
+   "tokens": {
+    "in": 12782,
+    "out": 1260
+   },
+   "commit": "f24fa924f35cb37df29af48c6a8738c38e959892",
+   "rubric": "roomly"
+  }
+ }
+}

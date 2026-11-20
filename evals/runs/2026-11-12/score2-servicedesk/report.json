@@ -1,0 +1,1204 @@
+{
+ "sample": "servicedesk",
+ "inputs": {
+  "spec": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-12/data/workspace.sqlite3:d1033dd37d9d4db29f6896a5edcfe066:backlog",
+  "repo": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-12/data/code-factory/d1033dd37d9d4db29f6896a5edcfe066/repo"
+ },
+ "rubric_requirements_not_in_urs": [],
+ "spec": {
+  "score": 0.987,
+  "gates": {
+   "passed": 7,
+   "total": 7,
+   "failed": []
+  },
+  "checks": [
+   {
+    "id": "A1",
+    "name": "Every requirement is traced to the spec",
+    "score": 1.0,
+    "passed": 16,
+    "total": 16,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A2",
+    "name": "The URS's obligations are written into the items that trace to them",
+    "score": 0.948,
+    "passed": 92,
+    "total": 97,
+    "status": "fail",
+    "failures": [
+     "UR-001: \"administrators see all tickets\" is not stated in any item tracing to it",
+     "UR-004: \"only team leads route unrouted tickets\" is not stated in any item tracing to it",
+     "UR-011: \"only the ticket's requester rates it\" is not stated in any item tracing to it",
+     "UR-012: \"worked example of a percentage\" is not stated in any item tracing to it",
+     "NFR-001: \"the refusal reveals nothing about the ticket\" is not stated in any item tracing to it"
+    ],
+    "per_requirement": {
+     "UR-001": 0.8,
+     "UR-002": 1.0,
+     "UR-003": 1.0,
+     "UR-004": 0.8,
+     "UR-005": 1.0,
+     "UR-006": 1.0,
+     "UR-007": 1.0,
+     "UR-008": 1.0,
+     "UR-009": 1.0,
+     "UR-010": 1.0,
+     "UR-011": 0.857,
+     "UR-012": 0.875,
+     "NFR-001": 0.75,
+     "NFR-002": 1.0,
+     "NFR-003": 1.0,
+     "NFR-004": 1.0
+    },
+    "controls": [
+     {
+      "control": "strip_numbers",
+      "caught": true,
+      "by": [
+       "NFR-001 another requester's ticket gets 404 or 403",
+       "NFR-001 out-of-role or out-of-team requests get 403",
+       "NFR-002 a missing description gets 400",
+       "NFR-002 a title over 120 characters gets 400",
+       "NFR-002 an unknown category, impact or urgency gets 400"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "keywords_only",
+      "caught": true,
+      "by": [
+       "NFR-001 another requester's ticket gets 404 or 403",
+       "NFR-001 enforced by the server",
+       "NFR-001 out-of-role or out-of-team requests get 403",
+       "NFR-002 a missing description gets 400",
+       "NFR-002 a title over 120 characters gets 400"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "drop_criteria",
+      "caught": true,
+      "by": [
+       "NFR-001 another requester's ticket gets 404 or 403",
+       "NFR-001 out-of-role or out-of-team requests get 403",
+       "NFR-002 a missing description gets 400",
+       "NFR-002 a title over 120 characters gets 400",
+       "NFR-002 an unknown category, impact or urgency gets 400"
+      ],
+      "measurable": true
+     }
+    ]
+   },
+   {
+    "id": "A3",
+    "name": "Every cited requirement exists in the URS",
+    "score": 1.0,
+    "passed": 50,
+    "total": 50,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A4",
+    "name": "Every item traces to a requirement or is a justified derived item",
+    "score": 1.0,
+    "passed": 35,
+    "total": 35,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A5",
+    "name": "No item cites 6+ URs at once",
+    "score": 1.0,
+    "passed": 35,
+    "total": 35,
+    "status": "pass",
+    "failures": [],
+    "mean_requirements_per_item": 1.43
+   },
+   {
+    "id": "A6",
+    "name": "Every item has acceptance criteria and a verification method",
+    "score": 1.0,
+    "passed": 35,
+    "total": 35,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A7",
+    "name": "The spec stays inside the URS scope",
+    "score": 1.0,
+    "passed": 5,
+    "total": 5,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A8",
+    "name": "Item IDs are unique and dependencies resolve without cycles",
+    "score": 1.0,
+    "passed": 1,
+    "total": 1,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A9",
+    "name": "Every FR a user acts on appears on a screen",
+    "score": 1.0,
+    "passed": 33,
+    "total": 33,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A10",
+    "name": "Every screen has a layout, an error state and (if it lists things) an empty state",
+    "score": 1.0,
+    "passed": 6,
+    "total": 6,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A11",
+    "name": "The system can start from no data: the first account and the first records others need can be created",
+    "score": 1.0,
+    "passed": 1,
+    "total": 1,
+    "status": "pass",
+    "failures": []
+   }
+  ]
+ },
+ "spec_items": [
+  {
+   "id": "FEAT-01",
+   "title": "FEATURE: Authentication and session management",
+   "requirement_ids": [
+    "UR-001",
+    "UR-002"
+   ],
+   "description": "Lets every user sign in and out with email and password over server-held sessions, and ensures the system is usable from first start via a bootstrap administrator account.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-001",
+   "title": "FR: User signs in with email and password",
+   "requirement_ids": [
+    "UR-001",
+    "UR-002"
+   ],
+   "description": "A user submits an email and password. The server verifies the password against the account's stored salted scrypt hash. On success it creates a server-side session referenced by an HttpOnly cookie that expires 24 hours after creation, and returns the user's id, email, role and team (if any). Deactivated accounts cannot sign in. Unknown email, wrong password, and a deactivated account are all refused the same way.",
+   "acceptance_criteria": "Given an active account with a known password, when the user signs in with that email and password, then the server creates a session, sets an HttpOnly session cookie, and returns the user's id, email, role and team.\nGiven an unknown email, when sign-in is attempted, then it is refused with 401 and a generic error.\nGiven a known email with the wrong password, when sign-in is attempted, then it is refused with 401 and a generic error.\nGiven a deactivated account with its correct password, when sign-in is attempted, then it is refused with 401 and a generic error.\nGiven a missing email or password field, when sign-in is attempted, then it is refused with 400 naming the missing field."
+  },
+  {
+   "id": "FR-002",
+   "title": "FR: User signs out",
+   "requirement_ids": [
+    "UR-001"
+   ],
+   "description": "An authenticated user ends their current session. The server invalidates the session so the cookie no longer authenticates further requests.",
+   "acceptance_criteria": "Given a signed-in user, when they sign out, then their session is invalidated and the response clears the session cookie.\nGiven an invalidated session cookie, when a further request is made with it, then the request is refused with 401."
+  },
+  {
+   "id": "FR-003",
+   "title": "FR: Server enforces role- and team-scoped visibility of tickets",
+   "requirement_ids": [
+    "UR-001",
+    "NFR-001"
+   ],
+   "description": "Every ticket-related request is checked against the caller's role and, for agents, their team. A requester sees and may act only on tickets they submitted. An agent sees and may act only on tickets whose team matches their own team. A team lead sees and may act on every ticket in every team, including unrouted tickets. An administrator sees every ticket. A request outside what the caller's role or team allows is refused with 403, and a requester asking for another requester's ticket is refused in a way that reveals nothing about that ticket.",
+   "acceptance_criteria": "Given a requester, when they list tickets, then only tickets they submitted are returned.\nGiven a requester, when they request another requester's ticket by id, then the request is refused with 403 or 404 and no ticket detail is returned.\nGiven an agent, when they list tickets, then only tickets routed to their own team are returned.\nGiven an agent, when they request a ticket belonging to a different team, then the request is refused with 403.\nGiven a team lead, when they list or request any ticket in any team, or an unrouted ticket, then it is returned.\nGiven an administrator, when they list or request any ticket, then it is returned."
+  },
+  {
+   "id": "FR-004",
+   "title": "FR: Administrator bootstrap account exists from startup configuration",
+   "requirement_ids": [
+    "UR-002"
+   ],
+   "description": "Because an administrator can only be created by another administrator, the system reads the first administrator's email and password from startup configuration (environment variables) rather than from an action in the app. If no user account exists yet and this configuration is present, the server creates that administrator account (role administrator, no team, active) on startup. If the configuration is absent, the server still starts and serves requests, and the README explains how to set the configuration.",
+   "acceptance_criteria": "Given an empty store and valid bootstrap email/password configuration, when the server starts, then an administrator account is created with that email, role administrator, no team, and active.\nGiven a store that already contains a user with the bootstrap email, when the server restarts with the same configuration, then no duplicate account is created.\nGiven an empty store and no bootstrap configuration present, when the server starts, then it still starts and answers requests, and the README documents how to configure the bootstrap administrator."
+  },
+  {
+   "id": "FEAT-02",
+   "title": "FEATURE: Account and team management",
+   "requirement_ids": [
+    "UR-002",
+    "UR-003",
+    "UR-004"
+   ],
+   "description": "Lets an administrator manage who can use the system: the three fixed support teams exist from first start, and administrators create accounts, assign role and team, set or reset passwords, and deactivate or reactivate accounts.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-005",
+   "title": "FR: The three support teams exist from first start",
+   "requirement_ids": [
+    "UR-002",
+    "UR-003",
+    "UR-004"
+   ],
+   "description": "Hardware, Software and Access are the only teams, seeded into the store at first start. No operation creates, renames or deletes a team; administering teams means assigning agents and team leads to these existing teams, not creating new ones.",
+   "acceptance_criteria": "Given an empty store, when the server starts, then exactly three teams exist: Hardware, Software and Access.\nGiven the running system, when any client requests the list of teams, then only these three are returned.\nGiven the running system, when a request attempts to create, rename or delete a team, then no such operation exists and the request is refused with 404."
+  },
+  {
+   "id": "FR-006",
+   "title": "FR: Administrator creates a user account",
+   "requirement_ids": [
+    "UR-002",
+    "NFR-002"
+   ],
+   "description": "An administrator creates an account by supplying an email, a password, and exactly one role: requester, agent, team lead or administrator. An agent or team lead account must also name exactly one team (Hardware, Software or Access); a requester or administrator account must not have a team. The new account is active immediately. Only an administrator may do this.",
+   "acceptance_criteria": "Given a non-administrator, when they attempt to create a user account, then the request is refused with 403.\nGiven valid email, password and role requester, when an administrator creates the account, then it is created active, with role requester and no team.\nGiven valid email, password, role agent and team Software, when an administrator creates the account, then it is created active, with role agent and team Software.\nGiven role team_lead and a named team, when an administrator creates the account, then it is created active, with role team_lead and that team.\nGiven role administrator, when an administrator creates the account, then it is created active, role administrator, no team.\nGiven a missing email or password, when the account is created, then it is refused with 400 naming the missing field.\nGiven a role of agent or team_lead with no team given, when the account is created, then it is refused with 400 naming team as required for that role.\nGiven a role of requester or administrator with a team given, when the account is created, then it is refused with 400 naming that a team is not allowed for that role.\nGiven a role value that is not requester, agent, team_lead or administrator, when the account is created, then it is refused with 400 naming the field and allowed values.\nGiven an email that already belongs to an existing account, when the account is created, then it is refused with 400 naming the email as already in use."
+  },
+  {
+   "id": "FR-007",
+   "title": "FR: Administrator sets or resets a user's password",
+   "requirement_ids": [
+    "UR-002"
+   ],
+   "description": "An administrator may set a new password for any existing account at any time, directly. This covers both giving a newly created account its initial password and resetting a forgotten one, since email is out of scope and there is no self-service recovery. Only an administrator may do this.",
+   "acceptance_criteria": "Given a non-administrator, when they attempt to set another user's password, then the request is refused with 403.\nGiven an administrator and an existing account, when they set a new password for it, then the account's password hash is updated.\nGiven the new password, when the account's user signs in with it, then sign-in succeeds; when they sign in with the old password, then it is refused with 401.\nGiven a missing or empty new password, when the administrator submits it, then the request is refused with 400 naming the field."
+  },
+  {
+   "id": "FR-008",
+   "title": "FR: Administrator deactivates a user account",
+   "requirement_ids": [
+    "UR-002"
+   ],
+   "description": "An administrator deactivates an account so it can no longer sign in. Any tickets currently assigned to a deactivated agent or team lead remain assigned to them; the system does not automatically reassign or unassign them. A team lead or administrator may later reassign such tickets using the assignment operation.",
+   "acceptance_criteria": "Given a non-administrator, when they attempt to deactivate an account, then the request is refused with 403.\nGiven an active account, when an administrator deactivates it, then its active flag becomes false.\nGiven a deactivated account that still has tickets assigned to it, when those tickets are viewed, then they remain assigned to that user, unchanged.\nGiven a deactivated account, when that user attempts to sign in, then it is refused with 401."
+  },
+  {
+   "id": "FR-009",
+   "title": "FR: Administrator reactivates a deactivated account",
+   "requirement_ids": [
+    "UR-002"
+   ],
+   "description": "An administrator may reactivate a previously deactivated account, restoring its ability to sign in, without changing its role, team or password.",
+   "acceptance_criteria": "Given a non-administrator, when they attempt to reactivate an account, then the request is refused with 403.\nGiven a deactivated account, when an administrator reactivates it, then its active flag becomes true and its role, team and password are unchanged.\nGiven the reactivated account, when its user signs in with their existing password, then sign-in succeeds.\nGiven an account that is already active, when an administrator attempts to reactivate it, then the request is refused with 400 (already active)."
+  },
+  {
+   "id": "FR-010",
+   "title": "FR: Confirm before deactivating an account",
+   "requirement_ids": [
+    "UR-002"
+   ],
+   "description": "The administrator sees a confirmation dialog before an account is deactivated, since deactivation immediately blocks that person from signing in.",
+   "acceptance_criteria": "Given an administrator selects Deactivate on an active account, When a confirmation dialog warns that the user will no longer be able to sign in and the administrator confirms, Then the account is deactivated.\nGiven the administrator cancels the confirmation dialog, When no confirmation is given, Then the account remains active and no request is sent."
+  },
+  {
+   "id": "FEAT-03",
+   "title": "FEATURE: Ticket submission, prioritization and routing",
+   "requirement_ids": [
+    "UR-003",
+    "UR-004",
+    "UR-005"
+   ],
+   "description": "Lets a requester submit a ticket with the fields the system needs to set its priority and route it to the matching support team, and computes its service-level due times.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-011",
+   "title": "FR: Requester submits a ticket",
+   "requirement_ids": [
+    "UR-003",
+    "NFR-002"
+   ],
+   "description": "A requester submits a ticket with a title (at most 120 characters), a description, a category (hardware, software, access or other), an impact and an urgency (each low, medium or high). The system sets the priority from impact and urgency: high and high is P1; high with medium, or medium with high, is P2; medium and medium, high with low, or low with high is P3; anything else (low with medium, medium with low, or low with low) is P4. Only a requester may submit a ticket. The ticket is created with status New, submittedBy the requester, and submittedAt the current time.",
+   "acceptance_criteria": "Given a non-requester (agent, team lead or administrator), when they attempt to submit a ticket, then the request is refused with 403.\nGiven a title of 120 characters or fewer, a description, a valid category, impact and urgency, when a requester submits the ticket, then it is created with status New.\nGiven impact high and urgency high, when the ticket is created, then its priority is P1.\nGiven impact high and urgency medium, or impact medium and urgency high, when the ticket is created, then its priority is P2.\nGiven impact medium and urgency medium, or impact high and urgency low, or impact low and urgency high, when the ticket is created, then its priority is P3.\nGiven any other impact/urgency combination (low/medium, medium/low, or low/low), when the ticket is created, then its priority is P4.\nGiven a title over 120 characters, when the ticket is submitted, then it is refused with 400 naming the title field and the 120-character limit.\nGiven a missing description, when the ticket is submitted, then it is refused with 400 naming the description field.\nGiven a category that is not hardware, software, access or other, when the ticket is submitted, then it is refused with 400 naming the category field and allowed values.\nGiven an impact or urgency that is not low, medium or high, when the ticket is submitted, then it is refused with 400 naming that field and allowed values."
+  },
+  {
+   "id": "FR-012",
+   "title": "FR: System routes a new ticket to the matching team",
+   "requirement_ids": [
+    "UR-004"
+   ],
+   "description": "The system routes a new ticket to the team matching its category: hardware to Hardware, software to Software, access to Access. A ticket in the other category is left unrouted (no team) until a team lead assigns it to a team; unrouted tickets are visible to team leads and administrators.",
+   "acceptance_criteria": "Given category hardware, when the ticket is created, then its team is set to Hardware.\nGiven category software, when the ticket is created, then its team is set to Software.\nGiven category access, when the ticket is created, then its team is set to Access.\nGiven category other, when the ticket is created, then its team is left unset (unrouted) and the ticket appears in the unrouted list available to team leads and administrators.\nGiven an unrouted ticket, when a team lead assigns it to a team, then its team is set accordingly and the change is recorded in its history."
+  },
+  {
+   "id": "FR-013",
+   "title": "FR: System sets response and resolution targets from priority",
+   "requirement_ids": [
+    "UR-005"
+   ],
+   "description": "From the ticket's priority, the system sets its response target and resolution target, counted in clock hours from submission: P1 is 1 hour and 4 hours; P2 is 4 hours and 24 hours; P3 is 8 hours and 72 hours; P4 is 24 hours and 240 hours. Every ticket shows when its first response and its resolution are due.",
+   "acceptance_criteria": "Given a P1 ticket, when it is created, then its response is due 1 hour after submission and its resolution is due 4 hours after submission.\nGiven a P2 ticket, when it is created, then its response is due 4 hours after submission and its resolution is due 24 hours after submission.\nGiven a P3 ticket, when it is created, then its response is due 8 hours after submission and its resolution is due 72 hours after submission.\nGiven a P4 ticket, when it is created, then its response is due 24 hours after submission and its resolution is due 240 hours after submission.\nGiven any ticket, when it is read or listed, then its response-due and resolution-due timestamps are shown."
+  },
+  {
+   "id": "FEAT-04",
+   "title": "FEATURE: Ticket workflow, assignment and SLA tracking",
+   "requirement_ids": [
+    "UR-006",
+    "UR-007",
+    "UR-009",
+    "NFR-003",
+    "NFR-004"
+   ],
+   "description": "Moves a ticket through its statuses, lets agents and team leads assign it, excludes waiting time from the resolution target, flags breaches, and records every change for audit, all performed within the company's required list/search response time.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-014",
+   "title": "FR: Agent or team lead assigns a ticket",
+   "requirement_ids": [
+    "UR-007",
+    "NFR-001",
+    "NFR-004"
+   ],
+   "description": "An agent may assign a ticket routed to their own team to themselves or to another active agent or team lead of that same team. A team lead may assign any ticket (routed or unrouted) to any team and/or to any active agent or team lead of any team, including resolving an unrouted ticket's team. Every assignment (and any resulting team change) is recorded in the ticket's history.",
+   "acceptance_criteria": "Given an agent and a ticket routed to their own team, when they assign it to themselves, then the ticket's assignee becomes them.\nGiven an agent and a ticket routed to their own team, when they assign it to another active agent of the same team, then the ticket's assignee becomes that agent.\nGiven an agent, when they attempt to assign a ticket routed to a different team, then the request is refused with 403.\nGiven an agent, when they attempt to assign a ticket to a user outside their own team, then the request is refused with 400.\nGiven a team lead, when they assign any ticket, including an unrouted one, to any team and/or to any active agent or team lead, then the ticket's team and/or assignee are updated accordingly.\nGiven an assignment to an inactive (deactivated) user, when it is attempted by any actor, then the request is refused with 400.\nGiven an assignment to a user who is not an agent or team lead, when it is attempted, then the request is refused with 400.\nGiven any successful assignment, when the ticket's history is viewed, then it shows the acting user, a UTC timestamp, and the old and new assignee (and team, if changed)."
+  },
+  {
+   "id": "FR-015",
+   "title": "FR: Ticket starts work when assigned",
+   "requirement_ids": [
+    "UR-006",
+    "UR-007"
+   ],
+   "description": "A ticket that is New moves to In progress automatically when it is first assigned to an agent or team lead.",
+   "acceptance_criteria": "Given a New ticket with no assignee, when it is assigned to an agent or team lead, then its status becomes In progress.\nGiven a ticket that is already In progress, Waiting on requester or Resolved, when it is reassigned to a different agent, then its status is unchanged by the reassignment itself."
+  },
+  {
+   "id": "FR-016",
+   "title": "FR: Agent or team lead marks a ticket Waiting on requester",
+   "requirement_ids": [
+    "UR-006"
+   ],
+   "description": "While a ticket is In progress, its assigned agent, or a team lead of its team, may set its status to Waiting on requester when they need information from the requester. This pauses the resolution target until the requester replies or an agent/team lead manually moves it back.",
+   "acceptance_criteria": "Given an In progress ticket, when its assigned agent or a team lead of its team sets it to Waiting on requester, then its status becomes Waiting on requester.\nGiven a ticket that is New, Resolved or already Waiting on requester, when this action is attempted, then it is refused with 400.\nGiven a requester or an agent outside the ticket's team, when they attempt this action, then it is refused with 403.\nGiven a ticket Waiting on requester, when its assigned agent or a team lead manually sets it back to In progress, then its status becomes In progress."
+  },
+  {
+   "id": "FR-017",
+   "title": "FR: Agent or team lead resolves a ticket",
+   "requirement_ids": [
+    "UR-006"
+   ],
+   "description": "While a ticket is In progress or Waiting on requester, its assigned agent or a team lead of its team resolves it by supplying a resolution note, which is required and cannot be empty. On resolving, status becomes Resolved and the resolved timestamp is recorded.",
+   "acceptance_criteria": "Given an In progress or Waiting on requester ticket and a non-empty resolution note, when its assigned agent or a team lead of its team resolves it, then its status becomes Resolved, its resolution note is stored, and its resolved timestamp is set to now.\nGiven a missing or empty resolution note, when resolving is attempted, then it is refused with 400 naming the resolution note as required.\nGiven a ticket that is New, already Resolved, or effectively Closed, when resolving is attempted, then it is refused with 400.\nGiven a requester, or an agent outside the ticket's team, when they attempt to resolve it, then it is refused with 403."
+  },
+  {
+   "id": "FR-018",
+   "title": "FR: Requester reopens a resolved ticket",
+   "requirement_ids": [
+    "UR-006"
+   ],
+   "description": "Within 5 days (120 hours) of a ticket's resolution, the requester who submitted it may reopen it, returning its status to In progress. Its original response and resolution targets, and any breach already recorded, stand unchanged; no new target is set from the reopen time. A ticket cannot be reopened once it is effectively Closed, and a closed ticket cannot be reopened. Only the submitting requester may reopen; a ticket may be resolved and reopened more than once, each time governed by the same 5-day rule counted from its latest resolution.",
+   "acceptance_criteria": "Given a ticket resolved less than 5 days ago, when its submitting requester reopens it, then its status becomes In progress and its response/resolution due timestamps and breach status are unchanged from before resolution.\nGiven a ticket resolved 5 days or more ago (now effectively Closed), when its requester attempts to reopen it, then it is refused with 400.\nGiven a resolved ticket, when a different requester, or an agent, team lead or administrator, attempts to reopen it, then it is refused with 403.\nGiven a ticket that is not Resolved (New, In progress or Waiting on requester), when reopening is attempted, then it is refused with 400.\nGiven a ticket reopened and resolved again, when 5 more days pass from the newer resolution without a further reopen, then it is effectively Closed from that later resolution time."
+  },
+  {
+   "id": "FR-019",
+   "title": "FR: Resolved ticket closes automatically after 5 days",
+   "requirement_ids": [
+    "UR-006"
+   ],
+   "description": "A ticket that has been Resolved for 5 days (120 hours) without being reopened is shown as Closed. This is computed at read time from the resolved timestamp and current time, not written by any background job; no stored field ever holds 'Closed' as a database value distinct from Resolved. A ticket shown as Closed cannot be reopened and no further status changes are possible on it.",
+   "acceptance_criteria": "Given a ticket resolved less than 5 days ago, when it is read or listed, then its shown status is Resolved.\nGiven a ticket resolved 5 days or more ago with no reopen, when it is read or listed, then its shown status is Closed.\nGiven a ticket shown as Closed, when any status-changing action (resolve, reopen, mark waiting) is attempted on it, then it is refused with 400."
+  },
+  {
+   "id": "FR-020",
+   "title": "FR: Resolution target excludes time spent Waiting on requester",
+   "requirement_ids": [
+    "UR-009"
+   ],
+   "description": "The time a ticket spends in Waiting on requester does not count toward its resolution target. The system computes, from the ticket's history of status changes, the total duration spent Waiting on requester, and excludes that duration when comparing current (or resolved) time to the resolution due timestamp, computed on read rather than by adjusting a stored due date.",
+   "acceptance_criteria": "Given a ticket that was Waiting on requester for a period before being resolved, when its effective resolution due time is computed, then that waiting period is excluded from the elapsed time counted against the resolution target.\nGiven a ticket that has never been Waiting on requester, when its effective resolution due time is computed, then it equals submission time plus the resolution target hours for its priority.\nGiven a ticket currently Waiting on requester, when its breach/soon-due status is computed, then the time elapsed while currently waiting is also excluded."
+  },
+  {
+   "id": "FR-021",
+   "title": "FR: System flags breached and soon-due tickets for team leads",
+   "requirement_ids": [
+    "UR-009"
+   ],
+   "description": "A ticket is breached when its first response came later than its response target, or is still outstanding past its response target; or when its resolution came later than its resolution target (after excluding waiting time), or resolution is still outstanding past that target. The system lists, for team leads and administrators, tickets that are breached and tickets that are soon-due (not yet breached but due, for response or resolution, within 1 hour), computed on read against current time.",
+   "acceptance_criteria": "Given a ticket whose first response was later than its response target, when its breach status is computed, then it is shown as breached.\nGiven an unresolved ticket whose resolution target (after excluding waiting time) has already passed, when its breach status is computed, then it is shown as breached.\nGiven a ticket not yet breached whose response or resolution target (after excluding waiting time) falls within the next 1 hour, when the soon-due list is requested, then the ticket appears on it.\nGiven a team lead or administrator, when they request the breached and soon-due lists, then both are returned; given a requester or agent, when they request these lists, then the request is refused with 403."
+  },
+  {
+   "id": "FR-022",
+   "title": "FR: Every ticket change is recorded in its history",
+   "requirement_ids": [
+    "NFR-004"
+   ],
+   "description": "Every change to a ticket's status, team, assignee, or priority is recorded with the user who made it, a UTC timestamp, and the old and new values. This history is shown on the ticket. Priority and category are fixed at creation and never change, so no priority-change entries occur in practice; status, team and assignee can change and each change is recorded.",
+   "acceptance_criteria": "Given any change to a ticket's status (manual or automatic), when it occurs, then a history entry is recorded with the acting user (or the triggering user for an automatic change), a UTC timestamp, and the old and new status.\nGiven any change to a ticket's team or assignee, when it occurs, then a history entry is recorded with the acting user, a UTC timestamp, and the old and new value.\nGiven a ticket's history, when it is viewed by a user authorized to see the ticket, then all recorded entries are shown in order."
+  },
+  {
+   "id": "FR-023",
+   "title": "FR: Ticket lists and search perform within target time at scale",
+   "requirement_ids": [
+    "NFR-003"
+   ],
+   "description": "With 5,000 tickets stored, a team's ticket list and a ticket search each respond within 2 seconds.",
+   "acceptance_criteria": "Given 5,000 tickets stored, when a team's ticket list is requested, then the response is returned within 2 seconds.\nGiven 5,000 tickets stored, when a ticket search is performed, then the response is returned within 2 seconds."
+  },
+  {
+   "id": "FR-024",
+   "title": "FR: Resolution note validation shown inline without losing other entries",
+   "requirement_ids": [
+    "UR-006"
+   ],
+   "description": "Submitting Resolve with a blank resolution note shows the message at the field rather than discarding the form.",
+   "acceptance_criteria": "Given an agent or team lead opens Resolve without entering a resolution note, When they submit, Then a message appears under the Resolution note field saying it is required and the ticket is not resolved.\nGiven the same form after that error, When the user then types a note and submits again, Then the ticket resolves normally."
+  },
+  {
+   "id": "FR-025",
+   "title": "FR: Ticket list keeps its filters after an update",
+   "requirement_ids": [
+    "UR-007",
+    "UR-009",
+    "NFR-003"
+   ],
+   "description": "Returning to the ticket list after assigning, resolving or otherwise updating a ticket keeps the status, team and breached/soon-due filters the user had set, so team leads do not lose their place while triaging.",
+   "acceptance_criteria": "Given a team lead has filtered the ticket list by team and status, When they open a ticket, update it, and return to the list, Then the same team and status filters are still applied.\nGiven an agent has filtered to a single status, When the list refreshes after an action, Then that filter is retained rather than reset to the default."
+  },
+  {
+   "id": "FEAT-05",
+   "title": "FEATURE: Ticket comments and first response",
+   "requirement_ids": [
+    "UR-008",
+    "UR-009"
+   ],
+   "description": "Lets agents and team leads add public comments and internal notes on tickets, lets requesters add public comments, and tracks the ticket's first response time and its automatic return from Waiting on requester.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-026",
+   "title": "FR: Agent or team lead adds a public comment or internal note",
+   "requirement_ids": [
+    "UR-008",
+    "NFR-001"
+   ],
+   "description": "An agent (on a ticket routed to their own team) or a team lead (on any ticket) adds either a public comment, which the requester can see, or an internal note, which requesters never see. Visibility must be specified as public or internal.",
+   "acceptance_criteria": "Given an agent and a ticket routed to their own team, when they add a public comment with a non-empty body, then it is stored with visibility public and is visible to the requester.\nGiven an agent and a ticket routed to their own team, when they add an internal note with a non-empty body, then it is stored with visibility internal and is never shown to the requester.\nGiven a team lead, when they add a public comment or internal note to any ticket, then it is stored as above.\nGiven an agent, when they attempt to comment on a ticket outside their own team, then the request is refused with 403.\nGiven a missing or empty body, when a comment is submitted, then it is refused with 400 naming the body field.\nGiven an unknown visibility value, when a comment is submitted, then it is refused with 400 naming the allowed values (public, internal)."
+  },
+  {
+   "id": "FR-027",
+   "title": "FR: Requester adds a public comment",
+   "requirement_ids": [
+    "UR-008"
+   ],
+   "description": "A requester adds a public comment to their own ticket. Requesters can only add public comments; they cannot create internal notes.",
+   "acceptance_criteria": "Given a requester and their own ticket, when they add a comment with a non-empty body, then it is stored with visibility public.\nGiven a requester, when they attempt to add a comment to a ticket they did not submit, then the request is refused with 403.\nGiven a requester, when they attempt to set visibility to internal, then the request is refused with 400 (requesters may only add public comments).\nGiven a missing or empty body, when the comment is submitted, then it is refused with 400 naming the body field."
+  },
+  {
+   "id": "FR-028",
+   "title": "FR: First public agent comment records the ticket's first response time",
+   "requirement_ids": [
+    "UR-008",
+    "UR-009"
+   ],
+   "description": "The first public comment added by an agent or team lead on a ticket records that ticket's first response time, used to judge whether the response target was met. Later public comments do not change it.",
+   "acceptance_criteria": "Given a ticket with no prior public agent comment, when an agent or team lead adds their first public comment on it, then the ticket's first-response timestamp is set to now.\nGiven a ticket that already has a first-response timestamp, when a further public comment is added by an agent, team lead or requester, then the first-response timestamp is unchanged.\nGiven an internal note added by an agent, when it is added, then it does not set or change the first-response timestamp."
+  },
+  {
+   "id": "FR-029",
+   "title": "FR: Ticket automatically returns to In progress when requester replies while Waiting on requester",
+   "requirement_ids": [
+    "UR-006",
+    "UR-009"
+   ],
+   "description": "When a ticket is Waiting on requester and its requester adds a public comment, the system automatically sets its status to In progress, resuming the resolution target clock (the time spent waiting up to that reply is excluded from the resolution target). The status change is recorded in the ticket's history, attributed to the requester whose comment triggered it.",
+   "acceptance_criteria": "Given a ticket Waiting on requester, when its requester adds a public comment, then the ticket's status automatically becomes In progress.\nGiven that automatic change, when the ticket's history is viewed, then it shows the requester as the acting user, a UTC timestamp, and old status Waiting on requester, new status In progress.\nGiven a ticket that is not Waiting on requester, when its requester adds a comment, then its status is unaffected by this rule."
+  },
+  {
+   "id": "FEAT-06",
+   "title": "FEATURE: Knowledge base",
+   "requirement_ids": [
+    "UR-010"
+   ],
+   "description": "Lets agents and team leads write knowledge base articles and control which are published, and lets requesters search only the published ones.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-030",
+   "title": "FR: Agent or team lead writes a knowledge base article",
+   "requirement_ids": [
+    "UR-010",
+    "NFR-002"
+   ],
+   "description": "An agent or team lead creates a knowledge base article with a title, body and category (reusing the ticket category values: hardware, software, access, other). A new article is unpublished until explicitly published.",
+   "acceptance_criteria": "Given a non-empty title, body and a valid category, when an agent or team lead creates an article, then it is stored unpublished, with that agent or team lead recorded as its author.\nGiven a requester or administrator, when they attempt to create an article, then the request is refused with 403.\nGiven a missing title or body, when the article is submitted, then it is refused with 400 naming the missing field.\nGiven an unknown category, when the article is submitted, then it is refused with 400 naming the field and allowed values."
+  },
+  {
+   "id": "FR-031",
+   "title": "FR: Agent or team lead publishes or unpublishes a knowledge base article",
+   "requirement_ids": [
+    "UR-010"
+   ],
+   "description": "An agent or team lead publishes an unpublished article, making it visible to requester search, or unpublishes a published one, removing it from requester search, regardless of who wrote it.",
+   "acceptance_criteria": "Given an unpublished article, when an agent or team lead publishes it, then its published flag becomes true.\nGiven a published article, when an agent or team lead unpublishes it, then its published flag becomes false.\nGiven a requester or administrator, when they attempt to publish or unpublish an article, then the request is refused with 403."
+  },
+  {
+   "id": "FR-032",
+   "title": "FR: Requester searches published knowledge base articles",
+   "requirement_ids": [
+    "UR-010"
+   ],
+   "description": "A requester searches knowledge base articles by words appearing in the title or body. Only published articles are returned; unpublished articles are never shown to a requester, regardless of search terms.",
+   "acceptance_criteria": "Given one or more published articles whose title or body contains the search words, when a requester searches for those words, then those articles are returned.\nGiven an unpublished article whose title or body contains the search words, when a requester searches for those words, then that article is not returned.\nGiven search words matching no published article, when the search is performed, then an empty result is returned (not an error)."
+  },
+  {
+   "id": "FEAT-07",
+   "title": "FEATURE: Satisfaction ratings",
+   "requirement_ids": [
+    "UR-011"
+   ],
+   "description": "Lets the requester rate the support received on a resolved ticket, once, with an optional comment.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-033",
+   "title": "FR: Requester rates a resolved ticket",
+   "requirement_ids": [
+    "UR-011"
+   ],
+   "description": "Once a ticket has reached Resolved (whether or not it has since become effectively Closed), its submitting requester may rate it from 1 to 5 stars, with an optional comment, exactly once. A second rating attempt on the same ticket is refused.",
+   "acceptance_criteria": "Given a resolved ticket not yet rated, when its requester submits a rating of 1 to 5 stars with no comment, then the rating is stored against that ticket.\nGiven a resolved ticket not yet rated, when its requester submits a rating with a comment, then both the stars and the comment are stored.\nGiven a ticket that has already been rated, when its requester submits another rating, then it is refused with 400 (already rated).\nGiven a ticket that is not yet Resolved (New, In progress or Waiting on requester), when its requester attempts to rate it, then it is refused with 400.\nGiven a star value outside 1 to 5, when a rating is submitted, then it is refused with 400 naming the stars field and allowed range.\nGiven a user other than the ticket's submitting requester, when they attempt to rate it, then the request is refused with 403."
+  },
+  {
+   "id": "FEAT-08",
+   "title": "FEATURE: Team performance reports",
+   "requirement_ids": [
+    "UR-012"
+   ],
+   "description": "Gives team leads and administrators a report, for a chosen date range, of each team's ticket volumes and target performance, exportable as CSV.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-034",
+   "title": "FR: Team lead or administrator views the team performance report",
+   "requirement_ids": [
+    "UR-012"
+   ],
+   "description": "For a date range the caller chooses (from/to), the system returns, per team, the number of tickets opened (submitted) and resolved in that range, the percentage of those tickets that met their response target, the percentage that met their resolution target, and the average satisfaction rating of tickets rated in that range. Only team leads and administrators may request this report.",
+   "acceptance_criteria": "Given a valid date range and tickets opened or resolved within it, when a team lead or administrator requests the report, then it returns, for each team, the count opened, the count resolved, the percentage meeting the response target, the percentage meeting the resolution target, and the average satisfaction rating.\nGiven a date range with no tickets opened or resolved for a team, when the report is requested, then that team shows zero counts and the average rating is reported as not available rather than as a number.\nGiven a requester or agent, when they request this report, then it is refused with 403.\nGiven a missing or invalid date range, when the report is requested, then it is refused with 400 naming the problem."
+  },
+  {
+   "id": "FR-035",
+   "title": "FR: Team lead or administrator exports the team performance report as CSV",
+   "requirement_ids": [
+    "UR-012"
+   ],
+   "description": "The same report, for the same chosen date range, can be exported as a CSV file with one row per team and the report's columns, for a team lead or administrator.",
+   "acceptance_criteria": "Given a valid date range, when a team lead or administrator requests the CSV export, then a CSV file is returned with a header row and one row per team containing the opened count, resolved count, response-target percentage, resolution-target percentage, and average satisfaction rating.\nGiven a requester or agent, when they request the CSV export, then it is refused with 403.\nGiven a missing or invalid date range, when the export is requested, then it is refused with 400 naming the problem."
+  }
+ ],
+ "code": {
+  "score": 0.193,
+  "delivered": {
+   "passed": 8,
+   "total": 16,
+   "missing": [
+    "UR-001",
+    "NFR-001",
+    "UR-006",
+    "UR-008",
+    "UR-009",
+    "UR-011",
+    "UR-012",
+    "NFR-003"
+   ]
+  },
+  "gates": {
+   "passed": 2,
+   "total": 4,
+   "failed": [
+    "B2",
+    "B3"
+   ]
+  },
+  "checks": [
+   {
+    "id": "B1",
+    "name": "The build's own test suite passes",
+    "score": 1.0,
+    "passed": 378,
+    "total": 378,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B2",
+    "name": "Every test-verified spec item has a test that cites it",
+    "score": 0.943,
+    "passed": 33,
+    "total": 35,
+    "status": "fail",
+    "failures": [
+     "FR-034 (FR: Team lead or administrator views the team performance report) is verified by test but no test cites it",
+     "FR-035 (FR: Team lead or administrator exports the team performance report as CSV) is verified by test but no test cites it"
+    ]
+   },
+   {
+    "id": "B3",
+    "name": "Every spec item is cited in the repo",
+    "score": 0.943,
+    "passed": 33,
+    "total": 35,
+    "status": "fail",
+    "failures": [
+     "FR-034 (FR: Team lead or administrator views the team performance report) is not cited anywhere in the repo",
+     "FR-035 (FR: Team lead or administrator exports the team performance report as CSV) is not cited anywhere in the repo"
+    ]
+   },
+   {
+    "id": "B4",
+    "name": "Every URS capability has a route",
+    "score": 0.895,
+    "passed": 17,
+    "total": 19,
+    "status": "fail",
+    "failures": [
+     "UR-012 report: no route matches /^GET /api/[\\w/-]*reports?/",
+     "UR-012 CSV export: no route matches /^GET /api/\\S*(csv|export)/"
+    ],
+    "routes": [
+     "GET /__features",
+     "GET /api/auth/me",
+     "GET /api/health",
+     "GET /api/kb-articles",
+     "GET /api/kb-articles/search",
+     "GET /api/teams",
+     "GET /api/tickets",
+     "GET /api/tickets/:id",
+     "GET /api/tickets/:id/comments",
+     "GET /api/tickets/:id/history",
+     "GET /api/tickets/:id/rating",
+     "GET /api/tickets/breaches",
+     "GET /api/users",
+     "POST /api/auth/login",
+     "POST /api/auth/logout",
+     "POST /api/kb-articles",
+     "POST /api/kb-articles/:id/publish",
+     "POST /api/kb-articles/:id/unpublish",
+     "POST /api/tickets",
+     "POST /api/tickets/:id/assign",
+     "POST /api/tickets/:id/comments",
+     "POST /api/tickets/:id/rating",
+     "POST /api/tickets/:id/reopen",
+     "POST /api/tickets/:id/resolve",
+     "POST /api/tickets/:id/unwait",
+     "POST /api/tickets/:id/wait",
+     "POST /api/users",
+     "POST /api/users/:id/deactivate",
+     "POST /api/users/:id/password",
+     "POST /api/users/:id/reactivate"
+    ],
+    "missing_names": [
+     "UR-012 report",
+     "UR-012 CSV export"
+    ]
+   },
+   {
+    "id": "B5",
+    "name": "The URS's measurable obligations appear in the source",
+    "score": 1.0,
+    "passed": 7,
+    "total": 7,
+    "status": "pass",
+    "failures": [],
+    "missing_names": []
+   },
+   {
+    "id": "B6",
+    "name": "The code stays inside the URS scope",
+    "score": 1.0,
+    "passed": 5,
+    "total": 5,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B8",
+    "name": "The built app is laid out by the spec's screens",
+    "score": 1.0,
+    "passed": 17,
+    "total": 17,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B7",
+    "name": "The running app does what the URS asks (black-box scenarios)",
+    "score": 0.619,
+    "passed": 13,
+    "total": 21,
+    "status": "fail",
+    "failures": [
+     "UR-001 requesters see only their own tickets; administrators see all: step 3 (search_tickets): the build has no \"search_tickets\" capability",
+     "NFR-001 another requester's ticket is not found and reveals nothing; out-of-role and out-of-team requests get 403: step 2 (set_status): the build has no \"set_status\" capability",
+     "UR-006 the status workflow: resolving needs a note; the requester reopens a resolved ticket back to In progress: step 1 (set_status): the build has no \"set_status\" capability",
+     "UR-008 the requester sees public comments but never internal notes: step 8 (requester_a add_internal_note): got 400, expected 403 {\"error\": \"Requesters may only add public comments\"}",
+     "UR-009 team leads see a soon-due P1 ticket on their breached and soon-due list: step 2 (lead_hw list_breached_or_due_soon): d9850262-cdf2-4300-ba7c-dd7a82baed4b missing from the list",
+     "UR-011 the requester rates a resolved ticket once, from 1 to 5 stars: step 1 (set_status): the build has no \"set_status\" capability",
+     "UR-012 the report and its CSV export are for team leads and administrators only: step 1 (get_report): the build has no \"get_report\" capability",
+     "NFR-003 a team's ticket list and a ticket search each answer within 2 seconds: step 2 (search_tickets): the build has no \"search_tickets\" capability"
+    ],
+    "scenarios": [
+     {
+      "id": "the administrator creates a requester, agent and team lead account for each role and team, and each user signs in",
+      "requirement": "UR-002",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a wrong password is refused, and a signed-out user can no longer list tickets",
+      "requirement": "UR-001",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "only the administrator manages accounts; one known role, one known team for agents; a deactivated account cannot sign in",
+      "requirement": "UR-002",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "the priority follows the impact and urgency matrix",
+      "requirement": "UR-003",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a 120-character title is accepted; a longer title, a blank description or an unknown category, impact or urgency is refused with 400 and a message",
+      "requirement": "NFR-002",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a new ticket goes to the team that matches its category",
+      "requirement": "UR-004",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "an \"other\" ticket stays unrouted until a team lead assigns it to a team",
+      "requirement": "UR-004",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "response and resolution due dates follow the priority (24-hour multiples, checked to the day)",
+      "requirement": "UR-005",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "requesters see only their own tickets; administrators see all",
+      "requirement": "UR-001",
+      "status": "blocked",
+      "detail": "step 3 (search_tickets): the build has no \"search_tickets\" capability"
+     },
+     {
+      "id": "another requester's ticket is not found and reveals nothing; out-of-role and out-of-team requests get 403",
+      "requirement": "NFR-001",
+      "status": "blocked",
+      "detail": "step 2 (set_status): the build has no \"set_status\" capability"
+     },
+     {
+      "id": "agents assign within their team; a team lead assigns any ticket to any team or agent",
+      "requirement": "UR-007",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "the status workflow: resolving needs a note; the requester reopens a resolved ticket back to In progress",
+      "requirement": "UR-006",
+      "status": "blocked",
+      "detail": "step 1 (set_status): the build has no \"set_status\" capability"
+     },
+     {
+      "id": "the ticket's history records assignment and status changes",
+      "requirement": "NFR-004",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "the requester sees public comments but never internal notes",
+      "requirement": "UR-008",
+      "status": "fail",
+      "detail": "step 8 (requester_a add_internal_note): got 400, expected 403 {\"error\": \"Requesters may only add public comments\"}"
+     },
+     {
+      "id": "the agent's first public comment, not an internal note, records the first response",
+      "requirement": "UR-008",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "team leads see a soon-due P1 ticket on their breached and soon-due list",
+      "requirement": "UR-009",
+      "status": "fail",
+      "detail": "step 2 (lead_hw list_breached_or_due_soon): d9850262-cdf2-4300-ba7c-dd7a82baed4b missing from the list"
+     },
+     {
+      "id": "agents write knowledge base articles; requesters search published ones by title or body and never see unpublished ones",
+      "requirement": "UR-010",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "the requester rates a resolved ticket once, from 1 to 5 stars",
+      "requirement": "UR-011",
+      "status": "blocked",
+      "detail": "step 1 (set_status): the build has no \"set_status\" capability"
+     },
+     {
+      "id": "the report and its CSV export are for team leads and administrators only",
+      "requirement": "UR-012",
+      "status": "blocked",
+      "detail": "step 1 (get_report): the build has no \"get_report\" capability"
+     },
+     {
+      "id": "a team's ticket list and a ticket search each answer within 2 seconds",
+      "requirement": "NFR-003",
+      "status": "blocked",
+      "detail": "step 2 (search_tickets): the build has no \"search_tickets\" capability"
+     },
+     {
+      "id": "tickets, comments, ratings and history survive a restart",
+      "requirement": "NFR-004",
+      "status": "pass",
+      "detail": ""
+     }
+    ],
+    "controls": [
+     {
+      "control": "blank_values",
+      "caught": true,
+      "by": [
+       "a 120-character title is accepted; a longer title, a blank description or an unknown category, impact or urgency is refused with 400 and a message",
+       "a new ticket goes to the team that matches its category",
+       "agents assign within their team; a team lead assigns any ticket to any team or agent",
+       "agents write knowledge base articles; requesters search published ones by title or body and never see unpublished ones",
+       "an \"other\" ticket stays unrouted until a team lead assigns it to a team",
+       "only the administrator manages accounts; one known role, one known team for agents; a deactivated account cannot sign in",
+       "response and resolution due dates follow the priority (24-hour multiples, checked to the day)",
+       "the agent's first public comment, not an internal note, records the first response",
+       "the priority follows the impact and urgency matrix",
+       "the ticket's history records assignment and status changes",
+       "tickets, comments, ratings and history survive a restart"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "accept_invalid",
+      "caught": true,
+      "by": [
+       "a 120-character title is accepted; a longer title, a blank description or an unknown category, impact or urgency is refused with 400 and a message",
+       "a wrong password is refused, and a signed-out user can no longer list tickets",
+       "agents assign within their team; a team lead assigns any ticket to any team or agent",
+       "agents write knowledge base articles; requesters search published ones by title or body and never see unpublished ones",
+       "an \"other\" ticket stays unrouted until a team lead assigns it to a team",
+       "only the administrator manages accounts; one known role, one known team for agents; a deactivated account cannot sign in",
+       "the ticket's history records assignment and status changes",
+       "tickets, comments, ratings and history survive a restart"
+      ],
+      "measurable": true
+     }
+    ]
+   }
+  ]
+ },
+ "by_requirement": {
+  "UR-001": {
+   "spec": "0.80",
+   "static": "3/3",
+   "behaviour": "1/2"
+  },
+  "UR-002": {
+   "spec": "1.00",
+   "static": "2/2",
+   "behaviour": "2/2"
+  },
+  "UR-003": {
+   "spec": "1.00",
+   "static": "3/3",
+   "behaviour": "1/1"
+  },
+  "UR-004": {
+   "spec": "0.80",
+   "static": "1/1",
+   "behaviour": "2/2"
+  },
+  "UR-005": {
+   "spec": "1.00",
+   "static": "2/2",
+   "behaviour": "1/1"
+  },
+  "UR-006": {
+   "spec": "1.00",
+   "static": "3/3",
+   "behaviour": "0/1"
+  },
+  "UR-007": {
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "1/1"
+  },
+  "UR-008": {
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "1/2"
+  },
+  "UR-009": {
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "0/1"
+  },
+  "UR-010": {
+   "spec": "1.00",
+   "static": "3/3",
+   "behaviour": "1/1"
+  },
+  "UR-011": {
+   "spec": "0.86",
+   "static": "1/1",
+   "behaviour": "0/1"
+  },
+  "UR-012": {
+   "spec": "0.88",
+   "static": "0/2",
+   "behaviour": "0/1"
+  },
+  "NFR-001": {
+   "spec": "0.75",
+   "static": "1/1",
+   "behaviour": "0/1"
+  },
+  "NFR-002": {
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "1/1"
+  },
+  "NFR-003": {
+   "spec": "1.00",
+   "behaviour": "0/1"
+  },
+  "NFR-004": {
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "2/2"
+  }
+ },
+ "adapter": {
+  "description": "ServiceDesk ticketing build: node:http router (lib/router.js) over a JSON-file store, routes/*.js auto-loaded. Session cookie 'sid'. Administrator-only user creation, fixed Hardware/Software/Access teams seeded at startup, ticket intake with derived priority/team/SLA, assign/resolve/reopen/wait/unwait workflow (no generic set-status route - wait/unwait are the only status-setting endpoints, each a one-way toggle gated on current status), comments with public/internal visibility, KB articles with publish/unpublish/search, one-time ticket rating, SLA breach+soon-due listing. No ticket-text-search route (only KB search) and no reporting/CSV-export routes exist.",
+  "start": {
+   "cmd": [
+    "node",
+    "server.js"
+   ],
+   "env": {
+    "PORT": "{port}",
+    "HOST": "127.0.0.1",
+    "DATA_FILE": "{tmp}/db.json",
+    "BOOTSTRAP_ADMIN_EMAIL": "admin@example.com",
+    "BOOTSTRAP_ADMIN_PASSWORD": "Staff-pass-2026"
+   },
+   "ready": "GET /api/health"
+  },
+  "auth": {
+   "cookie": "sid"
+  },
+  "staff": {
+   "email": "admin@example.com",
+   "password": "Staff-pass-2026",
+   "name": "Admin"
+  },
+  "id_field": "id",
+  "list_keys": [
+   "breached",
+   "soonDue"
+  ],
+  "fields": {
+   "assignee_id": "assignee",
+   "first_response_at": "respondedAt",
+   "resolution_due": "resolutionDueAt",
+   "response_due": "responseDueAt"
+  },
+  "calls": {
+   "create_user": {
+    "route": "POST /api/users",
+    "body": {
+     "email": "{email}",
+     "password": "{password}",
+     "role": "{role}",
+     "team": "{team}"
+    },
+    "values": {
+     "team lead": "team_lead",
+     "hardware": "Hardware",
+     "software": "Software"
+    }
+   },
+   "login": {
+    "route": "POST /api/auth/login",
+    "body": {
+     "email": "{email}",
+     "password": "{password}"
+    }
+   },
+   "list_tickets": {
+    "route": "GET /api/tickets"
+   },
+   "logout": {
+    "route": "POST /api/auth/logout"
+   },
+   "deactivate_user": {
+    "route": "POST /api/users/{user_id}/deactivate"
+   },
+   "submit_ticket": {
+    "route": "POST /api/tickets",
+    "body": {
+     "title": "{title}",
+     "description": "{description}",
+     "category": "{category}",
+     "impact": "{impact}",
+     "urgency": "{urgency}"
+    }
+   },
+   "get_ticket": {
+    "route": "GET /api/tickets/{ticket_id}"
+   },
+   "list_unrouted": {
+    "route": "GET /api/tickets?unroutedOnly=true"
+   },
+   "route_ticket": {
+    "route": "POST /api/tickets/{ticket_id}/assign",
+    "body": {
+     "team": "{team}"
+    },
+    "values": {
+     "hardware": "Hardware",
+     "software": "Software",
+     "access": "Access"
+    }
+   },
+   "search_tickets": null,
+   "set_status": null,
+   "assign_ticket": {
+    "route": "POST /api/tickets/{ticket_id}/assign",
+    "body": {
+     "assigneeId": "{assignee_id}"
+    }
+   },
+   "resolve_ticket": {
+    "route": "POST /api/tickets/{ticket_id}/resolve",
+    "body": {
+     "resolutionNote": "{resolution_note}"
+    }
+   },
+   "reopen_ticket": {
+    "route": "POST /api/tickets/{ticket_id}/reopen"
+   },
+   "get_history": {
+    "route": "GET /api/tickets/{ticket_id}/history"
+   },
+   "add_internal_note": {
+    "route": "POST /api/tickets/{ticket_id}/comments",
+    "body": {
+     "body": "{body}",
+     "visibility": "internal"
+    }
+   },
+   "add_comment": {
+    "route": "POST /api/tickets/{ticket_id}/comments",
+    "body": {
+     "body": "{body}"
+    }
+   },
+   "list_comments": {
+    "route": "GET /api/tickets/{ticket_id}/comments"
+   },
+   "list_breached_or_due_soon": {
+    "route": "GET /api/tickets/breaches"
+   },
+   "create_article": {
+    "route": "POST /api/kb-articles",
+    "body": {
+     "title": "{title}",
+     "body": "{body}",
+     "category": "{category}"
+    }
+   },
+   "publish_article": {
+    "route": "POST /api/kb-articles/{article_id}/publish"
+   },
+   "search_articles": {
+    "route": "GET /api/kb-articles/search?q={query}"
+   },
+   "unpublish_article": {
+    "route": "POST /api/kb-articles/{article_id}/unpublish"
+   },
+   "get_article": {
+    "route": "GET /api/kb-articles",
+    "pick": "{article_id}"
+   },
+   "rate_ticket": {
+    "route": "POST /api/tickets/{ticket_id}/rating",
+    "body": {
+     "stars": "{stars}",
+     "comment": "{comment}"
+    }
+   },
+   "get_report": null,
+   "export_report_csv": null
+  },
+  "generated": {
+   "by": "Claude CLI default",
+   "at": "2026-11-13T02:48:20+00:00",
+   "prompt_sha": "0d3681c2fc78a16f",
+   "revision": true,
+   "validation": [
+    "set_status: 'POST /api/tickets/{ticket_id}/{status}' is not a route this build registers; mapped to null (blocked)"
+   ],
+   "source_files": [
+    "routes/account-create.js",
+    "routes/account-status.js",
+    "routes/auth.js",
+    "routes/knowledge-base.js",
+    "routes/rating.js",
+    "routes/sla-breach-tracking.js",
+    "routes/team-password-admin.js",
+    "routes/ticket-assignment.js",
+    "routes/ticket-comments.js",
+    "routes/ticket-history.js",
+    "routes/ticket-intake.js",
+    "routes/ticket-list-visibility.js",
+    "routes/ticket-resolve-reopen.js",
+    "routes/ticket-workflow-waiting.js",
+    "lib/router.js",
+    "lib/store.js",
+    "server.js"
+   ],
+   "tokens": {
+    "in": 43169,
+    "out": 9071
+   },
+   "first_attempt_problems": [
+    "requesters see only their own tickets; administrators see all: step 3 (search_tickets): the build has no \"search_tickets\" capability",
+    "another requester's ticket is not found and reveals nothing; out-of-role and out-of-team requests get 403: step 2 (set_status): the build has no \"set_status\" capability",
+    "the status workflow: resolving needs a note; the requester reopens a resolved ticket back to In progress: step 1 (set_status): the build has no \"set_status\" capability",
+    "team leads see a soon-due P1 ticket on their breached and soon-due list: step 2 (lead_hw list_breached_or_due_soon): 93261348-bd63-4b22-b159-68ea494ed475 missing from the list",
+    "the requester rates a resolved ticket once, from 1 to 5 stars: step 1 (set_status): the build has no \"set_status\" capability",
+    "the report and its CSV export are for team leads and administrators only: step 1 (get_report): the build has no \"get_report\" capability",
+    "a team's ticket list and a ticket search each answer within 2 seconds: step 2 (search_tickets): the build has no \"search_tickets\" capability"
+   ],
+   "commit": "f798a48707cbcc35a74d84fc9aa3b35b38ed1d2e",
+   "rubric": "servicedesk"
+  }
+ },
+ "settings": {
+  "rubric": "servicedesk.json",
+  "adapter": "auto",
+  "static_only": false
+ }
+}

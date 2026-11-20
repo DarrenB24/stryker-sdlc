@@ -171,6 +171,28 @@ def register(data: Path, pid: str, key: str, label: str, base: dict, report: dic
     return record
 
 
+SPEC_JOBS = ('grill', 'functional_spec', 'interface_spec')
+
+
+def with_spec_stages(base: dict, db: Path, pid: str) -> dict:
+    """A spec-given baseline's totals with the pipeline's spec stages added (grill-down, functional spec, interface),
+    since its spec came from them: Taskboard's (Nov 13) 5-minute build stood on 6.7 minutes of spec work. Their
+    queue waits are left out, as for the pipeline; they record tokens, not dollars, so cost stays the build's."""
+    if not metrics.SLEEPS:
+        metrics.SLEEPS[:] = metrics.sleeps()
+    m = metrics.collect(db, pid)
+    jobs = [next((j for j in reversed(m['jobs']) if j['kind'] == k and j['status'] == 'completed' and j['started_at'] and j['finished_at']), None)
+            for k in SPEC_JOBS]
+    jobs = [j for j in jobs if j]
+    usage = [json.loads(j['usage'] or '{}') for j in jobs]
+    minutes = sum(float(metrics._mins(datetime.fromisoformat(j['started_at']), datetime.fromisoformat(j['finished_at']))) for j in jobs)
+    return {**base, 'wall_min': round(base['wall_min'] + minutes, 1),
+            'tokens_in': base['tokens_in'] + sum(u.get('input_tokens', 0) for u in usage),
+            'tokens_out': base['tokens_out'] + sum(u.get('output_tokens', 0) for u in usage),
+            'cached': base.get('cached', 0) + sum(u.get('cache_read_tokens', 0) for u in usage),
+            'spec_stages': {'wall_min': round(minutes, 1), 'jobs': [j['kind'] for j in jobs]}}
+
+
 def pipeline(db: Path, pid: str) -> dict:
     """The paired pipeline run: wall time of its stages (grill-down, spec, interface, build with its coding and
     acceptance check), every model call's tokens, the coding agents' cost, and its last evaluator report."""
@@ -207,7 +229,8 @@ One pair of rows per URS, newest last: the same URS, constraints and starter app
 (the baseline's turns; the pipeline's grill-down, spec, interface and build jobs, not the time between them or while the machine slept). Tokens
 count every model call, input including cached prompt reads. Cost is what the Claude CLI reports; the pipeline's
 covers its coding agents only, since its spec stages record tokens but no cost. Code is the evaluator's code score
-with its scenarios (B7); gates B2, B3 and B8 check a build against its spec, so a baseline shows only B5.
+with its scenarios (B7); gates B2, B3 and B8 check a build against its spec, so a baseline shows only B5. A "Claude Code +
+pipeline spec" row's wall time and tokens include the pipeline's spec stages its spec came from; its cost is the build's.
 
 | Date | App | Approach | Turns / tasks | Wall (min) | Tokens in / out | Cost (USD) | Code (scenarios) | Delivered | Gates failed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -311,16 +334,18 @@ def main(argv=None):
         if fdb.exists():
             n = [r[0] for r in __import__('sqlite3').connect(fdb).execute('SELECT status FROM tasks')]
             tasks = f"{n.count('merged')}/{len(n)} tasks merged"
+    # baseline.json keeps the build alone; what is shown and logged adds the spec stages a spec-given build stood on.
+    shown = with_spec_stages(base, a.db, a.project) if a.with_spec else base
     if a.project:
-        register(a.db.parent, a.project, 'with-spec' if a.with_spec else 'alone', label, base, report, repo)
-    text = comparison(name, base, report, pipe, label)
+        register(a.db.parent, a.project, 'with-spec' if a.with_spec else 'alone', label, shown, report, repo)
+    text = comparison(name, shown, report, pipe, label)
     (out / 'comparison.md').write_text(text)
     print(text)
     if a.log:
         if not a.log.exists():
             a.log.write_text(LOG_HEADER)
         with a.log.open('a') as f:
-            f.write(log_rows(name, base, report, pipe, tasks, label))
+            f.write(log_rows(name, shown, report, pipe, tasks, label))
     print(f'Wrote {out}/comparison.md, report.json and baseline.json')
     return 0
 

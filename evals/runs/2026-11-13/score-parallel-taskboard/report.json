@@ -1,0 +1,553 @@
+{
+ "sample": "taskboard",
+ "inputs": {
+  "spec": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/data/workspace.sqlite3:ad6d4cd3e5d9409295ff21b99ef43cb0:backlog",
+  "repo": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/data/code-factory/ad6d4cd3e5d9409295ff21b99ef43cb0/repo"
+ },
+ "rubric_requirements_not_in_urs": [],
+ "spec": {
+  "score": 1.0,
+  "gates": {
+   "passed": 6,
+   "total": 6,
+   "failed": []
+  },
+  "checks": [
+   {
+    "id": "A1",
+    "name": "Every requirement is traced to the spec",
+    "score": 1.0,
+    "passed": 5,
+    "total": 5,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A2",
+    "name": "The URS's obligations are written into the items that trace to them",
+    "score": 1.0,
+    "passed": 12,
+    "total": 12,
+    "status": "pass",
+    "failures": [],
+    "per_requirement": {
+     "UR-001": 1.0,
+     "UR-002": 1.0,
+     "UR-003": 1.0,
+     "UR-004": 1.0,
+     "NFR-001": 1.0
+    },
+    "controls": [
+     {
+      "control": "strip_numbers",
+      "caught": true,
+      "by": [
+       "NFR-001 title over 200 characters rejected"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "keywords_only",
+      "caught": true,
+      "by": [
+       "NFR-001 missing or blank title rejected",
+       "NFR-001 title over 200 characters rejected",
+       "UR-001 create a task with title and due date",
+       "UR-002 filter shows only done tasks",
+       "UR-002 filter shows only open tasks"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "drop_criteria",
+      "caught": true,
+      "by": [
+       "NFR-001 missing or blank title rejected",
+       "NFR-001 rejection carries a clear message",
+       "NFR-001 title over 200 characters rejected",
+       "UR-001 create a task with title and due date",
+       "UR-002 filter shows only done tasks"
+      ],
+      "measurable": true
+     }
+    ]
+   },
+   {
+    "id": "A3",
+    "name": "Every cited requirement exists in the URS",
+    "score": 1.0,
+    "passed": 11,
+    "total": 11,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A4",
+    "name": "Every item traces to a requirement or is a justified derived item",
+    "score": 1.0,
+    "passed": 9,
+    "total": 9,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A5",
+    "name": "No item cites 3+ URs at once",
+    "score": 1.0,
+    "passed": 9,
+    "total": 9,
+    "status": "pass",
+    "failures": [],
+    "mean_requirements_per_item": 1.22
+   },
+   {
+    "id": "A6",
+    "name": "Every item has acceptance criteria and a verification method",
+    "score": 1.0,
+    "passed": 9,
+    "total": 9,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A7",
+    "name": "The spec stays inside the URS scope",
+    "score": 1.0,
+    "passed": 2,
+    "total": 2,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A8",
+    "name": "Item IDs are unique and dependencies resolve without cycles",
+    "score": 1.0,
+    "passed": 1,
+    "total": 1,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A9",
+    "name": "Every FR a user acts on appears on a screen",
+    "score": 1.0,
+    "passed": 9,
+    "total": 9,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A10",
+    "name": "Every screen has a layout, an error state and (if it lists things) an empty state",
+    "score": 1.0,
+    "passed": 1,
+    "total": 1,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A11",
+    "name": "The system can start from no data: the first account and the first records others need can be created",
+    "score": 1.0,
+    "passed": 0,
+    "total": 0,
+    "status": "skipped",
+    "failures": []
+   },
+   {
+    "id": "A12",
+    "name": "Every number the URS states is carried into the items that cite its requirement",
+    "score": 1.0,
+    "passed": 1,
+    "total": 1,
+    "status": "pass",
+    "failures": [],
+    "note": ""
+   }
+  ]
+ },
+ "spec_items": [
+  {
+   "id": "FEAT-01",
+   "title": "FEATURE: Create a task",
+   "requirement_ids": [
+    "UR-001",
+    "NFR-001"
+   ],
+   "description": "Lets a user add a new task to the board with a title and an optional due date, so it appears on the list as an open task. Delivered as its own data, API (createTask) and UI slice per the vertical-slice architecture.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-001",
+   "title": "FR: User creates a task with a title and optional due date",
+   "requirement_ids": [
+    "UR-001",
+    "NFR-001"
+   ],
+   "description": "A user creates a task by entering a title and, optionally, a due date. The server trims leading/trailing whitespace from the title before validating it: a title that is empty, missing, or made only of spaces is rejected as missing. The trimmed title must be 200 characters or fewer; a longer title is rejected. The due date, when supplied, is a calendar date only (no time of day); any date value is accepted, including dates already in the past. A newly created task is assigned a server-generated id and starts with status 'open'.",
+   "acceptance_criteria": "Given a user submits a valid title and no due date, when the task is created, then it is saved with that title, no due date, and status 'open'.\nGiven a user submits a valid title and a due date, when the task is created, then it is saved with that title, that due date, and status 'open'.\nGiven a title that is empty or missing, when the create request is submitted, then the server rejects it with 400 and an error message that the title is required.\nGiven a title made only of spaces, when the create request is submitted, then the server trims it, treats the result as empty, and rejects it with 400 and an error that the title is required.\nGiven a title whose trimmed length is 201 characters or more, when the create request is submitted, then the server rejects it with 400 and an error that the title must be 200 characters or fewer.\nGiven a title whose trimmed length is exactly 200 characters, when the create request is submitted, then the task is created successfully.\nGiven a due date earlier than today's date, when the create request is submitted, then the task is created successfully with that past due date.\nGiven a due date value that is not a valid calendar date, when the create request is submitted, then the server rejects it with 400 and an error that the due date is invalid."
+  },
+  {
+   "id": "FR-002",
+   "title": "FR: Inline field-level validation errors on the create form",
+   "requirement_ids": [
+    "UR-001",
+    "NFR-001"
+   ],
+   "description": "FR-001 defines the server's validation rules and error messages but not where they appear on screen. The UI shows each error next to the specific field it concerns, not only as a generic banner.",
+   "acceptance_criteria": "Given the user submits the form with an empty or whitespace-only title, when the server rejects the request, then the message \"Title is required\" is shown directly under the Title field.\nGiven the user submits a title longer than 200 characters, when the server rejects the request, then the message \"Title must be 200 characters or fewer\" is shown directly under the Title field.\nGiven the user submits an invalid due date, when the server rejects the request, then the message \"Due date is invalid\" is shown directly under the Due date field."
+  },
+  {
+   "id": "FEAT-02",
+   "title": "FEATURE: View and filter the task list",
+   "requirement_ids": [
+    "UR-002"
+   ],
+   "description": "Lets a user see all tasks with their title, due date and status, in creation order, and narrow the list to open, done, or all tasks. Delivered as its own API (listTasks) and UI slice.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-003",
+   "title": "FR: User views the task list in creation order",
+   "requirement_ids": [
+    "UR-002"
+   ],
+   "description": "The list shows each task's title, due date and status. Tasks are listed in creation order, oldest first; this ordering applies regardless of which status filter is active.",
+   "acceptance_criteria": "Given tasks were created in sequence A, B, C, when the user views the list, then they appear in that same creation order, oldest first.\nGiven a task has no due date, when the user views the list, then its due date is shown as empty/none.\nGiven a task has a due date, when the user views the list, then that calendar date is shown with its title and status."
+  },
+  {
+   "id": "FR-004",
+   "title": "FR: User filters the task list by status",
+   "requirement_ids": [
+    "UR-002"
+   ],
+   "description": "The task list offers three filter options: 'Open', 'Done' and 'All'. The list opens showing 'All' by default (every task, regardless of status). Selecting 'Open' shows only tasks whose status is open; selecting 'Done' shows only tasks whose status is done; selecting 'All' shows every task.",
+   "acceptance_criteria": "Given the task list is first opened, when no filter has been chosen, then all tasks are shown regardless of status (the 'All' filter).\nGiven the user selects 'Open', when the list refreshes, then only tasks with status open are shown.\nGiven the user selects 'Done', when the list refreshes, then only tasks with status done are shown.\nGiven the user selects 'All' after choosing another filter, when the list refreshes, then tasks of both statuses are shown.\nGiven a filter value other than open, done or all is sent to the API, when the request is made, then the server rejects it with 400 and an error that the status filter is invalid."
+  },
+  {
+   "id": "FR-005",
+   "title": "FR: Task list shows plain empty-state text when there is nothing to show",
+   "requirement_ids": [
+    "UR-002"
+   ],
+   "description": "When the task list, or the currently selected filter, has no tasks to show, the UI displays plain empty-state text (e.g., 'No tasks') instead of any placeholder, sample or hard-coded rows.",
+   "acceptance_criteria": "Given no tasks exist at all, when the user views the list, then plain empty-state text is shown instead of any task rows.\nGiven tasks exist but none match the selected filter, when the user views that filtered list, then the same plain empty-state text is shown instead of task rows or sample data."
+  },
+  {
+   "id": "FR-006",
+   "title": "FR: Status filter is kept after list-changing actions",
+   "requirement_ids": [
+    "UR-002"
+   ],
+   "description": "FR-003 defines the three filter values but not whether the selection survives other actions. The list keeps showing the currently selected filter after a task is created, toggled or deleted, instead of resetting to 'All'.",
+   "acceptance_criteria": "Given the user has selected 'Open' or 'Done', when a task is created, marked done, reopened or deleted, then the list refreshes under that same selected filter.\nGiven the currently selected filter would hide the task just acted on (e.g. marking a task done while viewing 'Open'), when the list refreshes, then that task disappears from view without the filter selection changing."
+  },
+  {
+   "id": "FEAT-03",
+   "title": "FEATURE: Mark a task done or reopen it",
+   "requirement_ids": [
+    "UR-003"
+   ],
+   "description": "Lets a user toggle a task's status between open and done. Delivered as its own API (markTaskDone, reopenTask) and UI slice.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-007",
+   "title": "FR: User marks an open task as done",
+   "requirement_ids": [
+    "UR-003"
+   ],
+   "description": "A user changes a task's status from open to done. If the task id given does not exist, the request is refused. If the task is already done, the action succeeds as a no-op leaving it done (pending confirmation; see question process.redundant_status_action).",
+   "acceptance_criteria": "Given an open task, when the user marks it done, then its status becomes 'done'.\nGiven a task id that does not exist, when the user attempts to mark it done, then the server responds 404 with an error that the task was not found.\nGiven a task that is already done, when the user marks it done again, then the request succeeds and the task remains done."
+  },
+  {
+   "id": "FR-008",
+   "title": "FR: User reopens a done task",
+   "requirement_ids": [
+    "UR-003"
+   ],
+   "description": "A user changes a task's status from done back to open. If the task id given does not exist, the request is refused. If the task is already open, the action succeeds as a no-op leaving it open (pending confirmation; see question process.redundant_status_action).",
+   "acceptance_criteria": "Given a done task, when the user reopens it, then its status becomes 'open'.\nGiven a task id that does not exist, when the user attempts to reopen it, then the server responds 404 with an error that the task was not found.\nGiven a task that is already open, when the user reopens it again, then the request succeeds and the task remains open."
+  },
+  {
+   "id": "FEAT-04",
+   "title": "FEATURE: Delete a task",
+   "requirement_ids": [
+    "UR-004"
+   ],
+   "description": "Lets a user permanently remove a task from the board. Delivered as its own API (deleteTask) and UI slice.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-009",
+   "title": "FR: User deletes a task immediately",
+   "requirement_ids": [
+    "UR-004"
+   ],
+   "description": "A user deletes an existing task. The task is removed immediately with no confirmation prompt beforehand. If the task id given does not exist (including a task already deleted), the request is refused.",
+   "acceptance_criteria": "Given an existing task, when the user clicks delete, then the task is removed immediately with no confirmation prompt shown first.\nGiven a task id that does not exist, when delete is attempted, then the server responds 404 with an error that the task was not found.\nGiven a task has just been deleted, when the user views the list afterward (under any status filter), then that task no longer appears."
+  }
+ ],
+ "code": {
+  "score": 1.0,
+  "delivered": {
+   "passed": 5,
+   "total": 5,
+   "missing": []
+  },
+  "gates": {
+   "passed": 4,
+   "total": 4,
+   "failed": []
+  },
+  "checks": [
+   {
+    "id": "B1",
+    "name": "The build's own test suite passes",
+    "score": 1.0,
+    "passed": 73,
+    "total": 73,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B2",
+    "name": "Every test-verified spec item has a test that cites it",
+    "score": 1.0,
+    "passed": 9,
+    "total": 9,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B3",
+    "name": "Every spec item is cited in the repo",
+    "score": 1.0,
+    "passed": 9,
+    "total": 9,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B4",
+    "name": "Every URS capability has a route",
+    "score": 1.0,
+    "passed": 4,
+    "total": 4,
+    "status": "pass",
+    "failures": [],
+    "routes": [
+     "DELETE /api/tasks/:id",
+     "GET /__features",
+     "GET /api/health",
+     "GET /api/tasks",
+     "POST /api/tasks",
+     "POST /api/tasks/:id/done",
+     "POST /api/tasks/:id/reopen"
+    ],
+    "missing_names": []
+   },
+   {
+    "id": "B5",
+    "name": "The URS's measurable obligations appear in the source",
+    "score": 1.0,
+    "passed": 1,
+    "total": 1,
+    "status": "pass",
+    "failures": [],
+    "missing_names": []
+   },
+   {
+    "id": "B6",
+    "name": "The code stays inside the URS scope",
+    "score": 1.0,
+    "passed": 2,
+    "total": 2,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B8",
+    "name": "The built app is laid out by the spec's screens",
+    "score": 1.0,
+    "passed": 5,
+    "total": 5,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B7",
+    "name": "The running app does what the URS asks (black-box scenarios)",
+    "score": 1.0,
+    "passed": 6,
+    "total": 6,
+    "status": "pass",
+    "failures": [],
+    "scenarios": [
+     {
+      "id": "create tasks with and without a due date; the list shows title, due date and status",
+      "requirement": "UR-001",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "mark a task done; each status filter shows only its tasks",
+      "requirement": "UR-002",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "reopen a done task",
+      "requirement": "UR-003",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "delete a task; it is gone and cannot be deleted twice",
+      "requirement": "UR-004",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a missing, blank or 201-character title is rejected with a message; 200 characters is accepted",
+      "requirement": "NFR-001",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "tasks survive a restart",
+      "requirement": "UR-002",
+      "status": "pass",
+      "detail": ""
+     }
+    ],
+    "controls": [
+     {
+      "control": "blank_values",
+      "caught": true,
+      "by": [
+       "a missing, blank or 201-character title is rejected with a message; 200 characters is accepted",
+       "create tasks with and without a due date; the list shows title, due date and status",
+       "mark a task done; each status filter shows only its tasks",
+       "tasks survive a restart"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "accept_invalid",
+      "caught": true,
+      "by": [
+       "a missing, blank or 201-character title is rejected with a message; 200 characters is accepted",
+       "delete a task; it is gone and cannot be deleted twice"
+      ],
+      "measurable": true
+     }
+    ]
+   }
+  ]
+ },
+ "by_requirement": {
+  "UR-001": {
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "1/1"
+  },
+  "UR-002": {
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "2/2"
+  },
+  "UR-003": {
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "1/1"
+  },
+  "UR-004": {
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "1/1"
+  },
+  "NFR-001": {
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "1/1"
+  }
+ },
+ "adapter": {
+  "description": "Taskboard build: plain CRUD over /api/tasks, no accounts or sessions.",
+  "start": {
+   "cmd": [
+    "node",
+    "server.js"
+   ],
+   "env": {
+    "PORT": "{port}",
+    "HOST": "127.0.0.1",
+    "DATA_FILE": "{tmp}/db.json"
+   },
+   "ready": "GET /api/health"
+  },
+  "id_field": "id",
+  "list_keys": [
+   "tasks"
+  ],
+  "fields": {
+   "due_date": "dueDate"
+  },
+  "calls": {
+   "create_task": {
+    "route": "POST /api/tasks",
+    "body": {
+     "title": "{title}",
+     "dueDate": "{due_date}"
+    }
+   },
+   "list_tasks": {
+    "route": "GET /api/tasks"
+   },
+   "complete_task": {
+    "route": "POST /api/tasks/{task_id}/done"
+   },
+   "filter_done": {
+    "route": "GET /api/tasks?status=done"
+   },
+   "filter_open": {
+    "route": "GET /api/tasks?status=open"
+   },
+   "reopen_task": {
+    "route": "POST /api/tasks/{task_id}/reopen"
+   },
+   "delete_task": {
+    "route": "DELETE /api/tasks/{task_id}"
+   }
+  },
+  "generated": {
+   "by": "Claude CLI default",
+   "at": "2026-11-13T18:22:26+00:00",
+   "prompt_sha": "612c48f4052ea39b",
+   "revision": false,
+   "validation": [],
+   "source_files": [
+    "routes/task-create.js",
+    "routes/task-delete.js",
+    "routes/task-list.js",
+    "routes/task-status.js",
+    "lib/accounts.js",
+    "lib/router.js",
+    "lib/store.js",
+    "server.js"
+   ],
+   "tokens": {
+    "in": 13209,
+    "out": 1280
+   },
+   "commit": "d7f911b2c90e68d086f101492b765addc970f1a1",
+   "rubric": "taskboard"
+  }
+ },
+ "settings": {
+  "rubric": "taskboard.json",
+  "adapter": "auto",
+  "static_only": false
+ }
+}

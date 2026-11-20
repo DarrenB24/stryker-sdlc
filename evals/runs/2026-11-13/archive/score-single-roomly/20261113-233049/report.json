@@ -1,0 +1,560 @@
+{
+ "sample": "roomly",
+ "inputs": {
+  "spec": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/data/workspace.sqlite3:321253f9eb8c4b219a55fa3a33eb2c76:backlog",
+  "repo": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/data/code-factory/321253f9eb8c4b219a55fa3a33eb2c76/repo"
+ },
+ "rubric_requirements_not_in_urs": [],
+ "spec": {
+  "score": 1.0,
+  "gates": {
+   "passed": 5,
+   "total": 6,
+   "failed": [
+    "A5"
+   ]
+  },
+  "checks": [
+   {
+    "id": "A1",
+    "name": "Every requirement is traced to the spec",
+    "score": 1.0,
+    "passed": 6,
+    "total": 6,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A2",
+    "name": "The URS's obligations are written into the items that trace to them",
+    "score": 1.0,
+    "passed": 12,
+    "total": 12,
+    "status": "pass",
+    "failures": [],
+    "per_requirement": {
+     "UR-001": 1.0,
+     "UR-002": 1.0,
+     "UR-003": 1.0,
+     "UR-004": 1.0,
+     "UR-005": 1.0,
+     "NFR-001": 1.0
+    },
+    "controls": [
+     {
+      "control": "strip_numbers",
+      "caught": true,
+      "by": [
+       "NFR-001 bookings over 4 hours rejected",
+       "NFR-001 exactly 4 hours is accepted"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "keywords_only",
+      "caught": true,
+      "by": [
+       "NFR-001 an end not after the start is rejected",
+       "NFR-001 bookings over 4 hours rejected",
+       "NFR-001 exactly 4 hours is accepted",
+       "UR-003 back-to-back bookings are allowed",
+       "UR-003 only the same room conflicts"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "drop_criteria",
+      "caught": true,
+      "by": [
+       "NFR-001 an end not after the start is rejected",
+       "NFR-001 bookings over 4 hours rejected",
+       "NFR-001 exactly 4 hours is accepted",
+       "UR-003 an overlapping booking is refused",
+       "UR-003 back-to-back bookings are allowed"
+      ],
+      "measurable": true
+     }
+    ]
+   },
+   {
+    "id": "A3",
+    "name": "Every cited requirement exists in the URS",
+    "score": 1.0,
+    "passed": 15,
+    "total": 15,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A4",
+    "name": "Every item traces to a requirement or is a justified derived item",
+    "score": 1.0,
+    "passed": 8,
+    "total": 8,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A5",
+    "name": "No item cites 3+ URs at once",
+    "score": 0.875,
+    "passed": 7,
+    "total": 8,
+    "status": "fail",
+    "failures": [
+     "FR-002 cites 3 of 5 URs"
+    ],
+    "mean_requirements_per_item": 1.88
+   },
+   {
+    "id": "A6",
+    "name": "Every item has acceptance criteria and a verification method",
+    "score": 1.0,
+    "passed": 8,
+    "total": 8,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A7",
+    "name": "The spec stays inside the URS scope",
+    "score": 1.0,
+    "passed": 2,
+    "total": 2,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A8",
+    "name": "Item IDs are unique and dependencies resolve without cycles",
+    "score": 1.0,
+    "passed": 1,
+    "total": 1,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A9",
+    "name": "Every FR a user acts on appears on a screen",
+    "score": 1.0,
+    "passed": 8,
+    "total": 8,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A10",
+    "name": "Every screen has a layout, an error state and (if it lists things) an empty state",
+    "score": 1.0,
+    "passed": 2,
+    "total": 2,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A11",
+    "name": "The system can start from no data: the first account and the first records others need can be created",
+    "score": 1.0,
+    "passed": 0,
+    "total": 0,
+    "status": "skipped",
+    "failures": []
+   },
+   {
+    "id": "A12",
+    "name": "Every number the URS states is carried into the items that cite its requirement",
+    "score": 1.0,
+    "passed": 1,
+    "total": 1,
+    "status": "pass",
+    "failures": [],
+    "note": ""
+   }
+  ]
+ },
+ "spec_items": [
+  {
+   "id": "FEAT-01",
+   "title": "FEATURE: Room Directory",
+   "requirement_ids": [
+    "UR-001"
+   ],
+   "description": "Lets a user add meeting rooms (name and capacity) and lists them so they can be picked when booking or viewing a day's bookings.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-001",
+   "title": "FR: User adds a meeting room",
+   "requirement_ids": [
+    "UR-001"
+   ],
+   "description": "A user adds a meeting room by providing a name (text) and a capacity. Capacity must be a positive whole number (integer >= 1); a missing, zero, negative, decimal, or non-numeric capacity is refused with 400 {error}. A missing or blank name is refused with 400 {error}. Room names are not required to be unique \u2014 two rooms may share the same name. Capacity is stored and displayed only; it is never checked against a booking (Roomly does not record attendee counts). Once added, a room cannot be edited or deleted \u2014 no such operation exists in this release. The system assigns each room its own id.",
+   "acceptance_criteria": "Given a name and a capacity of 1 or more (a whole number), when the user adds the room, then the room is created with a system-assigned id, the given name and capacity, and appears in the room list.\nGiven a room already exists with a given name, when the user adds another room with the same name, then the new room is created successfully, since duplicate names are allowed.\nGiven a capacity of 0, when the user adds a room, then the request is refused with 400 {error}.\nGiven a negative capacity, when the user adds a room, then the request is refused with 400 {error}.\nGiven a decimal (non-integer) capacity, when the user adds a room, then the request is refused with 400 {error}.\nGiven the capacity field is missing, when the user adds a room, then the request is refused with 400 {error}.\nGiven the name field is missing or blank, when the user adds a room, then the request is refused with 400 {error}."
+  },
+  {
+   "id": "FR-002",
+   "title": "FR: System lists meeting rooms",
+   "requirement_ids": [
+    "UR-001",
+    "UR-002",
+    "UR-004"
+   ],
+   "description": "Returns the full list of rooms (id, name, capacity), so a user can pick one when booking or when viewing a day's bookings. No filtering, searching, or pagination is defined.",
+   "acceptance_criteria": "Given one or more rooms have been added, when the user requests the room list, then all rooms are returned with their id, name and capacity.\nGiven no rooms have been added yet, when the user requests the room list, then an empty list is returned."
+  },
+  {
+   "id": "FEAT-02",
+   "title": "FEATURE: Book a Room",
+   "requirement_ids": [
+    "UR-002",
+    "UR-003",
+    "NFR-001"
+   ],
+   "description": "Lets a user book an existing room for a start and end time under their own name, refusing overlapping or invalid-length bookings.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-003",
+   "title": "FR: User books a room for a time slot",
+   "requirement_ids": [
+    "UR-002",
+    "UR-003",
+    "NFR-001"
+   ],
+   "description": "A user books a room by choosing an existing room and entering a start time, an end time and their own name (no login; the name is entered at booking time and stored with the booking). The end time must be after the start time, and the booking must not last more than 4 hours; either violation is refused with 400 {error} and a clear error message (NFR-001). A booking that overlaps another booking of the same room is refused with 400 {error}; back-to-back bookings \u2014 where one booking's start time equals another's end time for the same room \u2014 are allowed. Bookings for different rooms never conflict regardless of time overlap. A start time in the past is accepted; there is no check against the current time. Room capacity is never checked against the booking. A booking referencing a room id that does not exist is refused with 400 {error}. The system assigns each booking its own id.",
+   "acceptance_criteria": "Given an existing room and a start/end time that do not overlap any existing booking of that room, when the user creates the booking with their name, then the booking is created with a system-assigned id and the given room, name, start and end time.\nGiven an end time that is not after the start time, when the user creates the booking, then the request is refused with 400 {error} and a clear error message.\nGiven a booking duration of more than 4 hours, when the user creates the booking, then the request is refused with 400 {error} and a clear error message.\nGiven a booking duration of exactly 4 hours, when the user creates the booking, then the booking is created, since only durations over 4 hours are refused.\nGiven a new booking's time range overlaps an existing booking for the same room, when the user creates the booking, then the request is refused with 400 {error}.\nGiven a new booking starts at exactly the moment an existing booking for the same room ends, when the user creates the booking, then the booking is created, since back-to-back bookings are allowed.\nGiven a new booking ends at exactly the moment an existing booking for the same room starts, when the user creates the booking, then the booking is created, since back-to-back bookings are allowed.\nGiven two bookings for different rooms with overlapping times, when the user creates the second booking, then it is created without refusal, since bookings only conflict within the same room.\nGiven a start time earlier than the current time, when the user creates the booking, then it is created without refusal, since past start times are allowed.\nGiven the roomId does not match any existing room, when the user creates the booking, then the request is refused with 400 {error}.\nGiven the booker's name is missing or blank, when the user creates the booking, then the request is refused with 400 {error}.\nGiven the start time is missing, when the user creates the booking, then the request is refused with 400 {error}.\nGiven the end time is missing, when the user creates the booking, then the request is refused with 400 {error}."
+  },
+  {
+   "id": "FR-004",
+   "title": "FR: Field-level validation messages on the booking form",
+   "requirement_ids": [
+    "UR-002",
+    "UR-003",
+    "NFR-001"
+   ],
+   "description": "When CreateBooking is refused with 400 {error}, show the server's message next to the field it concerns (End time for order/length errors, above the form for overlap errors, Booker name for a missing name) instead of a generic alert, so the user knows exactly what to fix.",
+   "acceptance_criteria": "Given the end time is not after the start time, when the server refuses the booking, then the error message is shown next to the End time field.\nGiven the booking exceeds 4 hours, when the server refuses the booking, then the error message is shown next to the End time field.\nGiven the booking overlaps an existing booking for the room, when the server refuses it, then the error message is shown above the booking form.\nGiven the booker's name is missing or blank, when the server refuses the booking, then the error message is shown next to the Booker name field."
+  },
+  {
+   "id": "FEAT-03",
+   "title": "FEATURE: Day View",
+   "requirement_ids": [
+    "UR-004"
+   ],
+   "description": "Lets a user pick one room and a day and see that room's bookings for that day.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-005",
+   "title": "FR: User views a room's bookings for a chosen day",
+   "requirement_ids": [
+    "UR-004"
+   ],
+   "description": "A user selects one room and one day; the system returns that room's bookings whose start time falls on the chosen day, each showing its booker name, start time and end time. The view always covers exactly one room at a time; it never shows other rooms' bookings in the same view. A room with no bookings on the chosen day returns an empty list. Cancelled bookings are never shown, since a cancelled booking's record is deleted outright.",
+   "acceptance_criteria": "Given a room has one or more bookings on the chosen day, when the user views that room's day, then only that room's bookings for that day are returned, each with its name, start time and end time.\nGiven a booking exists for the chosen room on a different day, when the user views the chosen day, then that booking is not included.\nGiven a booking exists on the chosen day but for a different room, when the user views the chosen room's day, then that booking is not included.\nGiven the chosen room has no bookings on the chosen day, when the user views that day, then an empty list is returned.\nGiven a booking was previously cancelled, when the user views the day it was on, then it does not appear, since its record was deleted.\nGiven the roomId does not match any existing room, when the user requests its day view, then the request is refused with 400 {error}.\nGiven the day parameter is missing, when the user requests the day view, then the request is refused with 400 {error}."
+  },
+  {
+   "id": "FR-006",
+   "title": "FR: Bookings table keeps its room and day selection after booking or cancelling",
+   "requirement_ids": [
+    "UR-004",
+    "UR-005"
+   ],
+   "description": "After a booking is created or cancelled, the Bookings table refreshes automatically against the same selected room and day rather than clearing the filter, so the user immediately sees the updated schedule they were looking at.",
+   "acceptance_criteria": "Given a room and day are selected and a new booking is created for that same room and day, when the booking succeeds, then the table reloads that room's bookings for that day without the user re-selecting them.\nGiven a room and day are selected and a booking shown in the table is cancelled, when the cancellation succeeds, then the table reloads that room's bookings for that day with the cancelled booking removed."
+  },
+  {
+   "id": "FEAT-04",
+   "title": "FEATURE: Cancel Booking",
+   "requirement_ids": [
+    "UR-005"
+   ],
+   "description": "Lets any user cancel an existing booking, freeing its time slot.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-007",
+   "title": "FR: User cancels a booking",
+   "requirement_ids": [
+    "UR-005"
+   ],
+   "description": "Any user may cancel any existing booking by its id, with no identity or name-match check \u2014 Roomly has no login, and the canceller does not need to re-enter the booker's name. Cancelling deletes the booking record outright (it is not kept with a cancelled status); its time slot becomes free immediately and can be booked again, including by a booking that would have overlapped the cancelled one.",
+   "acceptance_criteria": "Given an existing booking, when any user cancels it by its id, then the booking record is deleted and no longer appears in any day view.\nGiven a booking has been cancelled, when another user creates a new booking for the same room and the same or overlapping time, then it is accepted, since the slot is free.\nGiven a user cancelling a booking provides no name or a name different from the booker's, when they cancel it, then the cancellation still succeeds, since no identity check is performed.\nGiven the bookingId does not match any existing booking, when a user attempts to cancel it, then the request is refused with 400 {error}."
+  },
+  {
+   "id": "FR-008",
+   "title": "FR: Confirm before cancelling a booking",
+   "requirement_ids": [
+    "UR-005"
+   ],
+   "description": "Before a booking is cancelled, show a confirmation prompt naming the booker and the start/end time, since cancellation deletes the record outright with no undo and Roomly performs no identity check.",
+   "acceptance_criteria": "Given a user clicks Cancel on a booking, when the confirmation prompt appears, then it names the booker and the start and end time and asks the user to confirm.\nGiven the user confirms, when the confirmation is accepted, then the booking is cancelled via CancelBooking.\nGiven the user dismisses the confirmation, when they decline it, then the booking is not cancelled and the table is unchanged."
+  }
+ ],
+ "code": {
+  "score": 1.0,
+  "delivered": {
+   "passed": 5,
+   "total": 5,
+   "missing": []
+  },
+  "gates": {
+   "passed": 3,
+   "total": 4,
+   "failed": [
+    "B2"
+   ]
+  },
+  "checks": [
+   {
+    "id": "B1",
+    "name": "The build's own test suite passes",
+    "score": 1.0,
+    "passed": 64,
+    "total": 64,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B2",
+    "name": "Every test-verified spec item has a test that cites it",
+    "score": 0.75,
+    "passed": 6,
+    "total": 8,
+    "status": "fail",
+    "failures": [
+     "FR-006 (FR: Bookings table keeps its room and day selection after booking or cancelling) is verified by test but no test cites it",
+     "FR-008 (FR: Confirm before cancelling a booking) is verified by test but no test cites it"
+    ]
+   },
+   {
+    "id": "B3",
+    "name": "Every spec item is cited in the repo",
+    "score": 1.0,
+    "passed": 8,
+    "total": 8,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B4",
+    "name": "Every URS capability has a route",
+    "score": 1.0,
+    "passed": 4,
+    "total": 4,
+    "status": "pass",
+    "failures": [],
+    "routes": [
+     "DELETE /api/bookings/:id",
+     "GET /__features",
+     "GET /api/bookings",
+     "GET /api/health",
+     "GET /api/rooms",
+     "POST /api/bookings",
+     "POST /api/rooms"
+    ],
+    "missing_names": []
+   },
+   {
+    "id": "B5",
+    "name": "The URS's measurable obligations appear in the source",
+    "score": 1.0,
+    "passed": 1,
+    "total": 1,
+    "status": "pass",
+    "failures": [],
+    "missing_names": []
+   },
+   {
+    "id": "B6",
+    "name": "The code stays inside the URS scope",
+    "score": 1.0,
+    "passed": 2,
+    "total": 2,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B8",
+    "name": "The built app is laid out by the spec's screens",
+    "score": 1.0,
+    "passed": 3,
+    "total": 3,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B7",
+    "name": "The running app does what the URS asks (black-box scenarios)",
+    "score": 1.0,
+    "passed": 6,
+    "total": 6,
+    "status": "pass",
+    "failures": [],
+    "scenarios": [
+     {
+      "id": "add a room and book it; the day view shows the booking",
+      "requirement": "UR-002",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "overlapping bookings are refused with a message; back-to-back and other rooms are allowed",
+      "requirement": "UR-003",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "the day view shows only that room's bookings on that day",
+      "requirement": "UR-004",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "cancelling a booking frees the slot",
+      "requirement": "UR-005",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "bookings that do not end after they start or run over 4 hours are rejected; exactly 4 hours is accepted",
+      "requirement": "NFR-001",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "bookings survive a restart",
+      "requirement": "UR-004",
+      "status": "pass",
+      "detail": ""
+     }
+    ],
+    "controls": [
+     {
+      "control": "blank_values",
+      "caught": true,
+      "by": [
+       "add a room and book it; the day view shows the booking",
+       "bookings survive a restart",
+       "bookings that do not end after they start or run over 4 hours are rejected; exactly 4 hours is accepted",
+       "overlapping bookings are refused with a message; back-to-back and other rooms are allowed",
+       "the day view shows only that room's bookings on that day"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "accept_invalid",
+      "caught": true,
+      "by": [
+       "bookings survive a restart",
+       "bookings that do not end after they start or run over 4 hours are rejected; exactly 4 hours is accepted",
+       "overlapping bookings are refused with a message; back-to-back and other rooms are allowed",
+       "the day view shows only that room's bookings on that day"
+      ],
+      "measurable": true
+     }
+    ]
+   }
+  ]
+ },
+ "by_requirement": {
+  "UR-001": {
+   "spec": "1.00",
+   "static": "1/1"
+  },
+  "UR-002": {
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "1/1"
+  },
+  "UR-003": {
+   "spec": "1.00",
+   "behaviour": "1/1"
+  },
+  "UR-004": {
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "2/2"
+  },
+  "UR-005": {
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "1/1"
+  },
+  "NFR-001": {
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "1/1"
+  }
+ },
+ "adapter": {
+  "description": "Roomly room-booking API (rooms + bookings), no auth/sessions, JSON file store.",
+  "start": {
+   "cmd": [
+    "node",
+    "server.js"
+   ],
+   "env": {
+    "PORT": "{port}",
+    "HOST": "127.0.0.1",
+    "DATA_FILE": "{tmp}/db.json"
+   },
+   "ready": "GET /api/health"
+  },
+  "id_field": "id",
+  "list_keys": [
+   "rooms",
+   "bookings"
+  ],
+  "calls": {
+   "create_room": {
+    "route": "POST /api/rooms",
+    "body": {
+     "name": "{name}",
+     "capacity": "{capacity}"
+    }
+   },
+   "book": {
+    "route": "POST /api/bookings",
+    "body": {
+     "roomId": "{room_id}",
+     "bookerName": "{name}",
+     "startTime": "{start}",
+     "endTime": "{end}"
+    }
+   },
+   "day_bookings": {
+    "route": "GET /api/bookings?roomId={room_id}&date={day}"
+   },
+   "cancel_booking": {
+    "route": "DELETE /api/bookings/{booking_id}"
+   }
+  },
+  "generated": {
+   "by": "sonnet",
+   "at": "2026-11-14T04:30:48+00:00",
+   "prompt_sha": "96d7226cde338ccf",
+   "revision": false,
+   "validation": [],
+   "source_files": [
+    "routes/bookings.js",
+    "routes/rooms.js",
+    "lib/accounts.js",
+    "lib/router.js",
+    "lib/store.js",
+    "server.js"
+   ],
+   "tokens": {
+    "in": 26092,
+    "out": 1186
+   },
+   "commit": "e4a6a5b4f07d0847da009ed9396f1686a44136cb",
+   "rubric": "roomly"
+  }
+ },
+ "settings": {
+  "rubric": "roomly.json",
+  "adapter": "auto",
+  "static_only": false
+ }
+}

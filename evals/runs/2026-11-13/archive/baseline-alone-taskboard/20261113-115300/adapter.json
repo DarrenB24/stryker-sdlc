@@ -1,0 +1,73 @@
+{
+  "description": "Taskboard build: plain task CRUD with no auth, sessions, or roles. Routes: GET/POST /api/tasks, PATCH/DELETE /api/tasks/:id.",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json"
+    },
+    "ready": "GET /api/health"
+  },
+  "id_field": "id",
+  "list_keys": [],
+  "fields": {
+    "due_date": "dueDate"
+  },
+  "calls": {
+    "create_task": {
+      "route": "POST /api/tasks",
+      "body": {
+        "title": "{title}",
+        "dueDate": "{due_date}"
+      }
+    },
+    "list_tasks": {
+      "route": "GET /api/tasks"
+    },
+    "complete_task": {
+      "route": "PATCH /api/tasks/{task_id}",
+      "body": {
+        "status": "done"
+      }
+    },
+    "reopen_task": {
+      "route": "PATCH /api/tasks/{task_id}",
+      "body": {
+        "status": "open"
+      }
+    },
+    "delete_task": {
+      "route": "DELETE /api/tasks/{task_id}"
+    },
+    "filter_done": {
+      "route": "GET /api/tasks?status=done"
+    },
+    "filter_open": {
+      "route": "GET /api/tasks?status=open"
+    }
+  },
+  "generated": {
+    "by": "sonnet",
+    "at": "2026-11-13T15:38:05+00:00",
+    "prompt_sha": "cbbea2aff82dd3fb",
+    "revision": false,
+    "validation": [],
+    "source_files": [
+      "routes/tasks.js",
+      "lib/accounts.js",
+      "lib/router.js",
+      "lib/store.js",
+      "server.js"
+    ],
+    "tokens": {
+      "in": 12687,
+      "out": 1341
+    },
+    "commit": "55d124b21083aa4bf806b4d01f1e78e6f9df8757",
+    "rubric": "taskboard"
+  }
+}

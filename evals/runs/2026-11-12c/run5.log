@@ -1,0 +1,8 @@
+Error: unable to open database "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-12c/data/code-factory/d369843d5cbc4e36843642816b0717f0/factory-data/factory.sqlite3": unable to open database file
+23:54:54 servicedesk BUILD failed The Claude CLI failed: API Error: Claude's response exceeded the 64000 output token maximum. To configure this behavior, set the CLAUDE_CODE_MAX_OUTPU | 
+Traceback (most recent call last):
+  File "<string>", line 2, in <module>
+KeyError: 'code'
+SCORED servicedesk FAILED: 
+Wrote /Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-12c/score-servicedesk/report.json and /Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-12c/score-servicedesk/report.md
+Saved for the Evals tab: /Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-12c/data/evals/project-d369843d5cbc4e36843642816b0717f0.json

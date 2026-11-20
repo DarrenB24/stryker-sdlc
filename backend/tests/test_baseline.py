@@ -96,3 +96,19 @@ def test_a_baseline_is_recorded_beside_the_project_it_pairs_with(tmp_path):
     saved = json.loads((tmp_path / 'evals' / 'baselines-p1.json').read_text())
     assert list(saved) == ['alone', 'with-spec'] and saved['alone']['turns'] == 2 and saved['with-spec']['turns'] == 1
     assert saved['alone']['scenarios'] == {'passed': 13, 'total': 21} and saved['alone']['by_requirement'] == {'UR-001': '2/2'}
+
+
+def test_a_spec_given_baseline_counts_the_spec_stages_its_spec_came_from(tmp_path, monkeypatch):
+    from evals import metrics
+    monkeypatch.setattr(metrics, 'SLEEPS', [(None, None)][:0])
+    monkeypatch.setattr(metrics, 'sleeps', lambda log=None: [])
+    jobs = [{'kind': k, 'status': 'completed', 'created_at': s, 'started_at': s, 'finished_at': e,
+             'usage': json.dumps({'input_tokens': 1000, 'output_tokens': 100, 'cache_read_tokens': 10}), 'error': None}
+            for k, s, e in (('grill', '2026-11-13T10:32:00+00:00', '2026-11-13T10:33:30+00:00'),
+                            ('functional_spec', '2026-11-13T10:37:00+00:00', '2026-11-13T10:40:42+00:00'),
+                            ('interface_spec', '2026-11-13T11:20:00+00:00', '2026-11-13T11:21:30+00:00'))]
+    monkeypatch.setattr(metrics, 'collect', lambda db, pid: {'name': 'Taskboard', 'jobs': jobs, 'tasks': []})
+    base = {'turns': [{}], 'wall_min': 5.0, 'tokens_in': 2_000_000, 'tokens_out': 30_000, 'cached': 1_900_000, 'cost': 1.07}
+    shown = baseline.with_spec_stages(base, tmp_path / 'w.sqlite3', 'p1')
+    assert shown['wall_min'] == 11.7 and shown['spec_stages']['wall_min'] == 6.7
+    assert shown['tokens_in'] == 2_003_000 and shown['tokens_out'] == 30_300 and shown['cost'] == 1.07 and base['wall_min'] == 5.0

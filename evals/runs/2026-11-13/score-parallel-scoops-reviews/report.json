@@ -1,0 +1,881 @@
+{
+ "sample": "scoops-reviews",
+ "inputs": {
+  "spec": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/data/workspace.sqlite3:ef6fadd35955452fbec7af1e5b7d9e20:backlog",
+  "repo": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/data/code-factory/ef6fadd35955452fbec7af1e5b7d9e20/repo"
+ },
+ "rubric_requirements_not_in_urs": [],
+ "spec": {
+  "score": 0.97,
+  "gates": {
+   "passed": 6,
+   "total": 7,
+   "failed": [
+    "A11"
+   ]
+  },
+  "checks": [
+   {
+    "id": "A1",
+    "name": "Every requirement is traced to the spec",
+    "score": 1.0,
+    "passed": 11,
+    "total": 11,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A2",
+    "name": "The URS's obligations are written into the items that trace to them",
+    "score": 0.848,
+    "passed": 28,
+    "total": 33,
+    "status": "fail",
+    "failures": [
+     "UR-003: \"search by name\" is not stated in any item tracing to it",
+     "UR-005: \"average updates with a worked example\" is not stated in any item tracing to it",
+     "UR-006: \"another member's review cannot be changed\" is not stated in any item tracing to it",
+     "UR-007: \"the first staff account exists from startup configuration\" is not stated in any item tracing to it",
+     "NFR-003: \"anyone else is refused\" is not stated in any item tracing to it"
+    ],
+    "per_requirement": {
+     "UR-001": 1.0,
+     "UR-002": 1.0,
+     "UR-003": 0.8,
+     "UR-004": 1.0,
+     "UR-005": 0.75,
+     "UR-006": 0.75,
+     "UR-007": 0.8,
+     "UR-008": 1.0,
+     "NFR-001": 1.0,
+     "NFR-002": 1.0,
+     "NFR-003": 0.5
+    },
+    "controls": [
+     {
+      "control": "strip_numbers",
+      "caught": true,
+      "by": [
+       "NFR-001 2 second budget",
+       "NFR-002 text over 2000 characters rejected",
+       "UR-002 flavor detail with a worked example",
+       "UR-005 rating is 1-5 stars"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "keywords_only",
+      "caught": true,
+      "by": [
+       "NFR-001 2 second budget",
+       "NFR-002 rating outside 1-5 rejected",
+       "NFR-002 text over 2000 characters rejected",
+       "NFR-003 staff may change or remove",
+       "UR-002 flavor detail with a worked example"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "drop_criteria",
+      "caught": true,
+      "by": [
+       "NFR-002 rating outside 1-5 rejected",
+       "NFR-002 rejection carries a clear message",
+       "NFR-002 text over 2000 characters rejected",
+       "NFR-003 staff may change or remove",
+       "UR-002 flavor detail with a worked example"
+      ],
+      "measurable": true
+     }
+    ]
+   },
+   {
+    "id": "A3",
+    "name": "Every cited requirement exists in the URS",
+    "score": 1.0,
+    "passed": 28,
+    "total": 28,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A4",
+    "name": "Every item traces to a requirement or is a justified derived item",
+    "score": 1.0,
+    "passed": 19,
+    "total": 19,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A5",
+    "name": "No item cites 6+ URs at once",
+    "score": 1.0,
+    "passed": 19,
+    "total": 19,
+    "status": "pass",
+    "failures": [],
+    "mean_requirements_per_item": 1.47
+   },
+   {
+    "id": "A6",
+    "name": "Every item has acceptance criteria and a verification method",
+    "score": 1.0,
+    "passed": 19,
+    "total": 19,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A7",
+    "name": "The spec stays inside the URS scope",
+    "score": 1.0,
+    "passed": 6,
+    "total": 6,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A8",
+    "name": "Item IDs are unique and dependencies resolve without cycles",
+    "score": 1.0,
+    "passed": 1,
+    "total": 1,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A9",
+    "name": "Every FR a user acts on appears on a screen",
+    "score": 1.0,
+    "passed": 19,
+    "total": 19,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A10",
+    "name": "Every screen has a layout, an error state and (if it lists things) an empty state",
+    "score": 1.0,
+    "passed": 3,
+    "total": 3,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A11",
+    "name": "The system can start from no data: the first account and the first records others need can be created",
+    "score": 0.0,
+    "passed": 0,
+    "total": 1,
+    "status": "fail",
+    "failures": [
+     "UR-007: \"the first staff account exists from startup configuration\" is not stated in any item tracing to it"
+    ]
+   },
+   {
+    "id": "A12",
+    "name": "Every number the URS states is carried into the items that cite its requirement",
+    "score": 1.0,
+    "passed": 6,
+    "total": 6,
+    "status": "pass",
+    "failures": [],
+    "note": ""
+   }
+  ]
+ },
+ "spec_items": [
+  {
+   "id": "FEAT-01",
+   "title": "FEATURE: Account & Authentication",
+   "requirement_ids": [
+    "UR-004"
+   ],
+   "description": "Email/password self-registration and sign-in, server-side sessions, and staff-role determination from a startup allowlist \u2014 the vertical slice covering UR-004 and the auth module's constraints (scrypt hashing, HttpOnly cookie, 24-hour expiry).",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-001",
+   "title": "FR: Visitor creates an account with email and password",
+   "requirement_ids": [
+    "UR-004"
+   ],
+   "description": "Any visitor may self-register with an email and password. Email must be unique (case-insensitively); password must meet the minimum length (assumed 8 characters, pending confirmation). The password is hashed and salted with scrypt before storage and is never stored or logged in plain text. On success the account is created, its staff status is set from the staff allowlist file read at server startup, and a session is started automatically.",
+   "acceptance_criteria": "Given a visitor provides a valid, unique email and a password meeting the minimum length, when they submit sign-up, then the account is created, its staff status is set from the allowlist, and a session is started.\nGiven a visitor provides an email already registered (any case), when they submit sign-up, then the request is rejected with 400 and a clear error message.\nGiven a visitor provides a password shorter than the minimum length, when they submit sign-up, then the request is rejected with 400 and a clear error message.\nGiven a visitor provides a malformed email, when they submit sign-up, then the request is rejected with 400 and a clear error message."
+  },
+  {
+   "id": "FR-002",
+   "title": "FR: Account holder signs in with email and password",
+   "requirement_ids": [
+    "UR-004"
+   ],
+   "description": "A registered account signs in with email and password. On success a new server-side session is created, held in an HttpOnly cookie, expiring 24 hours after creation, and staff status is re-evaluated against the current allowlist. Incorrect credentials are refused without revealing whether the email is registered.",
+   "acceptance_criteria": "Given a registered account, when the holder submits the correct email and password, then a session is created, an HttpOnly session cookie is set, and the session expires 24 hours after creation.\nGiven an email that is not registered, when sign-in is submitted, then the request is rejected with 401 and a generic error message.\nGiven a registered email with an incorrect password, when sign-in is submitted, then the request is rejected with 401 and the same generic error message (it does not reveal which was wrong)."
+  },
+  {
+   "id": "FR-003",
+   "title": "FR: Account holder signs out",
+   "requirement_ids": [
+    "UR-004"
+   ],
+   "description": "A signed-in account holder ends their current session.",
+   "acceptance_criteria": "Given a signed-in account holder, when they sign out, then their session is invalidated and the session cookie is cleared.\nGiven a subsequent request using the signed-out session's cookie, when made, then it is treated as not signed in."
+  },
+  {
+   "id": "FR-004",
+   "title": "FR: Staff privilege is granted from a startup allowlist, not an in-app action",
+   "requirement_ids": [
+    "UR-004"
+   ],
+   "description": "The URS gives self sign-up and a staff role but no in-app way to grant staff. Per the auth module's constraint, staff are the emails listed in a staff allowlist file read at server startup: each account's email is checked against that list at sign-up and at every sign-in, and its isStaff status is set accordingly. There is no in-app action to grant or revoke staff; changing the allowlist file and restarting the server is the only way. If the allowlist file is missing or empty, the server still starts successfully with no staff accounts, and the README states how to configure the file.",
+   "acceptance_criteria": "Given the staff allowlist file lists an email, when an account with that email signs up or signs in, then that account is granted staff privileges for the resulting session.\nGiven an email not on the staff allowlist, when that account signs up or signs in, then it is treated as a regular member with no staff privileges.\nGiven the staff allowlist file is missing or empty at startup, when the server starts, then it starts successfully with no staff accounts, and the README explains how to configure the allowlist file.\nGiven an email is added to or removed from the allowlist file and the server is restarted, when a matching account next signs in, then its staff status reflects the updated list."
+  },
+  {
+   "id": "FEAT-02",
+   "title": "FEATURE: Flavor Catalog Browsing",
+   "requirement_ids": [
+    "UR-001",
+    "UR-002",
+    "UR-003",
+    "NFR-001"
+   ],
+   "description": "Public browsing, detail viewing, search/filter and sort of the flavor catalog \u2014 the vertical slice covering UR-001, UR-002, UR-003 and the performance target in NFR-001.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-005",
+   "title": "FR: Visitors browse the flavor catalog",
+   "requirement_ids": [
+    "UR-001",
+    "NFR-001"
+   ],
+   "description": "Any visitor, signed in or not, can list the flavor catalog. Each entry shows the flavor's name, description and tags (e.g. dairy-free, vegan, seasonal). No placeholder or sample data is ever shown \u2014 the list reflects only what is actually stored. A catalog page returns within 2 seconds under normal use (NFR-001).",
+   "acceptance_criteria": "Given flavors exist in the catalog, when a visitor requests the catalog, then each entry displays its name, description and tags.\nGiven no flavors exist, when a visitor requests the catalog, then an empty list is returned with no placeholder content.\nGiven normal load, when a visitor requests the catalog, then the response returns within 2 seconds."
+  },
+  {
+   "id": "FR-006",
+   "title": "FR: Visitor opens a flavor to see details, average rating and reviews",
+   "requirement_ids": [
+    "UR-002",
+    "NFR-001"
+   ],
+   "description": "Any visitor can open a flavor to see its description, its average star rating computed over its visible reviews, and the list of visible reviews, each showing its star rating, written text, and the reviewing account's email address as its public identity (no separate display-name field exists). Reviews hidden by staff are excluded from both the displayed list and the average-rating calculation. A flavor page returns within 2 seconds under normal use (NFR-001).",
+   "acceptance_criteria": "Given a flavor has one or more visible reviews, when a visitor opens it, then the page shows the flavor's description, the average rating across its visible reviews, and each visible review's star rating, text, and the reviewing account's email address.\nGiven a flavor has no reviews, when a visitor opens it, then its details are shown with no average rating and an empty review list.\nGiven a flavor has a review that staff has hidden, when a visitor opens that flavor, then the hidden review does not appear in the review list and is not counted in the average rating.\nGiven a flavor id that does not exist, when a visitor requests it, then 404 is returned.\nGiven normal load, when a visitor opens a flavor, then the response returns within 2 seconds.\nGiven a flavor has visible reviews rated 4 and 2, when its average rating is computed, then it is shown as 3."
+  },
+  {
+   "id": "FR-007",
+   "title": "FR: Visitors search and filter flavors",
+   "requirement_ids": [
+    "UR-003"
+   ],
+   "description": "Visitors can filter the catalog by name (case-insensitive substring match), by tag (case-insensitive match against the flavor's free-form tags), and by minimum average rating (inclusive: average rating \u2265 the given threshold). Filters can be combined; a flavor must satisfy all supplied filters to be returned.",
+   "acceptance_criteria": "Given flavors with varying names, when a visitor filters by a name substring, then only matching flavors are returned.\nGiven flavors with tags, when a visitor filters by a tag, then only flavors carrying that tag are returned.\nGiven flavors with varying average ratings, when a visitor filters by a minimum average rating, then only flavors whose average rating is greater than or equal to that threshold are returned.\nGiven name, tag and minimum-rating filters are supplied together, when applied, then only flavors satisfying all of them are returned.\nGiven no flavor matches the supplied filters, when applied, then an empty list is returned."
+  },
+  {
+   "id": "FR-008",
+   "title": "FR: Visitors sort flavors by rating or popularity",
+   "requirement_ids": [
+    "UR-003"
+   ],
+   "description": "Visitors can sort the catalog by average rating or by popularity, where popularity means the flavor's number of (visible) reviews, as decided for UR-003. Both sorts default to descending (highest first). A flavor with no reviews ranks lowest in either sort rather than causing an error.",
+   "acceptance_criteria": "Given flavors with different average ratings, when a visitor sorts by rating, then flavors are ordered from highest to lowest average rating.\nGiven flavors with different numbers of visible reviews, when a visitor sorts by popularity, then flavors are ordered from the most reviews to the fewest, counting only visible reviews.\nGiven a flavor has zero reviews, when sorting by rating or popularity, then it ranks lowest rather than causing an error."
+  },
+  {
+   "id": "FEAT-03",
+   "title": "FEATURE: Flavor Catalog Management",
+   "requirement_ids": [
+    "UR-007"
+   ],
+   "description": "Staff add, edit and remove flavors in the catalog \u2014 the vertical slice covering UR-007, with free-form tag entry and cascade-delete of a removed flavor's reviews.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-009",
+   "title": "FR: Staff add a new flavor",
+   "requirement_ids": [
+    "UR-007"
+   ],
+   "description": "A signed-in staff account can add a flavor with a required name, a description, and zero or more free-form tags typed per flavor (no managed tag vocabulary). Non-staff accounts and unauthenticated visitors are refused.",
+   "acceptance_criteria": "Given a signed-in staff account, when they submit a new flavor with a name, description and zero or more free-form tags, then the flavor is created and appears in the catalog.\nGiven a visitor who is not signed in, when they attempt to add a flavor, then the request is refused with 401.\nGiven a signed-in account without staff privileges, when they attempt to add a flavor, then the request is refused with 403.\nGiven a flavor submission missing a name, when submitted, then it is rejected with 400 and a clear error message."
+  },
+  {
+   "id": "FR-010",
+   "title": "FR: Staff edit an existing flavor",
+   "requirement_ids": [
+    "UR-007"
+   ],
+   "description": "A signed-in staff account can update an existing flavor's name, description and/or tags. Non-staff accounts and unauthenticated visitors are refused.",
+   "acceptance_criteria": "Given a signed-in staff account, when they edit an existing flavor's name, description or tags, then the catalog reflects the updated values.\nGiven a visitor who is not signed in, when they attempt to edit a flavor, then the request is refused with 401.\nGiven a signed-in account without staff privileges, when they attempt to edit a flavor, then the request is refused with 403.\nGiven an edit targets a flavor id that does not exist, when submitted, then 404 is returned."
+  },
+  {
+   "id": "FR-011",
+   "title": "FR: Staff remove a flavor, cascading delete of its reviews",
+   "requirement_ids": [
+    "UR-007"
+   ],
+   "description": "A signed-in staff account can remove a flavor from the catalog. As decided for UR-007, removing a flavor that already has reviews cascades to permanently delete all of those reviews too \u2014 there is no block on removal and no orphaned review data left behind. Non-staff accounts and unauthenticated visitors are refused.",
+   "acceptance_criteria": "Given a staff account removes a flavor that has reviews, when the removal is submitted, then the flavor and every one of its reviews are permanently deleted.\nGiven a staff account removes a flavor that has no reviews, when submitted, then the flavor is deleted with no further effect.\nGiven a visitor who is not signed in, when they attempt to remove a flavor, then the request is refused with 401.\nGiven a signed-in account without staff privileges, when they attempt to remove a flavor, then the request is refused with 403.\nGiven removal targets a flavor id that does not exist, when submitted, then 404 is returned."
+  },
+  {
+   "id": "FR-012",
+   "title": "FR: Confirm before deleting a flavor that has reviews",
+   "requirement_ids": [
+    "UR-007"
+   ],
+   "description": "Deleting a flavor permanently cascades to delete all of its reviews; staff must be warned and confirm before this happens.",
+   "acceptance_criteria": "Given staff selects Delete on a flavor, when the confirmation prompt warns that its reviews will also be permanently deleted, then the flavor and its reviews are removed only if staff confirms.\nGiven staff cancels the confirmation prompt, when they do so, then the flavor and its reviews are left unchanged."
+  },
+  {
+   "id": "FEAT-04",
+   "title": "FEATURE: Member Reviews",
+   "requirement_ids": [
+    "UR-005",
+    "UR-006",
+    "NFR-002",
+    "NFR-003"
+   ],
+   "description": "Signed-in members, including staff acting on their own account, write, edit and delete reviews of flavors \u2014 the vertical slice covering UR-005, UR-006, NFR-002 and NFR-003.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-013",
+   "title": "FR: Member writes a review for a flavor",
+   "requirement_ids": [
+    "UR-005",
+    "NFR-002"
+   ],
+   "description": "A signed-in member \u2014 including a staff account, which can also review as decided \u2014 may write one review per flavor: a star rating from 1 to 5 (required) and optional written text. A rating outside 1-5, or review text over 2000 characters, is rejected with a clear message (NFR-002). If the member already has a review on that flavor, a further submission is rejected with an error directing them to edit their existing review instead of silently overwriting it (as decided).",
+   "acceptance_criteria": "Given a signed-in member who has not reviewed a flavor, when they submit a rating from 1 to 5 with optional text up to 2000 characters, then the review is created and attributed to their account.\nGiven a signed-in member submits a rating with no text, when submitted, then the review is created with the rating only, since text is optional.\nGiven a rating outside 1-5 (e.g. 0 or 6), when submitted, then the request is rejected with 400 and a clear error message.\nGiven review text exceeding 2000 characters, when submitted, then the request is rejected with 400 and a clear error message.\nGiven a member who has already reviewed that flavor, when they submit another review for the same flavor, then the request is rejected with 400 and a message directing them to edit their existing review.\nGiven a visitor who is not signed in, when they attempt to submit a review, then the request is refused with 401.\nGiven a signed-in staff account reviewing a flavor they have not yet reviewed, when they submit a rating and optional text, then the review is created the same as for any other member.\nGiven a review submission with no rating provided, when submitted, then the request is rejected with 400 and a clear error message."
+  },
+  {
+   "id": "FR-014",
+   "title": "FR: Member edits their own review",
+   "requirement_ids": [
+    "UR-006",
+    "NFR-002",
+    "NFR-003"
+   ],
+   "description": "Only a review's author may edit it (NFR-003) \u2014 not other members, and not staff (staff's moderation power is to hide or remove, not to edit someone else's review). An edit can change the rating and/or text, subject to the same validation as creation (rating 1-5; text up to 2000 characters, rejected over that with a clear message). Editing a review that is currently hidden by staff moderation is allowed, but the edit does not restore it to visible \u2014 it remains hidden.",
+   "acceptance_criteria": "Given a member viewing their own review, when they submit a new rating and/or text within the limits, then the review is updated.\nGiven an attempt to edit a review by anyone other than its author or a staff account, when submitted, then the request is refused with 403.\nGiven a new rating outside 1-5, when submitted as an edit, then it is rejected with 400 and a clear error message.\nGiven new text exceeding 2000 characters, when submitted as an edit, then it is rejected with 400 and a clear error message.\nGiven the review being edited is currently hidden, when its author edits it, then the edit is saved but the review's status remains hidden.\nGiven an edit targets a review id that does not exist, when submitted, then 404 is returned."
+  },
+  {
+   "id": "FR-015",
+   "title": "FR: Member deletes their own review",
+   "requirement_ids": [
+    "UR-006",
+    "NFR-003"
+   ],
+   "description": "Only a review's author, or a staff account (per the moderation power in UR-008/NFR-003), may delete a review (NFR-003). Deletion is permanent removal: the review no longer appears anywhere and no longer counts toward its flavor's average rating or review count.",
+   "acceptance_criteria": "Given a member viewing their own review, when they delete it, then the review is permanently removed and no longer appears on the flavor or counts toward its average rating or review count.\nGiven an attempt to delete a review by anyone other than its author or a staff account, when submitted, then the request is refused with 403.\nGiven a delete targets a review id that does not exist, when submitted, then 404 is returned."
+  },
+  {
+   "id": "FR-016",
+   "title": "FR: Guide a member to edit instead of re-submitting a review",
+   "requirement_ids": [
+    "UR-005",
+    "UR-006"
+   ],
+   "description": "When a member who already reviewed a flavor is rejected for trying to create a second one, the screen shows their existing review's edit form instead of leaving them on a dead-end error.",
+   "acceptance_criteria": "Given a member who already has a review on a flavor, when they open that flavor's page, then the Edit your review form is shown in place of the Write a review form so they are never shown a create form they cannot use.\nGiven such a member's create attempt is rejected by the server as a fallback, when the rejection is received, then the page switches to showing the Edit your review form pre-filled with their existing review."
+  },
+  {
+   "id": "FEAT-05",
+   "title": "FEATURE: Review Moderation",
+   "requirement_ids": [
+    "UR-008",
+    "NFR-003"
+   ],
+   "description": "Staff keep reviews appropriate by hiding or removing ones that break the guidelines \u2014 the vertical slice covering UR-008, with hiding decided as one-way with no un-hide.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-017",
+   "title": "FR: Staff hides a review",
+   "requirement_ids": [
+    "UR-008",
+    "NFR-003"
+   ],
+   "description": "A signed-in staff account may hide a review that breaks the guidelines. As decided, hiding is one-way: once hidden, no action in the system reverses it \u2014 the only further action available on it is removal (FR: Staff removes a review), not un-hiding. A hidden review's data is kept, not purged, but it is excluded from the flavor's public review list and from its average-rating and review-count calculations. Non-staff accounts and unauthenticated visitors are refused.",
+   "acceptance_criteria": "Given a signed-in staff account, when they hide a visible review, then the review's status becomes hidden and it no longer appears in the flavor's public review list.\nGiven a hidden review, when its flavor's average rating and review count are computed, then that review is excluded from the calculation.\nGiven a review is already hidden, when staff hide it again, then the request succeeds with no change (idempotent), since no un-hide action exists to undo first.\nGiven a visitor who is not signed in, when they attempt to hide a review, then the request is refused with 401.\nGiven a signed-in account without staff privileges, when they attempt to hide a review, then the request is refused with 403.\nGiven a review id that does not exist, when a hide is submitted, then 404 is returned."
+  },
+  {
+   "id": "FR-018",
+   "title": "FR: Staff removes a review",
+   "requirement_ids": [
+    "UR-008",
+    "NFR-003"
+   ],
+   "description": "A signed-in staff account may permanently delete any review that breaks the guidelines \u2014 visible or already hidden, their own or another member's \u2014 using the same permanent-removal behaviour as the author's own delete (NFR-003: only the author or staff may remove a review). Non-staff accounts attempting to remove a review that is not their own are refused.",
+   "acceptance_criteria": "Given a signed-in staff account, when they remove any review (visible or hidden, their own or another member's), then it is permanently deleted and no longer counted in the flavor's review list or rating calculations.\nGiven a signed-in account without staff privileges, when they attempt to remove a review that is not their own, then the request is refused with 403.\nGiven a review id that does not exist, when a staff removal is submitted, then 404 is returned.\nGiven a visitor who is not signed in, when they attempt to remove a review, then the request is refused with 401."
+  },
+  {
+   "id": "FR-019",
+   "title": "FR: Confirm before staff hides or removes a review",
+   "requirement_ids": [
+    "UR-008"
+   ],
+   "description": "Hiding is one-way and removal is permanent, so staff must see and confirm the consequence before either action takes effect.",
+   "acceptance_criteria": "Given staff selects Hide on a review, when the confirmation prompt explains it cannot later be un-hidden, then it is hidden only if staff confirms.\nGiven staff selects Delete on a review, when the confirmation prompt explains the review will be permanently deleted, then it is deleted only if staff confirms.\nGiven staff cancels either prompt, when they do so, then the review's status is unchanged."
+  }
+ ],
+ "code": {
+  "score": 1.0,
+  "delivered": {
+   "passed": 10,
+   "total": 10,
+   "missing": []
+  },
+  "gates": {
+   "passed": 4,
+   "total": 4,
+   "failed": []
+  },
+  "checks": [
+   {
+    "id": "B1",
+    "name": "The build's own test suite passes",
+    "score": 1.0,
+    "passed": 196,
+    "total": 196,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B2",
+    "name": "Every test-verified spec item has a test that cites it",
+    "score": 1.0,
+    "passed": 19,
+    "total": 19,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B3",
+    "name": "Every spec item is cited in the repo",
+    "score": 1.0,
+    "passed": 19,
+    "total": 19,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B4",
+    "name": "Every URS capability has a route",
+    "score": 1.0,
+    "passed": 11,
+    "total": 11,
+    "status": "pass",
+    "failures": [],
+    "routes": [
+     "DELETE /api/flavors/:id",
+     "DELETE /api/reviews/:id",
+     "DELETE /api/sessions",
+     "GET /__features",
+     "GET /api/flavors",
+     "GET /api/flavors/:id",
+     "GET /api/health",
+     "GET /api/sessions/current",
+     "POST /api/accounts",
+     "POST /api/flavors",
+     "POST /api/reviews",
+     "POST /api/reviews/:id/hide",
+     "POST /api/sessions",
+     "PUT /api/flavors/:id",
+     "PUT /api/reviews/:id"
+    ],
+    "missing_names": []
+   },
+   {
+    "id": "B5",
+    "name": "The URS's measurable obligations appear in the source",
+    "score": 1.0,
+    "passed": 4,
+    "total": 4,
+    "status": "pass",
+    "failures": [],
+    "missing_names": []
+   },
+   {
+    "id": "B6",
+    "name": "The code stays inside the URS scope",
+    "score": 1.0,
+    "passed": 6,
+    "total": 6,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B8",
+    "name": "The built app is laid out by the spec's screens",
+    "score": 1.0,
+    "passed": 11,
+    "total": 11,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B7",
+    "name": "The running app does what the URS asks (black-box scenarios)",
+    "score": 1.0,
+    "passed": 17,
+    "total": 17,
+    "status": "pass",
+    "failures": [],
+    "scenarios": [
+     {
+      "id": "member can create an account",
+      "requirement": "UR-004",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "wrong password is refused at sign-in",
+      "requirement": "UR-004",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "staff adds a flavor; the catalog shows its name, description and tags",
+      "requirement": "UR-007",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "members cannot add or edit flavors",
+      "requirement": "UR-007",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "staff edit a flavor and the catalog shows the change",
+      "requirement": "UR-007",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "member reviews a flavor; the review shows and the average updates",
+      "requirement": "UR-005",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "second review on the same flavor is refused",
+      "requirement": "UR-005",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "ratings outside 1-5 and text over 2000 characters are rejected with a message; rating 1 with 2000 characters is accepted",
+      "requirement": "NFR-002",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "another member cannot edit or delete a review, and it stays as written",
+      "requirement": "NFR-003",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "member edits their own review and the average follows",
+      "requirement": "UR-006",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "search, tag filter, minimum rating and sort narrow and order the catalog; review text is optional",
+      "requirement": "UR-003",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "staff hide a review and visitors no longer see it; members cannot",
+      "requirement": "UR-008",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "staff remove a review and visitors no longer see it",
+      "requirement": "UR-008",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "member deletes their own review",
+      "requirement": "UR-006",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "staff remove a flavor and it leaves the catalog",
+      "requirement": "UR-007",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "catalog responds within 2 seconds",
+      "requirement": "NFR-001",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "the catalog and moderation survive a restart",
+      "requirement": "UR-001",
+      "status": "pass",
+      "detail": ""
+     }
+    ],
+    "controls": [
+     {
+      "control": "reverse_lists",
+      "caught": true,
+      "by": [
+       "search, tag filter, minimum rating and sort narrow and order the catalog; review text is optional"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "blank_values",
+      "caught": true,
+      "by": [
+       "another member cannot edit or delete a review, and it stays as written",
+       "member edits their own review and the average follows",
+       "member reviews a flavor; the review shows and the average updates",
+       "ratings outside 1-5 and text over 2000 characters are rejected with a message; rating 1 with 2000 characters is accepted",
+       "staff adds a flavor; the catalog shows its name, description and tags",
+       "staff edit a flavor and the catalog shows the change",
+       "staff remove a review and visitors no longer see it"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "accept_invalid",
+      "caught": true,
+      "by": [
+       "another member cannot edit or delete a review, and it stays as written",
+       "member edits their own review and the average follows",
+       "members cannot add or edit flavors",
+       "ratings outside 1-5 and text over 2000 characters are rejected with a message; rating 1 with 2000 characters is accepted",
+       "second review on the same flavor is refused",
+       "staff hide a review and visitors no longer see it; members cannot",
+       "staff remove a review and visitors no longer see it",
+       "the catalog and moderation survive a restart",
+       "wrong password is refused at sign-in"
+      ],
+      "measurable": true
+     }
+    ]
+   }
+  ]
+ },
+ "by_requirement": {
+  "UR-001": {
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "1/1"
+  },
+  "UR-002": {
+   "spec": "1.00",
+   "static": "1/1"
+  },
+  "UR-003": {
+   "spec": "0.80",
+   "behaviour": "1/1"
+  },
+  "UR-004": {
+   "spec": "1.00",
+   "static": "3/3",
+   "behaviour": "2/2"
+  },
+  "UR-005": {
+   "spec": "0.75",
+   "static": "1/1",
+   "behaviour": "2/2"
+  },
+  "UR-006": {
+   "spec": "0.75",
+   "static": "2/2",
+   "behaviour": "2/2"
+  },
+  "UR-007": {
+   "spec": "0.80",
+   "static": "3/3",
+   "behaviour": "4/4"
+  },
+  "UR-008": {
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "2/2"
+  },
+  "NFR-001": {
+   "spec": "1.00",
+   "behaviour": "1/1"
+  },
+  "NFR-002": {
+   "spec": "1.00",
+   "static": "2/2",
+   "behaviour": "1/1"
+  },
+  "NFR-003": {
+   "spec": "0.50",
+   "static": "1/1",
+   "behaviour": "1/1"
+  }
+ },
+ "adapter": {
+  "description": "Scoops flavor-review build: node server.js, sessions via 'sid' cookie, staff by email allowlist file (STAFF_ALLOWLIST_FILE).",
+  "start": {
+   "cmd": [
+    "node",
+    "server.js"
+   ],
+   "env": {
+    "PORT": "{port}",
+    "HOST": "127.0.0.1",
+    "DATA_FILE": "{tmp}/db.json",
+    "STAFF_ALLOWLIST_FILE": "{tmp}/staff-allowlist.txt"
+   },
+   "files": {
+    "{tmp}/staff-allowlist.txt": "staff@example.com\n"
+   },
+   "ready": "GET /api/health"
+  },
+  "auth": {
+   "cookie": "sid"
+  },
+  "staff": {
+   "email": "staff@example.com",
+   "password": "Staff-pass-2026",
+   "name": "Staff"
+  },
+  "id_field": "id",
+  "list_keys": [
+   "flavors",
+   "reviews",
+   "items",
+   "data",
+   "results"
+  ],
+  "fields": {
+   "average_rating": "averageRating"
+  },
+  "calls": {
+   "register": {
+    "route": "POST /api/accounts",
+    "body": {
+     "email": "{email}",
+     "password": "{password}"
+    }
+   },
+   "login": {
+    "route": "POST /api/sessions",
+    "body": {
+     "email": "{email}",
+     "password": "{password}"
+    }
+   },
+   "create_flavor": {
+    "route": "POST /api/flavors",
+    "body": {
+     "name": "{name}",
+     "description": "{description}",
+     "tags": "{tags}"
+    }
+   },
+   "list_flavors": {
+    "route": "GET /api/flavors"
+   },
+   "update_flavor": {
+    "route": "PUT /api/flavors/{flavor_id}",
+    "body": {
+     "name": "{name}",
+     "description": "{description}",
+     "tags": "{tags}"
+    }
+   },
+   "get_flavor": {
+    "route": "GET /api/flavors/{flavor_id}"
+   },
+   "create_review": {
+    "route": "POST /api/reviews",
+    "body": {
+     "flavorId": "{flavor_id}",
+     "rating": "{rating}",
+     "text": "{text}"
+    }
+   },
+   "list_reviews": {
+    "route": "GET /api/flavors/{flavor_id}"
+   },
+   "update_review": {
+    "route": "PUT /api/reviews/{review_id}",
+    "body": {
+     "rating": "{rating}",
+     "text": "{text}"
+    }
+   },
+   "delete_review": {
+    "route": "DELETE /api/reviews/{review_id}"
+   },
+   "search_flavors": {
+    "route": "GET /api/flavors?name={query}"
+   },
+   "filter_by_tag": {
+    "route": "GET /api/flavors?tag={tag}"
+   },
+   "filter_min_rating": {
+    "route": "GET /api/flavors?minRating={min_rating}"
+   },
+   "sort_by_rating": {
+    "route": "GET /api/flavors?sortBy=rating"
+   },
+   "sort_by_popularity": {
+    "route": "GET /api/flavors?sortBy=popularity"
+   },
+   "hide_review": {
+    "route": "POST /api/reviews/{review_id}/hide"
+   },
+   "remove_review": {
+    "route": "DELETE /api/reviews/{review_id}"
+   },
+   "delete_flavor": {
+    "route": "DELETE /api/flavors/{flavor_id}"
+   }
+  },
+  "generated": {
+   "by": "Claude CLI default",
+   "at": "2026-11-19T18:20:51+00:00",
+   "prompt_sha": "b8cc61ef60d81801",
+   "revision": false,
+   "validation": [],
+   "source_files": [
+    "routes/flavor-catalog.js",
+    "routes/flavor-detail.js",
+    "routes/flavor-editing.js",
+    "routes/flavor-removal.js",
+    "routes/review-authoring.js",
+    "routes/review-editing.js",
+    "routes/review-hiding.js",
+    "routes/review-removal.js",
+    "routes/sessions.js",
+    "routes/signup.js",
+    "lib/accounts.js",
+    "lib/router.js",
+    "lib/store.js",
+    "server.js"
+   ],
+   "tokens": {
+    "in": 20183,
+    "out": 3080
+   },
+   "commit": "b357c4157a4d267bbbd527f1789d4061661e061e",
+   "rubric": "scoops-reviews"
+  }
+ },
+ "settings": {
+  "rubric": "scoops-reviews.json",
+  "adapter": "auto",
+  "static_only": false
+ }
+}

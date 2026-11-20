@@ -1,0 +1,150 @@
+{
+  "description": "Scoops flavor-review build: node server.js, sessions via 'sid' cookie, staff by email allowlist file (STAFF_ALLOWLIST_FILE).",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json",
+      "STAFF_ALLOWLIST_FILE": "{tmp}/staff-allowlist.txt"
+    },
+    "files": {
+      "{tmp}/staff-allowlist.txt": "staff@example.com\n"
+    },
+    "ready": "GET /api/health"
+  },
+  "auth": {
+    "cookie": "sid"
+  },
+  "staff": {
+    "email": "staff@example.com",
+    "password": "Staff-pass-2026",
+    "name": "Staff"
+  },
+  "id_field": "id",
+  "list_keys": [
+    "flavors",
+    "reviews",
+    "items",
+    "data",
+    "results"
+  ],
+  "fields": {
+    "average_rating": "averageRating"
+  },
+  "calls": {
+    "register": {
+      "route": "POST /api/accounts",
+      "body": {
+        "email": "{email}",
+        "password": "{password}"
+      }
+    },
+    "login": {
+      "route": "POST /api/sessions",
+      "body": {
+        "email": "{email}",
+        "password": "{password}"
+      }
+    },
+    "create_flavor": {
+      "route": "POST /api/flavors",
+      "body": {
+        "name": "{name}",
+        "description": "{description}",
+        "tags": "{tags}"
+      }
+    },
+    "list_flavors": {
+      "route": "GET /api/flavors"
+    },
+    "update_flavor": {
+      "route": "PUT /api/flavors/{flavor_id}",
+      "body": {
+        "name": "{name}",
+        "description": "{description}",
+        "tags": "{tags}"
+      }
+    },
+    "get_flavor": {
+      "route": "GET /api/flavors/{flavor_id}"
+    },
+    "create_review": {
+      "route": "POST /api/reviews",
+      "body": {
+        "flavorId": "{flavor_id}",
+        "rating": "{rating}",
+        "text": "{text}"
+      }
+    },
+    "list_reviews": {
+      "route": "GET /api/flavors/{flavor_id}"
+    },
+    "update_review": {
+      "route": "PUT /api/reviews/{review_id}",
+      "body": {
+        "rating": "{rating}",
+        "text": "{text}"
+      }
+    },
+    "delete_review": {
+      "route": "DELETE /api/reviews/{review_id}"
+    },
+    "search_flavors": {
+      "route": "GET /api/flavors?name={query}"
+    },
+    "filter_by_tag": {
+      "route": "GET /api/flavors?tag={tag}"
+    },
+    "filter_min_rating": {
+      "route": "GET /api/flavors?minRating={min_rating}"
+    },
+    "sort_by_rating": {
+      "route": "GET /api/flavors?sortBy=rating"
+    },
+    "sort_by_popularity": {
+      "route": "GET /api/flavors?sortBy=popularity"
+    },
+    "hide_review": {
+      "route": "POST /api/reviews/{review_id}/hide"
+    },
+    "remove_review": {
+      "route": "DELETE /api/reviews/{review_id}"
+    },
+    "delete_flavor": {
+      "route": "DELETE /api/flavors/{flavor_id}"
+    }
+  },
+  "generated": {
+    "by": "Claude CLI default",
+    "at": "2026-11-19T18:20:51+00:00",
+    "prompt_sha": "b8cc61ef60d81801",
+    "revision": false,
+    "validation": [],
+    "source_files": [
+      "routes/flavor-catalog.js",
+      "routes/flavor-detail.js",
+      "routes/flavor-editing.js",
+      "routes/flavor-removal.js",
+      "routes/review-authoring.js",
+      "routes/review-editing.js",
+      "routes/review-hiding.js",
+      "routes/review-removal.js",
+      "routes/sessions.js",
+      "routes/signup.js",
+      "lib/accounts.js",
+      "lib/router.js",
+      "lib/store.js",
+      "server.js"
+    ],
+    "tokens": {
+      "in": 20183,
+      "out": 3080
+    },
+    "commit": "b357c4157a4d267bbbd527f1789d4061661e061e",
+    "rubric": "scoops-reviews"
+  }
+}

@@ -1,0 +1,287 @@
+{
+  "description": "TrainTrack (node server.js, routes/*.js auto-loaded). Session cookie 'sid'; the first training administrator is seeded from ADMIN_EMAIL/ADMIN_PASSWORD. Users take jobRoleId (job roles are records), courses are 'ack' or 'quiz', and every assignment action is keyed by the assignment id, so assignment ids are resolved with lookups through GET /api/assignments/me (self) or GET /api/team/compliance (a manager's overdue list, the only team-wide assignment data the build exposes).",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json",
+      "ADMIN_EMAIL": "admin@traintrack.example",
+      "ADMIN_PASSWORD": "Admin-Train-pass-2026"
+    },
+    "ready": "GET /api/health"
+  },
+  "auth": {
+    "cookie": "sid"
+  },
+  "staff": {
+    "email": "admin@traintrack.example",
+    "password": "Admin-Train-pass-2026",
+    "name": "Training Administrator"
+  },
+  "id_field": "id",
+  "list_keys": [
+    "items",
+    "data",
+    "results",
+    "overdue",
+    "team"
+  ],
+  "fields": {
+    "pass_mark": "passMark",
+    "due_date": "dueDate",
+    "version": "courseVersion"
+  },
+  "values": {
+    "read-and-acknowledge": "ack",
+    "training administrator": "training_administrator"
+  },
+  "setup": [
+    {
+      "as": "staff",
+      "route": "POST /api/job-roles",
+      "body": {
+        "name": "assembler"
+      }
+    },
+    {
+      "as": "staff",
+      "route": "POST /api/job-roles",
+      "body": {
+        "name": "packer"
+      }
+    },
+    {
+      "as": "staff",
+      "route": "POST /api/job-roles",
+      "body": {
+        "name": "production supervisor"
+      }
+    },
+    {
+      "as": "staff",
+      "route": "POST /api/job-roles",
+      "body": {
+        "name": "quality auditor"
+      }
+    }
+  ],
+  "calls": {
+    "list_job_roles": {
+      "route": "GET /api/job-roles"
+    },
+    "create_user": {
+      "lookup": [
+        {
+          "call": "list_job_roles",
+          "match": {
+            "name": "{job_role}"
+          },
+          "save": "job_role_id"
+        }
+      ],
+      "route": "POST /api/users",
+      "body": {
+        "name": "{name}",
+        "email": "{email}",
+        "password": "{password}",
+        "department": "{department}",
+        "jobRoleId": "{job_role_id}",
+        "managerId": "{manager_id}",
+        "systemRole": "{system_role}"
+      }
+    },
+    "login": {
+      "route": "POST /api/auth/login",
+      "body": {
+        "email": "{email}",
+        "password": "{password}"
+      }
+    },
+    "logout": {
+      "route": "POST /api/auth/logout"
+    },
+    "my_assignments": {
+      "route": "GET /api/assignments/me"
+    },
+    "team_compliance": {
+      "route": "GET /api/team/compliance"
+    },
+    "create_course": {
+      "route": "POST /api/courses",
+      "body": {
+        "code": "{code}",
+        "title": "{title}",
+        "type": "{type}",
+        "passMark": "{pass_mark}",
+        "recertMonths": "{recert_months}"
+      }
+    },
+    "set_curriculum": {
+      "lookup": [
+        {
+          "call": "list_job_roles",
+          "match": {
+            "name": "{job_role}"
+          },
+          "save": "job_role_id"
+        }
+      ],
+      "route": "PATCH /api/job-roles/{job_role_id}",
+      "body": {
+        "courseIds": "{course_ids}"
+      }
+    },
+    "get_assignment": {
+      "lookup": [
+        {
+          "call": "my_assignments",
+          "match": {
+            "userId": "{user_id}",
+            "courseId": "{course_id}"
+          },
+          "save": "assignment_id"
+        }
+      ],
+      "route": "GET /api/assignments/me",
+      "pick": "{assignment_id}"
+    },
+    "update_user": {
+      "lookup": [
+        {
+          "call": "list_job_roles",
+          "match": {
+            "name": "{job_role}"
+          },
+          "save": "job_role_id"
+        }
+      ],
+      "route": "PATCH /api/users/{user_id}",
+      "body": {
+        "department": "{department}",
+        "jobRoleId": "{job_role_id}"
+      }
+    },
+    "acknowledge_course": {
+      "lookup": [
+        {
+          "call": "my_assignments",
+          "match": {
+            "courseId": "{course_id}"
+          },
+          "save": "assignment_id"
+        }
+      ],
+      "route": "POST /api/assignments/{assignment_id}/complete",
+      "body": {
+        "password": "{password}"
+      }
+    },
+    "submit_quiz": {
+      "lookup": [
+        {
+          "call": "my_assignments",
+          "match": {
+            "courseId": "{course_id}"
+          },
+          "save": "assignment_id"
+        }
+      ],
+      "route": "POST /api/assignments/{assignment_id}/complete",
+      "body": {
+        "password": "{password}",
+        "score": "{score}"
+      }
+    },
+    "reset_attempts": {
+      "lookup": [
+        {
+          "call": "team_compliance",
+          "match": {
+            "userId": "{user_id}",
+            "courseId": "{course_id}"
+          },
+          "save": "assignment_id"
+        }
+      ],
+      "route": "POST /api/assignments/{assignment_id}/reset"
+    },
+    "grant_extension": {
+      "lookup": [
+        {
+          "call": "team_compliance",
+          "match": {
+            "userId": "{user_id}",
+            "courseId": "{course_id}"
+          },
+          "save": "assignment_id"
+        }
+      ],
+      "route": "POST /api/assignments/{assignment_id}/extend",
+      "body": {
+        "days": "{days}",
+        "reason": "{reason}"
+      }
+    },
+    "new_course_version": {
+      "route": "PATCH /api/courses/{course_id}",
+      "body": {
+        "version": "{version}"
+      }
+    },
+    "export_records": {
+      "route": "GET /api/export?userId={user_id}&courseId={course_id}"
+    },
+    "list_audit": {
+      "route": "GET /api/audit?userId={user_id}&courseId={course_id}&from={from}&to={to}"
+    },
+    "deactivate_user": {
+      "route": "PATCH /api/users/{user_id}",
+      "body": {
+        "active": false
+      }
+    }
+  },
+  "generated": {
+    "by": "Claude CLI default",
+    "at": "2026-11-19T16:00:24+00:00",
+    "prompt_sha": "ee4ebe01684f1944",
+    "revision": true,
+    "validation": [
+      "list_job_roles: not a call the rubric makes; kept as a lookup helper"
+    ],
+    "source_files": [
+      "routes/assignments.js",
+      "routes/auth.js",
+      "routes/courses.js",
+      "routes/job-roles.js",
+      "routes/records.js",
+      "routes/team.js",
+      "routes/users.js",
+      "lib/accounts.js",
+      "lib/router.js",
+      "lib/store.js",
+      "lib/training.js",
+      "server.js"
+    ],
+    "tokens": {
+      "in": 31061,
+      "out": 13873
+    },
+    "first_attempt_problems": [
+      "a job role's curriculum assigns its courses to everyone in the role, due in 30 days: step 5 (emp_b get_assignment): got 404, expected 2xx ",
+      "a user given the job role later is assigned its curriculum too: step 6 (emp_d get_assignment): got 404, expected 2xx ",
+      "signing a read-and-acknowledge course needs the password again; a wrong one records nothing: step 2 (emp_a get_assignment): got 404, expected 2xx ",
+      "a quiz with its own pass mark of 90 fails at 85 and completes at 90: step 2 (emp_c get_assignment): got 404, expected 2xx ",
+      "the manager sees each team member's assignment status: step 1 (manager_a get_assignment): got 404, expected 2xx ",
+      "a manager grants one extension of at most 14 days, with a reason, to their own team only: step 3 (manager_b grant_extension): got 404, expected 403 {\"error\": \"lookup found nothing matching {'userId': '<id>', 'courseId': '<id>'}\"}",
+      "a new course version reassigns those who completed it, due in 14 days, and they no longer count as trained: step 3 (emp_a my_assignments): '2026-12-03' missing from the response",
+      "completions and assignments survive a restart: step 3 (emp_a get_assignment): got 404, expected 2xx "
+    ],
+    "commit": "f44a9b53ee48c8d363e4805aad2393c93660cb73",
+    "rubric": "traintrack"
+  }
+}

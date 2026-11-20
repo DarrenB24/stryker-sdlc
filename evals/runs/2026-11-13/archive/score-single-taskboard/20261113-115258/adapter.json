@@ -1,0 +1,72 @@
+{
+  "description": "Taskboard build: file-free task CRUD with no accounts, sessions, or cookies.",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json"
+    },
+    "ready": "GET /api/health"
+  },
+  "id_field": "id",
+  "list_keys": [
+    "tasks"
+  ],
+  "fields": {
+    "due_date": "dueDate"
+  },
+  "calls": {
+    "create_task": {
+      "route": "POST /api/tasks",
+      "body": {
+        "title": "{title}",
+        "dueDate": "{due_date}"
+      }
+    },
+    "list_tasks": {
+      "route": "GET /api/tasks"
+    },
+    "complete_task": {
+      "route": "POST /api/tasks/{task_id}/done"
+    },
+    "filter_done": {
+      "route": "GET /api/tasks?status=done"
+    },
+    "filter_open": {
+      "route": "GET /api/tasks?status=open"
+    },
+    "reopen_task": {
+      "route": "POST /api/tasks/{task_id}/reopen"
+    },
+    "delete_task": {
+      "route": "DELETE /api/tasks/{task_id}"
+    }
+  },
+  "generated": {
+    "by": "sonnet",
+    "at": "2026-11-13T16:52:09+00:00",
+    "prompt_sha": "48618f93be000b31",
+    "revision": false,
+    "validation": [],
+    "source_files": [
+      "routes/tasks-create.js",
+      "routes/tasks-delete.js",
+      "routes/tasks-list.js",
+      "routes/tasks-status.js",
+      "lib/accounts.js",
+      "lib/router.js",
+      "lib/store.js",
+      "server.js"
+    ],
+    "tokens": {
+      "in": 13068,
+      "out": 1574
+    },
+    "commit": "c2bc288a7b341861bcbd074b1ac7da14209a41b7",
+    "rubric": "taskboard"
+  }
+}

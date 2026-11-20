@@ -1,0 +1,86 @@
+{
+  "description": "Gather events/RSVP build: events (name, date, capacity) with spots remaining, and name-based RSVPs cancellable by RSVP id.",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json"
+    },
+    "ready": "GET /api/health"
+  },
+  "auth": {
+    "cookie": "sid"
+  },
+  "id_field": "id",
+  "list_keys": [
+    "items",
+    "events",
+    "rsvps",
+    "data",
+    "results"
+  ],
+  "fields": {
+    "spots_left": "spotsRemaining"
+  },
+  "calls": {
+    "create_event": {
+      "route": "POST /api/events",
+      "body": {
+        "name": "{name}",
+        "date": "{date}",
+        "capacity": "{capacity}"
+      }
+    },
+    "list_events": {
+      "route": "GET /api/events"
+    },
+    "rsvp": {
+      "route": "POST /api/events/{event_id}/rsvps",
+      "body": {
+        "name": "{name}"
+      }
+    },
+    "list_attendees": {
+      "route": "GET /api/events/{event_id}/rsvps"
+    },
+    "cancel_rsvp": {
+      "route": "DELETE /api/rsvps/{rsvp_id}",
+      "lookup": {
+        "call": "list_attendees",
+        "match": {
+          "name": "{name}"
+        },
+        "save": "rsvp_id"
+      }
+    }
+  },
+  "generated": {
+    "by": "sonnet",
+    "at": "2026-11-13T19:04:58+00:00",
+    "prompt_sha": "5526e83c931dc116",
+    "revision": true,
+    "validation": [],
+    "source_files": [
+      "routes/events.js",
+      "routes/rsvps.js",
+      "lib/accounts.js",
+      "lib/router.js",
+      "lib/store.js",
+      "server.js"
+    ],
+    "tokens": {
+      "in": 13713,
+      "out": 9938
+    },
+    "first_attempt_problems": [
+      "cancelling an RSVP removes the name and frees the spot: step 1 (visitor cancel_rsvp): got 404, expected 2xx {\"error\": \"lookup found nothing matching {'name': 'Ana'}\"}",
+      "events and RSVPs survive a restart: step 3 (visitor list_attendees): 'Cy' missing from the response"
+    ],
+    "commit": "b0333ab3e60fea50e0812c98ede7fd8062897652",
+    "rubric": "gather"
+  }
+}

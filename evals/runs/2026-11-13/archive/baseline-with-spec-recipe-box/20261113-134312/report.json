@@ -1,0 +1,256 @@
+{
+ "sample": "recipe-box",
+ "inputs": {
+  "spec": "none (Claude Code baseline)",
+  "repo": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/baseline-with-spec-recipe-box/repo"
+ },
+ "rubric_requirements_not_in_urs": [],
+ "spec": null,
+ "code": {
+  "score": 1.0,
+  "delivered": {
+   "passed": 4,
+   "total": 4,
+   "missing": []
+  },
+  "gates": {
+   "passed": 1,
+   "total": 1,
+   "failed": []
+  },
+  "checks": [
+   {
+    "id": "B1",
+    "name": "The build's own test suite passes",
+    "score": 1.0,
+    "passed": 30,
+    "total": 30,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B2",
+    "name": "Every test-verified spec item has a test that cites it",
+    "score": 1.0,
+    "passed": 0,
+    "total": 0,
+    "status": "skipped",
+    "failures": [],
+    "note": "a baseline has no spec"
+   },
+   {
+    "id": "B3",
+    "name": "Every spec item is cited in the repo",
+    "score": 1.0,
+    "passed": 0,
+    "total": 0,
+    "status": "skipped",
+    "failures": [],
+    "note": "a baseline has no spec"
+   },
+   {
+    "id": "B4",
+    "name": "Every URS capability has a route",
+    "score": 1.0,
+    "passed": 3,
+    "total": 3,
+    "status": "pass",
+    "failures": [],
+    "routes": [
+     "GET /__features",
+     "GET /api/health",
+     "GET /api/recipes",
+     "GET /api/recipes/:id",
+     "POST /api/recipes",
+     "POST /api/recipes/:id/ratings"
+    ],
+    "missing_names": []
+   },
+   {
+    "id": "B5",
+    "name": "The URS's measurable obligations appear in the source",
+    "score": 1.0,
+    "passed": 2,
+    "total": 2,
+    "status": "pass",
+    "failures": [],
+    "missing_names": []
+   },
+   {
+    "id": "B6",
+    "name": "The code stays inside the URS scope",
+    "score": 1.0,
+    "passed": 3,
+    "total": 3,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B8",
+    "name": "The built app is laid out by the spec's screens",
+    "score": 1.0,
+    "passed": 0,
+    "total": 0,
+    "status": "skipped",
+    "failures": [],
+    "note": "a baseline has no spec"
+   },
+   {
+    "id": "B7",
+    "name": "The running app does what the URS asks (black-box scenarios)",
+    "score": 1.0,
+    "passed": 6,
+    "total": 6,
+    "status": "pass",
+    "failures": [],
+    "scenarios": [
+     {
+      "id": "add a recipe and open it: title, ingredients and preparation time",
+      "requirement": "UR-002",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "search by ingredient finds only the recipes that use it",
+      "requirement": "UR-003",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "ratings update the average",
+      "requirement": "UR-004",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "ratings outside 1-5 are rejected with a message and do not change the average",
+      "requirement": "NFR-001",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "preparation times outside 1-1440 are rejected with a message; 1 and 1440 are accepted",
+      "requirement": "NFR-001",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "recipes and ratings survive a restart",
+      "requirement": "UR-002",
+      "status": "pass",
+      "detail": ""
+     }
+    ],
+    "controls": [
+     {
+      "control": "blank_values",
+      "caught": true,
+      "by": [
+       "add a recipe and open it: title, ingredients and preparation time",
+       "preparation times outside 1-1440 are rejected with a message; 1 and 1440 are accepted",
+       "ratings outside 1-5 are rejected with a message and do not change the average",
+       "ratings update the average",
+       "recipes and ratings survive a restart"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "accept_invalid",
+      "caught": true,
+      "by": [
+       "preparation times outside 1-1440 are rejected with a message; 1 and 1440 are accepted",
+       "ratings outside 1-5 are rejected with a message and do not change the average"
+      ],
+      "measurable": true
+     }
+    ]
+   }
+  ]
+ },
+ "by_requirement": {
+  "UR-001": {
+   "static": "1/1"
+  },
+  "UR-002": {
+   "static": "1/1",
+   "behaviour": "2/2"
+  },
+  "UR-003": {
+   "behaviour": "1/1"
+  },
+  "UR-004": {
+   "static": "1/1",
+   "behaviour": "1/1"
+  },
+  "NFR-001": {
+   "static": "2/2",
+   "behaviour": "2/2"
+  }
+ },
+ "adapter": {
+  "description": "Recipe Box build: anonymous recipe creation, viewing, ingredient search and star ratings. No accounts, sessions or cookies exist in this build.",
+  "start": {
+   "cmd": [
+    "node",
+    "server.js"
+   ],
+   "env": {
+    "PORT": "{port}",
+    "HOST": "127.0.0.1",
+    "DATA_FILE": "{tmp}/db.json"
+   },
+   "ready": "GET /api/health"
+  },
+  "id_field": "id",
+  "fields": {
+   "average_rating": "averageRating",
+   "prep_minutes": "prepTimeMinutes"
+  },
+  "calls": {
+   "create_recipe": {
+    "route": "POST /api/recipes",
+    "body": {
+     "title": "{title}",
+     "ingredients": "{ingredients}",
+     "prepTimeMinutes": "{prep_minutes}"
+    }
+   },
+   "get_recipe": {
+    "route": "GET /api/recipes/{recipe_id}"
+   },
+   "search_ingredient": {
+    "route": "GET /api/recipes?ingredient={ingredient}"
+   },
+   "rate_recipe": {
+    "route": "POST /api/recipes/{recipe_id}/ratings",
+    "body": {
+     "value": "{stars}"
+    }
+   }
+  },
+  "generated": {
+   "by": "sonnet",
+   "at": "2026-11-13T18:43:11+00:00",
+   "prompt_sha": "b6d65e2c88d6646d",
+   "revision": false,
+   "validation": [],
+   "source_files": [
+    "routes/add-recipe.js",
+    "routes/rate-recipe.js",
+    "routes/search-recipes.js",
+    "routes/view-recipe.js",
+    "lib/accounts.js",
+    "lib/recipes.js",
+    "lib/router.js",
+    "lib/store.js",
+    "server.js"
+   ],
+   "tokens": {
+    "in": 13514,
+    "out": 1597
+   },
+   "commit": "983b425761ea1bd27ee58fd5e1038598c25736bb",
+   "rubric": "recipe-box"
+  }
+ }
+}

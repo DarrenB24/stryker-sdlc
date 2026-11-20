@@ -1,0 +1,40 @@
+Code Factory: 1 task(s) at once (setting 8, widest wave 1)
+Code Factory: 4 task(s) at once (setting 8, widest wave 4)
+Code Factory: 4 task(s) at once (setting 8, widest wave 4)
+Code Factory: 1 task(s) at once (setting 8, widest wave 1)
+Code Factory: 4 task(s) at once (setting 8, widest wave 4)
+Code Factory: 1 task(s) at once (setting 8, widest wave 1)
+Code Factory: 5 task(s) at once (setting 8, widest wave 5)
+Code Factory: 1 task(s) at once (setting 8, widest wave 1)
+Code Factory: 6 task(s) at once (setting 8, widest wave 6)
+Code Factory: 1 task(s) at once (setting 8, widest wave 1)
+Code Factory: 4 task(s) at once (setting 8, widest wave 4)
+Code Factory: 1 task(s) at once (setting 8, widest wave 1)
+Code Factory: 8 task(s) at once (setting 8, widest wave 11)
+mf-TASK-002: claude CLI: Failed to authenticate. API Error: 401 OAuth access token has expired. Re-authenticate to continue.; waiting 300s for it to reset
+mf-TASK-001: claude CLI: Not logged in · Please run /login; waiting 300s for it to reset
+mf-TASK-007: claude CLI: Failed to authenticate. API Error: 401 OAuth access token has expired. Re-authenticate to continue.; waiting 300s for it to reset
+mf-TASK-006: claude CLI: Not logged in · Please run /login; waiting 300s for it to reset
+mf-TASK-003: could not write its question for a person: RuntimeError: claude CLI exited 1: Failed to authenticate: OAuth session expired and could not be refreshed
+mf-TASK-009: could not write its question for a person: RuntimeError: claude CLI exited 1: Failed to authenticate: OAuth session expired and could not be refreshed
+mf-TASK-004: could not write its question for a person: RuntimeError: claude CLI exited 1: Failed to authenticate: OAuth session expired and could not be refreshed
+mf-TASK-005: could not write its question for a person: RuntimeError: claude CLI exited 1: Failed to authenticate: OAuth session expired and could not be refreshed
+mf-TASK-008: could not write its question for a person: RuntimeError: claude CLI exited 1: Failed to authenticate: OAuth session expired and could not be refreshed
+mf-TASK-010: could not write its question for a person: RuntimeError: claude CLI exited 1: Failed to authenticate: OAuth session expired and could not be refreshed
+mf-TASK-002: could not write its question for a person: RuntimeError: claude CLI exited 1: Failed to authenticate: OAuth session expired and could not be refreshed
+mf-TASK-001: could not write its question for a person: RuntimeError: claude CLI exited 1: Failed to authenticate: OAuth session expired and could not be refreshed
+mf-TASK-007: could not write its question for a person: RuntimeError: claude CLI exited 1: Failed to authenticate: OAuth session expired and could not be refreshed
+mf-TASK-006: could not write its question for a person: RuntimeError: claude CLI exited 1: Failed to authenticate: OAuth session expired and could not be refreshed
+Code Factory: 8 task(s) at once (setting 8, widest wave 10)
+Code Factory: 8 task(s) at once (setting 8, widest wave 10)
+Code Factory: 1 task(s) at once (setting 8, widest wave 1)
+Code Factory: 8 task(s) at once (setting 8, widest wave 10)
+Code Factory: 1 task(s) at once (setting 8, widest wave 1)
+Code Factory: 8 task(s) at once (setting 8, widest wave 13)
+mf-TASK-001: claude CLI: You've hit your session limit · resets 3:20pm (America/Detroit); waiting 1524s for it to reset
+mf-TASK-007: claude CLI: You've hit your session limit · resets 3:20pm (America/Detroit); waiting 1521s for it to reset
+mf-TASK-008: claude CLI: You've hit your session limit · resets 3:20pm (America/Detroit); waiting 1520s for it to reset
+mf-TASK-013: claude CLI: You've hit your session limit · resets 3:20pm (America/Detroit); waiting 1516s for it to reset
+Code Factory: 8 task(s) at once (setting 8, widest wave 13)
+Code Factory: 1 task(s) at once (setting 8, widest wave 1)
+Code Factory: 8 task(s) at once (setting 8, widest wave 15)

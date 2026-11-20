@@ -1,0 +1,630 @@
+{
+  "description": "TrainTrack build (routes/*.js, `node server.js`). Session cookie `sid`; bootstrap training administrator seeded from TRAINTRACK_ADMIN_EMAIL/TRAINTRACK_ADMIN_PASSWORD. Job roles are records (users take `jobRoleId`), so they are created in setup and resolved by title. Assignments are acted on by assignment id, which only `GET /api/assignments/mine` (own) and `GET /api/team/compliance` (direct reports, overdue only) expose, so manager-side calls look the id up there. Curriculum is edited one course code at a time (`{courseCode, action}`), so a set_curriculum call naming several course ids is sent as-is to the field the build reads and the build answers for itself. Quizzes are graded server-side from submitted answers (no score input): quiz courses are created with five questions, the first of which is answered with the rubric's score, so a submission of 80 scores exactly 80%.",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json",
+      "TRAINTRACK_ADMIN_EMAIL": "admin@traintrack.example",
+      "TRAINTRACK_ADMIN_PASSWORD": "Admin-Train-pass-2026"
+    },
+    "ready": "GET /api/health"
+  },
+  "auth": {
+    "cookie": "sid"
+  },
+  "staff": {
+    "email": "admin@traintrack.example",
+    "password": "Admin-Train-pass-2026",
+    "name": "Administrator"
+  },
+  "id_field": "id",
+  "list_keys": [
+    "assignments",
+    "courses",
+    "jobRoles",
+    "users",
+    "curriculumItems",
+    "records",
+    "overdueList",
+    "items"
+  ],
+  "fields": {
+    "due_date": "dueDate",
+    "pass_mark": "passMark",
+    "percent": "percentage"
+  },
+  "values": {
+    "read-and-acknowledge": "read_acknowledge",
+    "training administrator": "training_administrator"
+  },
+  "setup": [
+    {
+      "as": "staff",
+      "route": "POST /api/job-roles",
+      "body": {
+        "title": "assembler"
+      }
+    },
+    {
+      "as": "staff",
+      "route": "POST /api/job-roles",
+      "body": {
+        "title": "packer"
+      }
+    },
+    {
+      "as": "staff",
+      "route": "POST /api/job-roles",
+      "body": {
+        "title": "production supervisor"
+      }
+    },
+    {
+      "as": "staff",
+      "route": "POST /api/job-roles",
+      "body": {
+        "title": "quality auditor"
+      }
+    }
+  ],
+  "calls": {
+    "list_job_roles": {
+      "route": "GET /api/job-roles"
+    },
+    "list_courses": {
+      "route": "GET /api/courses"
+    },
+    "login": {
+      "route": "POST /api/auth/sign-in",
+      "body": {
+        "email": "{email}",
+        "password": "{password}"
+      }
+    },
+    "logout": {
+      "route": "POST /api/auth/sign-out"
+    },
+    "create_user": {
+      "route": "POST /api/users",
+      "lookup": [
+        {
+          "call": "list_job_roles",
+          "match": {
+            "title": "{job_role}"
+          },
+          "save": "job_role_id"
+        }
+      ],
+      "body": {
+        "name": "{name}",
+        "email": "{email}",
+        "password": "{password}",
+        "department": "{department}",
+        "jobRoleId": "{job_role_id}",
+        "managerId": "{manager_id}",
+        "systemRole": "{system_role}"
+      }
+    },
+    "update_user": {
+      "route": "PATCH /api/users/{user_id}",
+      "lookup": [
+        {
+          "call": "list_job_roles",
+          "match": {
+            "title": "{job_role}"
+          },
+          "save": "job_role_id"
+        }
+      ],
+      "body": {
+        "department": "{department}",
+        "jobRoleId": "{job_role_id}"
+      }
+    },
+    "deactivate_user": {
+      "route": "POST /api/users/{user_id}/deactivate"
+    },
+    "my_assignments": {
+      "route": "GET /api/assignments/mine"
+    },
+    "team_compliance": {
+      "route": "GET /api/team/compliance",
+      "id_field": "assignmentId"
+    },
+    "create_course": {
+      "route": "POST /api/courses",
+      "body": {
+        "code": "{code}",
+        "title": "{title}",
+        "version": "{version}",
+        "type": "{type}",
+        "passMark": "{pass_mark}",
+        "recertIntervalMonths": "{recert_months}",
+        "questions": [
+          {
+            "text": "Mark the choice that matches your result.",
+            "choices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46,
+              47,
+              48,
+              49,
+              50,
+              51,
+              52,
+              53,
+              54,
+              55,
+              56,
+              57,
+              58,
+              59,
+              60,
+              61,
+              62,
+              63,
+              64,
+              65,
+              66,
+              67,
+              68,
+              69,
+              70,
+              71,
+              72,
+              73,
+              74,
+              75,
+              76,
+              77,
+              78,
+              79,
+              80
+            ],
+            "correctChoiceIndex": 80
+          },
+          {
+            "text": "Question 2",
+            "choices": [
+              "A",
+              "B"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Question 3",
+            "choices": [
+              "A",
+              "B"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Question 4",
+            "choices": [
+              "A",
+              "B"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Question 5",
+            "choices": [
+              "A",
+              "B"
+            ],
+            "correctChoiceIndex": 1
+          }
+        ]
+      }
+    },
+    "new_course_version": {
+      "route": "POST /api/courses/{course_id}/versions",
+      "lookup": [
+        {
+          "call": "list_courses",
+          "match": {
+            "id": "{course_id}"
+          },
+          "take": "title",
+          "save": "course_title"
+        },
+        {
+          "call": "list_courses",
+          "match": {
+            "id": "{course_id}"
+          },
+          "take": "type",
+          "save": "course_type"
+        },
+        {
+          "call": "list_courses",
+          "match": {
+            "id": "{course_id}"
+          },
+          "take": "recertIntervalMonths",
+          "save": "course_recert"
+        },
+        {
+          "call": "list_courses",
+          "match": {
+            "id": "{course_id}"
+          },
+          "take": "passMark",
+          "save": "course_pass_mark"
+        }
+      ],
+      "body": {
+        "title": "{course_title}",
+        "version": "{version}",
+        "type": "{course_type}",
+        "passMark": "{course_pass_mark}",
+        "recertIntervalMonths": "{course_recert}",
+        "questions": [
+          {
+            "text": "Mark the choice that matches your result.",
+            "choices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46,
+              47,
+              48,
+              49,
+              50,
+              51,
+              52,
+              53,
+              54,
+              55,
+              56,
+              57,
+              58,
+              59,
+              60,
+              61,
+              62,
+              63,
+              64,
+              65,
+              66,
+              67,
+              68,
+              69,
+              70,
+              71,
+              72,
+              73,
+              74,
+              75,
+              76,
+              77,
+              78,
+              79,
+              80
+            ],
+            "correctChoiceIndex": 80
+          },
+          {
+            "text": "Question 2",
+            "choices": [
+              "A",
+              "B"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Question 3",
+            "choices": [
+              "A",
+              "B"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Question 4",
+            "choices": [
+              "A",
+              "B"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Question 5",
+            "choices": [
+              "A",
+              "B"
+            ],
+            "correctChoiceIndex": 1
+          }
+        ]
+      }
+    },
+    "set_curriculum": {
+      "route": "POST /api/job-roles/{job_role_id}/curriculum",
+      "lookup": [
+        {
+          "call": "list_job_roles",
+          "match": {
+            "title": "{job_role}"
+          },
+          "save": "job_role_id"
+        }
+      ],
+      "body": {
+        "courseCode": "{course_ids}",
+        "action": "add"
+      }
+    },
+    "get_assignment": {
+      "route": "GET /api/assignments/mine",
+      "lookup": [
+        {
+          "call": "list_courses",
+          "match": {
+            "id": "{course_id}"
+          },
+          "take": "title",
+          "save": "course_title"
+        },
+        {
+          "call": "my_assignments",
+          "match": {
+            "courseTitle": "{course_title}"
+          },
+          "save": "assignment_id"
+        }
+      ],
+      "pick": "{assignment_id}"
+    },
+    "acknowledge_course": {
+      "route": "POST /api/assignments/{assignment_id}/complete-read-acknowledge",
+      "lookup": [
+        {
+          "call": "list_courses",
+          "match": {
+            "id": "{course_id}"
+          },
+          "take": "title",
+          "save": "course_title"
+        },
+        {
+          "call": "my_assignments",
+          "match": {
+            "courseTitle": "{course_title}"
+          },
+          "save": "assignment_id"
+        }
+      ],
+      "body": {
+        "password": "{password}"
+      }
+    },
+    "submit_quiz": {
+      "route": "POST /api/assignments/{assignment_id}/submit-quiz",
+      "lookup": [
+        {
+          "call": "list_courses",
+          "match": {
+            "id": "{course_id}"
+          },
+          "take": "title",
+          "save": "course_title"
+        },
+        {
+          "call": "my_assignments",
+          "match": {
+            "courseTitle": "{course_title}"
+          },
+          "save": "assignment_id"
+        }
+      ],
+      "body": {
+        "password": "{password}",
+        "answers": [
+          "{score}",
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "reset_attempts": {
+      "route": "POST /api/assignments/{assignment_id}/reset-lock",
+      "lookup": [
+        {
+          "call": "list_courses",
+          "match": {
+            "id": "{course_id}"
+          },
+          "take": "title",
+          "save": "course_title"
+        },
+        {
+          "call": "team_compliance",
+          "match": {
+            "courseTitle": "{course_title}"
+          },
+          "take": "assignmentId",
+          "save": "assignment_id"
+        }
+      ]
+    },
+    "grant_extension": {
+      "route": "POST /api/assignments/{assignment_id}/extend",
+      "lookup": [
+        {
+          "call": "list_courses",
+          "match": {
+            "id": "{course_id}"
+          },
+          "take": "title",
+          "save": "course_title"
+        },
+        {
+          "call": "team_compliance",
+          "match": {
+            "courseTitle": "{course_title}"
+          },
+          "take": "assignmentId",
+          "save": "assignment_id"
+        }
+      ],
+      "body": {
+        "days": "{days}",
+        "reason": "{reason}"
+      }
+    },
+    "export_records": {
+      "route": "GET /api/export/records?userId={user_id}&courseId={course_id}"
+    },
+    "list_audit": {
+      "route": "GET /api/audit?userId={user_id}&courseId={course_id}&dateFrom={from}&dateTo={to}"
+    }
+  },
+  "generated": {
+    "by": "Claude CLI default",
+    "at": "2026-11-19T23:22:18+00:00",
+    "prompt_sha": "d1ea89c20da90ed9",
+    "revision": true,
+    "validation": [
+      "list_job_roles: not a call the rubric makes; kept as a lookup helper",
+      "list_courses: not a call the rubric makes; kept as a lookup helper"
+    ],
+    "source_files": [
+      "routes/auth-signin.js",
+      "routes/complete-readack.js",
+      "routes/course-catalog.js",
+      "routes/course-versions.js",
+      "routes/curriculum.js",
+      "routes/job-roles.js",
+      "routes/my-assignments.js",
+      "routes/quiz-attempt.js",
+      "routes/records.js",
+      "routes/team-actions.js",
+      "routes/team-compliance.js",
+      "routes/user-create.js",
+      "routes/user-manage.js",
+      "lib/accounts.js",
+      "lib/router.js",
+      "lib/store.js",
+      "server.js"
+    ],
+    "tokens": {
+      "in": 37280,
+      "out": 41508
+    },
+    "first_attempt_problems": [
+      "a job role's curriculum assigns its courses to everyone in the role, due in 30 days: step 2 (staff set_curriculum): got 404, expected 2xx {\"error\": \"lookup found nothing matching {'id': ['<id>', '<id>']}\"}",
+      "a user given the job role later is assigned its curriculum too: step 3 (emp_d my_assignments): 'QZ-301' missing from the response",
+      "signing a read-and-acknowledge course needs the password again; a wrong one records nothing: step 2 (emp_a get_assignment): got 404, expected 2xx {\"error\": \"lookup found nothing matching {'courseTitle': 'Line clearance SOP'}\"}",
+      "a quiz passed at exactly the pass mark is recorded with code, version, score and signature: step 1 (emp_a submit_quiz): got 404, expected 2xx {\"error\": \"lookup found nothing matching {'courseTitle': 'Torque wrench quiz'}\"}",
+      "three failed quiz attempts lock the assignment until the employee's manager resets it: step 3 (emp_b submit_quiz): got 404, expected 2xx {\"error\": \"lookup found nothing matching {'courseTitle': 'Torque wrench quiz'}\"}",
+      "a quiz with its own pass mark of 90 fails at 85 and completes at 90: step 1 (emp_c submit_quiz): got 404, expected 2xx {\"error\": \"lookup found nothing matching {'courseTitle': 'Carton sealing quiz'}\"}",
+      "the manager sees each team member's assignment status: step 1 (manager_a get_assignment): got 404, expected 2xx {\"error\": \"lookup found nothing matching {'courseTitle': 'Line clearance SOP'}\"}",
+      "requests outside the role, or about another team, are refused with 403: step 3 (auditor set_curriculum): got 404, expected 403 {\"error\": \"lookup found nothing matching {'id': ['<id>']}\"}",
+      "a manager grants one extension of at most 14 days, with a reason, to their own team only: step 3 (manager_b grant_extension): got 404, expected 403 {\"error\": \"lookup found nothing matching {'courseTitle': 'Line clearance SOP'}\"}",
+      "a new course version reassigns those who completed it, due in 14 days, and they no longer count as trained: step 3 (emp_a my_assignments): '2026-12-03' missing from the response",
+      "removing a course from a curriculum removes open assignments but keeps completions: step 2 (staff set_curriculum): got 404, expected 2xx {\"error\": \"lookup found nothing matching {'id': ['<id>', '<id>', '<id>']}\"}",
+      "administrators and auditors export CSV records and read the filtered audit trail; others cannot: step 1 (staff export_records): 'SOP-101' missing from the response",
+      "the audit trail keeps a changed field's old and new values with a UTC time: step 1 (auditor list_audit): 'Kitting' missing from the response",
+      "completions and assignments survive a restart: step 3 (emp_a get_assignment): got 404, expected 2xx {\"error\": \"lookup found nothing matching {'courseTitle': 'Torque wrench quiz'}\"}"
+    ],
+    "commit": "b613845cb86f43e2138e2301b07b8b1557875e25",
+    "rubric": "traintrack"
+  }
+}
