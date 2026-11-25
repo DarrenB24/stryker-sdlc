@@ -65,6 +65,11 @@ spellings of enumerated values. Rules:
   "{instrument_id}", "foundCount": "{count}"}, "lookup": {"call": "get_tray", "within": "{tray}", "match": {"name":
   "{name}"}, "save": "instrument_id"}}. (SterileTrack, Nov 20: the name went in the id field and every assembly
   was refused.)
+- A call the build does in several requests (the rubric creates a load with its trays; the build creates the load,
+  then adds each tray) adds "then": follow-up requests run after the call succeeds, with {created} the id of what
+  it made: "then": [{"for_each": {"in": "{trays}", "as": "tray"}, "route": "POST /api/loads/{created}/trays",
+  "body": {"trayId": "{tray}"}}]. Never use a lookup to make a record: lookups only read. (SterileTrack, Nov 24: a
+  create inside a lookup was removed and loads were blocked.)
 - Do not try to make any scenario pass. You do not know what the scenarios expect; describe the build faithfully.
 Reply with the adapter as one JSON object and nothing else.'''
 
@@ -170,8 +175,11 @@ def _lookups(spec) -> list[dict]:
 
 
 def _routes_ok(v: dict, routes: list[str]) -> str:
-    """'' when a variant's routes (its own and a for_each's "removed" one) are registered, else the first that isn't."""
-    for route in [v.get('route')] + [((v.get('for_each') or {}).get('removed') or {}).get('route')]:
+    """'' when a variant's routes (its own, a for_each's "removed" one, and its "then" follow-ups') are registered,
+    else the first that isn't."""
+    then = v.get('then') or []
+    follow = [s.get('route') if isinstance(s, dict) else '(none)' for s in (then if isinstance(then, list) else [then])]
+    for route in [v.get('route')] + [((v.get('for_each') or {}).get('removed') or {}).get('route')] + follow:
         if route is not None and not route_exists(str(route), routes):
             return str(route)
     return '' if v.get('route') else '(none)'

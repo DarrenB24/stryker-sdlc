@@ -913,7 +913,9 @@ def list_human_items(pid: str) -> list[dict]:
             items.append({'kind': 'change_request', 'task_id': r['task_id'], 'question': question(r['task_id']),
                           'title': r['backlog_text'].split('\n')[0], 'reason': r['reason'], 'ref': r['cr_id']})
         for r in conn.execute("SELECT id, backlog_text, updated_at FROM tasks WHERE status='escalated' ORDER BY updated_at"):
-            latest = conn.execute('SELECT findings FROM verdicts WHERE task_id=? ORDER BY attempt DESC LIMIT 1',
+            # The newest verdict, not the highest attempt number: attempts restart at 1 after an answer, and LabLoan's
+            # booking-limit fix (Nov 24) showed a failure from before the answer although it had passed since.
+            latest = conn.execute('SELECT findings FROM verdicts WHERE task_id=? ORDER BY created_at DESC, rowid DESC LIMIT 1',
                                    (r['id'],)).fetchone()
             findings = json.loads(latest['findings']) if latest and latest['findings'] else []
             # A pipeline error's location is where in the code it happened (scheduler._where_it_failed): shown, it can be traced.

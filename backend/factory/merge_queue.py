@@ -73,7 +73,12 @@ async def merge_task(lock, repo_root, task_id: str, wt_path, fallback_base_commi
                        cwd=repo_root, check=True, capture_output=True, text=True)
         with db.connect() as conn:
             position = _next_queue_position(conn)
-            conn.execute('INSERT INTO merges(task_id, merge_commit, queue_position, merged_at) VALUES(?,?,?,?)',
+            # A task can merge again: one escalated after it merged (an integration check blamed it) is answered,
+            # passes and merges its new commit. LabLoan (Nov 25): the second INSERT hit merges' one-row-per-task key
+            # and failed the whole build. The row records the latest merge.
+            conn.execute('INSERT INTO merges(task_id, merge_commit, queue_position, merged_at) VALUES(?,?,?,?) '
+                         'ON CONFLICT(task_id) DO UPDATE SET merge_commit=excluded.merge_commit, '
+                         'queue_position=excluded.queue_position, merged_at=excluded.merged_at',
                         (task_id, new_head, position, db.now()))
             conn.execute("UPDATE tasks SET status='merged', updated_at=? WHERE id=?", (db.now(), task_id))
             conn.execute('UPDATE baseline SET integration_head=? WHERE id=1', (new_head,))

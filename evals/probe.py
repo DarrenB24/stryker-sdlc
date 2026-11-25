@@ -163,8 +163,9 @@ def _same(got, want) -> bool:
     if isinstance(got, str) and isinstance(want, str):
         if re.fullmatch(r'\d{4}-\d{2}-\d{2}', want):
             return got[:10] == want
-        # Builds spell an enumerated value their own way: "Out of service", "out_of_service", "OUT-OF-SERVICE".
-        norm = lambda v: re.sub(r'[^a-z0-9]+', '_', v.lower()).strip('_')
+        # Builds spell an enumerated value their own way: "Out of service", "out_of_service", "OUT-OF-SERVICE",
+        # "outOfService" (SterileTrack, Nov 24: "needsRepair" for "needs repair").
+        norm = lambda v: re.sub(r'[^a-z0-9]+', '_', re.sub(r'([a-z0-9])([A-Z])', r'\1_\2', v).lower()).strip('_')
         return norm(got) == norm(want)
     return got == want
 
@@ -306,9 +307,32 @@ def _call(client, adapter, name, env, token):
         spec = chosen
     if not spec:
         raise Blocked(f'the build has no "{name}" capability')
-    if spec.get('for_each'):
-        return _each(client, adapter, name, spec, env, token)
-    return _send(client, adapter, name, spec, env, token)
+    first = _each(client, adapter, name, spec, env, token) if spec.get('for_each') else _send(client, adapter, name, spec, env, token)
+    return _then(client, adapter, name, spec, env, token, first)
+
+
+def _then(client, adapter, name, spec, env, token, first):
+    """Follow-up requests for a build that does in several requests what the rubric does in one call: SterileTrack's
+    parallel build (Nov 24) creates a load with POST /api/loads and adds each tray with POST /api/loads/{id}/trays,
+    while the rubric creates a load with its trays. {"then": [{"for_each": {"in": "{trays}", "as": "tray"}, "route":
+    "POST /api/loads/{created}/trays", "body": {"trayId": "{tray}"}}]} runs after the call succeeds, with {created}
+    the id of what it made. The first refusal is the answer (a 13th tray in a 12-tray load); otherwise the call's
+    own response, so the scenario saves the record it created."""
+    steps = spec.get('then') or []
+    if not steps or not 200 <= first[0] < 300:
+        return first
+    keys = [k for k in (spec.get('id_field'), adapter.get('id_field'), 'id') if k]
+    created = next((v for k in keys if (v := _find(first[1], k)) is not None), None)
+    follow_env = {**env, 'created': created}
+    for i, step in enumerate(steps if isinstance(steps, list) else [steps]):
+        if not isinstance(step, dict) or not step.get('route'):
+            raise Blocked(f'the adapter\'s follow-up {i + 1} for "{name}" has no route')
+        step = {k: v for k, v in step.items() if k != 'then'}
+        got = _each(client, adapter, f'{name}.then{i + 1}', step, follow_env, token) if step.get('for_each') \
+            else _send(client, adapter, name, step, follow_env, token)
+        if not 200 <= got[0] < 300:
+            return got
+    return first
 
 
 def _each(client, adapter, name, spec, env, token):
@@ -399,8 +423,11 @@ def _each_lookups(client, adapter, name, template, env, token):
     "{tray}", "match": {"name": "{name}"}, "save": "instrument_id"}} runs the lookup once per item, with the item's
     fields as placeholders, and fills the item from it. SterileTrack's parallel build (Nov 20) records an assembly
     count against the tray's instrument record id; sending the instrument's name failed every assembly, and every
-    scenario after it (loads, release, issue, recall, the dashboard) failed with it. Returns (the template with each
-    such list filled in, None) or (None, the 404 answer) when an item's lookup finds nothing."""
+    scenario after it (loads, release, issue, recall, the dashboard) failed with it. An item whose lookup finds
+    nothing goes without the looked-up field, so the build gives its own answer: a refusal the rubric expects (403 for
+    a role that may not assemble, 400 for a malformed tray) must come from the build, not from the lookup (Nov 24:
+    answering 404 failed those scenarios and sent the adapter writer into a revision that lost create_load).
+    Returns (the template with each such list filled in, None)."""
     if isinstance(template, list):
         out = []
         for v in template:
@@ -417,11 +444,9 @@ def _each_lookups(client, adapter, name, template, env, token):
             raise Blocked(f"{template['each']} is not a list")
         out = []
         for item in items:
-            item_env, missed = _lookups(client, adapter, name, template['lookup'],
-                                        {**env, **(item if isinstance(item, dict) else {'item': item})}, token)
-            if missed:
-                return None, missed
-            out.append(_body(template['as'], item_env))
+            base = {**env, **(item if isinstance(item, dict) else {'item': item})}
+            item_env, missed = _lookups(client, adapter, name, template['lookup'], base, token)
+            out.append(_body(template['as'], base if missed else item_env))
         return out, None
     out = {}
     for k, v in template.items():

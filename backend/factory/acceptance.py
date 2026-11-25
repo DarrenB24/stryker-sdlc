@@ -158,13 +158,13 @@ def queue_fixes(conn, failures: list[dict], limit: int = 12) -> list[str]:
 
 # A route a task's plan names ("POST /api/loads/:loadId/run") and one the scaffold's router registers
 # (router.post('/api/loads/:loadId/run', ...)); path parameters compare by position, not name.
-PLANNED_ROUTE = re.compile(r'\b(GET|POST|PUT|PATCH|DELETE) (/api/[\w/:{}.-]+)')
+PLANNED_ROUTE = re.compile(r'\b(GET|POST|PUT|PATCH|DELETE) (/api/[\w/:{}<>.-]+)')
 REGISTERED_ROUTE = re.compile(r"""router\.(get|post|put|patch|delete)\(\s*['"`](/[^'"`]+)['"`]""")
 
 def _route_key(method: str, path: str) -> str:
     # rstrip ':' too: a plan writes "PUT /api/expenses/:id: replaces the expense" (Ledger, Nov 13), and the colon
     # ending the sentence is not part of the route.
-    return method.upper() + ' ' + re.sub(r':\w+|\{\w+\}', ':', path.rstrip('/.:') or '/')
+    return method.upper() + ' ' + re.sub(r':\w+|\{\w+\}|<\w+>', ':', path.rstrip('/.:') or '/')
 
 def missing_routes(repo_root, commit: str) -> list[dict]:
     """[{task, criterion, observed}] for each route a merged task's plan names that the merged code never registers.
@@ -181,6 +181,12 @@ def missing_routes(repo_root, commit: str) -> list[dict]:
     out, seen = [], set()
     for t in tasks:
         for method, path in PLANNED_ROUTE.findall(t['backlog_text'] or ''):
+            # A path ending in "/" is a route cut short, never one a plan means: LabLoan (Nov 22-25) wrote
+            # "PATCH /api/tickets/<id>/status", read as "PATCH /api/tickets/" before <id> was understood; the finding
+            # went into a fix task's text, which named the phantom route again, and six fix tasks chased an endpoint
+            # the app registered all along.
+            if path.endswith('/'):
+                continue
             key = _route_key(method, path)
             if key not in registered and key not in seen:
                 seen.add(key)

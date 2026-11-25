@@ -347,8 +347,14 @@ def test_an_each_lookup_fills_every_item_with_the_id_the_build_keys_it_by():
     assert probe._call(client, adapter, 'assemble_tray', env, None)[0] == 200
     assert client.sent[-1] == ('POST /api/trays/t1/assembly', {'counts': [{'trayInstrumentId': 'i1', 'foundCount': 4},
                                                                         {'trayInstrumentId': 'i2', 'foundCount': 2}]})
-    env['counts'].append({'name': 'scissors', 'count': 1})   # not on the tray: the call answers 404, not a crash
-    assert probe._call(client, adapter, 'assemble_tray', env, None)[0] == 404
+    env['counts'].append({'name': 'scissors', 'count': 1})   # not on the tray: sent without the id, the build answers
+    probe._call(client, adapter, 'assemble_tray', env, None)
+    assert client.sent[-1][1]['counts'][2] == {'foundCount': 1}
+
+
+def test_enumerated_values_match_across_camel_case():
+    assert probe._same('needsRepair', 'needs repair') and probe._same('OUT_OF_SERVICE', 'out of service')
+    assert not probe._same('needsRepair', 'needs review')
 
 
 def test_an_adapter_lookup_finds_an_id_the_rubric_does_not_know():
@@ -725,3 +731,25 @@ def test_a_cached_adapter_from_an_older_format_is_written_again(tmp_path, monkey
     assert written == [1] and json.loads(cache.read_text())['generated']['format'] == adapter_gen.FORMAT
     adapter_gen.auto(tmp_path, {'sample': 's'}, score, cache)
     assert written == [1]                                  # the current format is reused
+
+
+def test_then_runs_follow_up_requests_with_the_created_id():
+    # SterileTrack (Nov 24): create a load, then add each tray to it; a 13th tray is refused.
+    class Client:
+        def __init__(self): self.sent = []
+        def request(self, method, path, body, token):
+            self.sent.append((f'{method} {path}', body))
+            if path == '/api/loads':
+                return (201, {'load': {'id': 'L1', 'number': body['number']}}, 1, '') if body['number'] != 'bad' else (400, {'error': 'bad'}, 1, '')
+            return (400, {'error': 'load is full'}, 1, '') if body['trayId'] == 't13' else (200, {'ok': True}, 1, '')
+    adapter = {'calls': {'create_load': {'route': 'POST /api/loads', 'body': {'number': '{load_number}'},
+                                         'then': [{'for_each': {'in': '{trays}', 'as': 'tray'},
+                                                   'route': 'POST /api/loads/{created}/trays', 'body': {'trayId': '{tray}'}}]}}}
+    client = Client()
+    status, data, _, _ = probe._call(client, adapter, 'create_load', {'load_number': 'L-1', 'trays': ['t1', 't2']}, None)
+    assert (status, data['load']['id']) == (201, 'L1')                  # the load itself is the answer
+    assert [s[0] for s in client.sent] == ['POST /api/loads', 'POST /api/loads/L1/trays', 'POST /api/loads/L1/trays']
+    assert probe._call(client, adapter, 'create_load', {'load_number': 'L-2', 'trays': ['t1', 't13']}, None)[0] == 400
+    client.sent.clear()
+    assert probe._call(client, adapter, 'create_load', {'load_number': 'bad', 'trays': ['t1']}, None)[0] == 400
+    assert len(client.sent) == 1                                        # nothing follows a refused create

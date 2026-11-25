@@ -45,12 +45,17 @@ def certified_task_ids(conn) -> set:
     return ids - needs_recheck
 
 def _uncovered_merges(conn) -> list[dict]:
-    covered_tasks = set()
-    for row in conn.execute('SELECT covered_task_ids FROM integration_checks'):
-        covered_tasks |= set(db.decode(row['covered_task_ids']) or [])
+    """Merges no integration check has covered since they merged. A check covers a task's merge only if it ran
+    after it: a task merged again after an answer (merge_queue) is new code, and the check that blamed its first
+    merge says nothing about the second."""
+    last_check = {}
+    for row in conn.execute('SELECT covered_task_ids, created_at FROM integration_checks'):
+        for task_id in db.decode(row['covered_task_ids']) or []:
+            last_check[task_id] = max(last_check.get(task_id, ''), row['created_at'] or '')
     merges = [dict(r) for r in conn.execute(
-        'SELECT task_id, merge_commit, queue_position FROM merges ORDER BY queue_position')]
-    return [m for m in merges if m['task_id'] not in covered_tasks]
+        'SELECT task_id, merge_commit, queue_position, merged_at FROM merges ORDER BY queue_position')]
+    return [{k: m[k] for k in ('task_id', 'merge_commit', 'queue_position')} for m in merges
+            if last_check.get(m['task_id'], '') < (m['merged_at'] or '')]
 
 def next_cohort(conn, cohort_size: int) -> list[dict] | None:
     """Build plan: 'a cohort closes every N merges.' Only 'count' is

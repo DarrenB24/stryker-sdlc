@@ -64,3 +64,5 @@ pipeline spec" row's wall time and tokens include the pipeline's spec stages its
 | 2026-11-20 | LabLoan | Pipeline (14fc2950) | 0/1 tasks merged | 22 | 0.93M / 254k (0.61M cached) | 1.98* | – | – | – |
 | 2026-11-20 | LabLoan | Claude Code + pipeline spec | 1 turns | 46 | 23.61M / 280k (23.18M cached) | 7.14 | 0.26 (13/21) | 11/19 | none |
 | 2026-11-20 | LabLoan | Pipeline (14fc2950) | 4/17 tasks merged | 52 | 23.44M / 1329k (20.64M cached) | 25.41* | 0.17 (11/21) | 9/19 | B2, B3 |
+| 2026-11-25 | TrainTrack | Claude Code + pipeline spec | 1 turns | 58 | 9.73M / 249k (9.36M cached) | 3.87 | 0.16 (13/21) | 7/15 | none |
+| 2026-11-25 | TrainTrack | Pipeline (c1634bae) | 18/18 tasks merged | 158 | 60.38M / 2610k (53.89M cached) | 54.80* | 0.00 (0/21) | 0/15 | B2, B3, B5 |

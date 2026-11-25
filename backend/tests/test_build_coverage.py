@@ -293,3 +293,23 @@ def test_a_feature_that_hashes_passwords_itself_is_sent_back_to_lib_accounts(fac
                          "VALUES(?,?,'[]',?,NULL,'merged',0,'','',?,?)", (task, task, json.dumps([unit]), db.now(), db.now()))
     found = acceptance.own_helpers(repo, 'HEAD')
     assert [(f['task'], f['observed'].split(' ')[0]) for f in found] == [('mf-TASK-001', 'routes/users.js')]
+
+
+def test_an_angle_bracket_id_and_a_quoted_route_cut_short_are_not_missing_routes(factory_env, tmp_path):
+    # LabLoan (Nov 22-25): "PATCH /api/tickets/<id>/status" was read as "PATCH /api/tickets/", reported missing, and
+    # each fix task's text quoted the phantom route again, so six fix tasks chased an endpoint the app registered.
+    import subprocess
+    repo = tmp_path / 'repo'
+    (repo / 'routes').mkdir(parents=True)
+    (repo / 'routes' / 'tickets.js').write_text("export default function register(router) {\n"
+                                                "  router.patch('/api/tickets/:id', () => {});\n"
+                                                "  router.patch('/api/tickets/:id/status', () => {});\n}\n")
+    git = lambda *a: subprocess.run(['git', *a], cwd=repo, check=True, capture_output=True, text=True)
+    git('init'); git('-c', 'user.email=f@x', '-c', 'user.name=F', 'add', '.'); git('-c', 'user.email=f@x', '-c', 'user.name=F', 'commit', '-m', 'm')
+    plans = {'accept-1': 'Resolve tickets\nPATCH /api/tickets/<id>/status moves a ticket; PATCH /api/tickets/<ticketId> too.',
+             'fix-1': 'TASK: fix it\n- PATCH /api/tickets/ is registered: The merged app registers no PATCH /api/tickets/; this task names it.'}
+    with db.connect() as conn:
+        for task_id, plan in plans.items():
+            conn.execute("INSERT INTO tasks(id,backlog_text,req_ids,units,safety_class,status,retries,branch_base_commit,"
+                         "worktree,created_at,updated_at) VALUES(?,?,'[]','[]',NULL,'merged',0,'','',?,?)", (task_id, plan, db.now(), db.now()))
+    assert acceptance.missing_routes(repo, 'HEAD') == []

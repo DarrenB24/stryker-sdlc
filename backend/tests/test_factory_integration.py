@@ -153,3 +153,17 @@ def test_a_passing_fix_certifies_the_task_it_fixed(repo, monkeypatch):
     with db.connect() as conn:
         assert integration.certified_task_ids(conn) == {'t1', 'fix'}
         assert conn.execute('SELECT merges_paused FROM baseline WHERE id=1').fetchone()['merges_paused'] == 0
+
+
+def test_a_task_merged_again_after_an_answer_is_recorded_and_checked_again(factory_env):
+    # LabLoan (Nov 25): a task escalated after it merged was answered, passed and merged again; the second merge row
+    # failed the build, and the check that blamed the first merge would have counted the second as covered.
+    _insert_task('t1')
+    with db.connect() as conn:
+        conn.execute("INSERT INTO merges(task_id, merge_commit, queue_position, merged_at) VALUES('t1','aaa',1,'2026-11-22T21:00:00+00:00')")
+        conn.execute("INSERT INTO integration_checks(id, snapshot_commit, covered_task_ids, result, findings, created_at) "
+                     "VALUES('c1','aaa','[\"t1\"]','fail','[]','2026-11-22T21:10:00+00:00')")
+        assert integration._uncovered_merges(conn) == []
+        conn.execute("INSERT INTO merges(task_id, merge_commit, queue_position, merged_at) VALUES('t1','bbb',2,'2026-11-25T06:00:00+00:00') "
+                     "ON CONFLICT(task_id) DO UPDATE SET merge_commit=excluded.merge_commit, queue_position=excluded.queue_position, merged_at=excluded.merged_at")
+        assert integration._uncovered_merges(conn) == [{'task_id': 't1', 'merge_commit': 'bbb', 'queue_position': 2}]
