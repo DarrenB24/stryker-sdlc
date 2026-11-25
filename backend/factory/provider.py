@@ -254,6 +254,10 @@ class LoginExpired(UsageLimitReached):
 
 UsageLimitReached.reason = 'usage'
 
+class AgentTimedOut(RuntimeError):
+    """A CLI call ran past its time limit and was stopped. Its edits stay on disk: the implementer continues them
+    in a new session (task_worker.run_task) instead of losing the attempt."""
+
 def _raise_if_limited(message: str, kind: str):
     if kind == 'limit':
         raise UsageLimitReached(f'claude CLI: {message}', workspace_ai._reset_after(message))
@@ -351,7 +355,7 @@ class ClaudeCLIBackend(DelegatingBackend):
             stdout, stderr = await asyncio.wait_for(proc.communicate(), self.timeout_seconds)
         except asyncio.TimeoutError:
             proc.kill()
-            raise RuntimeError(f'claude CLI did not finish within {self.timeout_seconds}s')
+            raise AgentTimedOut(f'claude CLI did not finish within {self.timeout_seconds}s')
         stdout, stderr = stdout.decode(), stderr.decode()
         # A failed or limited call still prints its result with the usage it spent, so that is kept before raising.
         call['usage'] = cli_usage(stdout)

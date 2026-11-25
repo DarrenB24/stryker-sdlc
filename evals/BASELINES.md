@@ -54,3 +54,13 @@ pipeline spec" row's wall time and tokens include the pipeline's spec stages its
 | 2026-11-19 | TrainTrack | Pipeline (c1634bae) | 0/1 tasks merged | 22 | 0.22M / 135k (0.08M cached) | 0.00* | – | – | – |
 | 2026-11-19 | ServiceDesk | Claude Code alone | 2 turns | 20 | 17.86M / 113k (17.65M cached) | 5.52 | 0.49 (17/21) | 12/16 | none |
 | 2026-11-19 | ServiceDesk | Pipeline (571b21a0) | 0/1 tasks merged | 22 | 7.87M / 271k (7.52M cached) | 3.76* | – | – | – |
+| 2026-11-19 | ServiceDesk | Claude Code + pipeline spec | 1 turns | 43 | 17.46M / 265k (17.14M cached) | 5.45 | 0.73 (19/21) | 14/16 | none |
+| 2026-11-19 | ServiceDesk | Pipeline (571b21a0) | 6/15 tasks merged | 108 | 20.52M / 1023k (18.31M cached) | 19.93* | 0.73 (19/21) | 14/16 | B2, B3 |
+| 2026-11-20 | SterileTrack | Claude Code alone | 2 turns | 27 | 19.50M / 150k (19.27M cached) | 6.25 | 0.03 (7/23) | 4/19 | none |
+| 2026-11-20 | SterileTrack | Pipeline (8277442b) | 0/1 tasks merged | 27 | 11.51M / 327k (10.95M cached) | 5.49* | – | – | – |
+| 2026-11-20 | SterileTrack | Claude Code + pipeline spec | 1 turns | 48 | 23.35M / 289k (23.00M cached) | 6.77 | 0.13 (11/23) | 8/19 | none |
+| 2026-11-20 | SterileTrack | Pipeline (8277442b) | 14/17 tasks merged | 126 | 23.52M / 1481k (20.22M cached) | 28.32* | 0.00 (0/23) | 0/19 | B2, B3, B5 |
+| 2026-11-20 | LabLoan | Claude Code alone | 2 turns | 21 | 11.42M / 127k (11.20M cached) | 4.36 | 1.00 (21/21) | 19/19 | none |
+| 2026-11-20 | LabLoan | Pipeline (14fc2950) | 0/1 tasks merged | 22 | 0.93M / 254k (0.61M cached) | 1.98* | – | – | – |
+| 2026-11-20 | LabLoan | Claude Code + pipeline spec | 1 turns | 46 | 23.61M / 280k (23.18M cached) | 7.14 | 0.26 (13/21) | 11/19 | none |
+| 2026-11-20 | LabLoan | Pipeline (14fc2950) | 4/17 tasks merged | 52 | 23.44M / 1329k (20.64M cached) | 25.41* | 0.17 (11/21) | 9/19 | B2, B3 |

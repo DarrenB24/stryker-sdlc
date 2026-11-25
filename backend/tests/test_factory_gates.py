@@ -266,3 +266,22 @@ def test_failing_node_tests_are_named_from_the_spec_reporter_too():
     assert [(f['name'], f['location']) for f in failed] == [('an order is taken and listed', 'tests/orders.test.js:5:1'),
                                                             ('totals add up', 'tests/other.test.js:9:1')]
     assert '400 !== 201' in failed[0]['detail']
+
+
+def test_a_failing_test_early_in_a_long_suite_is_kept_for_the_finding(tmp_path):
+    # LabLoan (Nov 22): 375 node tests ran past the 8,000 characters kept, the failure at test 117 was cut off and the
+    # escalation showed a tail of passing tests instead.
+    script = tmp_path / 'suite.py'
+    script.write_text(
+        "print('TAP version 13')\n"
+        "print('# Subtest: early one\\nnot ok 1 - early one\\n  ---\\n  location: \\'/x/tests/a.test.js:9:1\\'\\n"
+        "  error: |-\\n    expected 200, got 400\\n  ...')\n"
+        "for i in range(2, 400):\n"
+        "    print(f'# Subtest: passing {i}\\nok {i} - passing {i}\\n  ---\\n  duration_ms: 1.5\\n  ...')\n"
+        "raise SystemExit(1)\n")
+    class Wt:
+        path = tmp_path
+    status, output = gates._run(Wt(), f'{shlex.quote(sys.executable)} {shlex.quote(str(script))}')
+    assert status == 'fail'
+    assert [f['name'] for f in gates.failed_tests(output)] == ['early one']
+    assert 'ok 399 - passing 399' in output                      # the tail is still there

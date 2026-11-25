@@ -69,6 +69,7 @@ CONTROLS = {
 class Client:
     def __init__(self, port: int, adapter: dict, tamper=None):
         self.port, self.adapter, self.tamper = port, adapter, tamper
+        self.sets = {}  # what a for_each call with a "key" last sent per record (probe._each)
 
     def request(self, method: str, path: str, body=None, token: str | None = None):
         conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=10)
@@ -251,26 +252,102 @@ def _values(value, mapping):
 
 def _body(template, env):
     """The request body: a field whose value is a single placeholder the step does not give is left out, so one
-    template serves a step that sends a field and one that doesn't (an optional field, a partial update)."""
+    template serves a step that sends a field and one that doesn't (an optional field, a partial update).
+
+    A rubric null means "not set" (team for a requester, manager_id for a top manager, pass_mark for a course that
+    takes the default), so it is left out too rather than sent as null: ServiceDesk's parallel build (Nov 20)
+    refuses a requester with "team must not be supplied", and every scenario stopped at creating users."""
     if isinstance(template, dict) and set(template) != {'each', 'as'}:
         out = {}
         for k, v in template.items():
             m = re.fullmatch(r'\{([\w.]+)(\|csv)?\}', v) if isinstance(v, str) else None
             if m:
                 try:
-                    out[k] = _sub(v, env)
+                    value = _sub(v, env)
                 except Blocked:
                     continue
+                if value is not None:
+                    out[k] = value
             else:
                 out[k] = _body(v, env)
         return out
     return _sub(template, env)
 
 
+def _env_value(env: dict, key: str):
+    """env's value for a dotted var name, or None."""
+    cur = env
+    for part in key.split('.'):
+        cur = cur.get(part) if isinstance(cur, dict) else None
+    return cur
+
+
+def variant(spec, env: dict):
+    """The mapping to use for this step. A call may be a list of variants, each with an optional "when" naming var
+    values in the rubric's own words ({"status": "waiting on requester"}); the first whose "when" holds is used, and
+    one without "when" is the fallback. A build that changes status through one route per status (ServiceDesk, Nov 13:
+    PATCH .../wait, .../resolve) has no single route for "set_status": mapping every status to one of them sent "in
+    progress" to the wait route. None when no variant fits: that value is a capability the build lacks."""
+    if not isinstance(spec, list):
+        return spec
+    for v in spec:
+        if isinstance(v, dict) and all(_same(_env_value(env, k), want) for k, want in (v.get('when') or {}).items()):
+            return v
+    return None
+
+
 def _call(client, adapter, name, env, token):
     spec = adapter['calls'].get(name)
+    if isinstance(spec, list):
+        chosen = variant(spec, env)
+        if not chosen:
+            whens = '; '.join(', '.join(f'{k}={_env_value(env, k)!r}' for k in (v.get('when') or {})) for v in spec if isinstance(v, dict))
+            raise Blocked(f'the build has no "{name}" for {whens or "these values"}')
+        spec = chosen
     if not spec:
         raise Blocked(f'the build has no "{name}" capability')
+    if spec.get('for_each'):
+        return _each(client, adapter, name, spec, env, token)
+    return _send(client, adapter, name, spec, env, token)
+
+
+def _each(client, adapter, name, spec, env, token):
+    """One request per item of a list var, for a build that takes one item at a time (TrainTrack, Nov 13: a job role's
+    curriculum is set with POST .../curriculum {courseCode, action: "add"} per course, while the rubric sends the
+    whole list). {"for_each": {"in": "{course_ids}", "as": "course_id"}} fills {course_id} per request, and the
+    call's lookups run per item. With "key" the list is the record's whole set ("the curriculum of {job_role}"):
+    only items not already sent for that key go out, and items sent before but missing now go out with "removed"'s
+    fields in place of the call's ({"body": {..., "action": "remove"}}). The first refusal is the answer; otherwise
+    the last response. A set that changes nothing sends nothing and is blocked rather than passed unasked."""
+    each = spec['for_each']
+    items = _sub(each.get('in', ''), env)
+    if not isinstance(items, list):
+        raise Blocked(f"{each.get('in')} is not a list")
+    one = {k: v for k, v in spec.items() if k != 'for_each'}
+    as_ = each.get('as', 'item')
+    sets = getattr(client, 'sets', None)
+    if sets is None:
+        sets = client.sets = {}
+    key = (name, json.dumps(_sub(each['key'], env), sort_keys=True, default=str)) if each.get('key') else None
+    before = sets.get(key, []) if key else []
+    jobs = [(one, item) for item in items if item not in before]
+    if key:
+        jobs += [({**one, **each.get('removed', {})}, item) for item in before if item not in items]
+        if 'removed' not in each and any(item not in items for item in before):
+            raise Blocked(f'the adapter cannot remove items from "{name}"')
+    if not jobs:
+        raise Blocked(f'"{name}" had nothing to send')
+    last = None
+    for sp, item in jobs:
+        last = _send(client, adapter, name, sp, {**env, as_: item}, token)
+        if not 200 <= last[0] < 300:
+            return last
+    if key:
+        sets[key] = list(items)
+    return last
+
+
+def _send(client, adapter, name, spec, env, token):
     # A build that acts on an id the rubric doesn't know (cancel Ana's RSVP by its RSVP id): read it from another
     # call's response first, optionally inside the item with id "within", by fields that match ("course.courseCode"
     # reaches into a nested object), saving the hit's id or the field named by "take". A list of lookups runs in
@@ -278,8 +355,31 @@ def _call(client, adapter, name, env, token):
     # employee's assignment for that code).
     # Without "match" the lookup takes the "within" item itself. An adapter writer can leave a lookup incomplete
     # (SterileTrack baseline, Nov 11: no "match" and no "within"), and the call is then blocked, not a crash.
-    looks = spec.get('lookup') or []
-    for look in looks if isinstance(looks, list) else [looks]:
+    env, missed = _lookups(client, adapter, name, spec.get('lookup'), env, token)
+    if missed:
+        return missed
+    method, path = spec['route'].split(' ', 1)
+    path = _sub(path, env, quote=True)
+    # A call's own "values" win over the adapter's: a build may spell one value two ways (ServiceDesk, Nov 6: ticket
+    # categories "hardware", teams "Hardware"), and one shared spelling then breaks whichever call it doesn't fit.
+    spellings = {**_spellings(adapter.get('values')), **_spellings(spec.get('values'))}
+    template, missed = _each_lookups(client, adapter, name, spec.get('body'), env, token)
+    if missed:
+        return missed
+    body = _values(_body(template, env), spellings) if 'body' in spec else (None if method in ('GET', 'DELETE') else {})
+    status, data, ms, cookie = client.request(method, path, body, token)
+    if 'pick' in spec and 200 <= status < 300:
+        # A build without a single-item route: read the item from its list (e.g. GET /api/equipment, pick the id).
+        want = _sub(spec['pick'], env)
+        data = next((r for r in _as_list(data, adapter) if isinstance(r, dict) and r.get(adapter.get('id_field', 'id')) == want), None)
+        status = status if data is not None else 404
+    return status, data, ms, cookie
+
+
+def _lookups(client, adapter, name, looks, env, token):
+    """Run a call's lookups in order: (env with each saved value, None), or (env, the 404 answer) when one finds
+    nothing."""
+    for look in (looks if isinstance(looks, list) else [looks]) if looks else []:
         if not isinstance(look, dict) or not {'call', 'save'} <= set(look) or not ({'match', 'within'} & set(look)):
             raise Blocked(f'the adapter\'s lookup for "{name}" is incomplete')
         _, data, _, _ = _call(client, adapter, look['call'], env, token)
@@ -288,21 +388,48 @@ def _call(client, adapter, name, env, token):
         want = _sub(look['match'], env) if 'match' in look else None
         hit = (_locate(scope, want) if want is not None else scope) if scope is not None else None
         if hit is None:
-            return 404, {'error': f"lookup found nothing matching {want or look.get('within')}"}, 0, ''
+            return env, (404, {'error': f"lookup found nothing matching {want or look.get('within')}"}, 0, '')
         env = {**env, look['save']: _path(hit, look.get('take', id_field))}
-    method, path = spec['route'].split(' ', 1)
-    path = _sub(path, env, quote=True)
-    # A call's own "values" win over the adapter's: a build may spell one value two ways (ServiceDesk, Nov 6: ticket
-    # categories "hardware", teams "Hardware"), and one shared spelling then breaks whichever call it doesn't fit.
-    spellings = {**_spellings(adapter.get('values')), **_spellings(spec.get('values'))}
-    body = _values(_body(spec['body'], env), spellings) if 'body' in spec else (None if method in ('GET', 'DELETE') else {})
-    status, data, ms, cookie = client.request(method, path, body, token)
-    if 'pick' in spec and 200 <= status < 300:
-        # A build without a single-item route: read the item from its list (e.g. GET /api/equipment, pick the id).
-        want = _sub(spec['pick'], env)
-        data = next((r for r in _as_list(data, adapter) if isinstance(r, dict) and r.get(adapter.get('id_field', 'id')) == want), None)
-        status = status if data is not None else 404
-    return status, data, ms, cookie
+    return env, None
+
+
+def _each_lookups(client, adapter, name, template, env, token):
+    """A body list built with "each" whose items need an id the rubric doesn't know: {"each": "{counts}", "as":
+    {"trayInstrumentId": "{instrument_id}", "foundCount": "{count}"}, "lookup": {"call": "get_tray", "within":
+    "{tray}", "match": {"name": "{name}"}, "save": "instrument_id"}} runs the lookup once per item, with the item's
+    fields as placeholders, and fills the item from it. SterileTrack's parallel build (Nov 20) records an assembly
+    count against the tray's instrument record id; sending the instrument's name failed every assembly, and every
+    scenario after it (loads, release, issue, recall, the dashboard) failed with it. Returns (the template with each
+    such list filled in, None) or (None, the 404 answer) when an item's lookup finds nothing."""
+    if isinstance(template, list):
+        out = []
+        for v in template:
+            filled, missed = _each_lookups(client, adapter, name, v, env, token)
+            if missed:
+                return None, missed
+            out.append(filled)
+        return out, None
+    if not isinstance(template, dict):
+        return template, None
+    if set(template) == {'each', 'as', 'lookup'}:
+        items = _sub(template['each'], env)
+        if not isinstance(items, list):
+            raise Blocked(f"{template['each']} is not a list")
+        out = []
+        for item in items:
+            item_env, missed = _lookups(client, adapter, name, template['lookup'],
+                                        {**env, **(item if isinstance(item, dict) else {'item': item})}, token)
+            if missed:
+                return None, missed
+            out.append(_body(template['as'], item_env))
+        return out, None
+    out = {}
+    for k, v in template.items():
+        filled, missed = _each_lookups(client, adapter, name, v, env, token)
+        if missed:
+            return None, missed
+        out[k] = filled
+    return out, None
 
 
 def _path(data, key: str):
@@ -478,7 +605,7 @@ def _scenario(app, adapter, sc, state, users, tokens) -> dict:
         for var, key in step.get('save', {}).items():
             # The rubric saves a record's "id"; a build may name it otherwise, for one call (SterileTrack, Nov 6:
             # creating a tray returns {trayId, status}) or everywhere, and a field may be renamed ("fields").
-            call = adapter['calls'].get(step['call']) or {}
+            call = variant(adapter['calls'].get(step['call']), env) or {}
             keys = [key] + ([call.get('id_field'), adapter.get('id_field')] if key == 'id' else []) + [adapter.get('fields', {}).get(key)]
             value = next((v for k in dict.fromkeys(k for k in keys if k) if (v := _find(data, k)) is not None), None)
             if value is not None:

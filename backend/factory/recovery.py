@@ -114,13 +114,21 @@ def handle_integration_failure(conn, repo_root, blamed_task_id: str, blamed_comm
     principle is the same and the alternative is a real bug: if a fix
     task's own integration check also fails, bisecting its own single-task
     cohort blames the fix task itself, which would otherwise spawn another
-    fix task, forever). Once the cap is hit, no new fix task is created —
-    merges stay paused and the blamed task is escalated for a human to
-    actually resolve, rather than looping.
+    fix task, forever). Once the cap is hit, no new fix task is created and
+    the blamed task is escalated for a human to actually resolve, rather than
+    looping.
+
+    The pause lasts only while a fix task is on its way (Nov 20, after the
+    harness-design comparison): with no fix coming, a pause held every other
+    task at 'queued' until a person stepped in, and unattended builds sat
+    deadlocked for hours. So at the cap the pause is lifted instead of set,
+    keeping fix_attempts so later failures go straight to a person too, and
+    the same happens when the fix task itself is escalated or cancelled
+    (abandon_fix; scheduler.py, workspace/code_factory.cancel_task).
     """
     fix_attempts = conn.execute('SELECT fix_attempts FROM baseline WHERE id=1').fetchone()['fix_attempts']
     if fix_attempts >= config.limit('max_retries'):
-        conn.execute("UPDATE baseline SET merges_paused=1 WHERE id=1")
+        abandon_fix(conn)
         conn.execute("UPDATE tasks SET status='escalated', updated_at=? WHERE id=?", (db.now(), blamed_task_id))
         flagged = mark_descendants_needs_recheck(conn, repo_root, blamed_task_id, blamed_commit)
         return None, flagged
@@ -134,6 +142,11 @@ def handle_integration_failure(conn, repo_root, blamed_task_id: str, blamed_comm
 def merges_are_paused(conn) -> bool:
     row = conn.execute('SELECT merges_paused, pending_fix_task_id FROM baseline WHERE id=1').fetchone()
     return bool(row['merges_paused']), row['pending_fix_task_id']
+
+def abandon_fix(conn):
+    """Lift the merge pause because no fix will lift it (the fix task was escalated or cancelled, or the cap is hit),
+    without resetting fix_attempts: unlike resume_merges, nothing was fixed."""
+    conn.execute("UPDATE baseline SET merges_paused=0, pending_fix_task_id='' WHERE id=1")
 
 def resume_merges(conn):
     """Build plan: 'Resume merges once the fix passes an integration

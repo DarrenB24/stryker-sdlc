@@ -433,7 +433,10 @@ def code_factory_human_items(pid: str):
 def code_factory_resolve_human_item(pid: str, task_id: str, value: HumanAnswerInput):
     with db.connect() as c:
         db.project(c, pid)
-    result = code_factory.resolve_human_item(pid, task_id, value.answer, value.choice)
+    try:
+        result = code_factory.resolve_human_item(pid, task_id, value.answer, value.choice, value.add_files)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
     with db.connect() as c:
         try:
             db.enqueue(c, pid, 'code_factory', {'pid': pid}, dedup_key=f'code-factory:{pid}')

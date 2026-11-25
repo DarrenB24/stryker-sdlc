@@ -702,3 +702,63 @@ def test_repairs_stop_once_a_round_changes_nothing(factory_env, calc_repo, calc_
     }, seen))
     result = asyncio.run(task_worker.run_task(db.uid(), config.load(), calc_task, repo, head, test_command=TEST_CMD))
     assert result.result == 'fail' and len(seen['implementer']) == 3 and len(seen['checker']) == 2
+
+
+def test_an_implementer_stopped_at_the_time_limit_is_continued_not_failed(factory_env, calc_repo, calc_task, monkeypatch):
+    """A whole-app agent outran its time limit and the attempt was lost (Nov 20): the next session continues the
+    edits already on disk, with a handoff listing them, and the task passes."""
+    from factory import provider
+    repo, head = calc_repo
+    real_run_agent = task_worker.agent.run_agent
+    prompts = []
+
+    async def implementer_cut_off_once(run_id, role, cfg, system, task, tools_, max_turns=20, cwd=None, commands=None):
+        if role != 'implementer':
+            return await real_run_agent(run_id, role, cfg, system, task, tools_, max_turns, cwd=cwd, commands=commands)
+        prompts.append(task)
+        if len(prompts) == 1:
+            (cwd / 'calc.py').write_text('def add(a, b):\n    if not isinstance(a, (int, float)):\n')  # half written
+            raise provider.AgentTimedOut('claude CLI did not finish within 900s')
+        (cwd / 'calc.py').write_text(
+            'def add(a, b):\n'
+            '    if not isinstance(a, (int, float)) or not isinstance(b, (int, float)):\n'
+            '        raise TypeError("add() requires numeric input")\n'
+            '    return a + b\n')
+        return 'Done.'
+
+    fake_client = _fake_client({
+        'plan': [_FakeResponse(output=[], output_text=PLAN_JSON)],
+        'test_author': _default_test_author_turns(),
+        'checker': [_FakeResponse(output=[], output_text=NO_FINDINGS_JSON)],
+    })
+    monkeypatch.setattr(ai, 'client', lambda: fake_client)
+    monkeypatch.setattr(task_worker.agent, 'run_agent', implementer_cut_off_once)
+
+    result = asyncio.run(task_worker.run_task(db.uid(), _one_pass(), calc_task, repo, head, test_command=TEST_CMD))
+    assert result.result == 'pass'
+    assert len(prompts) == 2 and task_worker.HANDOFF_MARK in prompts[1] and '- calc.py' in prompts[1]
+
+
+def test_the_last_allowed_session_timing_out_still_fails_the_attempt(factory_env, calc_repo, calc_task, monkeypatch):
+    from factory import provider
+    repo, head = calc_repo
+    real_run_agent = task_worker.agent.run_agent
+    calls = []
+
+    async def always_cut_off(run_id, role, cfg, system, task, tools_, max_turns=20, cwd=None, commands=None):
+        if role != 'implementer':
+            return await real_run_agent(run_id, role, cfg, system, task, tools_, max_turns, cwd=cwd, commands=commands)
+        calls.append(task)
+        raise provider.AgentTimedOut('claude CLI did not finish within 900s')
+
+    fake_client = _fake_client({
+        'plan': [_FakeResponse(output=[], output_text=PLAN_JSON)],
+        'test_author': _default_test_author_turns(),
+    })
+    monkeypatch.setattr(ai, 'client', lambda: fake_client)
+    monkeypatch.setattr(task_worker.agent, 'run_agent', always_cut_off)
+    cfg = _one_pass()
+    cfg.data['limits']['implementer_sessions'] = 2
+    with pytest.raises(provider.AgentTimedOut):
+        asyncio.run(task_worker.run_task(db.uid(), cfg, calc_task, repo, head, test_command=TEST_CMD))
+    assert len(calls) == 2

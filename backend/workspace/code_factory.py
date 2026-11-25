@@ -425,8 +425,12 @@ def run(pid: str, changes_only: bool = False, acceptance_check: bool = True) -> 
         # (e.g. one task's Azure call timed out and, before the scheduler fix,
         # took the whole run down with it) - put it back to 'pending' and drop
         # its stale unit locks so it's picked up again instead of stuck forever.
+        # Its code is kept (task_worker.save_checkpoint): the restarted attempt reuses the same worktree name, which
+        # would otherwise delete what the stopped one wrote.
+        from factory import task_worker as factory_task_worker
         stuck = [r['id'] for r in fconn.execute("SELECT id FROM tasks WHERE status='running'")]
         for task_id in stuck:
+            factory_task_worker.save_checkpoint(fconn, task_id)
             fconn.execute("UPDATE tasks SET status='pending', phase='', updated_at=? WHERE id=?", (factory_db.now(), task_id))
             fconn.execute('DELETE FROM locks WHERE task_id=?', (task_id,))
 
@@ -921,16 +925,46 @@ def list_human_items(pid: str) -> list[dict]:
         conn.close()
     return items
 
-def resolve_human_item(pid: str, task_id: str, answer: str, choice: str = '') -> dict:
+def _grant_files(conn, factory_db, task_id: str, task_units: str, files: list[str]) -> None:
+    """Let a task edit more files: each becomes a unit of its own (made if new) added to the task's units. A task
+    may edit only its own units (gates' scope check), so an answer that says "change routes/accounts.js too" was
+    useless until someone edited the database by hand (LabLoan, Nov 20-22: password reset needed accounts.js, an
+    acceptance fix needed another task's test file). Refused while another task holds the file's lock."""
+    units = json.loads(task_units) if task_units else []
+    for raw in files:
+        path = raw.strip()
+        path = path[2:] if path.startswith('./') else path
+        if not path or path.startswith('/') or '..' in path.split('/') or '\\' in path:
+            raise ValueError(f'"{raw}" is not a file path inside the project.')
+        unit_id = f'path:{path}'
+        holder = conn.execute('SELECT task_id FROM locks WHERE unit_id=? AND task_id!=?', (unit_id, task_id)).fetchone()
+        if holder:
+            raise ValueError(f'{path} is being edited by {holder["task_id"]}; try again when it finishes.')
+        if not conn.execute('SELECT 1 FROM units WHERE id=?', (unit_id,)).fetchone():
+            conn.execute('INSERT INTO units(id, name, file_globs, created_at) VALUES(?,?,?,?)',
+                         (unit_id, path, factory_db.dump([path]), factory_db.now()))
+        if unit_id not in units:
+            units.append(unit_id)
+    conn.execute('UPDATE tasks SET units=? WHERE id=?', (factory_db.dump(units), task_id))
+
+
+def resolve_human_item(pid: str, task_id: str, answer: str, choice: str = '', add_files: list[str] | None = None) -> dict:
     """A human answers a change request or an escalation: one of the options its question offers (choice), a
     free-text answer, or both. The task goes back to 'pending' with a fresh retry budget and the answer attached, so
     the very next planner attempt reads it (task_worker.py's _context_pack) instead of hitting the exact same wall
-    again."""
+    again.
+
+    An escalated task keeps its plan and the code its last attempt wrote (task_worker.carried_work), so the next
+    attempt fixes that code against the answer instead of planning and writing it all again: for a one-agent build
+    the task is the whole app, and a full rewrite after an answer about two tests outran the agent time limit and
+    lost a build that passed 148 of 150 tests (Nov 20). A change request has no plan yet (the planner stopped before
+    making one), so it is planned with the answer. Retry (retry_task) still starts a task over from scratch."""
     os.environ['FACTORY_DATA_DIR'] = str(factory_data_dir(pid))
-    from factory import db as factory_db, escalation
+    from factory import db as factory_db, escalation, task_worker
     factory_db.init()
     with factory_db.connect() as conn:
-        row = conn.execute('SELECT status, human_question FROM tasks WHERE id=?', (task_id,)).fetchone()
+        row = conn.execute('SELECT status, human_question, worktree, branch_base_commit, units FROM tasks WHERE id=?',
+                           (task_id,)).fetchone()
         if not row:
             raise LookupError('Task not found.')
         if row['status'] not in ('change_request', 'escalated'):
@@ -938,10 +972,17 @@ def resolve_human_item(pid: str, task_id: str, answer: str, choice: str = '') ->
         note = escalation.answer_text(json.loads(row['human_question']) if row['human_question'] else None, choice, answer)
         if not note:
             raise ValueError('Pick an option or enter an answer before sending it back to the factory.')
+        if add_files:
+            # Before the checkpoint, so code the last attempt already wrote in a newly granted file is carried too.
+            _grant_files(conn, factory_db, task_id, row['units'], add_files)
         conn.execute("UPDATE change_requests SET status='resolved' WHERE task_id=? AND status='open'", (task_id,))
-        # The answer can change the plan, so the task is planned again (tasks.plan).
-        conn.execute("UPDATE tasks SET status='pending', retries=0, human_note=?, human_question='', plan='', updated_at=? WHERE id=?",
-                     (note, factory_db.now(), task_id))
+        if row['status'] == 'escalated':
+            task_worker.save_checkpoint(conn, task_id)
+            conn.execute("UPDATE tasks SET status='pending', retries=0, human_note=?, human_question='', "
+                         "updated_at=? WHERE id=?", (note, factory_db.now(), task_id))
+        else:
+            conn.execute("UPDATE tasks SET status='pending', retries=0, human_note=?, human_question='', plan='', "
+                         "carried_work='', updated_at=? WHERE id=?", (note, factory_db.now(), task_id))
     return {'task_id': task_id, 'status': 'pending'}
 
 def retry_task(pid: str, task_id: str) -> dict:
@@ -966,7 +1007,7 @@ def retry_task(pid: str, task_id: str) -> dict:
             raise ValueError('This task is already queued to run.')
         conn.execute("UPDATE change_requests SET status='resolved' WHERE task_id=? AND status='open'", (task_id,))
         # A manual retry plans the task afresh rather than reusing the frozen plan (tasks.plan).
-        conn.execute("UPDATE tasks SET status='pending', retries=0, plan='', updated_at=? WHERE id=?", (factory_db.now(), task_id))
+        conn.execute("UPDATE tasks SET status='pending', retries=0, plan='', carried_work='', updated_at=? WHERE id=?", (factory_db.now(), task_id))
         conn.execute('DELETE FROM locks WHERE task_id=?', (task_id,))
     return {'task_id': task_id, 'status': 'pending'}
 
@@ -990,6 +1031,13 @@ def cancel_task(pid: str, task_id: str) -> dict:
         conn.execute("UPDATE change_requests SET status='resolved' WHERE task_id=? AND status='open'", (task_id,))
         conn.execute("UPDATE tasks SET status='cancelled', updated_at=? WHERE id=?", (factory_db.now(), task_id))
         conn.execute('DELETE FROM locks WHERE task_id=?', (task_id,))
+        # A cancelled fix task will never merge, so it can never lift the merge pause it was created
+        # under; left alone, every other task waits at 'queued' forever. The person cancelling it has
+        # decided not to fix that defect this way, so lift the pause with it.
+        from factory import recovery
+        paused, pending_fix_task_id = recovery.merges_are_paused(conn)
+        if paused and pending_fix_task_id == task_id:
+            recovery.abandon_fix(conn)
     return {'task_id': task_id, 'status': 'cancelled'}
 
 def show_merged_code(repo_root: Path) -> dict:

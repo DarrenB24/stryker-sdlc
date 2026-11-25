@@ -427,6 +427,8 @@ class BuildSettings(Model):
 class HumanAnswerInput(Model):
     answer: str = Field('', max_length=4000)
     choice: str = Field('', max_length=200)  # the label of the option picked from the task's question
+    # Files the task may now also edit (repo-relative paths), for an answer that widens what it owns.
+    add_files: list[str] = Field(default_factory=list, max_length=20)
 
 class RunInput(Model):
     kind: Literal['draft','review','questions','stage']

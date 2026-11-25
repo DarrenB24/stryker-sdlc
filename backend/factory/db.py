@@ -164,7 +164,7 @@ def init():
             db.execute("ALTER TABLE tasks ADD COLUMN test_command TEXT NOT NULL DEFAULT ''")
         # The change plan, frozen the first time the task is planned: its interface contract is what dependent tasks
         # build against while this one is still being written, and a retry reuses it instead of planning again.
-        # Cleared when a human answers or retries the task (workspace/code_factory.py).
+        # Cleared when a person retries the task or answers a change request (workspace/code_factory.py).
         if 'plan' not in task_columns:
             db.execute("ALTER TABLE tasks ADD COLUMN plan TEXT NOT NULL DEFAULT ''")
         # What a running task is doing right now (planning, building, waiting for a dependency, fixing), for the UI.
@@ -173,6 +173,10 @@ def init():
         # The multiple-choice question a stuck task asks a person (escalation.py); cleared when they answer.
         if 'human_question' not in task_columns:
             db.execute("ALTER TABLE tasks ADD COLUMN human_question TEXT NOT NULL DEFAULT ''")
+        # The code (test files excluded) a stuck task's last attempt left, saved when a person answers it, so the
+        # next attempt starts from that code instead of rewriting it (task_worker.carried_work); cleared once applied.
+        if 'carried_work' not in task_columns:
+            db.execute("ALTER TABLE tasks ADD COLUMN carried_work TEXT NOT NULL DEFAULT ''")
         provenance_columns = {r['name'] for r in db.execute('PRAGMA table_info(provenance)')}
         for column in ('prompt', 'system_hash', 'result', 'error'):
             if column not in provenance_columns:

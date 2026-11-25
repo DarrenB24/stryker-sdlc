@@ -5,6 +5,8 @@ from .provider import claude_env
 
 DEPENDENCY_MANIFESTS = ['requirements.txt', 'pyproject.toml', 'package.json', 'Pipfile', 'Cargo.toml', 'go.mod']
 _ANSI_RE = re.compile(r'\x1b\[[0-9;]*m')
+# A failing test in node --test's TAP output: its 'not ok' line through the '  ...' that closes its details.
+_TAP_FAILURE = re.compile(r'^( *)not ok \d+ - (.+)\n((?:\1  .*\n|\n)*?)\1  \.\.\.$', re.MULTILINE)
 
 def _strip_ansi(text: str) -> str:
     return _ANSI_RE.sub('', text)
@@ -13,7 +15,16 @@ def _run(wt, command: str) -> tuple[str, str]:
     # Model-written code runs here: without the operator's Anthropic API credentials in its environment.
     result = subprocess.run(command, shell=True, cwd=wt.path, capture_output=True, text=True, timeout=300, env=claude_env())
     status = 'pass' if result.returncode == 0 else 'fail'
-    output = _strip_ansi(result.stdout[-8000:] + '\n' + result.stderr[-4000:])
+    stdout = _strip_ansi(result.stdout)
+    tail = stdout[-8000:]
+    # node --test prints every passing test, so a suite's output runs far past the 8,000 characters kept: LabLoan's
+    # 375 tests (Nov 20-22) came to ~55,000, a failure at test 117 was cut off, failed_tests() found nothing, and
+    # the finding fell back to a tail of passing tests. Three escalations reached a person without the failing test's
+    # name. Each failing test's block is kept from the whole output, ahead of the tail.
+    lost = [m.group(0) for m in _TAP_FAILURE.finditer(stdout)
+            if "failureType: 'subtestsFailed'" not in m.group(0) and m.group(0) not in tail]
+    head = ''.join(b + '\n' for b in lost)[:6000]
+    output = (head + tail if head else tail) + '\n' + _strip_ansi(result.stderr[-4000:])
     return status, output
 
 def _changed_dependency_manifests(wt, base_commit) -> list[str]:
@@ -353,7 +364,7 @@ def failed_tests(output: str) -> list[dict]:
     passing tests, with no summary at the end, so a tail of the output often misses it: ServiceDesk's sign-in task
     (Nov 5) failed one test of 47 twice, and neither its checker nor its coder ever saw which."""
     out = []
-    for m in re.finditer(r'^( *)not ok \d+ - (.+)\n((?:\1  .*\n|\n)*?)\1  \.\.\.$', output, re.MULTILINE):
+    for m in _TAP_FAILURE.finditer(output):
         detail = m.group(3)
         if 'failureType: \'subtestsFailed\'' in detail:
             continue  # a suite or file whose own tests are already listed

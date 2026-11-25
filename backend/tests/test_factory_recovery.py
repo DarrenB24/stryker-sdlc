@@ -124,7 +124,7 @@ def test_repeated_integration_failures_escalate_instead_of_spawning_fix_tasks_fo
     with db.connect() as conn:
         baseline = conn.execute('SELECT merges_paused, fix_attempts FROM baseline WHERE id=1').fetchone()
         blamed_status = conn.execute('SELECT status FROM tasks WHERE id=?', (blamed,)).fetchone()
-    assert baseline['merges_paused'] == 1  # stays paused -- a human has to actually intervene
+    assert baseline['merges_paused'] == 0  # no fix is coming, so other work keeps merging; a human answers the escalation
     assert baseline['fix_attempts'] == max_retries
     assert blamed_status['status'] == 'escalated'
 

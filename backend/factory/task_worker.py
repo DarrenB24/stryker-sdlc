@@ -1,7 +1,7 @@
 import asyncio, re, shlex, shutil, subprocess
 from pydantic import BaseModel, Field
 from . import (db, worktree, tools, agent, jsonreply, review_policy, test_author as test_author_module,
-               checker as checker_module, gates as gates_module, verdict as verdict_module, recovery)
+               checker as checker_module, gates as gates_module, verdict as verdict_module, recovery, provider)
 
 class ChangePlan(BaseModel):
     approach: str = ''
@@ -231,6 +231,75 @@ def _advance(wt: worktree.Worktree, old_base: str, new_base: str) -> bool:
 
 GENERATED_ARTIFACT_DIRS = ('__pycache__', '.pytest_cache', '.mypy_cache')
 
+def carried_work(worktree_path, base_commit: str, allowed_globs=None) -> str:
+    """The implementation an attempt left in its worktree, test files excluded, as a binary diff against the commit it
+    was built on: '' when there is none. Saved when an attempt fails (save_checkpoint) and when a person answers the
+    task (workspace/code_factory.py), so the next attempt fixes that code instead of rewriting it, which for a
+    whole-app task outran the agent time limit. Tests are left out: the next attempt's test author writes them again,
+    blind, as always. So is any file outside the task's units, which the scope check refused."""
+    import fnmatch
+    from pathlib import Path
+    path = Path(worktree_path) if worktree_path else None
+    if not path or not path.is_dir() or not base_commit:
+        return ''
+    try:
+        files = [f for f in worktree.changed_files(path, base_commit) if not test_author_module.is_test_file(f)
+                 and (not allowed_globs or any(fnmatch.fnmatch(f, g) for g in allowed_globs))]
+    except subprocess.CalledProcessError:
+        return ''
+    if not files:
+        return ''
+    diff = subprocess.run(['git', 'diff', '--cached', '--binary', base_commit, '--', *files], cwd=path,
+                          capture_output=True, text=True)
+    return diff.stdout if diff.returncode == 0 else ''
+
+def save_checkpoint(conn, task_id: str):
+    """Keep the code a task's attempt left (carried_work) so its next attempt starts from it, as the build's other
+    sessions do, instead of from the bare commit: a failed attempt, an answered question, and a task left 'running' by
+    a stopped worker all used to lose every line. A retry by hand (code_factory.retry_task) still starts over."""
+    row = conn.execute('SELECT worktree, branch_base_commit, units FROM tasks WHERE id=?', (task_id,)).fetchone()
+    if not row:
+        return
+    unit_ids = db.decode(row['units']) or []
+    globs = []
+    if unit_ids:
+        marks = ','.join('?' * len(unit_ids))
+        globs = [g for u in conn.execute(f'SELECT file_globs FROM units WHERE id IN ({marks})', unit_ids)
+                 for g in (db.decode(u['file_globs']) or [])]
+    diff = carried_work(row['worktree'], row['branch_base_commit'], globs)
+    if diff:
+        conn.execute('UPDATE tasks SET carried_work=? WHERE id=?', (diff, task_id))
+
+DEFAULT_IMPLEMENTER_SESSIONS = 4
+HANDOFF_MARK = '\n\nHANDOFF FROM THE PREVIOUS SESSION'
+
+def implementer_handoff(prompt: str, wt: worktree.Worktree, base_commit: str, sessions_done: int) -> str:
+    """The prompt for a session that continues one stopped at its time limit: the original instructions, then what is
+    already on disk. Written by the factory from git, not by the agent, so it is there even when the session was cut
+    off mid-edit (each CLI session starts with no memory of the last)."""
+    try:
+        files = worktree.changed_files(wt.path, base_commit)
+    except subprocess.CalledProcessError:
+        files = []
+    listing = '\n'.join(f'- {f}' for f in files[:200]) or '- (nothing yet)'
+    return (prompt.split(HANDOFF_MARK)[0] + HANDOFF_MARK +
+            f" ({sessions_done} session{'s' if sessions_done > 1 else ''} so far, each stopped at the time limit):\n"
+            f"The work so far is in this worktree. Files changed from the starting commit:\n{listing}\n\n"
+            "Continue from where it stopped: read what is there, finish any file left half-written, then do the parts "
+            "of the change still missing. Do not start over or rewrite finished files. Work in small steps so a cut-off "
+            "loses little.")
+
+def _apply_carried_work(wt: worktree.Worktree, diff: str) -> bool:
+    """Put a carried-over implementation into a fresh worktree; a 3-way merge if its base moved. False if it won't
+    apply, and the attempt starts from scratch as before."""
+    for args in (['apply', '--binary', '--whitespace=nowarn'], ['apply', '--binary', '--3way', '--whitespace=nowarn']):
+        result = subprocess.run(['git', *args, '-'], cwd=wt.path, input=diff, capture_output=True, text=True)
+        if result.returncode == 0:
+            return True
+        subprocess.run(['git', 'reset', '--hard', '-q'], cwd=wt.path, capture_output=True, text=True)
+        subprocess.run(['git', 'clean', '-fdq'], cwd=wt.path, capture_output=True, text=True)
+    return False
+
 def _clean_generated_artifacts(wt: worktree.Worktree):
     """Running the test gate leaves bytecode caches and similar behind.
     These are byproducts of running the gates, not part of the change —
@@ -310,6 +379,10 @@ async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: st
     # it failed -- a retry of the same task_id would otherwise collide with
     # its own previous attempt's directory.
     impl_wt = worktree.create(repo_root, f'{task_id}-a{attempt}', base_commit, allowed_globs=allowed_globs)
+    carried = bool(row.get('carried_work')) and _apply_carried_work(impl_wt, row['carried_work'])
+    if row.get('carried_work'):
+        with db.connect() as conn:
+            conn.execute("UPDATE tasks SET carried_work='' WHERE id=?", (task_id,))
 
     plan = _saved_plan(row)
     if plan is None:
@@ -352,13 +425,27 @@ async def run_task(run_id: str, config, task_id: str, repo_root, base_commit: st
         _context_pack(row, unit_rows, prior_findings, config, dependencies) + "\n\n" + plan_text + run_note +
         ("The independent tests are written at the same time and added after you finish, so a test file you write "
          "yourself may be replaced.\n\n" if runnable else "\n") +
+        ("The previous attempt's code is already in this worktree. Keep what works and change only what the findings "
+         "above (and any answer from a person) call for; do not rewrite it.\n\n" if carried else "") +
         "Implement the change.")
     module_hint = ', '.join(plan.files_to_change) or ', '.join(allowed_globs)
 
     async def run_implementer(prompt, commands=runnable):
-        registry = tools.build_tools(impl_wt, writable=True)
-        await agent.run_agent(run_id, 'implementer', config, IMPLEMENTER_SYSTEM, prompt,
-                               registry, max_turns=20, cwd=impl_wt.path, commands=commands)
+        # A session stopped at its time limit leaves its edits on disk; the next session continues them with a
+        # handoff (implementer_handoff) instead of the attempt failing and the next one starting from nothing. One
+        # agent building a whole app needs more than one session; the last timeout still fails the attempt.
+        sessions = max(1, int(config.data.get('limits', {}).get('implementer_sessions', DEFAULT_IMPLEMENTER_SESSIONS)))
+        for session in range(1, sessions + 1):
+            registry = tools.build_tools(impl_wt, writable=True)
+            try:
+                await agent.run_agent(run_id, 'implementer', config, IMPLEMENTER_SYSTEM, prompt,
+                                       registry, max_turns=20, cwd=impl_wt.path, commands=commands)
+                return
+            except provider.AgentTimedOut:
+                if session == sessions:
+                    raise
+                _set_phase(task_id, f'Writing the code (session {session + 1} of up to {sessions}, continuing)')
+                prompt = implementer_handoff(prompt, impl_wt, base_commit, session)
 
     async def run_test_author(wt=None, defects=None, previous=None):
         # No unit file-glob allowlist here: that's the implementer's allowed

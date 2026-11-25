@@ -191,6 +191,10 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
                 verdict_module.save(conn, verdict_module.Verdict(task_id=task_id, attempt=attempt, result='fail',
                                                                  findings=[verdict_module.Finding(**finding)]))
                 status = recovery.apply_retry_or_escalate(conn, task_id, config)
+                if status == 'escalated' and recovery.merges_are_paused(conn) == (True, task_id):
+                    # The fix task gave up: it will never lift the pause, so lift it now (recovery.abandon_fix).
+                    recovery.abandon_fix(conn)
+                    wake.set()
             if status == 'escalated':
                 await escalation.write_question(db.uid(), config, task_id, 'escalated')
 
@@ -254,6 +258,7 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
                 await asyncio.sleep(wait)
                 with db.connect() as conn:
                     conn.execute("UPDATE baseline SET paused_reason='', paused_until='' WHERE id=1 AND paused_until<=?", (until,))
+                    task_worker.save_checkpoint(conn, task_id)  # the retry reuses this attempt's worktree name
                     conn.execute("UPDATE tasks SET status='pending', updated_at=? WHERE id=?", (db.now(), task_id))
                 return None
             except Exception as exc:
@@ -284,7 +289,13 @@ async def run_ready_tasks(config, repo_root, base_commit, build_command=None, te
             # context pack); escalate to a human once the cap is hit. This
             # overrides the 'failed' status task_worker.run_task just set.
             with db.connect() as conn:
+                # The next attempt starts from this one's code (task_worker.save_checkpoint), not from scratch.
+                task_worker.save_checkpoint(conn, task_id)
                 status = recovery.apply_retry_or_escalate(conn, task_id, config)
+                if status == 'escalated' and recovery.merges_are_paused(conn) == (True, task_id):
+                    # The fix task gave up: it will never lift the pause, so lift it now (recovery.abandon_fix).
+                    recovery.abandon_fix(conn)
+                    wake.set()
             if status == 'escalated':
                 await escalation.write_question(db.uid(), config, task_id, 'escalated')
             return verdict
