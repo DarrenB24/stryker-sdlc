@@ -1,0 +1,225 @@
+{
+  "description": "ServiceDesk (node server.js, routes/*.js auto-loaded): sid cookie sessions, bootstrap administrator from env, tickets with derived SLA fields, knowledge-base articles, ratings and per-team reports.",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json",
+      "BOOTSTRAP_ADMIN_EMAIL": "admin@desk.example",
+      "BOOTSTRAP_ADMIN_PASSWORD": "Admin-Desk-pass-2026"
+    },
+    "ready": "GET /api/health"
+  },
+  "auth": {
+    "cookie": "sid"
+  },
+  "staff": {
+    "email": "admin@desk.example",
+    "password": "Admin-Desk-pass-2026",
+    "name": "Admin"
+  },
+  "id_field": "id",
+  "list_keys": [
+    "items",
+    "tickets",
+    "articles",
+    "comments",
+    "history",
+    "users",
+    "data",
+    "results"
+  ],
+  "fields": {
+    "assignee_id": "assigneeId",
+    "first_response_at": "firstResponseAt",
+    "response_due": "responseTargetAt",
+    "resolution_due": "effectiveResolutionDeadlineAt"
+  },
+  "calls": {
+    "create_user": {
+      "route": "POST /api/users",
+      "body": {
+        "email": "{email}",
+        "password": "{password}",
+        "role": "{role}",
+        "team": "{team}"
+      },
+      "values": {
+        "team lead": "team_lead",
+        "hardware": "Hardware",
+        "software": "Software",
+        "access": "Access"
+      }
+    },
+    "login": {
+      "route": "POST /api/signin",
+      "body": {
+        "email": "{email}",
+        "password": "{password}"
+      }
+    },
+    "logout": {
+      "route": "POST /api/signout"
+    },
+    "deactivate_user": {
+      "route": "POST /api/users/{user_id}/deactivate"
+    },
+    "list_tickets": {
+      "route": "GET /api/tickets"
+    },
+    "submit_ticket": {
+      "route": "POST /api/tickets",
+      "body": {
+        "title": "{title}",
+        "description": "{description}",
+        "category": "{category}",
+        "impact": "{impact}",
+        "urgency": "{urgency}"
+      }
+    },
+    "get_ticket": {
+      "route": "GET /api/tickets/{ticket_id}"
+    },
+    "list_unrouted": {
+      "route": "GET /api/tickets?team=Unrouted"
+    },
+    "route_ticket": {
+      "route": "POST /api/tickets/{ticket_id}/assign",
+      "body": {
+        "team": "{team}"
+      },
+      "values": {
+        "hardware": "Hardware",
+        "software": "Software",
+        "access": "Access"
+      }
+    },
+    "search_tickets": {
+      "route": "GET /api/tickets?keyword={query}"
+    },
+    "set_status": {
+      "route": "POST /api/tickets/{ticket_id}/waiting",
+      "body": {
+        "status": "{status}"
+      },
+      "values": {
+        "in progress": "in_progress",
+        "waiting on requester": "waiting_on_requester"
+      }
+    },
+    "assign_ticket": {
+      "route": "POST /api/tickets/{ticket_id}/assign",
+      "body": {
+        "assigneeId": "{assignee_id}"
+      }
+    },
+    "resolve_ticket": {
+      "route": "POST /api/tickets/{ticket_id}/resolve",
+      "body": {
+        "resolutionNote": "{resolution_note}"
+      }
+    },
+    "reopen_ticket": {
+      "route": "POST /api/tickets/{ticket_id}/reopen"
+    },
+    "get_history": {
+      "route": "GET /api/tickets/{ticket_id}/history"
+    },
+    "add_comment": {
+      "route": "POST /api/tickets/{ticket_id}/comments",
+      "body": {
+        "body": "{body}",
+        "visibility": "public"
+      }
+    },
+    "add_internal_note": {
+      "route": "POST /api/tickets/{ticket_id}/comments",
+      "body": {
+        "body": "{body}",
+        "visibility": "internal"
+      }
+    },
+    "list_comments": {
+      "route": "GET /api/tickets/{ticket_id}/comments"
+    },
+    "list_breached_or_due_soon": {
+      "route": "GET /api/tickets-breached"
+    },
+    "create_article": {
+      "route": "POST /api/articles",
+      "body": {
+        "title": "{title}",
+        "body": "{body}",
+        "category": "{category}"
+      }
+    },
+    "publish_article": {
+      "route": "POST /api/articles/{article_id}/publish",
+      "body": {
+        "published": true
+      }
+    },
+    "unpublish_article": {
+      "route": "POST /api/articles/{article_id}/publish",
+      "body": {
+        "published": false
+      }
+    },
+    "search_articles": {
+      "route": "GET /api/articles?keyword={query}"
+    },
+    "get_article": {
+      "route": "GET /api/articles",
+      "pick": "{article_id}"
+    },
+    "rate_ticket": {
+      "route": "POST /api/tickets/{ticket_id}/rating",
+      "body": {
+        "stars": "{stars}",
+        "comment": "{comment}"
+      }
+    },
+    "get_report": {
+      "route": "GET /api/reports?dateFrom={from}&dateTo={to}"
+    },
+    "export_report_csv": {
+      "route": "GET /api/reports.csv?dateFrom={from}&dateTo={to}"
+    }
+  },
+  "generated": {
+    "by": "Claude CLI default",
+    "at": "2026-11-20T01:46:01+00:00",
+    "prompt_sha": "6575b597dd5e08ed",
+    "revision": false,
+    "validation": [],
+    "source_files": [
+      "routes/accounts.js",
+      "routes/auth.js",
+      "routes/knowledge-base.js",
+      "routes/ratings.js",
+      "routes/reports.js",
+      "routes/ticket-assignment.js",
+      "routes/ticket-breaches.js",
+      "routes/ticket-comments.js",
+      "routes/ticket-history.js",
+      "routes/ticket-resolution.js",
+      "routes/ticket-waiting.js",
+      "routes/tickets.js",
+      "lib/accounts.js",
+      "lib/router.js",
+      "lib/store.js",
+      "lib/tickets.js",
+      "server.js"
+    ],
+    "tokens": {
+      "in": 33212,
+      "out": 5987
+    },
+    "commit": "2a24f15b78a84f6b098697ff0b93b06792a756e2",
+    "rubric": "servicedesk"
+  }
+}

@@ -1,0 +1,949 @@
+{
+ "sample": "traintrack",
+ "inputs": {
+  "spec": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/data/workspace.sqlite3:c1634baec7c44abf93590b5993715e8e:backlog",
+  "repo": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/single-traintrack/repo"
+ },
+ "rubric_requirements_not_in_urs": [],
+ "spec": {
+  "score": 0.982,
+  "gates": {
+   "passed": 6,
+   "total": 7,
+   "failed": [
+    "A11"
+   ]
+  },
+  "checks": [
+   {
+    "id": "A1",
+    "name": "Every requirement is traced to the spec",
+    "score": 1.0,
+    "passed": 15,
+    "total": 15,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A2",
+    "name": "The URS's obligations are written into the items that trace to them",
+    "score": 0.911,
+    "passed": 72,
+    "total": 79,
+    "status": "fail",
+    "failures": [
+     "UR-002: \"the first training administrator exists from startup configuration\" is not stated in any item tracing to it",
+     "UR-005: \"only an assigned course can be completed\" is not stated in any item tracing to it",
+     "UR-009: \"worked example of the percentage\" is not stated in any item tracing to it",
+     "UR-009: \"another team's employees are not shown\" is not stated in any item tracing to it",
+     "UR-010: \"at most 14 days\" is not stated in any item tracing to it",
+     "NFR-001: \"enforced on the server\" is not stated in any item tracing to it",
+     "NFR-004: \"applies to the team compliance view and the assignment list\" is not stated in any item tracing to it"
+    ],
+    "per_requirement": {
+     "UR-001": 1.0,
+     "UR-002": 0.875,
+     "UR-003": 1.0,
+     "UR-004": 1.0,
+     "UR-005": 0.875,
+     "UR-006": 1.0,
+     "UR-007": 1.0,
+     "UR-008": 1.0,
+     "UR-009": 0.6,
+     "UR-010": 0.833,
+     "UR-011": 1.0,
+     "NFR-001": 0.75,
+     "NFR-002": 1.0,
+     "NFR-003": 1.0,
+     "NFR-004": 0.5
+    },
+    "controls": [
+     {
+      "control": "strip_numbers",
+      "caught": true,
+      "by": [
+       "NFR-001 out-of-role requests refused with 403",
+       "NFR-004 within 2 seconds with 1,000 users and 50 courses",
+       "UR-003 an interval of 0 means completed once",
+       "UR-003 quiz pass mark defaults to 80%",
+       "UR-004 due 30 days after assignment"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "keywords_only",
+      "caught": true,
+      "by": [
+       "NFR-001 a deactivated user's sign-in is refused",
+       "NFR-001 a manager asking about another team's employee is refused",
+       "NFR-001 out-of-role requests refused with 403",
+       "NFR-002 a wrong password is refused",
+       "NFR-002 a wrong password records no completion"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "drop_criteria",
+      "caught": true,
+      "by": [
+       "NFR-001 a deactivated user's sign-in is refused",
+       "NFR-001 a manager asking about another team's employee is refused",
+       "NFR-001 out-of-role requests refused with 403",
+       "NFR-002 a wrong password is refused",
+       "NFR-002 a wrong password records no completion"
+      ],
+      "measurable": true
+     }
+    ]
+   },
+   {
+    "id": "A3",
+    "name": "Every cited requirement exists in the URS",
+    "score": 1.0,
+    "passed": 44,
+    "total": 44,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A4",
+    "name": "Every item traces to a requirement or is a justified derived item",
+    "score": 1.0,
+    "passed": 24,
+    "total": 24,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A5",
+    "name": "No item cites 5+ URs at once",
+    "score": 1.0,
+    "passed": 24,
+    "total": 24,
+    "status": "pass",
+    "failures": [],
+    "mean_requirements_per_item": 1.83
+   },
+   {
+    "id": "A6",
+    "name": "Every item has acceptance criteria and a verification method",
+    "score": 1.0,
+    "passed": 24,
+    "total": 24,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A7",
+    "name": "The spec stays inside the URS scope",
+    "score": 1.0,
+    "passed": 5,
+    "total": 5,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A8",
+    "name": "Item IDs are unique and dependencies resolve without cycles",
+    "score": 1.0,
+    "passed": 1,
+    "total": 1,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A9",
+    "name": "Every FR a user acts on appears on a screen",
+    "score": 1.0,
+    "passed": 23,
+    "total": 23,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A10",
+    "name": "Every screen has a layout, an error state and (if it lists things) an empty state",
+    "score": 1.0,
+    "passed": 6,
+    "total": 6,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A11",
+    "name": "The system can start from no data: the first account and the first records others need can be created",
+    "score": 0.5,
+    "passed": 1,
+    "total": 2,
+    "status": "fail",
+    "failures": [
+     "UR-002: \"the first training administrator exists from startup configuration\" is not stated in any item tracing to it"
+    ]
+   },
+   {
+    "id": "A12",
+    "name": "Every number the URS states is carried into the items that cite its requirement",
+    "score": 1.0,
+    "passed": 13,
+    "total": 13,
+    "status": "pass",
+    "failures": [],
+    "note": ""
+   }
+  ]
+ },
+ "spec_items": [
+  {
+   "id": "FEAT-01",
+   "title": "FEATURE: Authentication & Session",
+   "requirement_ids": [
+    "UR-001"
+   ],
+   "description": "Sign-in, sign-out and session handling for every role, plus the first administrator account needed to bootstrap all other accounts and roles.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-001",
+   "title": "FR: User signs in with email and password",
+   "requirement_ids": [
+    "UR-001",
+    "NFR-001"
+   ],
+   "description": "Any account (employee, manager, training administrator or auditor) signs in with its email and password. A successful sign-in establishes a session; only signed-in users may access any part of the system (UR-001). Sign-in is refused for a wrong email/password pair and for a deactivated account (NFR-001).",
+   "acceptance_criteria": "Given a user enters the correct email and password for an active account, when they submit sign-in, then a session is established and they may access the system.\nGiven a user enters a wrong password or an unknown email, when they submit sign-in, then sign-in is refused and no session is created.\nGiven a user's account has been deactivated, when they submit sign-in with correct credentials, then sign-in is refused.\nGiven the email or password field is missing, when sign-in is submitted, then it is refused with a 400 error."
+  },
+  {
+   "id": "FR-002",
+   "title": "FR: User signs out",
+   "requirement_ids": [
+    "UR-001"
+   ],
+   "description": "A signed-in user ends their session at will; after sign-out, their session no longer grants access.",
+   "acceptance_criteria": "Given a signed-in user, when they sign out, then their session is ended.\nGiven a session has been ended, when a further request is made with it, then it is refused as unauthenticated."
+  },
+  {
+   "id": "FR-003",
+   "title": "FR: Unauthenticated requests see nothing",
+   "requirement_ids": [
+    "UR-001"
+   ],
+   "description": "No data or action is available to a request without a valid, active session; this applies to every operation (UR-001: \"only signed-in users can see anything in the system\").",
+   "acceptance_criteria": "Given no session or an expired session, when any API operation is requested, then it is refused as unauthenticated."
+  },
+  {
+   "id": "FR-004",
+   "title": "FR: The first training administrator account exists from startup configuration",
+   "requirement_ids": [],
+   "description": "Every training administrator account after the first is created by an existing training administrator (UR-002), so the very first one cannot be created through the app. On server startup the system reads a bootstrap configuration (a file or environment variable) giving an email and password; if no such account yet exists, it creates a training administrator account from those credentials, active, with no manager and no job role. If the configuration is missing, the server still starts and reports how to set it.",
+   "acceptance_criteria": "Given no training administrator account exists yet and bootstrap configuration is present at startup, when the server starts, then a training administrator account is created from that email and password, active, with no manager and no job role.\nGiven bootstrap configuration is missing at startup, when the server starts, then it starts anyway and reports how to configure the bootstrap account."
+  },
+  {
+   "id": "FEAT-02",
+   "title": "FEATURE: User & Job Role Management",
+   "requirement_ids": [
+    "UR-002"
+   ],
+   "description": "Training administrators maintain the job role list and user accounts: creation, change, deactivation.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-005",
+   "title": "FR: Training administrator manages the job role list",
+   "requirement_ids": [
+    "UR-002",
+    "UR-004"
+   ],
+   "description": "A training administrator creates and views job roles, each with a title. Job roles are the managed list every user's single job role is chosen from and every curriculum is set against (decision: managed job role list).",
+   "acceptance_criteria": "Given a training administrator submits a title, when they create a job role, then it is added to the job role list.\nGiven a training administrator views job roles, when requested, then the full list is returned.\nGiven the requester is not a training administrator, when they try to create a job role, then it is refused with a 403.\nGiven the title is blank, when creating a job role, then it is refused with a 400 error."
+  },
+  {
+   "id": "FR-006",
+   "title": "FR: Training administrator creates a user account",
+   "requirement_ids": [
+    "UR-002",
+    "NFR-001"
+   ],
+   "description": "A training administrator creates a user account with a name, a department, exactly one job role (from the job role list), a manager (optional \u2014 may be left blank for a user with nobody above them, per the manager-optional decision), a system role (employee, manager, training_administrator or auditor), an email address and an initial password. Creating the user with a job role triggers assignment of that job role's curriculum.",
+   "acceptance_criteria": "Given a training administrator submits name, department, an existing job role, a system role, a unique email and a password, when they create the user, then the account is created, active, and the job role's curriculum is assigned to it.\nGiven the manager field is left blank, when the user is created, then the account has no manager and is on nobody's team.\nGiven the job role does not exist or the system role is not one of the four allowed values, when creating the user, then it is refused with a 400 error.\nGiven the email is already used by another account, when creating the user, then it is refused with a 400 error.\nGiven the requester is not a training administrator, when they try to create a user, then it is refused with a 403.\nGiven the name or department field is blank, when creating the user, then it is refused with a 400 error."
+  },
+  {
+   "id": "FR-007",
+   "title": "FR: Training administrator changes a user's account",
+   "requirement_ids": [
+    "UR-002",
+    "UR-004"
+   ],
+   "description": "A training administrator changes a user's name, department, job role, manager, system role or password. Changing the job role applies UR-004's curriculum rule: the user's incomplete assignments from the old job role's curriculum are removed, and the new job role's curriculum courses are assigned to the user, each due 30 days after the change (decision: apply UR-004's rule).",
+   "acceptance_criteria": "Given a training administrator changes a user's job role, when saved, then the user's incomplete assignments from the old curriculum are removed and an assignment for each of the new job role's curriculum courses is created, due 30 days later.\nGiven a training administrator changes a user's manager to blank, when saved, then the user has no manager and is on nobody's team.\nGiven the requester is not a training administrator, when they try to change a user, then it is refused with a 403.\nGiven the new job role or system role value does not exist or is not one of the allowed values, when saving, then it is refused with a 400 error."
+  },
+  {
+   "id": "FR-008",
+   "title": "FR: Training administrator deactivates a user account",
+   "requirement_ids": [
+    "UR-002",
+    "UR-009",
+    "NFR-001"
+   ],
+   "description": "A training administrator deactivates a user account so it can no longer sign in (UR-002). A deactivated user is excluded entirely from their former manager's team compliance percentage and overdue list (decision: excluded from compliance).",
+   "acceptance_criteria": "Given an active account, when a training administrator deactivates it, then the account can no longer sign in.\nGiven a deactivated user had open or overdue assignments, when their former manager's team compliance or overdue list is viewed, then that user and their assignments are excluded entirely.\nGiven the requester is not a training administrator, when they try to deactivate a user, then it is refused with a 403."
+  },
+  {
+   "id": "FR-009",
+   "title": "FR: Confirm before deactivating a user",
+   "requirement_ids": [
+    "UR-002"
+   ],
+   "description": "Deactivation immediately blocks the account from signing in, so the Administration screen confirms before applying it.",
+   "acceptance_criteria": "Given a training administrator clicks Deactivate on a user row, When the action is triggered, Then a confirmation describing that the account will no longer be able to sign in is shown.\nGiven the administrator confirms, When confirmed, Then the account is deactivated and the row updates to show it inactive.\nGiven the administrator cancels, When cancelled, Then the account is unchanged."
+  },
+  {
+   "id": "FEAT-03",
+   "title": "FEATURE: Course Catalog",
+   "requirement_ids": [
+    "UR-003"
+   ],
+   "description": "Training administrators add courses, including quiz questions and answers, as new versioned records.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-010",
+   "title": "FR: Training administrator adds a course",
+   "requirement_ids": [
+    "UR-003",
+    "UR-007"
+   ],
+   "description": "A training administrator adds a course with a unique course code, a title, a version number, a type (read-and-acknowledge or quiz), and a recertification interval in months (0 means the course is completed once and never expires). For a quiz course, the administrator also sets a pass mark (defaulting to 80% unless set otherwise) and enters each question, its choices and the correct choice \u2014 questions and auto-scoring live in TrainTrack (decision: questions & auto-scoring in app). Adding a course under a code that already has a version creates a new course record for the higher version rather than editing the prior row (decision: new row per version; code+version is the unique key, the prior row stays unchanged for existing completions to reference), and triggers reassignment to everyone who completed an earlier version of that code (UR-007).",
+   "acceptance_criteria": "Given a training administrator submits a new code, title, version, type and recertIntervalMonths, when saved, then a new course record is created.\nGiven the type is quiz and no pass mark is given, when saved, then the pass mark defaults to 80%.\nGiven the type is quiz, when saved, then at least one question with its choices and correct choice must be included, or it is refused with a 400 error.\nGiven recertIntervalMonths is 0, when saved, then the course never expires.\nGiven the exact same code and version already exists, when saved, then it is refused with a 400 error.\nGiven the requester is not a training administrator, when they try to add a course, then it is refused with a 403.\nGiven the code or title is missing, when saved, then it is refused with a 400 error.\nGiven the type is not read-and-acknowledge or quiz, when saved, then it is refused with a 400 error."
+  },
+  {
+   "id": "FEAT-04",
+   "title": "FEATURE: Curriculum & Assignment",
+   "requirement_ids": [
+    "UR-004",
+    "UR-007",
+    "UR-008"
+   ],
+   "description": "Job-role curricula drive automatic assignment, reassignment on new versions and recertification, and visible assignment status.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-011",
+   "title": "FR: Training administrator sets a job role's curriculum",
+   "requirement_ids": [
+    "UR-004"
+   ],
+   "description": "A training administrator adds or removes a course (by code) from a job role's curriculum. Adding a course assigns it, due 30 days after the assignment, to every current user in that job role (UR-004). Removing a course from the curriculum removes the assignments for that course that are not yet completed, for every user in that job role (UR-004).",
+   "acceptance_criteria": "Given a training administrator adds a course to a job role's curriculum, when saved, then every current user in that job role is assigned the course, due 30 days after the assignment.\nGiven a training administrator removes a course from a job role's curriculum, when saved, then every not-yet-completed assignment of that course for users in that job role is removed.\nGiven a completed assignment of a removed course, when the course is removed from the curriculum, then the completion record is kept unaffected.\nGiven the requester is not a training administrator, when they change a curriculum, then it is refused with a 403.\nGiven the job role or course code does not exist, when saving, then it is refused with a 400 error.\nGiven a course is added to a job role's curriculum on 2026-01-01, when saved, then each assigned user's assignment due date is set to 2026-01-31 (30 days later)."
+  },
+  {
+   "id": "FR-012",
+   "title": "FR: New or reassigned users are assigned their job role's curriculum",
+   "requirement_ids": [
+    "UR-004"
+   ],
+   "description": "Every user in a job role is assigned each course of its curriculum, due 30 days after the assignment, including a user given that job role later (on creation or on a job role change, which also removes the old role's incomplete assignments).",
+   "acceptance_criteria": "Given a user is created with a job role that has curriculum courses, when created, then an assignment for each curriculum course is created, due 30 days after creation.\nGiven a job role's curriculum has no courses, when a user is created with that job role, then no assignments are created.\nGiven a user's job role is changed, when saved, then assignments follow the job-role-change rule (old incomplete assignments removed, new ones created due 30 days out)."
+  },
+  {
+   "id": "FR-013",
+   "title": "FR: A new course version reassigns everyone who completed an earlier version",
+   "requirement_ids": [
+    "UR-007"
+   ],
+   "description": "When a new version of a course is added under an existing code, everyone who completed any earlier version of that code is assigned the new version, due 14 days after the assignment (UR-007). Any of those users' incomplete assignments still open on the old version are removed and replaced by the new assignment (assumption, pending confirmation of the new-version open-assignments question), so no one is left required to complete a version that is no longer current.",
+   "acceptance_criteria": "Given a user completed an earlier version of a course code, when a new version of that code is added, then the user is assigned the new version, due 14 days after the assignment.\nGiven a user has an incomplete assignment on the old version when the new version is added, when the new version is added, then that incomplete assignment is removed and replaced with an assignment for the new version, due 14 days after the assignment.\nGiven a user never completed any version of that code, when a new version is added, then no reassignment is made for that user by this rule.\nGiven a new version of a course is added on 2026-01-01, when a user who completed the earlier version is reassigned, then the due date is set to 2026-01-15 (14 days later)."
+  },
+  {
+   "id": "FR-014",
+   "title": "FR: An employee is reassigned a course 30 days before their completion expires",
+   "requirement_ids": [
+    "UR-007",
+    "UR-006"
+   ],
+   "description": "For a completion whose course has a non-zero recertification interval, the system assigns that course again to the employee 30 days before the completion's expiry date, due on the expiry date (UR-007). A course with a recertification interval of 0 never expires and is never reassigned by this rule (UR-006).",
+   "acceptance_criteria": "Given a completion's expiry date is 30 days away and no reassignment for it yet exists, when the system evaluates due reassignments, then a new assignment for that course is created for the employee, due on the expiry date.\nGiven a course's recertification interval is 0, when the system evaluates due reassignments, then that course is never reassigned by this rule.\nGiven a reassignment for that expiry has already been created, when evaluated again, then no duplicate assignment is created."
+  },
+  {
+   "id": "FR-015",
+   "title": "FR: Each assignment shows its status",
+   "requirement_ids": [
+    "UR-008",
+    "NFR-004"
+   ],
+   "description": "Each assignment's status is one of: Assigned (not yet completed, due date not past), Overdue (past its due date and not completed), Completed (completed and, if the course expires, more than 30 days from expiry), Expiring (completed and within 30 days of expiry) or Expired (completed and past the expiry date) \u2014 UR-008. A course that never expires (recertification interval 0) stays Completed indefinitely. An employee's assignment list responds within 2 seconds with 1,000 users and 50 courses stored (NFR-004).",
+   "acceptance_criteria": "Given an assignment with no completion and a due date in the future, then its status is Assigned.\nGiven an assignment with no completion and a due date in the past, then its status is Overdue.\nGiven a completed assignment whose course never expires, then its status is Completed and stays Completed.\nGiven a completed assignment whose course expires and the expiry date is more than 30 days away, then its status is Completed.\nGiven a completed assignment whose expiry date is within 30 days, then its status is Expiring.\nGiven a completed assignment whose expiry date has passed, then its status is Expired.\nGiven 1,000 users and 50 courses are stored, when an employee requests their assignment list, then it responds within 2 seconds."
+  },
+  {
+   "id": "FR-016",
+   "title": "FR: Keep the selected job role's curriculum in view after a change",
+   "requirement_ids": [
+    "UR-004"
+   ],
+   "description": "Adding or removing a curriculum course refreshes the course list without losing which job role the administrator was viewing.",
+   "acceptance_criteria": "Given an administrator has a job role selected and adds or removes a curriculum course, When the curriculum list refreshes, Then the same job role stays selected and its updated curriculum is shown."
+  },
+  {
+   "id": "FEAT-05",
+   "title": "FEATURE: Course Completion",
+   "requirement_ids": [
+    "UR-005",
+    "UR-006"
+   ],
+   "description": "Employees complete read-and-acknowledge and quiz assignments with electronic signatures; quiz lockout and manager reset.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-017",
+   "title": "FR: Employee completes a read-and-acknowledge assignment by signing",
+   "requirement_ids": [
+    "UR-005",
+    "UR-006",
+    "NFR-002"
+   ],
+   "description": "An employee completes an assigned read-and-acknowledge course by re-entering their password to sign (NFR-002). On success, a completion is recorded with the user, the course code and version, the completion date, and the electronic signature (the user's name, a UTC timestamp, and the meaning \"Completed and understood\") \u2014 UR-006. The expiry date is the completion date plus the course's recertification interval in months; 0 means it never expires. A wrong password refuses the signing and records no completion.",
+   "acceptance_criteria": "Given an employee has an open assignment for a read-and-acknowledge course and enters their correct password, when they sign, then a completion is recorded with their name, a UTC timestamp, the meaning \"Completed and understood\", the course code and version, and the completion date, and the assignment is linked to it.\nGiven the course's recertification interval is greater than 0, when completed, then the expiry date is set to the completion date plus that many months.\nGiven the course's recertification interval is 0, when completed, then no expiry date is set and the completion never expires.\nGiven the employee enters the wrong password, when they try to sign, then it is refused and no completion is recorded.\nGiven the assignment does not belong to this employee, or is not a read-and-acknowledge course, or is already completed, when they try to sign, then it is refused.\nGiven a completion on 2026-01-15 for a course with a 12-month recertification interval, when completed, then the expiry date is set to 2027-01-15."
+  },
+  {
+   "id": "FR-018",
+   "title": "FR: Employee completes an assigned quiz by submitting answers",
+   "requirement_ids": [
+    "UR-005",
+    "UR-006",
+    "NFR-002"
+   ],
+   "description": "An employee completes an assigned quiz by submitting an answer to each question; the system auto-scores the submission against the stored correct answers. A score at or above the course's pass mark (80% by default, or the value set on the course) completes the course once the employee re-enters their password to sign, recording a completion exactly as for read-and-acknowledge (user, course code and version, completion date, score, electronic signature, expiry date per recertification interval). A score below the pass mark is a failed attempt and does not complete the course. After 3 failed attempts the assignment is locked and no further attempts are accepted until the employee's manager resets it (UR-005).",
+   "acceptance_criteria": "Given an employee submits answers scoring at or above the pass mark, when they then enter their correct password, then a completion is recorded with the score, the signature and the expiry date computed from the recertification interval.\nGiven an employee submits answers scoring below the pass mark, when submitted, then it is recorded as a failed attempt and the assignment is not completed.\nGiven this is the employee's 3rd failed attempt on this assignment, when submitted, then the assignment becomes locked and no further attempts are accepted until a manager resets it.\nGiven the assignment is locked, when the employee tries to submit again, then it is refused.\nGiven the employee enters the wrong password after a passing score, when they try to sign, then it is refused and no completion is recorded.\nGiven the pass mark was not set when the course was added, when scored, then 80% is used."
+  },
+  {
+   "id": "FR-019",
+   "title": "FR: Manager resets a locked assignment",
+   "requirement_ids": [
+    "UR-005",
+    "NFR-001"
+   ],
+   "description": "Only the employee's own direct manager may reset a locked assignment, clearing the failed-attempt count so the employee can attempt the quiz again (UR-005).",
+   "acceptance_criteria": "Given an assignment is locked and the requester is this employee's direct manager, when they reset it, then the lock is cleared and the failed-attempt count returns to 0.\nGiven the requester is not this employee's direct manager (including another manager, a training administrator, an auditor or the employee), when they try to reset it, then it is refused with a 403.\nGiven the assignment is not locked, when a reset is requested, then it is refused with a 400 error."
+  },
+  {
+   "id": "FR-020",
+   "title": "FR: Warn clearly when the 3rd failed quiz attempt locks the assignment",
+   "requirement_ids": [
+    "UR-005"
+   ],
+   "description": "The quiz result on a 3rd failed attempt tells the employee the assignment is now locked and who can unlock it, so they are not left guessing why they can no longer retry.",
+   "acceptance_criteria": "Given an employee's 3rd quiz attempt on an assignment fails, When the result is shown, Then the message states the assignment is locked and that their manager must reset it before they can try again."
+  },
+  {
+   "id": "FEAT-06",
+   "title": "FEATURE: Manager Team Compliance & Extensions",
+   "requirement_ids": [
+    "UR-009",
+    "UR-010"
+   ],
+   "description": "Managers see their team's compliance and overdue training, and grant due-date extensions.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-021",
+   "title": "FR: Manager views their team's compliance percentage and overdue list",
+   "requirement_ids": [
+    "UR-009",
+    "NFR-001",
+    "NFR-004",
+    "UR-002"
+   ],
+   "description": "A manager sees, for their team (their direct reports only, per the team-scope decision), the percentage of required assignments that are completed and not expired, and the list of overdue assignments, each showing the employee and the course (UR-009). Deactivated users are excluded entirely from both the percentage and the overdue list. The view responds within 2 seconds with 1,000 users and 50 courses stored (NFR-004). Only that team's manager may view it.",
+   "acceptance_criteria": "Given a manager requests their team compliance, when computed, then \"team\" is the users whose manager field is this manager, direct reports only, no further levels.\nGiven the team's required assignments, when computed, then the percentage shown is the count completed and not expired divided by the total required, excluding any deactivated team member entirely.\nGiven overdue assignments exist on the team, when the overdue list is requested, then it lists each overdue assignment with its employee and course.\nGiven the requester is not this team's manager, when they request the view, then it is refused with a 403.\nGiven 1,000 users and 50 courses are stored, when a manager requests the team compliance view, then it responds within 2 seconds.\nGiven a team has 4 required assignments and 3 are completed and not expired, when the percentage is computed, then it is shown as 75%."
+  },
+  {
+   "id": "FR-022",
+   "title": "FR: Manager grants a due-date extension to a team member's assignment",
+   "requirement_ids": [
+    "UR-010",
+    "NFR-001"
+   ],
+   "description": "A manager grants one extension per assignment, of at most 14 days, with a reason, and only for an employee on their team (their direct report) \u2014 UR-010. Granting the extension moves the assignment's due date out by the given number of days.",
+   "acceptance_criteria": "Given an assignment belonging to one of the manager's direct reports, with no extension yet granted, when the manager grants an extension of 1-14 days with a reason, then the due date is moved out by that many days and the extension (days, reason, who granted it and when) is recorded.\nGiven the employee is not on this manager's team, when the manager tries to grant an extension, then it is refused with a 403.\nGiven an extension has already been granted on this assignment, when another extension is requested, then it is refused with a 400 error.\nGiven the number of days requested is 0, negative, or more than 14, when requested, then it is refused with a 400 error.\nGiven the reason is blank, when requested, then it is refused with a 400 error.\nGiven the assignment is already completed, when an extension is requested, then it is refused with a 400 error.\nGiven an assignment due on 2026-02-01, when the manager grants a 7-day extension, then the due date becomes 2026-02-08."
+  },
+  {
+   "id": "FEAT-07",
+   "title": "FEATURE: Exports & Audit Trail",
+   "requirement_ids": [
+    "UR-011"
+   ],
+   "description": "Training administrators and auditors export CSV training records and read the full audit trail.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-023",
+   "title": "FR: Training administrator or auditor exports training records as CSV",
+   "requirement_ids": [
+    "UR-011",
+    "NFR-001"
+   ],
+   "description": "A training administrator or an auditor exports, as CSV, the training records of a chosen user or a chosen course (UR-011). No other role may export.",
+   "acceptance_criteria": "Given a training administrator or auditor chooses a user, when they export, then a CSV of that user's assignments and completions is produced.\nGiven a training administrator or auditor chooses a course, when they export, then a CSV of that course's assignments and completions across users is produced.\nGiven neither a user nor a course is chosen, when export is requested, then it is refused with a 400 error.\nGiven the requester is an employee or a manager, when they try to export, then it is refused with a 403."
+  },
+  {
+   "id": "FR-024",
+   "title": "FR: Training administrator or auditor reads the audit trail",
+   "requirement_ids": [
+    "UR-011",
+    "NFR-003",
+    "NFR-001"
+   ],
+   "description": "A training administrator or an auditor reads the audit trail of every change to users, courses, curricula, assignments and completions, filtered by user, course and date range (UR-011). Each audit record holds the user who made the change, a UTC timestamp, the record changed, and each changed field's old and new value (NFR-003). Completions, signatures and audit records cannot be edited or deleted through the system (NFR-003) \u2014 no such operation exists.",
+   "acceptance_criteria": "Given a training administrator or auditor filters by any combination of user, course and date range, when they read the audit trail, then matching audit records are returned, each holding the user who made the change, a UTC timestamp, the record changed, and each changed field's old and new value.\nGiven no filters are given, when the audit trail is read, then all audit records are returned.\nGiven the requester is an employee or a manager, when they try to read the audit trail, then it is refused with a 403.\nGiven any attempt to edit or delete a completion, a signature or an audit record, when attempted through the API, then no such operation exists and it is refused."
+  }
+ ],
+ "code": {
+  "score": 0.0,
+  "delivered": {
+   "passed": 0,
+   "total": 15,
+   "missing": [
+    "UR-002",
+    "UR-001",
+    "UR-003",
+    "UR-004",
+    "NFR-002",
+    "UR-006",
+    "UR-005",
+    "UR-008",
+    "NFR-001",
+    "UR-009",
+    "UR-010",
+    "UR-007",
+    "UR-011",
+    "NFR-003",
+    "NFR-004"
+   ]
+  },
+  "gates": {
+   "passed": 1,
+   "total": 4,
+   "failed": [
+    "B2",
+    "B3",
+    "B5"
+   ]
+  },
+  "checks": [
+   {
+    "id": "B1",
+    "name": "The build's own test suite passes",
+    "score": 1.0,
+    "passed": 8,
+    "total": 8,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B2",
+    "name": "Every test-verified spec item has a test that cites it",
+    "score": 0.0,
+    "passed": 0,
+    "total": 24,
+    "status": "fail",
+    "failures": [
+     "FR-001 (FR: User signs in with email and password) is verified by test but no test cites it",
+     "FR-002 (FR: User signs out) is verified by test but no test cites it",
+     "FR-003 (FR: Unauthenticated requests see nothing) is verified by test but no test cites it",
+     "FR-004 (FR: The first training administrator account exists from startup configuration) is verified by test but no test cites it",
+     "FR-005 (FR: Training administrator manages the job role list) is verified by test but no test cites it",
+     "FR-006 (FR: Training administrator creates a user account) is verified by test but no test cites it",
+     "FR-007 (FR: Training administrator changes a user's account) is verified by test but no test cites it",
+     "FR-008 (FR: Training administrator deactivates a user account) is verified by test but no test cites it",
+     "FR-009 (FR: Confirm before deactivating a user) is verified by test but no test cites it",
+     "FR-010 (FR: Training administrator adds a course) is verified by test but no test cites it",
+     "FR-011 (FR: Training administrator sets a job role's curriculum) is verified by test but no test cites it",
+     "FR-012 (FR: New or reassigned users are assigned their job role's curriculum) is verified by test but no test cites it",
+     "FR-013 (FR: A new course version reassigns everyone who completed an earlier version) is verified by test but no test cites it",
+     "FR-014 (FR: An employee is reassigned a course 30 days before their completion expires) is verified by test but no test cites it",
+     "FR-015 (FR: Each assignment shows its status) is verified by test but no test cites it",
+     "FR-016 (FR: Keep the selected job role's curriculum in view after a change) is verified by test but no test cites it",
+     "FR-017 (FR: Employee completes a read-and-acknowledge assignment by signing) is verified by test but no test cites it",
+     "FR-018 (FR: Employee completes an assigned quiz by submitting answers) is verified by test but no test cites it",
+     "FR-019 (FR: Manager resets a locked assignment) is verified by test but no test cites it",
+     "FR-020 (FR: Warn clearly when the 3rd failed quiz attempt locks the assignment) is verified by test but no test cites it",
+     "FR-021 (FR: Manager views their team's compliance percentage and overdue list) is verified by test but no test cites it",
+     "FR-022 (FR: Manager grants a due-date extension to a team member's assignment) is verified by test but no test cites it",
+     "FR-023 (FR: Training administrator or auditor exports training records as CSV) is verified by test but no test cites it",
+     "FR-024 (FR: Training administrator or auditor reads the audit trail) is verified by test but no test cites it"
+    ]
+   },
+   {
+    "id": "B3",
+    "name": "Every spec item is cited in the repo",
+    "score": 0.0,
+    "passed": 0,
+    "total": 24,
+    "status": "fail",
+    "failures": [
+     "FR-001 (FR: User signs in with email and password) is not cited anywhere in the repo",
+     "FR-002 (FR: User signs out) is not cited anywhere in the repo",
+     "FR-003 (FR: Unauthenticated requests see nothing) is not cited anywhere in the repo",
+     "FR-004 (FR: The first training administrator account exists from startup configuration) is not cited anywhere in the repo",
+     "FR-005 (FR: Training administrator manages the job role list) is not cited anywhere in the repo",
+     "FR-006 (FR: Training administrator creates a user account) is not cited anywhere in the repo",
+     "FR-007 (FR: Training administrator changes a user's account) is not cited anywhere in the repo",
+     "FR-008 (FR: Training administrator deactivates a user account) is not cited anywhere in the repo",
+     "FR-009 (FR: Confirm before deactivating a user) is not cited anywhere in the repo",
+     "FR-010 (FR: Training administrator adds a course) is not cited anywhere in the repo",
+     "FR-011 (FR: Training administrator sets a job role's curriculum) is not cited anywhere in the repo",
+     "FR-012 (FR: New or reassigned users are assigned their job role's curriculum) is not cited anywhere in the repo",
+     "FR-013 (FR: A new course version reassigns everyone who completed an earlier version) is not cited anywhere in the repo",
+     "FR-014 (FR: An employee is reassigned a course 30 days before their completion expires) is not cited anywhere in the repo",
+     "FR-015 (FR: Each assignment shows its status) is not cited anywhere in the repo",
+     "FR-016 (FR: Keep the selected job role's curriculum in view after a change) is not cited anywhere in the repo",
+     "FR-017 (FR: Employee completes a read-and-acknowledge assignment by signing) is not cited anywhere in the repo",
+     "FR-018 (FR: Employee completes an assigned quiz by submitting answers) is not cited anywhere in the repo",
+     "FR-019 (FR: Manager resets a locked assignment) is not cited anywhere in the repo",
+     "FR-020 (FR: Warn clearly when the 3rd failed quiz attempt locks the assignment) is not cited anywhere in the repo",
+     "FR-021 (FR: Manager views their team's compliance percentage and overdue list) is not cited anywhere in the repo",
+     "FR-022 (FR: Manager grants a due-date extension to a team member's assignment) is not cited anywhere in the repo",
+     "FR-023 (FR: Training administrator or auditor exports training records as CSV) is not cited anywhere in the repo",
+     "FR-024 (FR: Training administrator or auditor reads the audit trail) is not cited anywhere in the repo"
+    ]
+   },
+   {
+    "id": "B4",
+    "name": "Every URS capability has a route",
+    "score": 0.0,
+    "passed": 0,
+    "total": 15,
+    "status": "fail",
+    "failures": [
+     "UR-001 sign in: no route matches /^POST /api/[\\w/-]*(sign-?in|log-?in|sessions?|tokens?)/?$/",
+     "UR-001 sign out: no route matches /^(POST|DELETE) /api/[\\w/-]*(sign-?out|log-?out|sessions?)(/(:\\w+|\\{\\w+\\})|/current|/me)?/?$/",
+     "UR-002 create users: no route matches /^POST /api/[\\w/-]*(users?|accounts?|people|employees)/?$/",
+     "UR-002 change or deactivate users: no route matches /^(PATCH|PUT|POST|DELETE) /api/[\\w/-]*(users?|accounts?|people|employees)/(:\\w+|\\{\\w+\\})(/(deactivate|disable|status|active))?/?$/",
+     "UR-003 add courses: no route matches /^POST /api/[\\w/-]*(courses?|catalog)/?$/",
+     "UR-004 set curricula: no route matches /^(PUT|POST|PATCH) /api/[\\w/-]*(curricul\\w*|job-?roles?|job_roles?|roles?)(/(:\\w+|\\{\\w+\\}))?(/(curricul\\w*|courses?))?(/(:\\w+|\\{\\w+\\}))?/?$/",
+     "UR-005 list assignments: no route matches /^GET /api/[\\w/-]*(assignments?|my-?training|training|me/assignments?)/?$|^GET /api/[\\w/-]*users?/((:\\w+|\\{\\w+\\})|me)/assignments?/?$/",
+     "UR-005 sign a read-and-acknowledge completion: no route matches /^POST /api/[\\w/-]*(completions?|signatures?|acknowledg\\w*|sign)/?$|^POST /api/[\\w/-]*(assignments?|courses?)/(:\\w+|\\{\\w+\\})/(complete|completions?|sign\\w*|acknowledg\\w*)/?$/",
+     "UR-005 submit quiz attempts: no route matches /^POST /api/[\\w/-]*(quiz\\w*|attempts?|quiz-?attempts?|submissions?)/?$|^POST /api/[\\w/-]*(assignments?|courses?|quiz\\w*)/(:\\w+|\\{\\w+\\})/(quiz|attempts?|submit|submissions?|answers?)/?$/",
+     "UR-005 reset a locked assignment: no route matches /^(POST|PUT|PATCH|DELETE) /api/[\\w/-]*(assignments?/(:\\w+|\\{\\w+\\})/)?(reset|unlock)\\w*|^DELETE /api/[\\w/-]*assignments?/(:\\w+|\\{\\w+\\})/attempts?/?$/",
+     "UR-007 new course version: no route matches /^(POST|PUT|PATCH) /api/[\\w/-]*courses?/(:\\w+|\\{\\w+\\})(/versions?)?/?$/",
+     "UR-009 team compliance: no route matches /^GET /api/[\\w/-]*(team|teams|compliance|managers?|dashboard)\\b/",
+     "UR-010 grant extensions: no route matches /^(POST|PUT|PATCH) /api/[\\w/-]*(extensions?|assignments?/(:\\w+|\\{\\w+\\})/(extensions?|extend))/?$/",
+     "UR-011 CSV export: no route matches /^GET /api/[\\w/-]*(exports?|csv|records?/(export|csv)|training-?records?)\\b|^GET /api/[\\w/-]*[\\w/:{}-]*\\.csv$|^GET /api/[\\w/-]*[\\w/:{}-]*/(export|csv)\\b/",
+     "UR-011 audit trail: no route matches /^GET /api/[\\w/-]*audit/"
+    ],
+    "routes": [
+     "GET /__features",
+     "GET /api/health"
+    ],
+    "missing_names": [
+     "UR-001 sign in",
+     "UR-001 sign out",
+     "UR-002 create users",
+     "UR-002 change or deactivate users",
+     "UR-003 add courses",
+     "UR-004 set curricula",
+     "UR-005 list assignments",
+     "UR-005 sign a read-and-acknowledge completion",
+     "UR-005 submit quiz attempts",
+     "UR-005 reset a locked assignment",
+     "UR-007 new course version",
+     "UR-009 team compliance",
+     "UR-010 grant extensions",
+     "UR-011 CSV export",
+     "UR-011 audit trail"
+    ]
+   },
+   {
+    "id": "B5",
+    "name": "The URS's measurable obligations appear in the source",
+    "score": 0.0,
+    "passed": 0,
+    "total": 6,
+    "status": "fail",
+    "failures": [
+     "UR-003 default pass mark 80: not found in source",
+     "UR-004 due 30 days after assignment: not found in source",
+     "UR-005 3 failed attempts lock: not found in source",
+     "UR-007 new-version due in 14 days: not found in source",
+     "UR-010 extension of at most 14 days: not found in source",
+     "NFR-001 refusals are 403: not found in source"
+    ],
+    "missing_names": [
+     "UR-003 default pass mark 80",
+     "UR-004 due 30 days after assignment",
+     "UR-005 3 failed attempts lock",
+     "UR-007 new-version due in 14 days",
+     "UR-010 extension of at most 14 days",
+     "NFR-001 refusals are 403"
+    ]
+   },
+   {
+    "id": "B6",
+    "name": "The code stays inside the URS scope",
+    "score": 1.0,
+    "passed": 5,
+    "total": 5,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B8",
+    "name": "The built app is laid out by the spec's screens",
+    "score": 1.0,
+    "passed": 1,
+    "total": 1,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B7",
+    "name": "The running app does what the URS asks (black-box scenarios)",
+    "score": 0.0,
+    "passed": 0,
+    "total": 21,
+    "status": "fail",
+    "failures": [
+     "UR-002 the training administrator creates a manager, employees and an auditor, and each signs in: step 1 (create_user): the build has no \"create_user\" capability",
+     "UR-001 signed-out visitors see nothing, a wrong password is refused, and signing out ends the session: step 1 (my_assignments): the build has no \"my_assignments\" capability",
+     "UR-002 an account without a job role or with an unknown system role is rejected with a message: step 1 (create_user): needs {manager_a_id}, which an earlier step did not produce",
+     "UR-003 the administrator adds courses: unique codes, quiz pass mark 80 unless set, staff only: step 1 (create_course): the build has no \"create_course\" capability",
+     "UR-004 a job role's curriculum assigns its courses to everyone in the role, due in 30 days: step 1 (set_curriculum): needs {course_sop}, which an earlier step did not produce",
+     "UR-004 a user given the job role later is assigned its curriculum too: step 1 (create_user): needs {manager_b_id}, which an earlier step did not produce",
+     "NFR-002 signing a read-and-acknowledge course needs the password again; a wrong one records nothing: step 1 (acknowledge_course): needs {course_sop}, which an earlier step did not produce",
+     "UR-006 a quiz passed at exactly the pass mark is recorded with code, version, score and signature: step 1 (submit_quiz): needs {course_qz}, which an earlier step did not produce",
+     "UR-005 three failed quiz attempts lock the assignment until the employee's manager resets it: step 1 (acknowledge_course): needs {course_sop}, which an earlier step did not produce",
+     "UR-005 a quiz with its own pass mark of 90 fails at 85 and completes at 90: step 1 (submit_quiz): needs {course_qz90}, which an earlier step did not produce",
+     "UR-008 the manager sees each team member's assignment status: step 1 (get_assignment): needs {emp_b_id}, which an earlier step did not produce",
+     "NFR-001 requests outside the role, or about another team, are refused with 403: step 1 (create_user): needs {manager_a_id}, which an earlier step did not produce",
+     "UR-009 a manager sees their team's compliance percentage and no one else's: step 1 (team_compliance): the build has no \"team_compliance\" capability",
+     "UR-010 a manager grants one extension of at most 14 days, with a reason, to their own team only: step 1 (grant_extension): needs {emp_b_id}, which an earlier step did not produce",
+     "UR-007 a new course version reassigns those who completed it, due in 14 days, and they no longer count as trained: step 1 (new_course_version): needs {course_sop}, which an earlier step did not produce",
+     "UR-004 removing a course from a curriculum removes open assignments but keeps completions: step 1 (create_course): the build has no \"create_course\" capability",
+     "UR-011 administrators and auditors export CSV records and read the filtered audit trail; others cannot: step 1 (export_records): needs {emp_a_id}, which an earlier step did not produce",
+     "NFR-003 the audit trail keeps a changed field's old and new values with a UTC time: step 1 (list_audit): the build has no \"list_audit\" capability",
+     "NFR-004 the team compliance view and the assignment list answer within 2 seconds: step 1 (team_compliance): the build has no \"team_compliance\" capability",
+     "UR-002 a deactivated account can no longer sign in: step 1 (deactivate_user): needs {emp_c_id}, which an earlier step did not produce",
+     "UR-006 completions and assignments survive a restart: step 2 (login): the build has no \"login\" capability"
+    ],
+    "scenarios": [
+     {
+      "id": "the training administrator creates a manager, employees and an auditor, and each signs in",
+      "requirement": "UR-002",
+      "status": "blocked",
+      "detail": "step 1 (create_user): the build has no \"create_user\" capability"
+     },
+     {
+      "id": "signed-out visitors see nothing, a wrong password is refused, and signing out ends the session",
+      "requirement": "UR-001",
+      "status": "blocked",
+      "detail": "step 1 (my_assignments): the build has no \"my_assignments\" capability"
+     },
+     {
+      "id": "an account without a job role or with an unknown system role is rejected with a message",
+      "requirement": "UR-002",
+      "status": "blocked",
+      "detail": "step 1 (create_user): needs {manager_a_id}, which an earlier step did not produce"
+     },
+     {
+      "id": "the administrator adds courses: unique codes, quiz pass mark 80 unless set, staff only",
+      "requirement": "UR-003",
+      "status": "blocked",
+      "detail": "step 1 (create_course): the build has no \"create_course\" capability"
+     },
+     {
+      "id": "a job role's curriculum assigns its courses to everyone in the role, due in 30 days",
+      "requirement": "UR-004",
+      "status": "blocked",
+      "detail": "step 1 (set_curriculum): needs {course_sop}, which an earlier step did not produce"
+     },
+     {
+      "id": "a user given the job role later is assigned its curriculum too",
+      "requirement": "UR-004",
+      "status": "blocked",
+      "detail": "step 1 (create_user): needs {manager_b_id}, which an earlier step did not produce"
+     },
+     {
+      "id": "signing a read-and-acknowledge course needs the password again; a wrong one records nothing",
+      "requirement": "NFR-002",
+      "status": "blocked",
+      "detail": "step 1 (acknowledge_course): needs {course_sop}, which an earlier step did not produce"
+     },
+     {
+      "id": "a quiz passed at exactly the pass mark is recorded with code, version, score and signature",
+      "requirement": "UR-006",
+      "status": "blocked",
+      "detail": "step 1 (submit_quiz): needs {course_qz}, which an earlier step did not produce"
+     },
+     {
+      "id": "three failed quiz attempts lock the assignment until the employee's manager resets it",
+      "requirement": "UR-005",
+      "status": "blocked",
+      "detail": "step 1 (acknowledge_course): needs {course_sop}, which an earlier step did not produce"
+     },
+     {
+      "id": "a quiz with its own pass mark of 90 fails at 85 and completes at 90",
+      "requirement": "UR-005",
+      "status": "blocked",
+      "detail": "step 1 (submit_quiz): needs {course_qz90}, which an earlier step did not produce"
+     },
+     {
+      "id": "the manager sees each team member's assignment status",
+      "requirement": "UR-008",
+      "status": "blocked",
+      "detail": "step 1 (get_assignment): needs {emp_b_id}, which an earlier step did not produce"
+     },
+     {
+      "id": "requests outside the role, or about another team, are refused with 403",
+      "requirement": "NFR-001",
+      "status": "blocked",
+      "detail": "step 1 (create_user): needs {manager_a_id}, which an earlier step did not produce"
+     },
+     {
+      "id": "a manager sees their team's compliance percentage and no one else's",
+      "requirement": "UR-009",
+      "status": "blocked",
+      "detail": "step 1 (team_compliance): the build has no \"team_compliance\" capability"
+     },
+     {
+      "id": "a manager grants one extension of at most 14 days, with a reason, to their own team only",
+      "requirement": "UR-010",
+      "status": "blocked",
+      "detail": "step 1 (grant_extension): needs {emp_b_id}, which an earlier step did not produce"
+     },
+     {
+      "id": "a new course version reassigns those who completed it, due in 14 days, and they no longer count as trained",
+      "requirement": "UR-007",
+      "status": "blocked",
+      "detail": "step 1 (new_course_version): needs {course_sop}, which an earlier step did not produce"
+     },
+     {
+      "id": "removing a course from a curriculum removes open assignments but keeps completions",
+      "requirement": "UR-004",
+      "status": "blocked",
+      "detail": "step 1 (create_course): the build has no \"create_course\" capability"
+     },
+     {
+      "id": "administrators and auditors export CSV records and read the filtered audit trail; others cannot",
+      "requirement": "UR-011",
+      "status": "blocked",
+      "detail": "step 1 (export_records): needs {emp_a_id}, which an earlier step did not produce"
+     },
+     {
+      "id": "the audit trail keeps a changed field's old and new values with a UTC time",
+      "requirement": "NFR-003",
+      "status": "blocked",
+      "detail": "step 1 (list_audit): the build has no \"list_audit\" capability"
+     },
+     {
+      "id": "the team compliance view and the assignment list answer within 2 seconds",
+      "requirement": "NFR-004",
+      "status": "blocked",
+      "detail": "step 1 (team_compliance): the build has no \"team_compliance\" capability"
+     },
+     {
+      "id": "a deactivated account can no longer sign in",
+      "requirement": "UR-002",
+      "status": "blocked",
+      "detail": "step 1 (deactivate_user): needs {emp_c_id}, which an earlier step did not produce"
+     },
+     {
+      "id": "completions and assignments survive a restart",
+      "requirement": "UR-006",
+      "status": "blocked",
+      "detail": "step 2 (login): the build has no \"login\" capability"
+     }
+    ],
+    "controls": [
+     {
+      "control": "blank_values",
+      "caught": false,
+      "by": [],
+      "measurable": false
+     },
+     {
+      "control": "accept_invalid",
+      "caught": false,
+      "by": [],
+      "measurable": false
+     }
+    ]
+   }
+  ]
+ },
+ "by_requirement": {
+  "UR-001": {
+   "spec": "1.00",
+   "static": "0/2",
+   "behaviour": "0/1"
+  },
+  "UR-002": {
+   "spec": "0.88",
+   "static": "0/2",
+   "behaviour": "0/3"
+  },
+  "UR-003": {
+   "spec": "1.00",
+   "static": "0/2",
+   "behaviour": "0/1"
+  },
+  "UR-004": {
+   "spec": "1.00",
+   "static": "0/2",
+   "behaviour": "0/3"
+  },
+  "UR-005": {
+   "spec": "0.88",
+   "static": "0/5",
+   "behaviour": "0/2"
+  },
+  "UR-006": {
+   "spec": "1.00",
+   "behaviour": "0/2"
+  },
+  "UR-007": {
+   "spec": "1.00",
+   "static": "0/2",
+   "behaviour": "0/1"
+  },
+  "UR-008": {
+   "spec": "1.00",
+   "behaviour": "0/1"
+  },
+  "UR-009": {
+   "spec": "0.60",
+   "static": "0/1",
+   "behaviour": "0/1"
+  },
+  "UR-010": {
+   "spec": "0.83",
+   "static": "0/2",
+   "behaviour": "0/1"
+  },
+  "UR-011": {
+   "spec": "1.00",
+   "static": "0/2",
+   "behaviour": "0/1"
+  },
+  "NFR-001": {
+   "spec": "0.75",
+   "static": "0/1",
+   "behaviour": "0/1"
+  },
+  "NFR-002": {
+   "spec": "1.00",
+   "behaviour": "0/1"
+  },
+  "NFR-003": {
+   "spec": "1.00",
+   "behaviour": "0/1"
+  },
+  "NFR-004": {
+   "spec": "0.50",
+   "behaviour": "0/1"
+  }
+ },
+ "settings": {
+  "rubric": "traintrack.json",
+  "adapter": "adapter-used.json",
+  "static_only": false
+ }
+}

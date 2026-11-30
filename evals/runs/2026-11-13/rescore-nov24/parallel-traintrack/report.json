@@ -1,0 +1,2684 @@
+{
+ "sample": "traintrack",
+ "inputs": {
+  "spec": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/data/workspace.sqlite3:c1634baec7c44abf93590b5993715e8e:backlog",
+  "repo": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/data/code-factory/c1634baec7c44abf93590b5993715e8e/repo"
+ },
+ "rubric_requirements_not_in_urs": [],
+ "spec": {
+  "score": 0.982,
+  "gates": {
+   "passed": 6,
+   "total": 7,
+   "failed": [
+    "A11"
+   ]
+  },
+  "checks": [
+   {
+    "id": "A1",
+    "name": "Every requirement is traced to the spec",
+    "score": 1.0,
+    "passed": 15,
+    "total": 15,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A2",
+    "name": "The URS's obligations are written into the items that trace to them",
+    "score": 0.911,
+    "passed": 72,
+    "total": 79,
+    "status": "fail",
+    "failures": [
+     "UR-002: \"the first training administrator exists from startup configuration\" is not stated in any item tracing to it",
+     "UR-005: \"only an assigned course can be completed\" is not stated in any item tracing to it",
+     "UR-009: \"worked example of the percentage\" is not stated in any item tracing to it",
+     "UR-009: \"another team's employees are not shown\" is not stated in any item tracing to it",
+     "UR-010: \"at most 14 days\" is not stated in any item tracing to it",
+     "NFR-001: \"enforced on the server\" is not stated in any item tracing to it",
+     "NFR-004: \"applies to the team compliance view and the assignment list\" is not stated in any item tracing to it"
+    ],
+    "per_requirement": {
+     "UR-001": 1.0,
+     "UR-002": 0.875,
+     "UR-003": 1.0,
+     "UR-004": 1.0,
+     "UR-005": 0.875,
+     "UR-006": 1.0,
+     "UR-007": 1.0,
+     "UR-008": 1.0,
+     "UR-009": 0.6,
+     "UR-010": 0.833,
+     "UR-011": 1.0,
+     "NFR-001": 0.75,
+     "NFR-002": 1.0,
+     "NFR-003": 1.0,
+     "NFR-004": 0.5
+    },
+    "controls": [
+     {
+      "control": "strip_numbers",
+      "caught": true,
+      "by": [
+       "NFR-001 out-of-role requests refused with 403",
+       "NFR-004 within 2 seconds with 1,000 users and 50 courses",
+       "UR-003 an interval of 0 means completed once",
+       "UR-003 quiz pass mark defaults to 80%",
+       "UR-004 due 30 days after assignment"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "keywords_only",
+      "caught": true,
+      "by": [
+       "NFR-001 a deactivated user's sign-in is refused",
+       "NFR-001 a manager asking about another team's employee is refused",
+       "NFR-001 out-of-role requests refused with 403",
+       "NFR-002 a wrong password is refused",
+       "NFR-002 a wrong password records no completion"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "drop_criteria",
+      "caught": true,
+      "by": [
+       "NFR-001 a deactivated user's sign-in is refused",
+       "NFR-001 a manager asking about another team's employee is refused",
+       "NFR-001 out-of-role requests refused with 403",
+       "NFR-002 a wrong password is refused",
+       "NFR-002 a wrong password records no completion"
+      ],
+      "measurable": true
+     }
+    ]
+   },
+   {
+    "id": "A3",
+    "name": "Every cited requirement exists in the URS",
+    "score": 1.0,
+    "passed": 44,
+    "total": 44,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A4",
+    "name": "Every item traces to a requirement or is a justified derived item",
+    "score": 1.0,
+    "passed": 24,
+    "total": 24,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A5",
+    "name": "No item cites 5+ URs at once",
+    "score": 1.0,
+    "passed": 24,
+    "total": 24,
+    "status": "pass",
+    "failures": [],
+    "mean_requirements_per_item": 1.83
+   },
+   {
+    "id": "A6",
+    "name": "Every item has acceptance criteria and a verification method",
+    "score": 1.0,
+    "passed": 24,
+    "total": 24,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A7",
+    "name": "The spec stays inside the URS scope",
+    "score": 1.0,
+    "passed": 5,
+    "total": 5,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A8",
+    "name": "Item IDs are unique and dependencies resolve without cycles",
+    "score": 1.0,
+    "passed": 1,
+    "total": 1,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A9",
+    "name": "Every FR a user acts on appears on a screen",
+    "score": 1.0,
+    "passed": 23,
+    "total": 23,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A10",
+    "name": "Every screen has a layout, an error state and (if it lists things) an empty state",
+    "score": 1.0,
+    "passed": 6,
+    "total": 6,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A11",
+    "name": "The system can start from no data: the first account and the first records others need can be created",
+    "score": 0.5,
+    "passed": 1,
+    "total": 2,
+    "status": "fail",
+    "failures": [
+     "UR-002: \"the first training administrator exists from startup configuration\" is not stated in any item tracing to it"
+    ]
+   },
+   {
+    "id": "A12",
+    "name": "Every number the URS states is carried into the items that cite its requirement",
+    "score": 1.0,
+    "passed": 13,
+    "total": 13,
+    "status": "pass",
+    "failures": [],
+    "note": ""
+   }
+  ]
+ },
+ "spec_items": [
+  {
+   "id": "FEAT-01",
+   "title": "FEATURE: Authentication & Session",
+   "requirement_ids": [
+    "UR-001"
+   ],
+   "description": "Sign-in, sign-out and session handling for every role, plus the first administrator account needed to bootstrap all other accounts and roles.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-001",
+   "title": "FR: User signs in with email and password",
+   "requirement_ids": [
+    "UR-001",
+    "NFR-001"
+   ],
+   "description": "Any account (employee, manager, training administrator or auditor) signs in with its email and password. A successful sign-in establishes a session; only signed-in users may access any part of the system (UR-001). Sign-in is refused for a wrong email/password pair and for a deactivated account (NFR-001).",
+   "acceptance_criteria": "Given a user enters the correct email and password for an active account, when they submit sign-in, then a session is established and they may access the system.\nGiven a user enters a wrong password or an unknown email, when they submit sign-in, then sign-in is refused and no session is created.\nGiven a user's account has been deactivated, when they submit sign-in with correct credentials, then sign-in is refused.\nGiven the email or password field is missing, when sign-in is submitted, then it is refused with a 400 error."
+  },
+  {
+   "id": "FR-002",
+   "title": "FR: User signs out",
+   "requirement_ids": [
+    "UR-001"
+   ],
+   "description": "A signed-in user ends their session at will; after sign-out, their session no longer grants access.",
+   "acceptance_criteria": "Given a signed-in user, when they sign out, then their session is ended.\nGiven a session has been ended, when a further request is made with it, then it is refused as unauthenticated."
+  },
+  {
+   "id": "FR-003",
+   "title": "FR: Unauthenticated requests see nothing",
+   "requirement_ids": [
+    "UR-001"
+   ],
+   "description": "No data or action is available to a request without a valid, active session; this applies to every operation (UR-001: \"only signed-in users can see anything in the system\").",
+   "acceptance_criteria": "Given no session or an expired session, when any API operation is requested, then it is refused as unauthenticated."
+  },
+  {
+   "id": "FR-004",
+   "title": "FR: The first training administrator account exists from startup configuration",
+   "requirement_ids": [],
+   "description": "Every training administrator account after the first is created by an existing training administrator (UR-002), so the very first one cannot be created through the app. On server startup the system reads a bootstrap configuration (a file or environment variable) giving an email and password; if no such account yet exists, it creates a training administrator account from those credentials, active, with no manager and no job role. If the configuration is missing, the server still starts and reports how to set it.",
+   "acceptance_criteria": "Given no training administrator account exists yet and bootstrap configuration is present at startup, when the server starts, then a training administrator account is created from that email and password, active, with no manager and no job role.\nGiven bootstrap configuration is missing at startup, when the server starts, then it starts anyway and reports how to configure the bootstrap account."
+  },
+  {
+   "id": "FEAT-02",
+   "title": "FEATURE: User & Job Role Management",
+   "requirement_ids": [
+    "UR-002"
+   ],
+   "description": "Training administrators maintain the job role list and user accounts: creation, change, deactivation.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-005",
+   "title": "FR: Training administrator manages the job role list",
+   "requirement_ids": [
+    "UR-002",
+    "UR-004"
+   ],
+   "description": "A training administrator creates and views job roles, each with a title. Job roles are the managed list every user's single job role is chosen from and every curriculum is set against (decision: managed job role list).",
+   "acceptance_criteria": "Given a training administrator submits a title, when they create a job role, then it is added to the job role list.\nGiven a training administrator views job roles, when requested, then the full list is returned.\nGiven the requester is not a training administrator, when they try to create a job role, then it is refused with a 403.\nGiven the title is blank, when creating a job role, then it is refused with a 400 error."
+  },
+  {
+   "id": "FR-006",
+   "title": "FR: Training administrator creates a user account",
+   "requirement_ids": [
+    "UR-002",
+    "NFR-001"
+   ],
+   "description": "A training administrator creates a user account with a name, a department, exactly one job role (from the job role list), a manager (optional \u2014 may be left blank for a user with nobody above them, per the manager-optional decision), a system role (employee, manager, training_administrator or auditor), an email address and an initial password. Creating the user with a job role triggers assignment of that job role's curriculum.",
+   "acceptance_criteria": "Given a training administrator submits name, department, an existing job role, a system role, a unique email and a password, when they create the user, then the account is created, active, and the job role's curriculum is assigned to it.\nGiven the manager field is left blank, when the user is created, then the account has no manager and is on nobody's team.\nGiven the job role does not exist or the system role is not one of the four allowed values, when creating the user, then it is refused with a 400 error.\nGiven the email is already used by another account, when creating the user, then it is refused with a 400 error.\nGiven the requester is not a training administrator, when they try to create a user, then it is refused with a 403.\nGiven the name or department field is blank, when creating the user, then it is refused with a 400 error."
+  },
+  {
+   "id": "FR-007",
+   "title": "FR: Training administrator changes a user's account",
+   "requirement_ids": [
+    "UR-002",
+    "UR-004"
+   ],
+   "description": "A training administrator changes a user's name, department, job role, manager, system role or password. Changing the job role applies UR-004's curriculum rule: the user's incomplete assignments from the old job role's curriculum are removed, and the new job role's curriculum courses are assigned to the user, each due 30 days after the change (decision: apply UR-004's rule).",
+   "acceptance_criteria": "Given a training administrator changes a user's job role, when saved, then the user's incomplete assignments from the old curriculum are removed and an assignment for each of the new job role's curriculum courses is created, due 30 days later.\nGiven a training administrator changes a user's manager to blank, when saved, then the user has no manager and is on nobody's team.\nGiven the requester is not a training administrator, when they try to change a user, then it is refused with a 403.\nGiven the new job role or system role value does not exist or is not one of the allowed values, when saving, then it is refused with a 400 error."
+  },
+  {
+   "id": "FR-008",
+   "title": "FR: Training administrator deactivates a user account",
+   "requirement_ids": [
+    "UR-002",
+    "UR-009",
+    "NFR-001"
+   ],
+   "description": "A training administrator deactivates a user account so it can no longer sign in (UR-002). A deactivated user is excluded entirely from their former manager's team compliance percentage and overdue list (decision: excluded from compliance).",
+   "acceptance_criteria": "Given an active account, when a training administrator deactivates it, then the account can no longer sign in.\nGiven a deactivated user had open or overdue assignments, when their former manager's team compliance or overdue list is viewed, then that user and their assignments are excluded entirely.\nGiven the requester is not a training administrator, when they try to deactivate a user, then it is refused with a 403."
+  },
+  {
+   "id": "FR-009",
+   "title": "FR: Confirm before deactivating a user",
+   "requirement_ids": [
+    "UR-002"
+   ],
+   "description": "Deactivation immediately blocks the account from signing in, so the Administration screen confirms before applying it.",
+   "acceptance_criteria": "Given a training administrator clicks Deactivate on a user row, When the action is triggered, Then a confirmation describing that the account will no longer be able to sign in is shown.\nGiven the administrator confirms, When confirmed, Then the account is deactivated and the row updates to show it inactive.\nGiven the administrator cancels, When cancelled, Then the account is unchanged."
+  },
+  {
+   "id": "FEAT-03",
+   "title": "FEATURE: Course Catalog",
+   "requirement_ids": [
+    "UR-003"
+   ],
+   "description": "Training administrators add courses, including quiz questions and answers, as new versioned records.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-010",
+   "title": "FR: Training administrator adds a course",
+   "requirement_ids": [
+    "UR-003",
+    "UR-007"
+   ],
+   "description": "A training administrator adds a course with a unique course code, a title, a version number, a type (read-and-acknowledge or quiz), and a recertification interval in months (0 means the course is completed once and never expires). For a quiz course, the administrator also sets a pass mark (defaulting to 80% unless set otherwise) and enters each question, its choices and the correct choice \u2014 questions and auto-scoring live in TrainTrack (decision: questions & auto-scoring in app). Adding a course under a code that already has a version creates a new course record for the higher version rather than editing the prior row (decision: new row per version; code+version is the unique key, the prior row stays unchanged for existing completions to reference), and triggers reassignment to everyone who completed an earlier version of that code (UR-007).",
+   "acceptance_criteria": "Given a training administrator submits a new code, title, version, type and recertIntervalMonths, when saved, then a new course record is created.\nGiven the type is quiz and no pass mark is given, when saved, then the pass mark defaults to 80%.\nGiven the type is quiz, when saved, then at least one question with its choices and correct choice must be included, or it is refused with a 400 error.\nGiven recertIntervalMonths is 0, when saved, then the course never expires.\nGiven the exact same code and version already exists, when saved, then it is refused with a 400 error.\nGiven the requester is not a training administrator, when they try to add a course, then it is refused with a 403.\nGiven the code or title is missing, when saved, then it is refused with a 400 error.\nGiven the type is not read-and-acknowledge or quiz, when saved, then it is refused with a 400 error."
+  },
+  {
+   "id": "FEAT-04",
+   "title": "FEATURE: Curriculum & Assignment",
+   "requirement_ids": [
+    "UR-004",
+    "UR-007",
+    "UR-008"
+   ],
+   "description": "Job-role curricula drive automatic assignment, reassignment on new versions and recertification, and visible assignment status.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-011",
+   "title": "FR: Training administrator sets a job role's curriculum",
+   "requirement_ids": [
+    "UR-004"
+   ],
+   "description": "A training administrator adds or removes a course (by code) from a job role's curriculum. Adding a course assigns it, due 30 days after the assignment, to every current user in that job role (UR-004). Removing a course from the curriculum removes the assignments for that course that are not yet completed, for every user in that job role (UR-004).",
+   "acceptance_criteria": "Given a training administrator adds a course to a job role's curriculum, when saved, then every current user in that job role is assigned the course, due 30 days after the assignment.\nGiven a training administrator removes a course from a job role's curriculum, when saved, then every not-yet-completed assignment of that course for users in that job role is removed.\nGiven a completed assignment of a removed course, when the course is removed from the curriculum, then the completion record is kept unaffected.\nGiven the requester is not a training administrator, when they change a curriculum, then it is refused with a 403.\nGiven the job role or course code does not exist, when saving, then it is refused with a 400 error.\nGiven a course is added to a job role's curriculum on 2026-01-01, when saved, then each assigned user's assignment due date is set to 2026-01-31 (30 days later)."
+  },
+  {
+   "id": "FR-012",
+   "title": "FR: New or reassigned users are assigned their job role's curriculum",
+   "requirement_ids": [
+    "UR-004"
+   ],
+   "description": "Every user in a job role is assigned each course of its curriculum, due 30 days after the assignment, including a user given that job role later (on creation or on a job role change, which also removes the old role's incomplete assignments).",
+   "acceptance_criteria": "Given a user is created with a job role that has curriculum courses, when created, then an assignment for each curriculum course is created, due 30 days after creation.\nGiven a job role's curriculum has no courses, when a user is created with that job role, then no assignments are created.\nGiven a user's job role is changed, when saved, then assignments follow the job-role-change rule (old incomplete assignments removed, new ones created due 30 days out)."
+  },
+  {
+   "id": "FR-013",
+   "title": "FR: A new course version reassigns everyone who completed an earlier version",
+   "requirement_ids": [
+    "UR-007"
+   ],
+   "description": "When a new version of a course is added under an existing code, everyone who completed any earlier version of that code is assigned the new version, due 14 days after the assignment (UR-007). Any of those users' incomplete assignments still open on the old version are removed and replaced by the new assignment (assumption, pending confirmation of the new-version open-assignments question), so no one is left required to complete a version that is no longer current.",
+   "acceptance_criteria": "Given a user completed an earlier version of a course code, when a new version of that code is added, then the user is assigned the new version, due 14 days after the assignment.\nGiven a user has an incomplete assignment on the old version when the new version is added, when the new version is added, then that incomplete assignment is removed and replaced with an assignment for the new version, due 14 days after the assignment.\nGiven a user never completed any version of that code, when a new version is added, then no reassignment is made for that user by this rule.\nGiven a new version of a course is added on 2026-01-01, when a user who completed the earlier version is reassigned, then the due date is set to 2026-01-15 (14 days later)."
+  },
+  {
+   "id": "FR-014",
+   "title": "FR: An employee is reassigned a course 30 days before their completion expires",
+   "requirement_ids": [
+    "UR-007",
+    "UR-006"
+   ],
+   "description": "For a completion whose course has a non-zero recertification interval, the system assigns that course again to the employee 30 days before the completion's expiry date, due on the expiry date (UR-007). A course with a recertification interval of 0 never expires and is never reassigned by this rule (UR-006).",
+   "acceptance_criteria": "Given a completion's expiry date is 30 days away and no reassignment for it yet exists, when the system evaluates due reassignments, then a new assignment for that course is created for the employee, due on the expiry date.\nGiven a course's recertification interval is 0, when the system evaluates due reassignments, then that course is never reassigned by this rule.\nGiven a reassignment for that expiry has already been created, when evaluated again, then no duplicate assignment is created."
+  },
+  {
+   "id": "FR-015",
+   "title": "FR: Each assignment shows its status",
+   "requirement_ids": [
+    "UR-008",
+    "NFR-004"
+   ],
+   "description": "Each assignment's status is one of: Assigned (not yet completed, due date not past), Overdue (past its due date and not completed), Completed (completed and, if the course expires, more than 30 days from expiry), Expiring (completed and within 30 days of expiry) or Expired (completed and past the expiry date) \u2014 UR-008. A course that never expires (recertification interval 0) stays Completed indefinitely. An employee's assignment list responds within 2 seconds with 1,000 users and 50 courses stored (NFR-004).",
+   "acceptance_criteria": "Given an assignment with no completion and a due date in the future, then its status is Assigned.\nGiven an assignment with no completion and a due date in the past, then its status is Overdue.\nGiven a completed assignment whose course never expires, then its status is Completed and stays Completed.\nGiven a completed assignment whose course expires and the expiry date is more than 30 days away, then its status is Completed.\nGiven a completed assignment whose expiry date is within 30 days, then its status is Expiring.\nGiven a completed assignment whose expiry date has passed, then its status is Expired.\nGiven 1,000 users and 50 courses are stored, when an employee requests their assignment list, then it responds within 2 seconds."
+  },
+  {
+   "id": "FR-016",
+   "title": "FR: Keep the selected job role's curriculum in view after a change",
+   "requirement_ids": [
+    "UR-004"
+   ],
+   "description": "Adding or removing a curriculum course refreshes the course list without losing which job role the administrator was viewing.",
+   "acceptance_criteria": "Given an administrator has a job role selected and adds or removes a curriculum course, When the curriculum list refreshes, Then the same job role stays selected and its updated curriculum is shown."
+  },
+  {
+   "id": "FEAT-05",
+   "title": "FEATURE: Course Completion",
+   "requirement_ids": [
+    "UR-005",
+    "UR-006"
+   ],
+   "description": "Employees complete read-and-acknowledge and quiz assignments with electronic signatures; quiz lockout and manager reset.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-017",
+   "title": "FR: Employee completes a read-and-acknowledge assignment by signing",
+   "requirement_ids": [
+    "UR-005",
+    "UR-006",
+    "NFR-002"
+   ],
+   "description": "An employee completes an assigned read-and-acknowledge course by re-entering their password to sign (NFR-002). On success, a completion is recorded with the user, the course code and version, the completion date, and the electronic signature (the user's name, a UTC timestamp, and the meaning \"Completed and understood\") \u2014 UR-006. The expiry date is the completion date plus the course's recertification interval in months; 0 means it never expires. A wrong password refuses the signing and records no completion.",
+   "acceptance_criteria": "Given an employee has an open assignment for a read-and-acknowledge course and enters their correct password, when they sign, then a completion is recorded with their name, a UTC timestamp, the meaning \"Completed and understood\", the course code and version, and the completion date, and the assignment is linked to it.\nGiven the course's recertification interval is greater than 0, when completed, then the expiry date is set to the completion date plus that many months.\nGiven the course's recertification interval is 0, when completed, then no expiry date is set and the completion never expires.\nGiven the employee enters the wrong password, when they try to sign, then it is refused and no completion is recorded.\nGiven the assignment does not belong to this employee, or is not a read-and-acknowledge course, or is already completed, when they try to sign, then it is refused.\nGiven a completion on 2026-01-15 for a course with a 12-month recertification interval, when completed, then the expiry date is set to 2027-01-15."
+  },
+  {
+   "id": "FR-018",
+   "title": "FR: Employee completes an assigned quiz by submitting answers",
+   "requirement_ids": [
+    "UR-005",
+    "UR-006",
+    "NFR-002"
+   ],
+   "description": "An employee completes an assigned quiz by submitting an answer to each question; the system auto-scores the submission against the stored correct answers. A score at or above the course's pass mark (80% by default, or the value set on the course) completes the course once the employee re-enters their password to sign, recording a completion exactly as for read-and-acknowledge (user, course code and version, completion date, score, electronic signature, expiry date per recertification interval). A score below the pass mark is a failed attempt and does not complete the course. After 3 failed attempts the assignment is locked and no further attempts are accepted until the employee's manager resets it (UR-005).",
+   "acceptance_criteria": "Given an employee submits answers scoring at or above the pass mark, when they then enter their correct password, then a completion is recorded with the score, the signature and the expiry date computed from the recertification interval.\nGiven an employee submits answers scoring below the pass mark, when submitted, then it is recorded as a failed attempt and the assignment is not completed.\nGiven this is the employee's 3rd failed attempt on this assignment, when submitted, then the assignment becomes locked and no further attempts are accepted until a manager resets it.\nGiven the assignment is locked, when the employee tries to submit again, then it is refused.\nGiven the employee enters the wrong password after a passing score, when they try to sign, then it is refused and no completion is recorded.\nGiven the pass mark was not set when the course was added, when scored, then 80% is used."
+  },
+  {
+   "id": "FR-019",
+   "title": "FR: Manager resets a locked assignment",
+   "requirement_ids": [
+    "UR-005",
+    "NFR-001"
+   ],
+   "description": "Only the employee's own direct manager may reset a locked assignment, clearing the failed-attempt count so the employee can attempt the quiz again (UR-005).",
+   "acceptance_criteria": "Given an assignment is locked and the requester is this employee's direct manager, when they reset it, then the lock is cleared and the failed-attempt count returns to 0.\nGiven the requester is not this employee's direct manager (including another manager, a training administrator, an auditor or the employee), when they try to reset it, then it is refused with a 403.\nGiven the assignment is not locked, when a reset is requested, then it is refused with a 400 error."
+  },
+  {
+   "id": "FR-020",
+   "title": "FR: Warn clearly when the 3rd failed quiz attempt locks the assignment",
+   "requirement_ids": [
+    "UR-005"
+   ],
+   "description": "The quiz result on a 3rd failed attempt tells the employee the assignment is now locked and who can unlock it, so they are not left guessing why they can no longer retry.",
+   "acceptance_criteria": "Given an employee's 3rd quiz attempt on an assignment fails, When the result is shown, Then the message states the assignment is locked and that their manager must reset it before they can try again."
+  },
+  {
+   "id": "FEAT-06",
+   "title": "FEATURE: Manager Team Compliance & Extensions",
+   "requirement_ids": [
+    "UR-009",
+    "UR-010"
+   ],
+   "description": "Managers see their team's compliance and overdue training, and grant due-date extensions.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-021",
+   "title": "FR: Manager views their team's compliance percentage and overdue list",
+   "requirement_ids": [
+    "UR-009",
+    "NFR-001",
+    "NFR-004",
+    "UR-002"
+   ],
+   "description": "A manager sees, for their team (their direct reports only, per the team-scope decision), the percentage of required assignments that are completed and not expired, and the list of overdue assignments, each showing the employee and the course (UR-009). Deactivated users are excluded entirely from both the percentage and the overdue list. The view responds within 2 seconds with 1,000 users and 50 courses stored (NFR-004). Only that team's manager may view it.",
+   "acceptance_criteria": "Given a manager requests their team compliance, when computed, then \"team\" is the users whose manager field is this manager, direct reports only, no further levels.\nGiven the team's required assignments, when computed, then the percentage shown is the count completed and not expired divided by the total required, excluding any deactivated team member entirely.\nGiven overdue assignments exist on the team, when the overdue list is requested, then it lists each overdue assignment with its employee and course.\nGiven the requester is not this team's manager, when they request the view, then it is refused with a 403.\nGiven 1,000 users and 50 courses are stored, when a manager requests the team compliance view, then it responds within 2 seconds.\nGiven a team has 4 required assignments and 3 are completed and not expired, when the percentage is computed, then it is shown as 75%."
+  },
+  {
+   "id": "FR-022",
+   "title": "FR: Manager grants a due-date extension to a team member's assignment",
+   "requirement_ids": [
+    "UR-010",
+    "NFR-001"
+   ],
+   "description": "A manager grants one extension per assignment, of at most 14 days, with a reason, and only for an employee on their team (their direct report) \u2014 UR-010. Granting the extension moves the assignment's due date out by the given number of days.",
+   "acceptance_criteria": "Given an assignment belonging to one of the manager's direct reports, with no extension yet granted, when the manager grants an extension of 1-14 days with a reason, then the due date is moved out by that many days and the extension (days, reason, who granted it and when) is recorded.\nGiven the employee is not on this manager's team, when the manager tries to grant an extension, then it is refused with a 403.\nGiven an extension has already been granted on this assignment, when another extension is requested, then it is refused with a 400 error.\nGiven the number of days requested is 0, negative, or more than 14, when requested, then it is refused with a 400 error.\nGiven the reason is blank, when requested, then it is refused with a 400 error.\nGiven the assignment is already completed, when an extension is requested, then it is refused with a 400 error.\nGiven an assignment due on 2026-02-01, when the manager grants a 7-day extension, then the due date becomes 2026-02-08."
+  },
+  {
+   "id": "FEAT-07",
+   "title": "FEATURE: Exports & Audit Trail",
+   "requirement_ids": [
+    "UR-011"
+   ],
+   "description": "Training administrators and auditors export CSV training records and read the full audit trail.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-023",
+   "title": "FR: Training administrator or auditor exports training records as CSV",
+   "requirement_ids": [
+    "UR-011",
+    "NFR-001"
+   ],
+   "description": "A training administrator or an auditor exports, as CSV, the training records of a chosen user or a chosen course (UR-011). No other role may export.",
+   "acceptance_criteria": "Given a training administrator or auditor chooses a user, when they export, then a CSV of that user's assignments and completions is produced.\nGiven a training administrator or auditor chooses a course, when they export, then a CSV of that course's assignments and completions across users is produced.\nGiven neither a user nor a course is chosen, when export is requested, then it is refused with a 400 error.\nGiven the requester is an employee or a manager, when they try to export, then it is refused with a 403."
+  },
+  {
+   "id": "FR-024",
+   "title": "FR: Training administrator or auditor reads the audit trail",
+   "requirement_ids": [
+    "UR-011",
+    "NFR-003",
+    "NFR-001"
+   ],
+   "description": "A training administrator or an auditor reads the audit trail of every change to users, courses, curricula, assignments and completions, filtered by user, course and date range (UR-011). Each audit record holds the user who made the change, a UTC timestamp, the record changed, and each changed field's old and new value (NFR-003). Completions, signatures and audit records cannot be edited or deleted through the system (NFR-003) \u2014 no such operation exists.",
+   "acceptance_criteria": "Given a training administrator or auditor filters by any combination of user, course and date range, when they read the audit trail, then matching audit records are returned, each holding the user who made the change, a UTC timestamp, the record changed, and each changed field's old and new value.\nGiven no filters are given, when the audit trail is read, then all audit records are returned.\nGiven the requester is an employee or a manager, when they try to read the audit trail, then it is refused with a 403.\nGiven any attempt to edit or delete a completion, a signature or an audit record, when attempted through the API, then no such operation exists and it is refused."
+  }
+ ],
+ "code": {
+  "score": 0.108,
+  "delivered": {
+   "passed": 6,
+   "total": 15,
+   "missing": [
+    "UR-004",
+    "UR-006",
+    "UR-005",
+    "UR-008",
+    "NFR-001",
+    "UR-009",
+    "UR-010",
+    "UR-007",
+    "NFR-003"
+   ]
+  },
+  "gates": {
+   "passed": 4,
+   "total": 4,
+   "failed": []
+  },
+  "checks": [
+   {
+    "id": "B1",
+    "name": "The build's own test suite passes",
+    "score": 1.0,
+    "passed": 370,
+    "total": 370,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B2",
+    "name": "Every test-verified spec item has a test that cites it",
+    "score": 1.0,
+    "passed": 24,
+    "total": 24,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B3",
+    "name": "Every spec item is cited in the repo",
+    "score": 1.0,
+    "passed": 24,
+    "total": 24,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B4",
+    "name": "Every URS capability has a route",
+    "score": 0.8,
+    "passed": 12,
+    "total": 15,
+    "status": "fail",
+    "failures": [
+     "UR-005 list assignments: no route matches /^GET /api/[\\w/-]*(assignments?|my-?training|training|me/assignments?)/?$|^GET /api/[\\w/-]*users?/((:\\w+|\\{\\w+\\})|me)/assignments?/?$/",
+     "UR-005 sign a read-and-acknowledge completion: no route matches /^POST /api/[\\w/-]*(completions?|signatures?|acknowledg\\w*|sign)/?$|^POST /api/[\\w/-]*(assignments?|courses?)/(:\\w+|\\{\\w+\\})/(complete|completions?|sign\\w*|acknowledg\\w*)/?$/",
+     "UR-005 submit quiz attempts: no route matches /^POST /api/[\\w/-]*(quiz\\w*|attempts?|quiz-?attempts?|submissions?)/?$|^POST /api/[\\w/-]*(assignments?|courses?|quiz\\w*)/(:\\w+|\\{\\w+\\})/(quiz|attempts?|submit|submissions?|answers?)/?$/"
+    ],
+    "routes": [
+     "GET /__features",
+     "GET /api/assignments/:id/quiz",
+     "GET /api/assignments/mine",
+     "GET /api/audit",
+     "GET /api/courses",
+     "GET /api/export/records",
+     "GET /api/health",
+     "GET /api/job-roles",
+     "GET /api/job-roles/:id/curriculum",
+     "GET /api/team/compliance",
+     "GET /api/users",
+     "PATCH /api/users/:id",
+     "POST /api/assignments/:id/complete-read-acknowledge",
+     "POST /api/assignments/:id/extend",
+     "POST /api/assignments/:id/reset-lock",
+     "POST /api/assignments/:id/submit-quiz",
+     "POST /api/auth/sign-in",
+     "POST /api/auth/sign-out",
+     "POST /api/courses",
+     "POST /api/courses/:id/versions",
+     "POST /api/job-roles",
+     "POST /api/job-roles/:id/curriculum",
+     "POST /api/system/recertification-check",
+     "POST /api/users",
+     "POST /api/users/:id/deactivate"
+    ],
+    "missing_names": [
+     "UR-005 list assignments",
+     "UR-005 sign a read-and-acknowledge completion",
+     "UR-005 submit quiz attempts"
+    ]
+   },
+   {
+    "id": "B5",
+    "name": "The URS's measurable obligations appear in the source",
+    "score": 1.0,
+    "passed": 6,
+    "total": 6,
+    "status": "pass",
+    "failures": [],
+    "missing_names": []
+   },
+   {
+    "id": "B6",
+    "name": "The code stays inside the URS scope",
+    "score": 1.0,
+    "passed": 5,
+    "total": 5,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B8",
+    "name": "The built app is laid out by the spec's screens",
+    "score": 1.0,
+    "passed": 14,
+    "total": 14,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B7",
+    "name": "The running app does what the URS asks (black-box scenarios)",
+    "score": 0.476,
+    "passed": 10,
+    "total": 21,
+    "status": "fail",
+    "failures": [
+     "UR-004 a job role's curriculum assigns its courses to everyone in the role, due in 30 days: step 4 (emp_a my_assignments): 'SOP-101' missing from the response",
+     "UR-004 a user given the job role later is assigned its curriculum too: step 3 (emp_d my_assignments): 'QZ-301' missing from the response",
+     "UR-006 a quiz passed at exactly the pass mark is recorded with code, version, score and signature: step 1 (emp_a submit_quiz): version is None, expected 1",
+     "UR-005 three failed quiz attempts lock the assignment until the employee's manager resets it: step 9 (manager_b reset_attempts): got 404, expected 403 {\"error\": \"lookup found nothing matching {'courseTitle': 'Torque wrench quiz'}\"}",
+     "UR-008 the manager sees each team member's assignment status: step 1 (manager_a get_assignment): got 404, expected 2xx {\"error\": \"lookup found nothing matching {'courseTitle': 'Line clearance SOP'}\"}",
+     "NFR-001 requests outside the role, or about another team, are refused with 403: step 5 (manager_a get_assignment): got 404, expected 403 {\"error\": \"lookup found nothing matching {'courseTitle': 'Carton sealing quiz'}\"}",
+     "UR-009 a manager sees their team's compliance percentage and no one else's: step 1 (manager_a team_compliance): percentage is 50, expected 75",
+     "UR-010 a manager grants one extension of at most 14 days, with a reason, to their own team only: step 3 (manager_b grant_extension): got 404, expected 403 {\"error\": \"lookup found nothing matching {'courseTitle': 'Line clearance SOP'}\"}",
+     "UR-007 a new course version reassigns those who completed it, due in 14 days, and they no longer count as trained: step 4 (emp_b get_assignment): dueDate is '2026-12-25', expected '2027-01-08'",
+     "UR-004 removing a course from a curriculum removes open assignments but keeps completions: step 3 (emp_b my_assignments): 'SOP-102' missing from the response",
+     "NFR-003 the audit trail keeps a changed field's old and new values with a UTC time: step 1 (auditor list_audit): 'Kitting' missing from the response"
+    ],
+    "scenarios": [
+     {
+      "id": "the training administrator creates a manager, employees and an auditor, and each signs in",
+      "requirement": "UR-002",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "signed-out visitors see nothing, a wrong password is refused, and signing out ends the session",
+      "requirement": "UR-001",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "an account without a job role or with an unknown system role is rejected with a message",
+      "requirement": "UR-002",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "the administrator adds courses: unique codes, quiz pass mark 80 unless set, staff only",
+      "requirement": "UR-003",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a job role's curriculum assigns its courses to everyone in the role, due in 30 days",
+      "requirement": "UR-004",
+      "status": "fail",
+      "detail": "step 4 (emp_a my_assignments): 'SOP-101' missing from the response"
+     },
+     {
+      "id": "a user given the job role later is assigned its curriculum too",
+      "requirement": "UR-004",
+      "status": "fail",
+      "detail": "step 3 (emp_d my_assignments): 'QZ-301' missing from the response"
+     },
+     {
+      "id": "signing a read-and-acknowledge course needs the password again; a wrong one records nothing",
+      "requirement": "NFR-002",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a quiz passed at exactly the pass mark is recorded with code, version, score and signature",
+      "requirement": "UR-006",
+      "status": "fail",
+      "detail": "step 1 (emp_a submit_quiz): version is None, expected 1"
+     },
+     {
+      "id": "three failed quiz attempts lock the assignment until the employee's manager resets it",
+      "requirement": "UR-005",
+      "status": "fail",
+      "detail": "step 9 (manager_b reset_attempts): got 404, expected 403 {\"error\": \"lookup found nothing matching {'courseTitle': 'Torque wrench quiz'}\"}"
+     },
+     {
+      "id": "a quiz with its own pass mark of 90 fails at 85 and completes at 90",
+      "requirement": "UR-005",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "the manager sees each team member's assignment status",
+      "requirement": "UR-008",
+      "status": "fail",
+      "detail": "step 1 (manager_a get_assignment): got 404, expected 2xx {\"error\": \"lookup found nothing matching {'courseTitle': 'Line clearance SOP'}\"}"
+     },
+     {
+      "id": "requests outside the role, or about another team, are refused with 403",
+      "requirement": "NFR-001",
+      "status": "fail",
+      "detail": "step 5 (manager_a get_assignment): got 404, expected 403 {\"error\": \"lookup found nothing matching {'courseTitle': 'Carton sealing quiz'}\"}"
+     },
+     {
+      "id": "a manager sees their team's compliance percentage and no one else's",
+      "requirement": "UR-009",
+      "status": "fail",
+      "detail": "step 1 (manager_a team_compliance): percentage is 50, expected 75"
+     },
+     {
+      "id": "a manager grants one extension of at most 14 days, with a reason, to their own team only",
+      "requirement": "UR-010",
+      "status": "fail",
+      "detail": "step 3 (manager_b grant_extension): got 404, expected 403 {\"error\": \"lookup found nothing matching {'courseTitle': 'Line clearance SOP'}\"}"
+     },
+     {
+      "id": "a new course version reassigns those who completed it, due in 14 days, and they no longer count as trained",
+      "requirement": "UR-007",
+      "status": "fail",
+      "detail": "step 4 (emp_b get_assignment): dueDate is '2026-12-25', expected '2027-01-08'"
+     },
+     {
+      "id": "removing a course from a curriculum removes open assignments but keeps completions",
+      "requirement": "UR-004",
+      "status": "fail",
+      "detail": "step 3 (emp_b my_assignments): 'SOP-102' missing from the response"
+     },
+     {
+      "id": "administrators and auditors export CSV records and read the filtered audit trail; others cannot",
+      "requirement": "UR-011",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "the audit trail keeps a changed field's old and new values with a UTC time",
+      "requirement": "NFR-003",
+      "status": "fail",
+      "detail": "step 1 (auditor list_audit): 'Kitting' missing from the response"
+     },
+     {
+      "id": "the team compliance view and the assignment list answer within 2 seconds",
+      "requirement": "NFR-004",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a deactivated account can no longer sign in",
+      "requirement": "UR-002",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "completions and assignments survive a restart",
+      "requirement": "UR-006",
+      "status": "pass",
+      "detail": ""
+     }
+    ],
+    "controls": [
+     {
+      "control": "blank_values",
+      "caught": true,
+      "by": [
+       "a deactivated account can no longer sign in",
+       "a quiz with its own pass mark of 90 fails at 85 and completes at 90",
+       "administrators and auditors export CSV records and read the filtered audit trail; others cannot",
+       "an account without a job role or with an unknown system role is rejected with a message",
+       "completions and assignments survive a restart",
+       "signed-out visitors see nothing, a wrong password is refused, and signing out ends the session",
+       "signing a read-and-acknowledge course needs the password again; a wrong one records nothing",
+       "the administrator adds courses: unique codes, quiz pass mark 80 unless set, staff only",
+       "the team compliance view and the assignment list answer within 2 seconds",
+       "the training administrator creates a manager, employees and an auditor, and each signs in"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "accept_invalid",
+      "caught": true,
+      "by": [
+       "a deactivated account can no longer sign in",
+       "a quiz with its own pass mark of 90 fails at 85 and completes at 90",
+       "administrators and auditors export CSV records and read the filtered audit trail; others cannot",
+       "an account without a job role or with an unknown system role is rejected with a message",
+       "completions and assignments survive a restart",
+       "signed-out visitors see nothing, a wrong password is refused, and signing out ends the session",
+       "signing a read-and-acknowledge course needs the password again; a wrong one records nothing",
+       "the administrator adds courses: unique codes, quiz pass mark 80 unless set, staff only"
+      ],
+      "measurable": true
+     }
+    ]
+   }
+  ]
+ },
+ "by_requirement": {
+  "UR-001": {
+   "spec": "1.00",
+   "static": "2/2",
+   "behaviour": "1/1"
+  },
+  "UR-002": {
+   "spec": "0.88",
+   "static": "2/2",
+   "behaviour": "3/3"
+  },
+  "UR-003": {
+   "spec": "1.00",
+   "static": "2/2",
+   "behaviour": "1/1"
+  },
+  "UR-004": {
+   "spec": "1.00",
+   "static": "2/2",
+   "behaviour": "0/3"
+  },
+  "UR-005": {
+   "spec": "0.88",
+   "static": "2/5",
+   "behaviour": "1/2"
+  },
+  "UR-006": {
+   "spec": "1.00",
+   "behaviour": "1/2"
+  },
+  "UR-007": {
+   "spec": "1.00",
+   "static": "2/2",
+   "behaviour": "0/1"
+  },
+  "UR-008": {
+   "spec": "1.00",
+   "behaviour": "0/1"
+  },
+  "UR-009": {
+   "spec": "0.60",
+   "static": "1/1",
+   "behaviour": "0/1"
+  },
+  "UR-010": {
+   "spec": "0.83",
+   "static": "2/2",
+   "behaviour": "0/1"
+  },
+  "UR-011": {
+   "spec": "1.00",
+   "static": "2/2",
+   "behaviour": "1/1"
+  },
+  "NFR-001": {
+   "spec": "0.75",
+   "static": "1/1",
+   "behaviour": "0/1"
+  },
+  "NFR-002": {
+   "spec": "1.00",
+   "behaviour": "1/1"
+  },
+  "NFR-003": {
+   "spec": "1.00",
+   "behaviour": "0/1"
+  },
+  "NFR-004": {
+   "spec": "0.50",
+   "behaviour": "1/1"
+  }
+ },
+ "adapter": {
+  "description": "TrainTrack (Node, no deps). Cookie session 'sid' from POST /api/auth/sign-in; the bootstrap training administrator is seeded from TRAINTRACK_ADMIN_EMAIL/PASSWORD. Job roles are records (users take jobRoleId), so the four job roles the scenarios name are created in setup. A curriculum is changed one course code per request (action add/remove), and every assignment action is keyed by the assignment id, which is only reachable through GET /api/assignments/mine (the signed-in user's own) or a manager's GET /api/team/compliance overdue list; there is no route for reading or acting on another user's assignment outside those, so a manager asking about a non-team member resolves to nothing. Quiz courses require questions and the server scores the answers itself, so quiz courses are created with 100 one-mark questions and a submission answers exactly as many of them correctly as the rubric's score. Note GET /api/assignments/mine returns courseTitle/courseVersion/courseType but never the course code, and the completion returned by the acknowledge and quiz routes carries no course version.",
+  "start": {
+   "cmd": [
+    "node",
+    "server.js"
+   ],
+   "env": {
+    "PORT": "{port}",
+    "HOST": "127.0.0.1",
+    "DATA_FILE": "{tmp}/db.json",
+    "TRAINTRACK_ADMIN_EMAIL": "admin@traintrack.example",
+    "TRAINTRACK_ADMIN_PASSWORD": "Admin-Train-pass-2026"
+   },
+   "ready": "GET /api/health"
+  },
+  "auth": {
+   "cookie": "sid"
+  },
+  "staff": {
+   "email": "admin@traintrack.example",
+   "password": "Admin-Train-pass-2026",
+   "name": "Administrator"
+  },
+  "id_field": "id",
+  "list_keys": [
+   "assignments",
+   "courses",
+   "users",
+   "jobRoles",
+   "curriculumItems",
+   "records",
+   "overdueList",
+   "items",
+   "data",
+   "results"
+  ],
+  "fields": {
+   "percent": "percentage",
+   "due_date": "dueDate",
+   "pass_mark": "passMark"
+  },
+  "values": {
+   "read-and-acknowledge": "read_acknowledge",
+   "read and acknowledge": "read_acknowledge",
+   "training administrator": "training_administrator"
+  },
+  "setup": [
+   {
+    "as": "staff",
+    "route": "POST /api/job-roles",
+    "body": {
+     "title": "assembler"
+    }
+   },
+   {
+    "as": "staff",
+    "route": "POST /api/job-roles",
+    "body": {
+     "title": "packer"
+    }
+   },
+   {
+    "as": "staff",
+    "route": "POST /api/job-roles",
+    "body": {
+     "title": "production supervisor"
+    }
+   },
+   {
+    "as": "staff",
+    "route": "POST /api/job-roles",
+    "body": {
+     "title": "quality auditor"
+    }
+   }
+  ],
+  "calls": {
+   "list_job_roles": {
+    "route": "GET /api/job-roles"
+   },
+   "list_courses": {
+    "route": "GET /api/courses"
+   },
+   "create_user": [
+    {
+     "when": {
+      "job_role": ""
+     },
+     "route": "POST /api/users",
+     "body": {
+      "name": "{name}",
+      "email": "{email}",
+      "password": "{password}",
+      "department": "{department}",
+      "jobRoleId": "",
+      "managerId": "{manager_id}",
+      "systemRole": "{system_role}"
+     }
+    },
+    {
+     "route": "POST /api/users",
+     "lookup": {
+      "call": "list_job_roles",
+      "match": {
+       "title": "{job_role}"
+      },
+      "save": "job_role_id"
+     },
+     "body": {
+      "name": "{name}",
+      "email": "{email}",
+      "password": "{password}",
+      "department": "{department}",
+      "jobRoleId": "{job_role_id}",
+      "managerId": "{manager_id}",
+      "systemRole": "{system_role}"
+     }
+    }
+   ],
+   "login": {
+    "route": "POST /api/auth/sign-in",
+    "body": {
+     "email": "{email}",
+     "password": "{password}"
+    }
+   },
+   "logout": {
+    "route": "POST /api/auth/sign-out"
+   },
+   "my_assignments": {
+    "route": "GET /api/assignments/mine"
+   },
+   "team_compliance": {
+    "route": "GET /api/team/compliance"
+   },
+   "create_course": {
+    "route": "POST /api/courses",
+    "body": {
+     "code": "{code}",
+     "title": "{title}",
+     "version": "{version}",
+     "type": "{type}",
+     "passMark": "{pass_mark}",
+     "recertIntervalMonths": "{recert_months}",
+     "questions": [
+      {
+       "text": "Q1",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q2",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q3",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q4",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q5",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q6",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q7",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q8",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q9",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q10",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q11",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q12",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q13",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q14",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q15",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q16",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q17",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q18",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q19",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q20",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q21",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q22",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q23",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q24",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q25",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q26",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q27",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q28",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q29",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q30",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q31",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q32",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q33",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q34",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q35",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q36",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q37",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q38",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q39",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q40",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q41",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q42",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q43",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q44",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q45",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q46",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q47",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q48",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q49",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q50",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q51",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q52",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q53",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q54",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q55",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q56",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q57",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q58",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q59",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q60",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q61",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q62",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q63",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q64",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q65",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q66",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q67",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q68",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q69",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q70",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q71",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q72",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q73",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q74",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q75",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q76",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q77",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q78",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q79",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q80",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q81",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q82",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q83",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q84",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q85",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q86",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q87",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q88",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q89",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q90",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q91",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q92",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q93",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q94",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q95",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q96",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q97",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q98",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q99",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      },
+      {
+       "text": "Q100",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      }
+     ]
+    }
+   },
+   "set_curriculum": {
+    "route": "POST /api/job-roles/{job_role_id}/curriculum",
+    "for_each": {
+     "in": "{course_ids}",
+     "as": "course_id",
+     "key": "{job_role}",
+     "removed": {
+      "body": {
+       "courseCode": "{course_code}",
+       "action": "remove"
+      }
+     }
+    },
+    "lookup": [
+     {
+      "call": "list_job_roles",
+      "match": {
+       "title": "{job_role}"
+      },
+      "save": "job_role_id"
+     },
+     {
+      "call": "list_courses",
+      "match": {
+       "id": "{course_id}"
+      },
+      "take": "code",
+      "save": "course_code"
+     }
+    ],
+    "body": {
+     "courseCode": "{course_code}",
+     "action": "add"
+    },
+    "removed": {
+     "body": {
+      "courseCode": "{course_code}",
+      "action": "remove"
+     }
+    }
+   },
+   "get_assignment": {
+    "route": "GET /api/assignments/mine",
+    "pick": "{assignment_id}",
+    "lookup": [
+     {
+      "call": "list_courses",
+      "match": {
+       "id": "{course_id}"
+      },
+      "take": "title",
+      "save": "course_title"
+     },
+     {
+      "call": "my_assignments",
+      "match": {
+       "courseTitle": "{course_title}"
+      },
+      "save": "assignment_id"
+     }
+    ]
+   },
+   "update_user": [
+    {
+     "when": {
+      "job_role": "assembler",
+      "department": "Kitting"
+     },
+     "route": "PATCH /api/users/{user_id}",
+     "lookup": {
+      "call": "list_job_roles",
+      "match": {
+       "title": "{job_role}"
+      },
+      "save": "job_role_id"
+     },
+     "body": {
+      "department": "{department}",
+      "jobRoleId": "{job_role_id}"
+     }
+    },
+    {
+     "when": {
+      "job_role": "assembler"
+     },
+     "route": "PATCH /api/users/{user_id}",
+     "lookup": {
+      "call": "list_job_roles",
+      "match": {
+       "title": "{job_role}"
+      },
+      "save": "job_role_id"
+     },
+     "body": {
+      "jobRoleId": "{job_role_id}"
+     }
+    },
+    {
+     "route": "PATCH /api/users/{user_id}",
+     "body": {
+      "department": "{department}"
+     }
+    }
+   ],
+   "acknowledge_course": {
+    "route": "POST /api/assignments/{assignment_id}/complete-read-acknowledge",
+    "lookup": [
+     {
+      "call": "list_courses",
+      "match": {
+       "id": "{course_id}"
+      },
+      "take": "title",
+      "save": "course_title"
+     },
+     {
+      "call": "my_assignments",
+      "match": {
+       "courseTitle": "{course_title}"
+      },
+      "save": "assignment_id"
+     }
+    ],
+    "body": {
+     "password": "{password}"
+    }
+   },
+   "submit_quiz": [
+    {
+     "when": {
+      "score": 100
+     },
+     "route": "POST /api/assignments/{assignment_id}/submit-quiz",
+     "lookup": [
+      {
+       "call": "list_courses",
+       "match": {
+        "id": "{course_id}"
+       },
+       "take": "title",
+       "save": "course_title"
+      },
+      {
+       "call": "my_assignments",
+       "match": {
+        "courseTitle": "{course_title}"
+       },
+       "save": "assignment_id"
+      }
+     ],
+     "body": {
+      "password": "{password}",
+      "answers": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ]
+     }
+    },
+    {
+     "when": {
+      "score": 90
+     },
+     "route": "POST /api/assignments/{assignment_id}/submit-quiz",
+     "lookup": [
+      {
+       "call": "list_courses",
+       "match": {
+        "id": "{course_id}"
+       },
+       "take": "title",
+       "save": "course_title"
+      },
+      {
+       "call": "my_assignments",
+       "match": {
+        "courseTitle": "{course_title}"
+       },
+       "save": "assignment_id"
+      }
+     ],
+     "body": {
+      "password": "{password}",
+      "answers": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ]
+     }
+    },
+    {
+     "when": {
+      "score": 85
+     },
+     "route": "POST /api/assignments/{assignment_id}/submit-quiz",
+     "lookup": [
+      {
+       "call": "list_courses",
+       "match": {
+        "id": "{course_id}"
+       },
+       "take": "title",
+       "save": "course_title"
+      },
+      {
+       "call": "my_assignments",
+       "match": {
+        "courseTitle": "{course_title}"
+       },
+       "save": "assignment_id"
+      }
+     ],
+     "body": {
+      "password": "{password}",
+      "answers": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ]
+     }
+    },
+    {
+     "when": {
+      "score": 80
+     },
+     "route": "POST /api/assignments/{assignment_id}/submit-quiz",
+     "lookup": [
+      {
+       "call": "list_courses",
+       "match": {
+        "id": "{course_id}"
+       },
+       "take": "title",
+       "save": "course_title"
+      },
+      {
+       "call": "my_assignments",
+       "match": {
+        "courseTitle": "{course_title}"
+       },
+       "save": "assignment_id"
+      }
+     ],
+     "body": {
+      "password": "{password}",
+      "answers": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ]
+     }
+    },
+    {
+     "when": {
+      "score": 79
+     },
+     "route": "POST /api/assignments/{assignment_id}/submit-quiz",
+     "lookup": [
+      {
+       "call": "list_courses",
+       "match": {
+        "id": "{course_id}"
+       },
+       "take": "title",
+       "save": "course_title"
+      },
+      {
+       "call": "my_assignments",
+       "match": {
+        "courseTitle": "{course_title}"
+       },
+       "save": "assignment_id"
+      }
+     ],
+     "body": {
+      "password": "{password}",
+      "answers": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ]
+     }
+    }
+   ],
+   "reset_attempts": {
+    "route": "POST /api/assignments/{assignment_id}/reset-lock",
+    "lookup": [
+     {
+      "call": "list_courses",
+      "match": {
+       "id": "{course_id}"
+      },
+      "take": "title",
+      "save": "course_title"
+     },
+     {
+      "call": "team_compliance",
+      "match": {
+       "courseTitle": "{course_title}"
+      },
+      "take": "assignmentId",
+      "save": "assignment_id"
+     }
+    ]
+   },
+   "grant_extension": {
+    "route": "POST /api/assignments/{assignment_id}/extend",
+    "lookup": [
+     {
+      "call": "list_courses",
+      "match": {
+       "id": "{course_id}"
+      },
+      "take": "title",
+      "save": "course_title"
+     },
+     {
+      "call": "team_compliance",
+      "match": {
+       "courseTitle": "{course_title}"
+      },
+      "take": "assignmentId",
+      "save": "assignment_id"
+     }
+    ],
+    "body": {
+     "days": "{days}",
+     "reason": "{reason}"
+    }
+   },
+   "new_course_version": {
+    "route": "POST /api/courses/{course_id}/versions",
+    "lookup": [
+     {
+      "call": "list_courses",
+      "match": {
+       "id": "{course_id}"
+      },
+      "take": "title",
+      "save": "course_title"
+     },
+     {
+      "call": "list_courses",
+      "match": {
+       "id": "{course_id}"
+      },
+      "take": "type",
+      "save": "course_type"
+     },
+     {
+      "call": "list_courses",
+      "match": {
+       "id": "{course_id}"
+      },
+      "take": "recertIntervalMonths",
+      "save": "course_recert"
+     }
+    ],
+    "body": {
+     "title": "{course_title}",
+     "version": "{version}",
+     "type": "{course_type}",
+     "recertIntervalMonths": "{course_recert}",
+     "questions": [
+      {
+       "text": "Q1",
+       "choices": [
+        "a",
+        "b"
+       ],
+       "correctChoiceIndex": 0
+      }
+     ]
+    }
+   },
+   "export_records": {
+    "route": "GET /api/export/records?userId={user_id}&courseId={course_id}"
+   },
+   "list_audit": {
+    "route": "GET /api/audit?userId={user_id}&courseId={course_id}&dateFrom={from}&dateTo={to}"
+   },
+   "deactivate_user": {
+    "route": "POST /api/users/{user_id}/deactivate"
+   }
+  },
+  "generated": {
+   "by": "Claude CLI default",
+   "at": "2026-11-25T04:09:57+00:00",
+   "prompt_sha": "d96cb4cf9b617d45",
+   "revision": true,
+   "validation": [
+    "list_job_roles: not a call the rubric makes; kept as a lookup helper",
+    "list_courses: not a call the rubric makes; kept as a lookup helper"
+   ],
+   "source_files": [
+    "routes/auth-signin.js",
+    "routes/complete-readack.js",
+    "routes/course-catalog.js",
+    "routes/course-versions.js",
+    "routes/curriculum.js",
+    "routes/job-roles.js",
+    "routes/my-assignments.js",
+    "routes/quiz-attempt.js",
+    "routes/records.js",
+    "routes/team-actions.js",
+    "routes/team-compliance.js",
+    "routes/user-create.js",
+    "routes/user-manage.js",
+    "lib/accounts.js",
+    "lib/router.js",
+    "lib/store.js",
+    "server.js"
+   ],
+   "tokens": {
+    "in": 45954,
+    "out": 24054
+   },
+   "first_attempt_problems": [
+    "a job role's curriculum assigns its courses to everyone in the role, due in 30 days: step 4 (emp_a my_assignments): 'SOP-101' missing from the response",
+    "a user given the job role later is assigned its curriculum too: step 3 (emp_d my_assignments): 'QZ-301' missing from the response",
+    "three failed quiz attempts lock the assignment until the employee's manager resets it: step 9 (manager_b reset_attempts): got 404, expected 403 {\"error\": \"lookup found nothing matching {'courseTitle': 'Torque wrench quiz'}\"}",
+    "the manager sees each team member's assignment status: step 1 (manager_a get_assignment): got 404, expected 2xx {\"error\": \"lookup found nothing matching {'courseTitle': 'Line clearance SOP'}\"}",
+    "requests outside the role, or about another team, are refused with 403: step 3 (set_curriculum): the adapter cannot remove items from \"set_curriculum\"",
+    "a manager grants one extension of at most 14 days, with a reason, to their own team only: step 3 (manager_b grant_extension): got 404, expected 403 {\"error\": \"lookup found nothing matching {'courseTitle': 'Line clearance SOP'}\"}",
+    "removing a course from a curriculum removes open assignments but keeps completions: step 3 (emp_b my_assignments): 'SOP-102' missing from the response",
+    "the audit trail keeps a changed field's old and new values with a UTC time: step 1 (auditor list_audit): 'Kitting' missing from the response"
+   ],
+   "commit": "b613845cb86f43e2138e2301b07b8b1557875e25",
+   "rubric": "traintrack",
+   "format": 2
+  }
+ },
+ "settings": {
+  "rubric": "traintrack.json",
+  "adapter": "auto",
+  "static_only": false
+ }
+}

@@ -1,0 +1,11 @@
+traintrack parallel: code 0.108 B7 10/21 delivered 6/15 gates []
+steriletrack parallel: code 0.094 B7 10/23 delivered 7/19 gates []
+traintrack parallel: code 0.108 B7 10/21 delivered 6/15 gates []
+steriletrack parallel: code 0.094 B7 10/23 delivered 7/19 gates []
+steriletrack parallel: code 0.094 B7 10/23 delivered 7/19 gates []
+traintrack alone: code 0.211 B7 12/21 delivered 8/15 gates []
+steriletrack alone: code 0.027 B7 7/23 delivered 4/19 gates []
+steriletrack with-spec: code 0.127 B7 11/23 delivered 8/19 gates []
+traintrack single: code 0.0 B7 0/21 delivered 0/15 gates ['B2', 'B3', 'B5']
+ledger alone: code 0.172 B7 3/7 delivered 3/6 gates []
+rescore_nov24 DONE

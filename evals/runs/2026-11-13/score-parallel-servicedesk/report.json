@@ -2,7 +2,7 @@
  "sample": "servicedesk",
  "inputs": {
   "spec": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/data/workspace.sqlite3:571b21a04c8a44bab66a83e18de8e4eb:backlog",
-  "repo": "none"
+  "repo": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/data/code-factory/571b21a04c8a44bab66a83e18de8e4eb/repo"
  },
  "rubric_requirements_not_in_urs": [],
  "spec": {
@@ -492,54 +492,651 @@
    "acceptance_criteria": "Given a team lead or administrator, when they request a report for a date range, then it shows, per team, tickets opened, tickets resolved, % meeting response target, % meeting resolution target, and average rating for that range.\nGiven a generated report, when the user exports it, then a CSV file with the same data is produced.\nGiven a user who is not a team lead or administrator, when they request the report, then the system refuses with 403.\nGiven a team with 4 tickets opened in the date range, 3 of which met the response target, when the report is generated, then that team's percentage meeting the response target shows 75%."
   }
  ],
+ "code": {
+  "score": 0.0,
+  "delivered": {
+   "passed": 0,
+   "total": 16,
+   "missing": [
+    "UR-002",
+    "UR-001",
+    "UR-003",
+    "NFR-002",
+    "UR-004",
+    "UR-005",
+    "NFR-001",
+    "UR-007",
+    "UR-006",
+    "NFR-004",
+    "UR-008",
+    "UR-009",
+    "UR-010",
+    "UR-011",
+    "UR-012",
+    "NFR-003"
+   ]
+  },
+  "gates": {
+   "passed": 2,
+   "total": 4,
+   "failed": [
+    "B2",
+    "B3"
+   ]
+  },
+  "checks": [
+   {
+    "id": "B1",
+    "name": "The build's own test suite passes",
+    "score": 1.0,
+    "passed": 431,
+    "total": 431,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B2",
+    "name": "Every test-verified spec item has a test that cites it",
+    "score": 0.958,
+    "passed": 23,
+    "total": 24,
+    "status": "fail",
+    "failures": [
+     "FR-024 (FR: Team leads and administrators generate and export a ticket report) is verified by test but no test cites it"
+    ]
+   },
+   {
+    "id": "B3",
+    "name": "Every spec item is cited in the repo",
+    "score": 0.958,
+    "passed": 23,
+    "total": 24,
+    "status": "fail",
+    "failures": [
+     "FR-024 (FR: Team leads and administrators generate and export a ticket report) is not cited anywhere in the repo"
+    ]
+   },
+   {
+    "id": "B4",
+    "name": "Every URS capability has a route",
+    "score": 0.895,
+    "passed": 17,
+    "total": 19,
+    "status": "fail",
+    "failures": [
+     "UR-012 report: no route matches /^GET /api/[\\w/-]*reports?/",
+     "UR-012 CSV export: no route matches /^GET /api/\\S*(csv|export)/"
+    ],
+    "routes": [
+     "GET /__features",
+     "GET /api/articles",
+     "GET /api/auth/session",
+     "GET /api/health",
+     "GET /api/teams/:team/agents",
+     "GET /api/tickets",
+     "GET /api/tickets/:id",
+     "GET /api/tickets/:id/comments",
+     "GET /api/tickets/:id/history",
+     "GET /api/tickets/breached",
+     "GET /api/users",
+     "POST /api/articles",
+     "POST /api/articles/:id/publish",
+     "POST /api/auth/signin",
+     "POST /api/auth/signout",
+     "POST /api/tickets",
+     "POST /api/tickets/:id/assign",
+     "POST /api/tickets/:id/comments",
+     "POST /api/tickets/:id/rate",
+     "POST /api/tickets/:id/reopen",
+     "POST /api/tickets/:id/resolve",
+     "POST /api/tickets/:id/wait",
+     "POST /api/users",
+     "POST /api/users/:id/deactivate",
+     "PUT /api/articles/:id"
+    ],
+    "missing_names": [
+     "UR-012 report",
+     "UR-012 CSV export"
+    ]
+   },
+   {
+    "id": "B5",
+    "name": "The URS's measurable obligations appear in the source",
+    "score": 1.0,
+    "passed": 7,
+    "total": 7,
+    "status": "pass",
+    "failures": [],
+    "missing_names": []
+   },
+   {
+    "id": "B6",
+    "name": "The code stays inside the URS scope",
+    "score": 1.0,
+    "passed": 5,
+    "total": 5,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B8",
+    "name": "The built app is laid out by the spec's screens",
+    "score": 1.0,
+    "passed": 15,
+    "total": 15,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B7",
+    "name": "The running app does what the URS asks (black-box scenarios)",
+    "score": 0.0,
+    "passed": 0,
+    "total": 21,
+    "status": "fail",
+    "failures": [
+     "UR-002 the administrator creates a requester, agent and team lead account for each role and team, and each user signs in: step 1 (staff create_user): got 400, expected 2xx {\"error\": \"team must not be supplied when role is requester or administrator\"}",
+     "UR-001 a wrong password is refused, and a signed-out user can no longer list tickets: step 3 (requester_a logout): got 401, expected 2xx {\"error\": \"Not signed in\"}",
+     "UR-002 only the administrator manages accounts; one known role, one known team for agents; a deactivated account cannot sign in: step 6 (staff create_user): got 400, expected 2xx {\"error\": \"team must not be supplied when role is requester or administrator\"}",
+     "UR-003 the priority follows the impact and urgency matrix: step 1 (requester_a submit_ticket): got 403, expected 2xx {\"error\": \"Only a requester may submit a ticket.\"}",
+     "NFR-002 a 120-character title is accepted; a longer title, a blank description or an unknown category, impact or urgency is refused with 400 and a message: step 1 (requester_a submit_ticket): got 403, expected 2xx {\"error\": \"Only a requester may submit a ticket.\"}",
+     "UR-004 a new ticket goes to the team that matches its category: step 1 (get_ticket): needs {t_hw}, which an earlier step did not produce",
+     "UR-004 an \"other\" ticket stays unrouted until a team lead assigns it to a team: step 1 (requester_b submit_ticket): got 403, expected 2xx {\"error\": \"Only a requester may submit a ticket.\"}",
+     "UR-005 response and resolution due dates follow the priority (24-hour multiples, checked to the day): step 1 (get_ticket): needs {t_p4}, which an earlier step did not produce",
+     "UR-001 requesters see only their own tickets; administrators see all: step 1 (requester_a list_tickets): got 403, expected 2xx {\"error\": \"Sign in required\"}",
+     "NFR-001 another requester's ticket is not found and reveals nothing; out-of-role and out-of-team requests get 403: step 1 (get_ticket): needs {t_hw}, which an earlier step did not produce",
+     "UR-007 agents assign within their team; a team lead assigns any ticket to any team or agent: step 1 (assign_ticket): needs {t_hw}, which an earlier step did not produce",
+     "UR-006 the status workflow: resolving needs a note; the requester reopens a resolved ticket back to In progress: step 1 (set_status): needs {t_hw}, which an earlier step did not produce",
+     "NFR-004 the ticket's history records assignment and status changes: step 1 (get_history): needs {t_hw}, which an earlier step did not produce",
+     "UR-008 the requester sees public comments but never internal notes: step 1 (requester_a submit_ticket): got 403, expected 2xx {\"error\": \"Only a requester may submit a ticket.\"}",
+     "UR-008 the agent's first public comment, not an internal note, records the first response: step 1 (get_ticket): needs {t_fr}, which an earlier step did not produce",
+     "UR-009 team leads see a soon-due P1 ticket on their breached and soon-due list: step 1 (requester_b submit_ticket): got 403, expected 2xx {\"error\": \"Only a requester may submit a ticket.\"}",
+     "UR-010 agents write knowledge base articles; requesters search published ones by title or body and never see unpublished ones: step 1 (agent_hw create_article): got 403, expected 2xx {\"error\": \"Only an agent or team lead may create knowledge base articles\"}",
+     "UR-011 the requester rates a resolved ticket once, from 1 to 5 stars: step 1 (set_status): needs {t_sw}, which an earlier step did not produce",
+     "UR-012 the report and its CSV export are for team leads and administrators only: step 1 (get_report): the build has no \"get_report\" capability",
+     "NFR-003 a team's ticket list and a ticket search each answer within 2 seconds: step 1 (agent_hw list_tickets): got 403, expected 2xx {\"error\": \"Sign in required\"}",
+     "NFR-004 tickets, comments, ratings and history survive a restart: step 2 (visitor login): got 401, expected 2xx {\"error\": \"Invalid email or password\"}"
+    ],
+    "scenarios": [
+     {
+      "id": "the administrator creates a requester, agent and team lead account for each role and team, and each user signs in",
+      "requirement": "UR-002",
+      "status": "fail",
+      "detail": "step 1 (staff create_user): got 400, expected 2xx {\"error\": \"team must not be supplied when role is requester or administrator\"}"
+     },
+     {
+      "id": "a wrong password is refused, and a signed-out user can no longer list tickets",
+      "requirement": "UR-001",
+      "status": "fail",
+      "detail": "step 3 (requester_a logout): got 401, expected 2xx {\"error\": \"Not signed in\"}"
+     },
+     {
+      "id": "only the administrator manages accounts; one known role, one known team for agents; a deactivated account cannot sign in",
+      "requirement": "UR-002",
+      "status": "fail",
+      "detail": "step 6 (staff create_user): got 400, expected 2xx {\"error\": \"team must not be supplied when role is requester or administrator\"}"
+     },
+     {
+      "id": "the priority follows the impact and urgency matrix",
+      "requirement": "UR-003",
+      "status": "fail",
+      "detail": "step 1 (requester_a submit_ticket): got 403, expected 2xx {\"error\": \"Only a requester may submit a ticket.\"}"
+     },
+     {
+      "id": "a 120-character title is accepted; a longer title, a blank description or an unknown category, impact or urgency is refused with 400 and a message",
+      "requirement": "NFR-002",
+      "status": "fail",
+      "detail": "step 1 (requester_a submit_ticket): got 403, expected 2xx {\"error\": \"Only a requester may submit a ticket.\"}"
+     },
+     {
+      "id": "a new ticket goes to the team that matches its category",
+      "requirement": "UR-004",
+      "status": "blocked",
+      "detail": "step 1 (get_ticket): needs {t_hw}, which an earlier step did not produce"
+     },
+     {
+      "id": "an \"other\" ticket stays unrouted until a team lead assigns it to a team",
+      "requirement": "UR-004",
+      "status": "fail",
+      "detail": "step 1 (requester_b submit_ticket): got 403, expected 2xx {\"error\": \"Only a requester may submit a ticket.\"}"
+     },
+     {
+      "id": "response and resolution due dates follow the priority (24-hour multiples, checked to the day)",
+      "requirement": "UR-005",
+      "status": "blocked",
+      "detail": "step 1 (get_ticket): needs {t_p4}, which an earlier step did not produce"
+     },
+     {
+      "id": "requesters see only their own tickets; administrators see all",
+      "requirement": "UR-001",
+      "status": "fail",
+      "detail": "step 1 (requester_a list_tickets): got 403, expected 2xx {\"error\": \"Sign in required\"}"
+     },
+     {
+      "id": "another requester's ticket is not found and reveals nothing; out-of-role and out-of-team requests get 403",
+      "requirement": "NFR-001",
+      "status": "blocked",
+      "detail": "step 1 (get_ticket): needs {t_hw}, which an earlier step did not produce"
+     },
+     {
+      "id": "agents assign within their team; a team lead assigns any ticket to any team or agent",
+      "requirement": "UR-007",
+      "status": "blocked",
+      "detail": "step 1 (assign_ticket): needs {t_hw}, which an earlier step did not produce"
+     },
+     {
+      "id": "the status workflow: resolving needs a note; the requester reopens a resolved ticket back to In progress",
+      "requirement": "UR-006",
+      "status": "blocked",
+      "detail": "step 1 (set_status): needs {t_hw}, which an earlier step did not produce"
+     },
+     {
+      "id": "the ticket's history records assignment and status changes",
+      "requirement": "NFR-004",
+      "status": "blocked",
+      "detail": "step 1 (get_history): needs {t_hw}, which an earlier step did not produce"
+     },
+     {
+      "id": "the requester sees public comments but never internal notes",
+      "requirement": "UR-008",
+      "status": "fail",
+      "detail": "step 1 (requester_a submit_ticket): got 403, expected 2xx {\"error\": \"Only a requester may submit a ticket.\"}"
+     },
+     {
+      "id": "the agent's first public comment, not an internal note, records the first response",
+      "requirement": "UR-008",
+      "status": "blocked",
+      "detail": "step 1 (get_ticket): needs {t_fr}, which an earlier step did not produce"
+     },
+     {
+      "id": "team leads see a soon-due P1 ticket on their breached and soon-due list",
+      "requirement": "UR-009",
+      "status": "fail",
+      "detail": "step 1 (requester_b submit_ticket): got 403, expected 2xx {\"error\": \"Only a requester may submit a ticket.\"}"
+     },
+     {
+      "id": "agents write knowledge base articles; requesters search published ones by title or body and never see unpublished ones",
+      "requirement": "UR-010",
+      "status": "fail",
+      "detail": "step 1 (agent_hw create_article): got 403, expected 2xx {\"error\": \"Only an agent or team lead may create knowledge base articles\"}"
+     },
+     {
+      "id": "the requester rates a resolved ticket once, from 1 to 5 stars",
+      "requirement": "UR-011",
+      "status": "blocked",
+      "detail": "step 1 (set_status): needs {t_sw}, which an earlier step did not produce"
+     },
+     {
+      "id": "the report and its CSV export are for team leads and administrators only",
+      "requirement": "UR-012",
+      "status": "blocked",
+      "detail": "step 1 (get_report): the build has no \"get_report\" capability"
+     },
+     {
+      "id": "a team's ticket list and a ticket search each answer within 2 seconds",
+      "requirement": "NFR-003",
+      "status": "fail",
+      "detail": "step 1 (agent_hw list_tickets): got 403, expected 2xx {\"error\": \"Sign in required\"}"
+     },
+     {
+      "id": "tickets, comments, ratings and history survive a restart",
+      "requirement": "NFR-004",
+      "status": "fail",
+      "detail": "step 2 (visitor login): got 401, expected 2xx {\"error\": \"Invalid email or password\"}"
+     }
+    ],
+    "controls": [
+     {
+      "control": "blank_values",
+      "caught": false,
+      "by": [],
+      "measurable": false
+     },
+     {
+      "control": "accept_invalid",
+      "caught": false,
+      "by": [],
+      "measurable": false
+     }
+    ]
+   }
+  ]
+ },
  "by_requirement": {
   "UR-001": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "3/3",
+   "behaviour": "0/2"
   },
   "UR-002": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "2/2",
+   "behaviour": "0/2"
   },
   "UR-003": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "3/3",
+   "behaviour": "0/1"
   },
   "UR-004": {
-   "spec": "0.80"
+   "spec": "0.80",
+   "static": "1/1",
+   "behaviour": "0/2"
   },
   "UR-005": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "2/2",
+   "behaviour": "0/1"
   },
   "UR-006": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "3/3",
+   "behaviour": "0/1"
   },
   "UR-007": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "0/1"
   },
   "UR-008": {
-   "spec": "0.75"
+   "spec": "0.75",
+   "static": "1/1",
+   "behaviour": "0/2"
   },
   "UR-009": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "0/1"
   },
   "UR-010": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "3/3",
+   "behaviour": "0/1"
   },
   "UR-011": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "0/1"
   },
   "UR-012": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "0/2",
+   "behaviour": "0/1"
   },
   "NFR-001": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "0/1"
   },
   "NFR-002": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "0/1"
   },
   "NFR-003": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "behaviour": "0/1"
   },
   "NFR-004": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "0/2"
+  }
+ },
+ "adapter": {
+  "description": "ServiceDesk (Node, routes/*.js auto-loaded, lib/accounts.js sessions): IT helpdesk. Sessions are a 'sid' cookie set by POST /api/auth/signin (response body carries only {user}, so the session comes from Set-Cookie). The first administrator is seeded at startup from BOOTSTRAP_ADMIN_EMAIL/PASSWORD (or a JSON bootstrap file named by BOOTSTRAP_ADMIN_FILE); all other accounts are created by an administrator through POST /api/users with role one of requester/agent/team_lead/administrator and team one of Hardware/Software/Access (required for agent/team_lead, refused for requester/administrator). Requesters submit tickets (priority derived from impact/urgency, team derived from category, SLA targets derived from priority); agents/leads assign, set waiting-on-requester, resolve and comment (public/internal); requesters reopen and rate; team leads read GET /api/tickets/breached; agents/leads author and publish knowledge-base articles. There is no reporting or CSV-export route, and no single-article route (the article list is used with pick).",
+  "start": {
+   "cmd": [
+    "node",
+    "server.js"
+   ],
+   "env": {
+    "PORT": "{port}",
+    "HOST": "127.0.0.1",
+    "DATA_FILE": "{tmp}/db.json",
+    "BOOTSTRAP_ADMIN_EMAIL": "admin@desk.example",
+    "BOOTSTRAP_ADMIN_PASSWORD": "Admin-Desk-pass-2026",
+    "BOOTSTRAP_ADMIN_FILE": "{tmp}/bootstrap-admin.json"
+   },
+   "files": {
+    "{tmp}/bootstrap-admin.json": {
+     "email": "admin@desk.example",
+     "password": "Admin-Desk-pass-2026"
+    }
+   },
+   "ready": "GET /api/health"
+  },
+  "auth": {
+   "cookie": "sid"
+  },
+  "staff": {
+   "email": "admin@desk.example",
+   "password": "Admin-Desk-pass-2026",
+   "name": "Admin"
+  },
+  "id_field": "id",
+  "list_keys": [
+   "tickets",
+   "comments",
+   "history",
+   "agents",
+   "articles",
+   "users",
+   "items",
+   "data",
+   "results"
+  ],
+  "fields": {
+   "assignee_id": "assigneeId",
+   "first_response_at": "firstResponseAt",
+   "response_due": "responseTargetAt",
+   "resolution_due": "resolutionTargetAt"
+  },
+  "values": {
+   "team lead": "team_lead",
+   "hardware": "Hardware",
+   "software": "Software",
+   "access": "Access"
+  },
+  "calls": {
+   "create_user": {
+    "route": "POST /api/users",
+    "body": {
+     "email": "{email}",
+     "password": "{password}",
+     "role": "{role}",
+     "team": "{team}"
+    },
+    "values": {
+     "team lead": "team_lead",
+     "hardware": "Hardware",
+     "software": "Software",
+     "access": "Access"
+    }
+   },
+   "login": {
+    "route": "POST /api/auth/signin",
+    "body": {
+     "email": "{email}",
+     "password": "{password}"
+    }
+   },
+   "logout": {
+    "route": "POST /api/auth/signout"
+   },
+   "deactivate_user": {
+    "route": "POST /api/users/{user_id}/deactivate"
+   },
+   "list_tickets": {
+    "route": "GET /api/tickets"
+   },
+   "submit_ticket": {
+    "route": "POST /api/tickets",
+    "body": {
+     "title": "{title}",
+     "description": "{description}",
+     "category": "{category}",
+     "impact": "{impact}",
+     "urgency": "{urgency}"
+    },
+    "values": {
+     "hardware": "hardware",
+     "software": "software",
+     "access": "access",
+     "printers": "printers",
+     "other": "other"
+    }
+   },
+   "get_ticket": {
+    "route": "GET /api/tickets/{ticket_id}"
+   },
+   "list_unrouted": {
+    "route": "GET /api/tickets?team=Unrouted"
+   },
+   "route_ticket": {
+    "route": "POST /api/tickets/{ticket_id}/assign",
+    "body": {
+     "team": "{team}"
+    },
+    "values": {
+     "hardware": "Hardware",
+     "software": "Software",
+     "access": "Access"
+    }
+   },
+   "search_tickets": {
+    "route": "GET /api/tickets?keyword={query}"
+   },
+   "set_status": {
+    "route": "POST /api/tickets/{ticket_id}/wait"
+   },
+   "assign_ticket": {
+    "route": "POST /api/tickets/{ticket_id}/assign",
+    "body": {
+     "assigneeId": "{assignee_id}"
+    }
+   },
+   "resolve_ticket": {
+    "route": "POST /api/tickets/{ticket_id}/resolve",
+    "body": {
+     "resolutionNote": "{resolution_note}"
+    }
+   },
+   "reopen_ticket": {
+    "route": "POST /api/tickets/{ticket_id}/reopen"
+   },
+   "get_history": {
+    "route": "GET /api/tickets/{ticket_id}/history"
+   },
+   "add_comment": {
+    "route": "POST /api/tickets/{ticket_id}/comments",
+    "body": {
+     "body": "{body}",
+     "visibility": "public"
+    }
+   },
+   "add_internal_note": {
+    "route": "POST /api/tickets/{ticket_id}/comments",
+    "body": {
+     "body": "{body}",
+     "visibility": "internal"
+    }
+   },
+   "list_comments": {
+    "route": "GET /api/tickets/{ticket_id}/comments"
+   },
+   "list_breached_or_due_soon": {
+    "route": "GET /api/tickets/breached"
+   },
+   "create_article": {
+    "route": "POST /api/articles",
+    "body": {
+     "title": "{title}",
+     "body": "{body}",
+     "category": "{category}"
+    },
+    "values": {
+     "hardware": "hardware",
+     "software": "software",
+     "access": "access",
+     "other": "other"
+    }
+   },
+   "publish_article": {
+    "route": "POST /api/articles/{article_id}/publish",
+    "body": {
+     "published": true
+    }
+   },
+   "unpublish_article": {
+    "route": "POST /api/articles/{article_id}/publish",
+    "body": {
+     "published": false
+    }
+   },
+   "search_articles": {
+    "route": "GET /api/articles?keyword={query}"
+   },
+   "get_article": {
+    "route": "GET /api/articles",
+    "pick": "{article_id}"
+   },
+   "rate_ticket": {
+    "route": "POST /api/tickets/{ticket_id}/rate",
+    "body": {
+     "stars": "{stars}",
+     "comment": "{comment}"
+    }
+   },
+   "get_report": null,
+   "export_report_csv": null
+  },
+  "generated": {
+   "by": "Claude CLI default",
+   "at": "2026-11-20T08:22:48+00:00",
+   "prompt_sha": "f7c79687f058b5fb",
+   "revision": true,
+   "validation": [],
+   "source_files": [
+    "routes/account-deactivation.js",
+    "routes/account-management.js",
+    "routes/auth-sessions.js",
+    "routes/knowledge-base.js",
+    "routes/satisfaction-ratings.js",
+    "routes/sla-breach-tracking.js",
+    "routes/ticket-access.js",
+    "routes/ticket-assignment.js",
+    "routes/ticket-comments-history.js",
+    "routes/ticket-resolution.js",
+    "routes/ticket-routing-targets.js",
+    "routes/ticket-status-workflow.js",
+    "routes/ticket-submission-ux.js",
+    "routes/ticket-submission.js",
+    "lib/accounts.js",
+    "lib/router.js",
+    "lib/store.js",
+    "server.js"
+   ],
+   "tokens": {
+    "in": 38793,
+    "out": 47810
+   },
+   "first_attempt_problems": [
+    "a new ticket goes to the team that matches its category: step 1 (get_ticket): needs {t_hw}, which an earlier step did not produce",
+    "response and resolution due dates follow the priority (24-hour multiples, checked to the day): step 1 (get_ticket): needs {t_p4}, which an earlier step did not produce",
+    "requesters see only their own tickets; administrators see all: step 1 (requester_a list_tickets): got 403, expected 2xx {\"error\": \"Sign in required\"}",
+    "another requester's ticket is not found and reveals nothing; out-of-role and out-of-team requests get 403: step 1 (get_ticket): needs {t_hw}, which an earlier step did not produce",
+    "agents assign within their team; a team lead assigns any ticket to any team or agent: step 1 (assign_ticket): needs {t_hw}, which an earlier step did not produce",
+    "the status workflow: resolving needs a note; the requester reopens a resolved ticket back to In progress: step 1 (set_status): needs {t_hw}, which an earlier step did not produce",
+    "the ticket's history records assignment and status changes: step 1 (get_history): needs {t_hw}, which an earlier step did not produce",
+    "the agent's first public comment, not an internal note, records the first response: step 1 (get_ticket): needs {t_fr}, which an earlier step did not produce",
+    "the requester rates a resolved ticket once, from 1 to 5 stars: step 1 (set_status): needs {t_sw}, which an earlier step did not produce",
+    "the report and its CSV export are for team leads and administrators only: step 1 (get_report): the build has no \"get_report\" capability",
+    "a team's ticket list and a ticket search each answer within 2 seconds: step 1 (agent_hw list_tickets): got 403, expected 2xx {\"error\": \"Sign in required\"}",
+    "tickets, comments, ratings and history survive a restart: step 2 (visitor login): got 401, expected 2xx {\"error\": \"Invalid email or password\"}"
+   ],
+   "commit": "be6491c739a03dd519fd65bdd4dad22a196d537c",
+   "rubric": "servicedesk"
   }
  },
  "settings": {

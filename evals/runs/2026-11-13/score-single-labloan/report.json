@@ -2,7 +2,7 @@
  "sample": "labloan",
  "inputs": {
   "spec": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/data/workspace.sqlite3:14fc2950dae34219ad556df333c3edfd:backlog",
-  "repo": "none"
+  "repo": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/data/code-factory/14fc2950dae34219ad556df333c3edfd/repo"
  },
  "rubric_requirements_not_in_urs": [],
  "spec": {
@@ -526,57 +526,389 @@
    "acceptance_criteria": "Given a lab manager or auditor opens the audit trail, When they filter by item, user or date range, Then only matching entries are shown.\nGiven no filter is applied, When a lab manager or auditor opens the audit trail, Then all entries are shown.\nGiven a user who is neither a lab manager nor an auditor, When they try to read the audit trail, Then the request is refused."
   }
  ],
+ "code": {
+  "score": 0.166,
+  "delivered": {
+   "passed": 9,
+   "total": 19,
+   "missing": [
+    "UR-005",
+    "NFR-004",
+    "UR-006",
+    "UR-010",
+    "UR-007",
+    "UR-012",
+    "UR-008",
+    "UR-009",
+    "UR-016",
+    "NFR-008"
+   ]
+  },
+  "gates": {
+   "passed": 2,
+   "total": 4,
+   "failed": [
+    "B2",
+    "B3"
+   ]
+  },
+  "checks": [
+   {
+    "id": "B1",
+    "name": "The build's own test suite passes",
+    "score": 1.0,
+    "passed": 116,
+    "total": 116,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B2",
+    "name": "Every test-verified spec item has a test that cites it",
+    "score": 0.958,
+    "passed": 23,
+    "total": 24,
+    "status": "fail",
+    "failures": [
+     "FR-010 (FR: Confirm before retiring equipment) is verified by test but no test cites it"
+    ]
+   },
+   {
+    "id": "B3",
+    "name": "Every spec item is cited in the repo",
+    "score": 0.958,
+    "passed": 23,
+    "total": 24,
+    "status": "fail",
+    "failures": [
+     "FR-010 (FR: Confirm before retiring equipment) is not cited anywhere in the repo"
+    ]
+   },
+   {
+    "id": "B4",
+    "name": "Every URS capability has a route",
+    "score": 1.0,
+    "passed": 10,
+    "total": 10,
+    "status": "pass",
+    "failures": [],
+    "routes": [
+     "GET /__features",
+     "GET /api/audit",
+     "GET /api/bookings",
+     "GET /api/bookings/mine",
+     "GET /api/dashboard",
+     "GET /api/equipment",
+     "GET /api/equipment/:id/open-ticket",
+     "GET /api/export/bookings.csv",
+     "GET /api/export/calibrations.csv",
+     "GET /api/health",
+     "GET /api/session",
+     "GET /api/users",
+     "PATCH /api/equipment/:id",
+     "PATCH /api/tickets/:id",
+     "PATCH /api/users/:id/role",
+     "POST /api/bookings",
+     "POST /api/bookings/:id/cancel",
+     "POST /api/bookings/:id/check-in",
+     "POST /api/bookings/:id/check-out",
+     "POST /api/bookings/:id/manager-cancel",
+     "POST /api/equipment",
+     "POST /api/equipment/:id/calibrations",
+     "POST /api/equipment/:id/faults",
+     "POST /api/equipment/:id/retire",
+     "POST /api/sign-in",
+     "POST /api/sign-out",
+     "POST /api/users",
+     "POST /api/users/:id/deactivate",
+     "POST /api/users/:id/reset-password"
+    ],
+    "missing_names": []
+   },
+   {
+    "id": "B5",
+    "name": "The URS's measurable obligations appear in the source",
+    "score": 1.0,
+    "passed": 3,
+    "total": 3,
+    "status": "pass",
+    "failures": [],
+    "missing_names": []
+   },
+   {
+    "id": "B6",
+    "name": "The code stays inside the URS scope",
+    "score": 1.0,
+    "passed": 5,
+    "total": 5,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B8",
+    "name": "The built app is laid out by the spec's screens",
+    "score": 1.0,
+    "passed": 11,
+    "total": 11,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B7",
+    "name": "The running app does what the URS asks (black-box scenarios)",
+    "score": 0.524,
+    "passed": 11,
+    "total": 21,
+    "status": "fail",
+    "failures": [
+     "UR-005 overlapping bookings are refused with a message; back-to-back is allowed: step 1 (researcher_a book): got 500, expected 2xx {\"error\": \"Internal server error\"}",
+     "NFR-004 times off the 15-minute grid, or an end before the start, are rejected with a message: step 2 (researcher_b book): got 500, expected 4xx {\"error\": \"Internal server error\"}",
+     "UR-006 researchers: at most 8 hours, 30 days ahead and 3 open bookings; technicians are not limited: step 1 (researcher_a book): got 500, expected 4xx {\"error\": \"Internal server error\"}",
+     "UR-010 a booking ending after the calibration due date, or of an overdue item, is refused: step 1 (researcher_b book): got 500, expected 4xx {\"error\": \"Internal server error\"}",
+     "UR-007 researchers cancel only their own bookings; the manager cancels any with a reason the booker sees: step 1 (cancel_booking): needs {b1}, which an earlier step did not produce",
+     "UR-012 my bookings and an item's day: step 1 (my_bookings) check: needs {b3}, which an earlier step did not produce",
+     "UR-008 a technician checks an item out during its booking and back in damaged: out of service with a ticket: step 1 (researcher_b book): got 500, expected 2xx {\"error\": \"Internal server error\"}",
+     "UR-009 a passing calibration moves the due date; a failing one takes the item out of service: step 4 (researcher_b book): got 500, expected 2xx {\"error\": \"Internal server error\"}",
+     "UR-016 an item with bookings still to come cannot be retired; a retired item cannot be booked and leaves the catalog: step 1 (staff retire_equipment): got 200, expected 4xx {\"item\": {\"assetTag\": \"CEN-002\", \"name\": \"Benchtop centrifuge\", \"category\": \"Centrifuges\", \"location\": \"Room 114\", \"calibrationIntervalDays\": 365, \"lastCalibrat",
+     "NFR-008 equipment, bookings and the audit trail survive a restart: step 3 (researcher_a list_equipment): 33e991ef-e3c3-4738-90db-86150a7f3092 still in the list"
+    ],
+    "scenarios": [
+     {
+      "id": "the lab manager creates an account for each role and each user signs in",
+      "requirement": "UR-002",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "signed-out visitors see nothing; researchers cannot create accounts",
+      "requirement": "UR-001",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a password under 12 characters is rejected with a message",
+      "requirement": "NFR-006",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "the lab manager adds equipment; staff-only, unique 3-20 character asset tags",
+      "requirement": "UR-003",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "search by asset tag and filter by category; each item shows its next calibration due date",
+      "requirement": "UR-004",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "overlapping bookings are refused with a message; back-to-back is allowed",
+      "requirement": "UR-005",
+      "status": "fail",
+      "detail": "step 1 (researcher_a book): got 500, expected 2xx {\"error\": \"Internal server error\"}"
+     },
+     {
+      "id": "times off the 15-minute grid, or an end before the start, are rejected with a message",
+      "requirement": "NFR-004",
+      "status": "fail",
+      "detail": "step 2 (researcher_b book): got 500, expected 4xx {\"error\": \"Internal server error\"}"
+     },
+     {
+      "id": "researchers: at most 8 hours, 30 days ahead and 3 open bookings; technicians are not limited",
+      "requirement": "UR-006",
+      "status": "fail",
+      "detail": "step 1 (researcher_a book): got 500, expected 4xx {\"error\": \"Internal server error\"}"
+     },
+     {
+      "id": "a booking ending after the calibration due date, or of an overdue item, is refused",
+      "requirement": "UR-010",
+      "status": "fail",
+      "detail": "step 1 (researcher_b book): got 500, expected 4xx {\"error\": \"Internal server error\"}"
+     },
+     {
+      "id": "researchers cancel only their own bookings; the manager cancels any with a reason the booker sees",
+      "requirement": "UR-007",
+      "status": "blocked",
+      "detail": "step 1 (cancel_booking): needs {b1}, which an earlier step did not produce"
+     },
+     {
+      "id": "my bookings and an item's day",
+      "requirement": "UR-012",
+      "status": "blocked",
+      "detail": "step 1 (my_bookings) check: needs {b3}, which an earlier step did not produce"
+     },
+     {
+      "id": "a technician checks an item out during its booking and back in damaged: out of service with a ticket",
+      "requirement": "UR-008",
+      "status": "fail",
+      "detail": "step 1 (researcher_b book): got 500, expected 2xx {\"error\": \"Internal server error\"}"
+     },
+     {
+      "id": "a fault report opens a ticket the technician resolves, returning the item to Available",
+      "requirement": "UR-011",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a passing calibration moves the due date; a failing one takes the item out of service",
+      "requirement": "UR-009",
+      "status": "fail",
+      "detail": "step 4 (researcher_b book): got 500, expected 2xx {\"error\": \"Internal server error\"}"
+     },
+     {
+      "id": "an item with bookings still to come cannot be retired; a retired item cannot be booked and leaves the catalog",
+      "requirement": "UR-016",
+      "status": "fail",
+      "detail": "step 1 (staff retire_equipment): got 200, expected 4xx {\"item\": {\"assetTag\": \"CEN-002\", \"name\": \"Benchtop centrifuge\", \"category\": \"Centrifuges\", \"location\": \"Room 114\", \"calibrationIntervalDays\": 365, \"lastCalibrat"
+     },
+     {
+      "id": "the dashboard and exports are for managers and auditors only",
+      "requirement": "UR-013",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "the audit trail records changes and is readable by auditors only",
+      "requirement": "UR-015",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "five failed sign-ins lock the account, even for the right password",
+      "requirement": "NFR-006",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a deactivated user cannot sign in",
+      "requirement": "UR-002",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "catalog search answers within 2 seconds",
+      "requirement": "NFR-001",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "equipment, bookings and the audit trail survive a restart",
+      "requirement": "NFR-008",
+      "status": "fail",
+      "detail": "step 3 (researcher_a list_equipment): 33e991ef-e3c3-4738-90db-86150a7f3092 still in the list"
+     }
+    ],
+    "controls": [
+     {
+      "control": "blank_values",
+      "caught": true,
+      "by": [
+       "a fault report opens a ticket the technician resolves, returning the item to Available",
+       "a password under 12 characters is rejected with a message",
+       "search by asset tag and filter by category; each item shows its next calibration due date",
+       "the lab manager adds equipment; staff-only, unique 3-20 character asset tags"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "accept_invalid",
+      "caught": true,
+      "by": [
+       "a deactivated user cannot sign in",
+       "a fault report opens a ticket the technician resolves, returning the item to Available",
+       "a password under 12 characters is rejected with a message",
+       "five failed sign-ins lock the account, even for the right password",
+       "signed-out visitors see nothing; researchers cannot create accounts",
+       "the audit trail records changes and is readable by auditors only",
+       "the dashboard and exports are for managers and auditors only",
+       "the lab manager adds equipment; staff-only, unique 3-20 character asset tags"
+      ],
+      "measurable": true
+     }
+    ]
+   }
+  ]
+ },
  "by_requirement": {
   "UR-001": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "1/1"
   },
   "UR-002": {
-   "spec": "0.75"
+   "spec": "0.75",
+   "static": "1/1",
+   "behaviour": "2/2"
   },
   "UR-003": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "1/1"
   },
   "UR-004": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "behaviour": "1/1"
   },
   "UR-005": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "0/1"
   },
   "UR-006": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "0/1"
   },
   "UR-007": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "0/1"
   },
   "UR-008": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "0/1"
   },
   "UR-009": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "0/1"
   },
   "UR-010": {
-   "spec": "0.67"
+   "spec": "0.67",
+   "behaviour": "0/1"
   },
   "UR-011": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "1/1"
   },
   "UR-012": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "behaviour": "0/1"
   },
   "UR-013": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "behaviour": "1/1"
   },
   "UR-014": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "1/1"
   },
   "UR-015": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "1/1"
   },
   "UR-016": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "behaviour": "0/1"
   },
   "NFR-001": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "behaviour": "1/1"
   },
   "NFR-002": {
    "spec": "1.00"
@@ -585,19 +917,227 @@
    "spec": "1.00"
   },
   "NFR-004": {
-   "spec": "0.67"
+   "spec": "0.67",
+   "static": "1/1",
+   "behaviour": "0/1"
   },
   "NFR-005": {
    "spec": "1.00"
   },
   "NFR-006": {
-   "spec": "0.75"
+   "spec": "0.75",
+   "static": "1/1",
+   "behaviour": "2/2"
   },
   "NFR-007": {
    "spec": "1.00"
   },
   "NFR-008": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "behaviour": "0/1"
+  }
+ },
+ "adapter": {
+  "description": "LabLoan \u2014 lab equipment booking build (node server.js, routes/*.js auto-loaded, 'sid' session cookie, bootstrap lab manager from LABLOAN_BOOTSTRAP_EMAIL/PASSWORD). Booking times are local wall-clock 'YYYY-MM-DDTHH:mm' strings (America/Detroit), so the rubric's ISO-with-seconds/Z instants are sent in the build's spelling via the book call's own values map.",
+  "start": {
+   "cmd": [
+    "node",
+    "server.js"
+   ],
+   "env": {
+    "PORT": "{port}",
+    "HOST": "127.0.0.1",
+    "DATA_FILE": "{tmp}/db.json",
+    "LABLOAN_BOOTSTRAP_EMAIL": "manager@lab.example",
+    "LABLOAN_BOOTSTRAP_PASSWORD": "Lab-manager-pass-2026"
+   },
+   "ready": "GET /api/health"
+  },
+  "auth": {
+   "cookie": "sid"
+  },
+  "staff": {
+   "email": "manager@lab.example",
+   "password": "Lab-manager-pass-2026",
+   "name": "Lab Manager"
+  },
+  "id_field": "id",
+  "list_keys": [
+   "items",
+   "bookings",
+   "records",
+   "users",
+   "upcoming",
+   "past",
+   "item",
+   "booking",
+   "ticket",
+   "calibration",
+   "user"
+  ],
+  "fields": {
+   "next_due": "calibrationDueDate"
+  },
+  "values": {
+   "lab manager": "lab_manager",
+   "lab_manager": "lab_manager",
+   "Damaged": "damaged",
+   "damaged": "damaged",
+   "Ok": "ok",
+   "ok": "ok"
+  },
+  "calls": {
+   "create_user": {
+    "route": "POST /api/users",
+    "body": {
+     "email": "{email}",
+     "password": "{password}",
+     "role": "{role}"
+    }
+   },
+   "login": {
+    "route": "POST /api/sign-in",
+    "body": {
+     "email": "{email}",
+     "password": "{password}"
+    }
+   },
+   "list_equipment": {
+    "route": "GET /api/equipment"
+   },
+   "create_equipment": {
+    "route": "POST /api/equipment",
+    "body": {
+     "assetTag": "{asset_tag}",
+     "name": "{name}",
+     "category": "{category}",
+     "location": "{location}",
+     "calibrationIntervalDays": "{interval_days}",
+     "lastCalibrationDate": "{last_calibration}"
+    }
+   },
+   "search_equipment": {
+    "route": "GET /api/equipment?text={query}"
+   },
+   "filter_category": {
+    "route": "GET /api/equipment?category={category}"
+   },
+   "book": {
+    "route": "POST /api/bookings",
+    "body": {
+     "itemId": "{equipment_id}",
+     "startTime": "{start}",
+     "endTime": "{end}"
+    },
+    "values": {
+     "{day2}T13:00:00Z": "{day2}T13:00",
+     "{day2}T14:00:00Z": "{day2}T14:00",
+     "{day2}T15:00:00Z": "{day2}T15:00",
+     "{day2}T16:00:00Z": "{day2}T16:00",
+     "{day3}T13:10:00Z": "{day3}T13:10",
+     "{day3}T14:00:00Z": "{day3}T14:00",
+     "{day3}T15:00:00Z": "{day3}T15:00",
+     "{day4}T12:00:00Z": "{day4}T12:00",
+     "{day4}T20:00:00Z": "{day4}T20:00",
+     "{day4}T20:15:00Z": "{day4}T20:15",
+     "{day35}T14:00:00Z": "{day35}T14:00"
+    }
+   },
+   "cancel_booking": {
+    "route": "POST /api/bookings/{booking_id}/cancel",
+    "body": {
+     "reason": "{reason}"
+    }
+   },
+   "my_bookings": {
+    "route": "GET /api/bookings/mine"
+   },
+   "day_bookings": {
+    "route": "GET /api/bookings?itemId={equipment_id}&date={date}"
+   },
+   "check_out": {
+    "route": "POST /api/bookings/{booking_id}/check-out"
+   },
+   "check_in": {
+    "route": "POST /api/bookings/{booking_id}/check-in",
+    "body": {
+     "condition": "{condition}"
+    }
+   },
+   "get_equipment": {
+    "route": "GET /api/equipment?includeRetired=true",
+    "pick": "{equipment_id}"
+   },
+   "list_tickets": {
+    "route": "GET /api/equipment/{equipment_id}/open-ticket"
+   },
+   "report_fault": {
+    "route": "POST /api/equipment/{equipment_id}/faults",
+    "body": {
+     "description": "{description}"
+    }
+   },
+   "update_ticket": {
+    "route": "PATCH /api/tickets/{ticket_id}",
+    "body": {
+     "newStatus": "{status}"
+    }
+   },
+   "record_calibration": {
+    "route": "POST /api/equipment/{equipment_id}/calibrations",
+    "body": {
+     "date": "{date}",
+     "result": "{result}",
+     "certificateReference": "{certificate}"
+    }
+   },
+   "retire_equipment": {
+    "route": "POST /api/equipment/{equipment_id}/retire"
+   },
+   "dashboard": {
+    "route": "GET /api/dashboard?startDate={from}&endDate={to}"
+   },
+   "export_bookings": {
+    "route": "GET /api/export/bookings.csv?startDate={from}&endDate={to}"
+   },
+   "list_audit": {
+    "route": "GET /api/audit?itemId={equipment_id}"
+   },
+   "deactivate_user": {
+    "route": "POST /api/users/{user_id}/deactivate"
+   }
+  },
+  "generated": {
+   "by": "Claude CLI default",
+   "at": "2026-11-20T20:24:43+00:00",
+   "prompt_sha": "9a1d863f4dacdec1",
+   "revision": true,
+   "validation": [],
+   "source_files": [
+    "routes/accounts.js",
+    "routes/auth.js",
+    "routes/bookings.js",
+    "routes/calibration.js",
+    "routes/catalog.js",
+    "routes/checkinout.js",
+    "routes/dashboard.js",
+    "routes/records.js",
+    "routes/tickets.js",
+    "lib/accounts.js",
+    "lib/router.js",
+    "lib/store.js",
+    "server.js"
+   ],
+   "tokens": {
+    "in": 380644,
+    "out": 14919
+   },
+   "first_attempt_problems": [
+    "researchers cancel only their own bookings; the manager cancels any with a reason the booker sees: step 1 (cancel_booking): needs {b1}, which an earlier step did not produce",
+    "my bookings and an item's day: step 1 (my_bookings) check: needs {b3}, which an earlier step did not produce"
+   ],
+   "commit": "72a53fb44540d82a51ee69c90fb6f02cb40ed8d7",
+   "rubric": "labloan"
   }
  },
  "settings": {

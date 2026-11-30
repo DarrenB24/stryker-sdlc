@@ -1,0 +1,192 @@
+{
+  "description": "LabLoan \u2014 lab equipment booking, calibration and maintenance build (node server.js, sid session cookie, bootstrap lab manager from env).",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json",
+      "TIMEZONE": "UTC",
+      "BOOTSTRAP_EMAIL": "manager@lab.example",
+      "BOOTSTRAP_PASSWORD": "Staff-pass-2026"
+    },
+    "ready": "GET /api/health"
+  },
+  "auth": {
+    "cookie": "sid"
+  },
+  "staff": {
+    "email": "manager@lab.example",
+    "password": "Staff-pass-2026",
+    "name": "Lab Manager"
+  },
+  "id_field": "id",
+  "list_keys": [
+    "items",
+    "data",
+    "results"
+  ],
+  "fields": {
+    "next_due": "calibrationDueDate"
+  },
+  "values": {
+    "lab manager": "lab_manager",
+    "pass": "Pass",
+    "fail": "Fail",
+    "resolved": "Resolved",
+    "in_progress": "In progress"
+  },
+  "calls": {
+    "create_user": {
+      "route": "POST /api/users",
+      "body": {
+        "email": "{email}",
+        "password": "{password}",
+        "role": "{role}"
+      }
+    },
+    "login": {
+      "route": "POST /api/auth/sign-in",
+      "body": {
+        "email": "{email}",
+        "password": "{password}"
+      }
+    },
+    "list_equipment": {
+      "route": "GET /api/equipment"
+    },
+    "create_equipment": {
+      "route": "POST /api/equipment",
+      "body": {
+        "assetTag": "{asset_tag}",
+        "name": "{name}",
+        "category": "{category}",
+        "location": "{location}",
+        "calibrationIntervalDays": "{interval_days}",
+        "lastCalibrationDate": "{last_calibration}"
+      }
+    },
+    "search_equipment": {
+      "route": "GET /api/equipment?q={query}"
+    },
+    "filter_category": {
+      "route": "GET /api/equipment?category={category}"
+    },
+    "book": {
+      "route": "POST /api/bookings",
+      "body": {
+        "equipmentId": "{equipment_id}",
+        "start": "{start}",
+        "end": "{end}"
+      }
+    },
+    "cancel_booking": {
+      "route": "PATCH /api/bookings/{booking_id}/cancel",
+      "body": {
+        "reason": "{reason}"
+      }
+    },
+    "my_bookings": {
+      "route": "GET /api/bookings/mine"
+    },
+    "day_bookings": {
+      "route": "GET /api/bookings?equipmentId={equipment_id}&date={date}"
+    },
+    "check_out": {
+      "route": "POST /api/checkout",
+      "body": {
+        "bookingId": "{booking_id}"
+      }
+    },
+    "check_in": {
+      "route": "POST /api/checkin",
+      "body": {
+        "bookingId": "{booking_id}",
+        "condition": "{condition}"
+      }
+    },
+    "get_equipment": {
+      "route": "GET /api/equipment/{equipment_id}"
+    },
+    "list_tickets": {
+      "route": "GET /api/tickets?equipmentId={equipment_id}"
+    },
+    "report_fault": {
+      "route": "POST /api/tickets",
+      "body": {
+        "equipmentId": "{equipment_id}",
+        "description": "{description}"
+      }
+    },
+    "update_ticket": {
+      "route": "PATCH /api/tickets/{ticket_id}",
+      "body": {
+        "status": "{status}"
+      }
+    },
+    "record_calibration": {
+      "route": "POST /api/calibrations",
+      "body": {
+        "equipmentId": "{equipment_id}",
+        "date": "{date}",
+        "result": "{result}",
+        "certificateRef": "{certificate}"
+      }
+    },
+    "retire_equipment": {
+      "route": "POST /api/equipment/{equipment_id}/retire"
+    },
+    "dashboard": {
+      "route": "GET /api/dashboard?start={from}&end={to}"
+    },
+    "export_bookings": {
+      "route": "GET /api/exports/bookings.csv?start={from}&end={to}"
+    },
+    "list_audit": {
+      "route": "GET /api/audit?entityId={equipment_id}"
+    },
+    "deactivate_user": {
+      "route": "PATCH /api/users/{user_id}",
+      "body": {
+        "active": false
+      }
+    }
+  },
+  "generated": {
+    "by": "Claude CLI default",
+    "at": "2026-11-20T17:13:01+00:00",
+    "prompt_sha": "87fa6a354385089e",
+    "revision": false,
+    "validation": [],
+    "source_files": [
+      "routes/audit.js",
+      "routes/auth.js",
+      "routes/bookings.js",
+      "routes/calibration.js",
+      "routes/checkout.js",
+      "routes/config.js",
+      "routes/dashboard.js",
+      "routes/equipment.js",
+      "routes/exports.js",
+      "routes/tickets.js",
+      "routes/users.js",
+      "lib/accounts.js",
+      "lib/authz.js",
+      "lib/csv.js",
+      "lib/dates.js",
+      "lib/router.js",
+      "lib/scheduling.js",
+      "lib/store.js",
+      "server.js"
+    ],
+    "tokens": {
+      "in": 31795,
+      "out": 3385
+    },
+    "commit": "f1989a2001124b7af298496f63fa9c947d991576",
+    "rubric": "labloan"
+  }
+}

@@ -1,0 +1,9 @@
+14:25:39 RESUMED rerun9.py: LabLoan parallel (replan false), then TrainTrack with-spec baseline
+23:00:01 RESUMED rerun9.py: LabLoan parallel (replan false), then TrainTrack with-spec baseline
+01:05:44 labloan parallel BUILD failed UNIQUE constraint failed: merges.task_id
+01:05:44 labloan parallel WAITING FOR ANSWERS 1 question(s): fix-d863caa6e7984c0588203fc5581a206a
+01:09:14 labloan parallel RESUMED after an answer
+01:18:30 labloan parallel SCORED code 0.759 B7 19/21 delivered 17/19 gates []
+01:18:34 labloan DONE
+01:44:38 traintrack BASELINE with-spec | Code score (scenarios) | 0.16 (13/21) | 0.00 (0/21) |
+01:45:04 ALL DONE

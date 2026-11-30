@@ -1,0 +1,1800 @@
+{
+  "description": "TrainTrack (Node, no deps). Cookie session 'sid' from POST /api/auth/sign-in; the bootstrap training administrator is seeded from TRAINTRACK_ADMIN_EMAIL/PASSWORD. Job roles are records (users take jobRoleId), so the four job roles the scenarios name are created in setup. A curriculum is changed one course code per request (action add/remove), and every assignment action is keyed by the assignment id, which is only reachable through GET /api/assignments/mine (the signed-in user's own) or a manager's GET /api/team/compliance overdue list; there is no route for reading or acting on another user's assignment outside those, so a manager asking about a non-team member resolves to nothing. Quiz courses require questions and the server scores the answers itself, so quiz courses are created with 100 one-mark questions and a submission answers exactly as many of them correctly as the rubric's score. Note GET /api/assignments/mine returns courseTitle/courseVersion/courseType but never the course code, and the completion returned by the acknowledge and quiz routes carries no course version.",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json",
+      "TRAINTRACK_ADMIN_EMAIL": "admin@traintrack.example",
+      "TRAINTRACK_ADMIN_PASSWORD": "Admin-Train-pass-2026"
+    },
+    "ready": "GET /api/health"
+  },
+  "auth": {
+    "cookie": "sid"
+  },
+  "staff": {
+    "email": "admin@traintrack.example",
+    "password": "Admin-Train-pass-2026",
+    "name": "Administrator"
+  },
+  "id_field": "id",
+  "list_keys": [
+    "assignments",
+    "courses",
+    "users",
+    "jobRoles",
+    "curriculumItems",
+    "records",
+    "overdueList",
+    "items",
+    "data",
+    "results"
+  ],
+  "fields": {
+    "percent": "percentage",
+    "due_date": "dueDate",
+    "pass_mark": "passMark"
+  },
+  "values": {
+    "read-and-acknowledge": "read_acknowledge",
+    "read and acknowledge": "read_acknowledge",
+    "training administrator": "training_administrator"
+  },
+  "setup": [
+    {
+      "as": "staff",
+      "route": "POST /api/job-roles",
+      "body": {
+        "title": "assembler"
+      }
+    },
+    {
+      "as": "staff",
+      "route": "POST /api/job-roles",
+      "body": {
+        "title": "packer"
+      }
+    },
+    {
+      "as": "staff",
+      "route": "POST /api/job-roles",
+      "body": {
+        "title": "production supervisor"
+      }
+    },
+    {
+      "as": "staff",
+      "route": "POST /api/job-roles",
+      "body": {
+        "title": "quality auditor"
+      }
+    }
+  ],
+  "calls": {
+    "list_job_roles": {
+      "route": "GET /api/job-roles"
+    },
+    "list_courses": {
+      "route": "GET /api/courses"
+    },
+    "create_user": [
+      {
+        "when": {
+          "job_role": ""
+        },
+        "route": "POST /api/users",
+        "body": {
+          "name": "{name}",
+          "email": "{email}",
+          "password": "{password}",
+          "department": "{department}",
+          "jobRoleId": "",
+          "managerId": "{manager_id}",
+          "systemRole": "{system_role}"
+        }
+      },
+      {
+        "route": "POST /api/users",
+        "lookup": {
+          "call": "list_job_roles",
+          "match": {
+            "title": "{job_role}"
+          },
+          "save": "job_role_id"
+        },
+        "body": {
+          "name": "{name}",
+          "email": "{email}",
+          "password": "{password}",
+          "department": "{department}",
+          "jobRoleId": "{job_role_id}",
+          "managerId": "{manager_id}",
+          "systemRole": "{system_role}"
+        }
+      }
+    ],
+    "login": {
+      "route": "POST /api/auth/sign-in",
+      "body": {
+        "email": "{email}",
+        "password": "{password}"
+      }
+    },
+    "logout": {
+      "route": "POST /api/auth/sign-out"
+    },
+    "my_assignments": {
+      "route": "GET /api/assignments/mine"
+    },
+    "team_compliance": {
+      "route": "GET /api/team/compliance"
+    },
+    "create_course": {
+      "route": "POST /api/courses",
+      "body": {
+        "code": "{code}",
+        "title": "{title}",
+        "version": "{version}",
+        "type": "{type}",
+        "passMark": "{pass_mark}",
+        "recertIntervalMonths": "{recert_months}",
+        "questions": [
+          {
+            "text": "Q1",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q2",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q3",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q4",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q5",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q6",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q7",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q8",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q9",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q10",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q11",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q12",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q13",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q14",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q15",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q16",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q17",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q18",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q19",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q20",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q21",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q22",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q23",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q24",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q25",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q26",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q27",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q28",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q29",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q30",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q31",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q32",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q33",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q34",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q35",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q36",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q37",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q38",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q39",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q40",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q41",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q42",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q43",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q44",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q45",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q46",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q47",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q48",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q49",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q50",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q51",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q52",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q53",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q54",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q55",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q56",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q57",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q58",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q59",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q60",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q61",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q62",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q63",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q64",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q65",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q66",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q67",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q68",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q69",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q70",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q71",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q72",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q73",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q74",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q75",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q76",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q77",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q78",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q79",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q80",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q81",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q82",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q83",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q84",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q85",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q86",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q87",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q88",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q89",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q90",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q91",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q92",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q93",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q94",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q95",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q96",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q97",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q98",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q99",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          },
+          {
+            "text": "Q100",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          }
+        ]
+      }
+    },
+    "set_curriculum": {
+      "route": "POST /api/job-roles/{job_role_id}/curriculum",
+      "for_each": {
+        "in": "{course_ids}",
+        "as": "course_id",
+        "key": "{job_role}",
+        "removed": {
+          "body": {
+            "courseCode": "{course_code}",
+            "action": "remove"
+          }
+        }
+      },
+      "lookup": [
+        {
+          "call": "list_job_roles",
+          "match": {
+            "title": "{job_role}"
+          },
+          "save": "job_role_id"
+        },
+        {
+          "call": "list_courses",
+          "match": {
+            "id": "{course_id}"
+          },
+          "take": "code",
+          "save": "course_code"
+        }
+      ],
+      "body": {
+        "courseCode": "{course_code}",
+        "action": "add"
+      },
+      "removed": {
+        "body": {
+          "courseCode": "{course_code}",
+          "action": "remove"
+        }
+      }
+    },
+    "get_assignment": {
+      "route": "GET /api/assignments/mine",
+      "pick": "{assignment_id}",
+      "lookup": [
+        {
+          "call": "list_courses",
+          "match": {
+            "id": "{course_id}"
+          },
+          "take": "title",
+          "save": "course_title"
+        },
+        {
+          "call": "my_assignments",
+          "match": {
+            "courseTitle": "{course_title}"
+          },
+          "save": "assignment_id"
+        }
+      ]
+    },
+    "update_user": [
+      {
+        "when": {
+          "job_role": "assembler",
+          "department": "Kitting"
+        },
+        "route": "PATCH /api/users/{user_id}",
+        "lookup": {
+          "call": "list_job_roles",
+          "match": {
+            "title": "{job_role}"
+          },
+          "save": "job_role_id"
+        },
+        "body": {
+          "department": "{department}",
+          "jobRoleId": "{job_role_id}"
+        }
+      },
+      {
+        "when": {
+          "job_role": "assembler"
+        },
+        "route": "PATCH /api/users/{user_id}",
+        "lookup": {
+          "call": "list_job_roles",
+          "match": {
+            "title": "{job_role}"
+          },
+          "save": "job_role_id"
+        },
+        "body": {
+          "jobRoleId": "{job_role_id}"
+        }
+      },
+      {
+        "route": "PATCH /api/users/{user_id}",
+        "body": {
+          "department": "{department}"
+        }
+      }
+    ],
+    "acknowledge_course": {
+      "route": "POST /api/assignments/{assignment_id}/complete-read-acknowledge",
+      "lookup": [
+        {
+          "call": "list_courses",
+          "match": {
+            "id": "{course_id}"
+          },
+          "take": "title",
+          "save": "course_title"
+        },
+        {
+          "call": "my_assignments",
+          "match": {
+            "courseTitle": "{course_title}"
+          },
+          "save": "assignment_id"
+        }
+      ],
+      "body": {
+        "password": "{password}"
+      }
+    },
+    "submit_quiz": [
+      {
+        "when": {
+          "score": 100
+        },
+        "route": "POST /api/assignments/{assignment_id}/submit-quiz",
+        "lookup": [
+          {
+            "call": "list_courses",
+            "match": {
+              "id": "{course_id}"
+            },
+            "take": "title",
+            "save": "course_title"
+          },
+          {
+            "call": "my_assignments",
+            "match": {
+              "courseTitle": "{course_title}"
+            },
+            "save": "assignment_id"
+          }
+        ],
+        "body": {
+          "password": "{password}",
+          "answers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "when": {
+          "score": 90
+        },
+        "route": "POST /api/assignments/{assignment_id}/submit-quiz",
+        "lookup": [
+          {
+            "call": "list_courses",
+            "match": {
+              "id": "{course_id}"
+            },
+            "take": "title",
+            "save": "course_title"
+          },
+          {
+            "call": "my_assignments",
+            "match": {
+              "courseTitle": "{course_title}"
+            },
+            "save": "assignment_id"
+          }
+        ],
+        "body": {
+          "password": "{password}",
+          "answers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "when": {
+          "score": 85
+        },
+        "route": "POST /api/assignments/{assignment_id}/submit-quiz",
+        "lookup": [
+          {
+            "call": "list_courses",
+            "match": {
+              "id": "{course_id}"
+            },
+            "take": "title",
+            "save": "course_title"
+          },
+          {
+            "call": "my_assignments",
+            "match": {
+              "courseTitle": "{course_title}"
+            },
+            "save": "assignment_id"
+          }
+        ],
+        "body": {
+          "password": "{password}",
+          "answers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "when": {
+          "score": 80
+        },
+        "route": "POST /api/assignments/{assignment_id}/submit-quiz",
+        "lookup": [
+          {
+            "call": "list_courses",
+            "match": {
+              "id": "{course_id}"
+            },
+            "take": "title",
+            "save": "course_title"
+          },
+          {
+            "call": "my_assignments",
+            "match": {
+              "courseTitle": "{course_title}"
+            },
+            "save": "assignment_id"
+          }
+        ],
+        "body": {
+          "password": "{password}",
+          "answers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "when": {
+          "score": 79
+        },
+        "route": "POST /api/assignments/{assignment_id}/submit-quiz",
+        "lookup": [
+          {
+            "call": "list_courses",
+            "match": {
+              "id": "{course_id}"
+            },
+            "take": "title",
+            "save": "course_title"
+          },
+          {
+            "call": "my_assignments",
+            "match": {
+              "courseTitle": "{course_title}"
+            },
+            "save": "assignment_id"
+          }
+        ],
+        "body": {
+          "password": "{password}",
+          "answers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    ],
+    "reset_attempts": {
+      "route": "POST /api/assignments/{assignment_id}/reset-lock",
+      "lookup": [
+        {
+          "call": "list_courses",
+          "match": {
+            "id": "{course_id}"
+          },
+          "take": "title",
+          "save": "course_title"
+        },
+        {
+          "call": "team_compliance",
+          "match": {
+            "courseTitle": "{course_title}"
+          },
+          "take": "assignmentId",
+          "save": "assignment_id"
+        }
+      ]
+    },
+    "grant_extension": {
+      "route": "POST /api/assignments/{assignment_id}/extend",
+      "lookup": [
+        {
+          "call": "list_courses",
+          "match": {
+            "id": "{course_id}"
+          },
+          "take": "title",
+          "save": "course_title"
+        },
+        {
+          "call": "team_compliance",
+          "match": {
+            "courseTitle": "{course_title}"
+          },
+          "take": "assignmentId",
+          "save": "assignment_id"
+        }
+      ],
+      "body": {
+        "days": "{days}",
+        "reason": "{reason}"
+      }
+    },
+    "new_course_version": {
+      "route": "POST /api/courses/{course_id}/versions",
+      "lookup": [
+        {
+          "call": "list_courses",
+          "match": {
+            "id": "{course_id}"
+          },
+          "take": "title",
+          "save": "course_title"
+        },
+        {
+          "call": "list_courses",
+          "match": {
+            "id": "{course_id}"
+          },
+          "take": "type",
+          "save": "course_type"
+        },
+        {
+          "call": "list_courses",
+          "match": {
+            "id": "{course_id}"
+          },
+          "take": "recertIntervalMonths",
+          "save": "course_recert"
+        }
+      ],
+      "body": {
+        "title": "{course_title}",
+        "version": "{version}",
+        "type": "{course_type}",
+        "recertIntervalMonths": "{course_recert}",
+        "questions": [
+          {
+            "text": "Q1",
+            "choices": [
+              "a",
+              "b"
+            ],
+            "correctChoiceIndex": 0
+          }
+        ]
+      }
+    },
+    "export_records": {
+      "route": "GET /api/export/records?userId={user_id}&courseId={course_id}"
+    },
+    "list_audit": {
+      "route": "GET /api/audit?userId={user_id}&courseId={course_id}&dateFrom={from}&dateTo={to}"
+    },
+    "deactivate_user": {
+      "route": "POST /api/users/{user_id}/deactivate"
+    }
+  },
+  "generated": {
+    "by": "Claude CLI default",
+    "at": "2026-11-25T04:09:57+00:00",
+    "prompt_sha": "d96cb4cf9b617d45",
+    "revision": true,
+    "validation": [
+      "list_job_roles: not a call the rubric makes; kept as a lookup helper",
+      "list_courses: not a call the rubric makes; kept as a lookup helper"
+    ],
+    "source_files": [
+      "routes/auth-signin.js",
+      "routes/complete-readack.js",
+      "routes/course-catalog.js",
+      "routes/course-versions.js",
+      "routes/curriculum.js",
+      "routes/job-roles.js",
+      "routes/my-assignments.js",
+      "routes/quiz-attempt.js",
+      "routes/records.js",
+      "routes/team-actions.js",
+      "routes/team-compliance.js",
+      "routes/user-create.js",
+      "routes/user-manage.js",
+      "lib/accounts.js",
+      "lib/router.js",
+      "lib/store.js",
+      "server.js"
+    ],
+    "tokens": {
+      "in": 45954,
+      "out": 24054
+    },
+    "first_attempt_problems": [
+      "a job role's curriculum assigns its courses to everyone in the role, due in 30 days: step 4 (emp_a my_assignments): 'SOP-101' missing from the response",
+      "a user given the job role later is assigned its curriculum too: step 3 (emp_d my_assignments): 'QZ-301' missing from the response",
+      "three failed quiz attempts lock the assignment until the employee's manager resets it: step 9 (manager_b reset_attempts): got 404, expected 403 {\"error\": \"lookup found nothing matching {'courseTitle': 'Torque wrench quiz'}\"}",
+      "the manager sees each team member's assignment status: step 1 (manager_a get_assignment): got 404, expected 2xx {\"error\": \"lookup found nothing matching {'courseTitle': 'Line clearance SOP'}\"}",
+      "requests outside the role, or about another team, are refused with 403: step 3 (set_curriculum): the adapter cannot remove items from \"set_curriculum\"",
+      "a manager grants one extension of at most 14 days, with a reason, to their own team only: step 3 (manager_b grant_extension): got 404, expected 403 {\"error\": \"lookup found nothing matching {'courseTitle': 'Line clearance SOP'}\"}",
+      "removing a course from a curriculum removes open assignments but keeps completions: step 3 (emp_b my_assignments): 'SOP-102' missing from the response",
+      "the audit trail keeps a changed field's old and new values with a UTC time: step 1 (auditor list_audit): 'Kitting' missing from the response"
+    ],
+    "commit": "b613845cb86f43e2138e2301b07b8b1557875e25",
+    "rubric": "traintrack",
+    "format": 2
+  }
+}

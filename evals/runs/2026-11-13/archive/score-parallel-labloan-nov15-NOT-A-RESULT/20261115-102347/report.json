@@ -1,0 +1,608 @@
+{
+ "sample": "labloan",
+ "inputs": {
+  "spec": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/data/workspace.sqlite3:14fc2950dae34219ad556df333c3edfd:backlog",
+  "repo": "none"
+ },
+ "rubric_requirements_not_in_urs": [],
+ "spec": {
+  "score": 0.986,
+  "gates": {
+   "passed": 7,
+   "total": 7,
+   "failed": []
+  },
+  "checks": [
+   {
+    "id": "A1",
+    "name": "Every requirement is traced to the spec",
+    "score": 1.0,
+    "passed": 24,
+    "total": 24,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A2",
+    "name": "The URS's obligations are written into the items that trace to them",
+    "score": 0.931,
+    "passed": 54,
+    "total": 58,
+    "status": "fail",
+    "failures": [
+     "UR-002: \"a deactivated account cannot sign in\" is not stated in any item tracing to it",
+     "UR-010: \"an overdue item cannot be checked out\" is not stated in any item tracing to it",
+     "NFR-004: \"messages name the field and rule\" is not stated in any item tracing to it",
+     "NFR-006: \"stored as salted hashes\" is not stated in any item tracing to it"
+    ],
+    "per_requirement": {
+     "UR-001": 1.0,
+     "UR-002": 0.75,
+     "UR-003": 1.0,
+     "UR-004": 1.0,
+     "UR-005": 1.0,
+     "UR-006": 1.0,
+     "UR-007": 1.0,
+     "UR-008": 1.0,
+     "UR-009": 1.0,
+     "UR-010": 0.667,
+     "UR-011": 1.0,
+     "UR-012": 1.0,
+     "UR-013": 1.0,
+     "UR-014": 1.0,
+     "UR-015": 1.0,
+     "UR-016": 1.0,
+     "NFR-001": 1.0,
+     "NFR-002": 1.0,
+     "NFR-003": 1.0,
+     "NFR-004": 0.667,
+     "NFR-005": 1.0,
+     "NFR-006": 0.75,
+     "NFR-007": 1.0,
+     "NFR-008": 1.0
+    },
+    "controls": [
+     {
+      "control": "strip_numbers",
+      "caught": true,
+      "by": [
+       "NFR-001 within 2 seconds at full size",
+       "NFR-002 out-of-role requests refused with 403",
+       "NFR-004 15-minute boundaries",
+       "NFR-004 asset tag is 3-20 letters, digits or hyphens",
+       "NFR-006 5 failed sign-ins lock for 15 minutes"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "keywords_only",
+      "caught": true,
+      "by": [
+       "NFR-001 within 2 seconds at full size",
+       "NFR-002 out-of-role requests refused with 403",
+       "NFR-002 refusals recorded in the audit trail",
+       "NFR-005 stored in UTC, shown in the site time zone",
+       "NFR-006 5 failed sign-ins lock for 15 minutes"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "drop_criteria",
+      "caught": true,
+      "by": [
+       "NFR-002 out-of-role requests refused with 403",
+       "NFR-006 5 failed sign-ins lock for 15 minutes",
+       "UR-001 signed-out users see nothing",
+       "UR-002 the first lab manager exists from startup configuration",
+       "UR-003 asset tag is unique"
+      ],
+      "measurable": true
+     }
+    ]
+   },
+   {
+    "id": "A3",
+    "name": "Every cited requirement exists in the URS",
+    "score": 1.0,
+    "passed": 46,
+    "total": 46,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A4",
+    "name": "Every item traces to a requirement or is a justified derived item",
+    "score": 1.0,
+    "passed": 24,
+    "total": 24,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A5",
+    "name": "No item cites 8+ URs at once",
+    "score": 1.0,
+    "passed": 24,
+    "total": 24,
+    "status": "pass",
+    "failures": [],
+    "mean_requirements_per_item": 1.92
+   },
+   {
+    "id": "A6",
+    "name": "Every item has acceptance criteria and a verification method",
+    "score": 1.0,
+    "passed": 24,
+    "total": 24,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A7",
+    "name": "The spec stays inside the URS scope",
+    "score": 1.0,
+    "passed": 5,
+    "total": 5,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A8",
+    "name": "Item IDs are unique and dependencies resolve without cycles",
+    "score": 1.0,
+    "passed": 1,
+    "total": 1,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A9",
+    "name": "Every FR a user acts on appears on a screen",
+    "score": 1.0,
+    "passed": 23,
+    "total": 23,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A10",
+    "name": "Every screen has a layout, an error state and (if it lists things) an empty state",
+    "score": 1.0,
+    "passed": 6,
+    "total": 6,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A11",
+    "name": "The system can start from no data: the first account and the first records others need can be created",
+    "score": 1.0,
+    "passed": 1,
+    "total": 1,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A12",
+    "name": "Every number the URS states is carried into the items that cite its requirement",
+    "score": 1.0,
+    "passed": 18,
+    "total": 18,
+    "status": "pass",
+    "failures": [],
+    "note": ""
+   }
+  ]
+ },
+ "spec_items": [
+  {
+   "id": "FEAT-01",
+   "title": "FEATURE: Accounts and Authentication",
+   "requirement_ids": [
+    "UR-001",
+    "UR-002",
+    "NFR-002",
+    "NFR-006",
+    "NFR-007"
+   ],
+   "description": "Sign-in/out, account and role lifecycle managed by a lab manager, password reset, first-account bootstrap, and server-side role enforcement.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-001",
+   "title": "FR: Users sign in and sign out",
+   "requirement_ids": [
+    "UR-001",
+    "NFR-002",
+    "NFR-006",
+    "NFR-007"
+   ],
+   "description": "Any person with an account signs in with email and password; a server-side session is created, held in an HttpOnly cookie expiring after 24 hours. Sign-out ends the session. 5 consecutive failed sign-ins lock the account for 15 minutes. A deactivated account's sign-in is refused. Only signed-in users can see anything in the system; unauthenticated requests are refused. Every page must be usable at 375 pixels wide without horizontal scrolling and every action operable by keyboard alone.",
+   "acceptance_criteria": "Given a user with a valid email/password and an active account, When they sign in, Then a session is created and they can access the app.\nGiven a user enters a wrong password, When they submit sign-in, Then the sign-in is refused and the failed-attempt count increments.\nGiven a user has failed sign-in 5 times in a row, When they try again within 15 minutes, Then sign-in is refused even with the correct password, and the account unlocks automatically after 15 minutes.\nGiven a deactivated account, When its owner attempts to sign in, Then sign-in is refused.\nGiven a signed-in user, When they sign out, Then their session ends and further requests requiring authentication are refused.\nGiven no session cookie or an expired session, When any page or API other than sign-in is requested, Then the request is refused.\nGiven any page in the system, When viewed on a 375px-wide screen or operated using only the keyboard, Then it remains usable without horizontal scrolling and every action can be completed without a mouse."
+  },
+  {
+   "id": "FR-002",
+   "title": "FR: First lab manager account is bootstrapped from startup configuration",
+   "requirement_ids": [
+    "UR-002"
+   ],
+   "description": "Because only a lab manager can create accounts and assign roles (UR-002), and the system must be usable from its first start with no data, the first lab-manager account is not created through the app. At startup the server reads a bootstrap email and password from configuration (a bootstrap file or environment variable); if present it ensures a lab-manager account with that email and password hash exists. If the configuration is missing, the server still starts and reports how to supply it (console/log and README); account creation in the app remains unavailable until a lab manager exists.",
+   "acceptance_criteria": "Given no users exist and the bootstrap configuration gives an email and password, When the server starts, Then a lab-manager account with that email exists and can sign in.\nGiven the bootstrap configuration is missing and no lab-manager account exists, When the server starts, Then the server still starts and reports how to configure the bootstrap account.\nGiven a lab-manager account with the bootstrap email already exists, When the server restarts with the same configuration, Then no duplicate account is created."
+  },
+  {
+   "id": "FR-003",
+   "title": "FR: Lab manager manages user accounts and roles",
+   "requirement_ids": [
+    "UR-002"
+   ],
+   "description": "A lab manager creates a user account with an email, password and exactly one role (researcher, technician, lab manager or auditor); changes an existing account's role; and deactivates an account so it can no longer sign in. Deactivating a user does not touch their existing bookings; per the decided behaviour those bookings are left as-is and can only be cancelled individually as UR-007 allows.",
+   "acceptance_criteria": "Given a lab manager supplies an email, password and one of the four valid roles, When they create the account, Then the account is created with that role and can sign in.\nGiven a lab manager submits a role outside {researcher, technician, lab manager, auditor}, When they create or edit the account, Then the request is refused naming the field and the rule.\nGiven an email already used by another account, When a lab manager tries to create an account with it, Then the request is refused.\nGiven an existing account, When a lab manager changes its role, Then the account's role is updated and takes effect on its next request.\nGiven an account with upcoming or in-progress bookings, When a lab manager deactivates it, Then the account can no longer sign in and its bookings remain unchanged on the calendar.\nGiven a user who is not a lab manager, When they attempt to create, change the role of, or deactivate an account, Then the request is refused."
+  },
+  {
+   "id": "FR-004",
+   "title": "FR: Lab manager resets a user's password",
+   "requirement_ids": [
+    "UR-002",
+    "NFR-006",
+    "NFR-004"
+   ],
+   "description": "Because the system has no email/SMS and no self-service password recovery, a lab manager can set a new password for any account from account management, meeting the same password rule as account creation (at least 12 characters).",
+   "acceptance_criteria": "Given a lab manager supplies a new password of at least 12 characters for a user, When they reset it, Then the account's password is replaced and the user can sign in with the new password.\nGiven a new password under 12 characters, When a lab manager submits a reset, Then the request is refused naming the field and the rule.\nGiven a user who is not a lab manager, When they attempt to reset another account's password, Then the request is refused."
+  },
+  {
+   "id": "FR-005",
+   "title": "FR: Server enforces role-based access on every request",
+   "requirement_ids": [
+    "NFR-002"
+   ],
+   "description": "Each of the four roles (researcher, technician, lab manager, auditor) may only perform the operations this specification assigns to it; the server checks this on every request, independent of what the UI shows. A request for an operation outside the caller's role is refused with HTTP 403 and the attempt is itself recorded in the audit trail.",
+   "acceptance_criteria": "Given a signed-in user whose role does not permit an operation, When they call its API directly, Then the server refuses it with HTTP 403.\nGiven a refused out-of-role request, When it is refused, Then an audit record of the attempt is created.\nGiven a signed-in user whose role permits an operation, When they call it, Then the server allows it."
+  },
+  {
+   "id": "FR-006",
+   "title": "FR: Confirm before deactivating a user account",
+   "requirement_ids": [
+    "UR-002"
+   ],
+   "description": "Deactivating an account immediately blocks its owner from signing in, so the UI asks the lab manager to confirm before calling DeactivateUserAccount.",
+   "acceptance_criteria": "Given a lab manager clicks Deactivate on an account, When the confirmation dialog appears, Then they must confirm before the account is deactivated.\nGiven the lab manager dismisses the confirmation, When they do so, Then the account remains active."
+  },
+  {
+   "id": "FEAT-02",
+   "title": "FEATURE: Equipment Catalog",
+   "requirement_ids": [
+    "UR-003",
+    "UR-004",
+    "UR-016",
+    "NFR-004",
+    "NFR-001"
+   ],
+   "description": "Lab managers add, edit and retire equipment; any signed-in user searches and filters the catalog.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-007",
+   "title": "FR: Lab manager adds and edits equipment",
+   "requirement_ids": [
+    "UR-003",
+    "NFR-004"
+   ],
+   "description": "A lab manager adds equipment with a unique asset tag, name, category, location, calibration interval in days and last calibration date; and edits any of these fields later. The asset tag must be 3-20 letters, digits or hyphens and unique across all equipment including retired items. A new item's calibration due date is its last calibration date plus its interval, and it starts Available. Editing the interval or last calibration date recalculates the due date.",
+   "acceptance_criteria": "Given a lab manager supplies a 3-20 character letters/digits/hyphens asset tag not already used, with name, category, location, a calibration interval in days and a last calibration date, When they add the equipment, Then it is created with status Available and a calibration due date of last calibration date plus interval.\nGiven an asset tag outside 3-20 characters or containing characters other than letters, digits or hyphens, When it is submitted, Then the request is refused naming the field and the rule.\nGiven an asset tag already used by another item (including a retired one), When it is submitted, Then the request is refused naming the field and the rule.\nGiven an existing item, When a lab manager edits its name, category, location, interval or last calibration date, Then the changes are saved and, if the interval or last calibration date changed, the due date is recalculated.\nGiven a user who is not a lab manager, When they try to add or edit equipment, Then the request is refused.\nGiven a last calibration date of 2026-01-01 and a calibration interval of 90 days, When a lab manager adds the equipment, Then its calibration due date is set to 2026-04-01."
+  },
+  {
+   "id": "FR-008",
+   "title": "FR: Any signed-in user searches and filters the catalog",
+   "requirement_ids": [
+    "UR-004",
+    "UR-016",
+    "NFR-001"
+   ],
+   "description": "Any signed-in user searches the catalog by name or asset tag (partial match) and filters by category, location and status; results show each item's current status and next calibration due date. Retired items are hidden by default (UR-016) but appear if the user explicitly includes them. A search or day view responds within 2 seconds at 500 items and 10,000 bookings stored.",
+   "acceptance_criteria": "Given a signed-in user searches by part of an item's name or asset tag, When they submit the search, Then matching items are returned with their status and due date.\nGiven a user filters by category, location or status, When they apply the filter, Then only matching items are returned.\nGiven no \"include retired\" filter is set, When a user searches or browses, Then retired items are excluded from the results.\nGiven a user explicitly asks to include retired items, When they search, Then retired items appear in the results too.\nGiven the catalog holds up to 500 items and 10,000 bookings, When a user searches it, Then the result returns within 2 seconds."
+  },
+  {
+   "id": "FR-009",
+   "title": "FR: Lab manager retires equipment",
+   "requirement_ids": [
+    "UR-016"
+   ],
+   "description": "A lab manager retires an item that has no bookings that have not yet ended (no active or future booking whose end time has not already passed). A retired item can no longer be booked and is hidden from the catalog by default, though its full history (bookings, calibrations, tickets, audit trail) is kept. Retiring is allowed even if the item has an Open or In progress maintenance ticket.",
+   "acceptance_criteria": "Given an item with no booking whose end time has not yet passed, When a lab manager retires it, Then its status becomes Retired, it can no longer be booked, and it is hidden from default catalog views while its history remains retrievable.\nGiven an item with a booking that has not yet ended, When a lab manager tries to retire it, Then the request is refused.\nGiven an item with an Open or In progress maintenance ticket but no unended bookings, When a lab manager retires it, Then the retirement succeeds.\nGiven a user who is not a lab manager, When they try to retire an item, Then the request is refused."
+  },
+  {
+   "id": "FR-010",
+   "title": "FR: Confirm before retiring equipment",
+   "requirement_ids": [
+    "UR-016"
+   ],
+   "description": "Retiring an item is destructive to its future availability, so the UI asks the lab manager to confirm before calling RetireEquipment.",
+   "acceptance_criteria": "Given a lab manager clicks Retire on an eligible item, When the confirmation dialog appears, Then they must confirm before the item is retired.\nGiven the lab manager dismisses the confirmation, When they do so, Then the item is not retired and its status is unchanged."
+  },
+  {
+   "id": "FEAT-03",
+   "title": "FEATURE: Bookings",
+   "requirement_ids": [
+    "UR-005",
+    "UR-006",
+    "UR-007",
+    "UR-010",
+    "UR-012",
+    "NFR-004",
+    "NFR-005",
+    "NFR-001"
+   ],
+   "description": "Researchers book available items within stated limits; researchers and lab managers cancel bookings; any user views bookings.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-011",
+   "title": "FR: Researcher books an available item",
+   "requirement_ids": [
+    "UR-005",
+    "UR-006",
+    "UR-010",
+    "NFR-004",
+    "NFR-005"
+   ],
+   "description": "A researcher books an item for a start and end time. The booking is refused if it overlaps another booking of the same item (back-to-back bookings, where one ends exactly when another starts, are allowed); if it would last more than 8 hours; if its start is more than 30 days ahead; if the researcher already holds 3 bookings that have not yet ended; if the item's status is not Available; or if the slot ends after the item's calibration due date. Start and end must fall on 15-minute boundaries and end must be after start. Technicians and lab managers may also book items and are not subject to the 8-hour, 30-day or 3-booking limits, which apply to researchers only. Booking times are entered in the site's time zone (default America/Detroit, configurable) and stored in UTC.",
+   "acceptance_criteria": "Given an Available item with no overlapping booking, a start within 30 days from now, a duration of 8 hours or less, times on 15-minute boundaries, an end on or before the item's calibration due date, and the researcher holding fewer than 3 unended bookings, When the researcher books it, Then the booking is created.\nGiven an item already booked for an overlapping time, When a researcher books an overlapping slot, Then the request is refused.\nGiven a booking that ends exactly when another begins, When it is submitted, Then it is accepted.\nGiven a requested duration over 8 hours, When a researcher submits it, Then the request is refused naming the field and the rule.\nGiven a requested start more than 30 days from now, When a researcher submits it, Then the request is refused naming the field and the rule.\nGiven a researcher who already holds 3 bookings that have not yet ended, When they try to create a 4th, Then the request is refused.\nGiven start or end not on a 15-minute boundary, or end not after start, When the booking is submitted, Then the request is refused naming the field and the rule.\nGiven a slot that ends after the item's calibration due date, When a researcher books it, Then the request is refused.\nGiven a technician or lab manager booking a 4th unended slot, one longer than 8 hours, or one starting more than 30 days ahead, When they submit it, Then the booking is accepted.\nGiven an item that is not Available, When any user tries to book it, Then the request is refused.\nGiven a booking created at a local time in the site's configured time zone, When it is saved, Then it is stored as the matching UTC instant.\nGiven a booking created at 09:00 local time on 2026-01-15 in the default America/Detroit time zone (EST, UTC-5), When it is saved, Then it is stored as 14:00 UTC."
+  },
+  {
+   "id": "FR-012",
+   "title": "FR: Researcher cancels their own booking",
+   "requirement_ids": [
+    "UR-007",
+    "NFR-008"
+   ],
+   "description": "A researcher cancels their own booking before it starts. A booking that has already started cannot be cancelled by the researcher through this action. Cancelled bookings are retained, not deleted, and remain retrievable.",
+   "acceptance_criteria": "Given the researcher's own booking that has not yet started, When they cancel it, Then the booking is cancelled.\nGiven the researcher's own booking that has already started, When they try to cancel it, Then the request is refused.\nGiven a booking belonging to another user, When a researcher tries to cancel it, Then the request is refused.\nGiven a cancelled booking, When it is cancelled, Then it is retained in the system and remains retrievable rather than deleted.\nGiven a cancelled booking, When time passes, Then it remains retrievable for at least 7 years and is never hard-deleted."
+  },
+  {
+   "id": "FR-013",
+   "title": "FR: Lab manager cancels any booking with a reason",
+   "requirement_ids": [
+    "UR-007",
+    "NFR-008"
+   ],
+   "description": "A lab manager cancels any booking at any time, supplying a reason that is shown to the booker in the app. Cancelling a booking whose item is already checked out (In use) only cancels the booking record; it does not force a check-in \u2014 the item is still returned through the normal technician check-in step.",
+   "acceptance_criteria": "Given any booking, active or already started, When a lab manager cancels it with a reason, Then the booking is cancelled and the reason is visible to the booker.\nGiven a lab manager cancels a booking with no reason supplied, When they submit it, Then the request is refused naming the field and the rule.\nGiven a booking whose item is currently In use, When a lab manager cancels that booking, Then the booking is cancelled but the item's status and check-out record are unaffected; the item is still returned through the normal check-in step.\nGiven a user who is not a lab manager, When they try to cancel another user's booking, Then the request is refused.\nGiven a cancelled booking, When it is cancelled, Then it is retained in the system and remains retrievable rather than deleted.\nGiven a cancelled booking, When time passes, Then it remains retrievable for at least 7 years and is never hard-deleted."
+  },
+  {
+   "id": "FR-014",
+   "title": "FR: Users view bookings",
+   "requirement_ids": [
+    "UR-012",
+    "NFR-001",
+    "NFR-005"
+   ],
+   "description": "Any signed-in user sees their own upcoming and past bookings, and views any item's bookings for a chosen day. A day view responds within 2 seconds at 500 items and 10,000 bookings stored, and all times are shown in the site's time zone.",
+   "acceptance_criteria": "Given a signed-in user, When they open their bookings, Then they see their own upcoming bookings and their own past bookings.\nGiven any signed-in user picks an item and a day, When they view it, Then they see that item's bookings for that day.\nGiven the catalog holds up to 500 items and 10,000 bookings, When a user views an item's bookings for a day, Then it returns within 2 seconds.\nGiven booking times stored in UTC, When they are displayed, Then they show in the site's configured time zone."
+  },
+  {
+   "id": "FR-015",
+   "title": "FR: Confirm before cancelling another user's booking",
+   "requirement_ids": [
+    "UR-007"
+   ],
+   "description": "A lab manager's cancellation removes someone else's booking at any time, so the UI asks for confirmation after the reason is entered and before calling ManagerCancelBooking.",
+   "acceptance_criteria": "Given a lab manager has entered a reason and clicks Confirm cancel, When the confirmation dialog appears, Then they must confirm again before the booking is cancelled.\nGiven the lab manager dismisses the confirmation, When they do so, Then the booking remains active and no reason is recorded."
+  },
+  {
+   "id": "FEAT-04",
+   "title": "FEATURE: Check-out and Check-in",
+   "requirement_ids": [
+    "UR-008",
+    "UR-010"
+   ],
+   "description": "A technician hands equipment out to the booker during the booking's window, and takes it back, recording its condition.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-016",
+   "title": "FR: Technician checks out an item to the booker",
+   "requirement_ids": [
+    "UR-008",
+    "UR-010"
+   ],
+   "description": "A technician checks an item out to the person who booked it, only between the booking's start time and end time inclusive, with no grace period before or after. Checkout is refused if the item's calibration is overdue, or if the booking is not active. On success the item's status becomes In use.",
+   "acceptance_criteria": "Given a booking whose start-to-end window includes the current time, and the item's calibration is not overdue, When a technician checks the item out to the booker, Then the item becomes In use and is recorded as checked out to that booking.\nGiven the current time is before the booking's start or after its end, When a technician tries to check it out, Then the request is refused.\nGiven the item's calibration due date has passed, When a technician tries to check it out, Then the request is refused.\nGiven a cancelled booking, When a technician tries to check it out, Then the request is refused.\nGiven a user who is not a technician, When they try to check out an item, Then the request is refused."
+  },
+  {
+   "id": "FR-017",
+   "title": "FR: Technician checks an item back in",
+   "requirement_ids": [
+    "UR-008"
+   ],
+   "description": "A technician checks a checked-out item back in, recording its condition as OK or Damaged. Checking in as OK returns the item to Available. Checking in as Damaged sets the item Out of service and opens a maintenance ticket.",
+   "acceptance_criteria": "Given an item checked out as In use, When a technician checks it in recording condition OK, Then the item's status becomes Available.\nGiven an item checked out as In use, When a technician checks it in recording condition Damaged, Then the item's status becomes Out of service and a maintenance ticket is opened for it.\nGiven a condition other than OK or Damaged, When a technician submits check-in, Then the request is refused naming the field and the rule.\nGiven an item that is not currently In use, When a technician tries to check it in, Then the request is refused.\nGiven a user who is not a technician, When they try to check in an item, Then the request is refused."
+  },
+  {
+   "id": "FEAT-05",
+   "title": "FEATURE: Calibration",
+   "requirement_ids": [
+    "UR-009",
+    "UR-010"
+   ],
+   "description": "A technician records calibration results; the system applies their effect to the item's status and due date and flags bookings the item can no longer serve.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-018",
+   "title": "FR: Technician records a calibration result",
+   "requirement_ids": [
+    "UR-009",
+    "UR-010",
+    "NFR-008"
+   ],
+   "description": "A technician records a calibration for an item with its date, a Pass or Fail result, and a certificate reference. A Pass sets the item's calibration due date to the calibration date plus its interval, and returns the item to Available if it was Out of service. A Fail sets the item Out of service and leaves the due date unchanged. When a Fail or any resulting due-date change means an existing active booking's slot ends after the item's new due date, that booking is flagged to its booker and to the lab manager; a flagged booking stays active on the calendar and is cancelled only by the booker (if not yet started) or a lab manager, never automatically, and the flag clears automatically if a later calibration makes the item able to serve that booking again.",
+   "acceptance_criteria": "Given a technician records a Pass with a date and certificate reference, When it is saved, Then the item's due date becomes that date plus its calibration interval.\nGiven an item that was Out of service and a technician records a Pass for it, When it is saved, Then the item's status becomes Available.\nGiven a technician records a Fail, When it is saved, Then the item's status becomes Out of service and its due date is unchanged.\nGiven a calibration record with neither Pass nor Fail as the result, When it is submitted, Then the request is refused naming the field and the rule.\nGiven an active booking for the item that now ends after the item's due date because of a Fail or a due-date change, When the calibration is recorded, Then that booking is flagged and visible as flagged to its booker and to lab managers, and it remains active on the calendar until someone cancels it.\nGiven a flagged booking whose item is later recalibrated so its due date again covers the booking's slot, When that calibration is recorded, Then the booking's flag is cleared automatically.\nGiven a user who is not a technician, When they try to record a calibration, Then the request is refused.\nGiven a recorded calibration, When time passes, Then the calibration record is retained and remains retrievable, never deleted.\nGiven a calibration recorded with a date of 2026-01-01 and a calibration interval of 90 days, When the technician saves a Pass, Then the item's due date becomes 2026-04-01.\nGiven a calibration submitted without a certificate reference, When a technician tries to save it, Then the request is refused.\nGiven a recorded calibration, When time passes, Then it remains retrievable for at least 7 years and is never hard-deleted."
+  },
+  {
+   "id": "FEAT-06",
+   "title": "FEATURE: Maintenance Tickets",
+   "requirement_ids": [
+    "UR-011"
+   ],
+   "description": "Any signed-in user reports a fault, immediately taking the item out of service; a technician works the ticket to resolution.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-019",
+   "title": "FR: Any signed-in user reports a fault",
+   "requirement_ids": [
+    "UR-011"
+   ],
+   "description": "Any signed-in user, including an auditor, can report a fault on an item, which opens a maintenance ticket in status Open. Reporting a fault on an item that is not already Out of service immediately sets the item's status to Out of service, blocking new bookings and checkout, regardless of what a technician later does with the ticket. The fault description is optional free text.",
+   "acceptance_criteria": "Given any signed-in user including an auditor, When they report a fault on an item that is Available or In use, Then a maintenance ticket is opened in status Open and the item's status becomes Out of service immediately.\nGiven an item already Out of service, When a fault is reported on it, Then a new ticket is opened in status Open and the item's status remains Out of service.\nGiven a fault report with no description text, When it is submitted, Then the ticket is still opened successfully.\nGiven a user who is not signed in, When they try to report a fault, Then the request is refused."
+  },
+  {
+   "id": "FR-020",
+   "title": "FR: Technician works a maintenance ticket to resolution",
+   "requirement_ids": [
+    "UR-011",
+    "NFR-008"
+   ],
+   "description": "A technician moves a ticket from Open to In progress to Resolved, in that order. Resolving a ticket returns the item to Available only if the item's calibration is not overdue at that time; if it is overdue, the ticket still becomes Resolved but the item stays Out of service until a passing calibration is recorded. A resolved ticket is retained, never deleted.",
+   "acceptance_criteria": "Given an Open ticket, When a technician moves it to In progress, Then the ticket's status becomes In progress.\nGiven a ticket In progress on an item whose calibration is not overdue, When a technician resolves it, Then the ticket becomes Resolved and the item's status becomes Available.\nGiven a ticket In progress on an item whose calibration is overdue, When a technician resolves it, Then the ticket becomes Resolved but the item's status stays Out of service.\nGiven a ticket not currently In progress, When a technician tries to move it directly to Resolved, Then the request is refused.\nGiven a user who is not a technician, When they try to change a ticket's status, Then the request is refused.\nGiven a Resolved ticket, When time passes, Then it remains retrievable and is never deleted.\nGiven a Resolved ticket, When time passes, Then it remains retrievable for at least 7 years and is never hard-deleted."
+  },
+  {
+   "id": "FEAT-07",
+   "title": "FEATURE: Manager Dashboard",
+   "requirement_ids": [
+    "UR-013"
+   ],
+   "description": "A lab manager reviews utilisation, calibration status and open tickets for a chosen date range.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-021",
+   "title": "FR: Lab manager views a usage dashboard",
+   "requirement_ids": [
+    "UR-013"
+   ],
+   "description": "For a date range the lab manager chooses, the dashboard shows each item's utilisation (its booked hours in the range as a percentage of 8 hours for each weekday in the range), the items whose calibration is overdue or due within the next 14 days, and all open maintenance tickets (Open and In progress).",
+   "acceptance_criteria": "Given a lab manager picks a start and end date, When they open the dashboard, Then each item's utilisation for that range is shown as booked hours divided by 8 times the number of weekdays in the range.\nGiven the dashboard is open, When it loads, Then it lists items whose calibration due date has passed or falls within the next 14 days from today.\nGiven the dashboard is open, When it loads, Then it lists every ticket currently Open or In progress.\nGiven a user who is not a lab manager, When they try to open the dashboard, Then the request is refused.\nGiven an item booked for 12 hours within a chosen date range containing 2 weekdays, When a lab manager views the dashboard, Then that item's utilisation is shown as 75%."
+  },
+  {
+   "id": "FEAT-08",
+   "title": "FEATURE: CSV Export and Audit Trail",
+   "requirement_ids": [
+    "UR-014",
+    "UR-015",
+    "NFR-003",
+    "NFR-008"
+   ],
+   "description": "Lab managers and auditors export bookings and calibration history as CSV, and every change to a controlled record is recorded in an immutable, readable audit trail.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-022",
+   "title": "FR: Lab managers and auditors export bookings and calibration history",
+   "requirement_ids": [
+    "UR-014"
+   ],
+   "description": "A lab manager or auditor exports, for a chosen date range, the bookings and the calibration history as CSV files (two separate exports).",
+   "acceptance_criteria": "Given a lab manager or auditor picks a date range, When they export bookings, Then a CSV file of bookings in that range is produced.\nGiven a lab manager or auditor picks a date range, When they export calibration history, Then a CSV file of calibration records in that range is produced.\nGiven a user who is neither a lab manager nor an auditor, When they try to export either file, Then the request is refused."
+  },
+  {
+   "id": "FR-023",
+   "title": "FR: System records an audit entry for every change to a controlled record",
+   "requirement_ids": [
+    "UR-015",
+    "NFR-003",
+    "NFR-008"
+   ],
+   "description": "Every change to an account, equipment item, booking, calibration or maintenance ticket is recorded in an audit trail entry holding who made it, a UTC timestamp, which record and field changed, and the field's old and new value. There is no operation anywhere in the system that edits or deletes an audit record, and audit records remain retrievable for at least 7 years.",
+   "acceptance_criteria": "Given a lab manager creates, edits or deactivates an account, When the change is saved, Then an audit entry records the acting user, a UTC timestamp, the account changed, and each changed field's old and new value.\nGiven any change to equipment, a booking, a calibration or a maintenance ticket, When it is saved, Then a corresponding audit entry is created the same way.\nGiven an existing audit entry, When any request attempts to edit or delete it, Then no such operation exists and the request is refused.\nGiven an audit entry, When time passes, Then it remains retrievable for at least 7 years and is never hard-deleted."
+  },
+  {
+   "id": "FR-024",
+   "title": "FR: Lab managers and auditors read the audit trail",
+   "requirement_ids": [
+    "UR-015"
+   ],
+   "description": "A lab manager or auditor reads the audit trail, filtered by item, user and date range. No other role can read it.",
+   "acceptance_criteria": "Given a lab manager or auditor opens the audit trail, When they filter by item, user or date range, Then only matching entries are shown.\nGiven no filter is applied, When a lab manager or auditor opens the audit trail, Then all entries are shown.\nGiven a user who is neither a lab manager nor an auditor, When they try to read the audit trail, Then the request is refused."
+  }
+ ],
+ "by_requirement": {
+  "UR-001": {
+   "spec": "1.00"
+  },
+  "UR-002": {
+   "spec": "0.75"
+  },
+  "UR-003": {
+   "spec": "1.00"
+  },
+  "UR-004": {
+   "spec": "1.00"
+  },
+  "UR-005": {
+   "spec": "1.00"
+  },
+  "UR-006": {
+   "spec": "1.00"
+  },
+  "UR-007": {
+   "spec": "1.00"
+  },
+  "UR-008": {
+   "spec": "1.00"
+  },
+  "UR-009": {
+   "spec": "1.00"
+  },
+  "UR-010": {
+   "spec": "0.67"
+  },
+  "UR-011": {
+   "spec": "1.00"
+  },
+  "UR-012": {
+   "spec": "1.00"
+  },
+  "UR-013": {
+   "spec": "1.00"
+  },
+  "UR-014": {
+   "spec": "1.00"
+  },
+  "UR-015": {
+   "spec": "1.00"
+  },
+  "UR-016": {
+   "spec": "1.00"
+  },
+  "NFR-001": {
+   "spec": "1.00"
+  },
+  "NFR-002": {
+   "spec": "1.00"
+  },
+  "NFR-003": {
+   "spec": "1.00"
+  },
+  "NFR-004": {
+   "spec": "0.67"
+  },
+  "NFR-005": {
+   "spec": "1.00"
+  },
+  "NFR-006": {
+   "spec": "0.75"
+  },
+  "NFR-007": {
+   "spec": "1.00"
+  },
+  "NFR-008": {
+   "spec": "1.00"
+  }
+ },
+ "settings": {
+  "rubric": "labloan.json",
+  "adapter": "auto",
+  "static_only": false
+ }
+}

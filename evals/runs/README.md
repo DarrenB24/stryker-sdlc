@@ -14,7 +14,7 @@ Every evaluation batch since Nov 12, one folder per batch. Start with the summar
 |---|---|
 | `2026-11-12`, `2026-11-12b` | ServiceDesk and SterileTrack on the Nov 12 pipeline. |
 | `2026-11-12c` | SterileTrack and ServiceDesk again, with Claude Code baselines (`driver.py`, `run*.sh`). SterileTrack's 0.03 is analysed in the Nov 13 commit. |
-| `2026-11-13` | All ten sample URSs, four ways each: the pipeline with one coding agent, the pipeline with parallel tasks, Claude Code alone, Claude Code given the pipeline's spec. On f6ac8c6 (one identifier per record, shared `lib/accounts.js`, outline-then-detail planning, acceptance spend cap). Ran Nov 13–15 (`rerun.py`), stopped by an expired CLI login, resumed Nov 19 (`rerun2.py`, then `rerun3.py`); `RESUME.md` says where it is paused. |
+| `2026-11-13` | All ten sample URSs, four ways each: the pipeline with one coding agent, the pipeline with parallel tasks, Claude Code alone, Claude Code given the pipeline's spec. On f6ac8c6 (one identifier per record, shared `lib/accounts.js`, outline-then-detail planning, acceptance spend cap). Ran Nov 13–15 (`rerun.py`), stopped by an expired CLI login, resumed Nov 19 (`rerun2.py`, then `rerun3.py`); `RESUME.md` says where it is paused. Finished Nov 25 01:45 (`rerun4.py`–`rerun9.py`; `rerun9.out` is the last driver's log). `rescore-nullfix/` and `rescore-nov24/` hold the re-scores after evaluator fixes (`rescore-nov24-first/` is an earlier, superseded pass); `score-parallel-labloan-nov15-NOT-A-RESULT/` was scored before that build finished. |
 
 ## Inside a batch
 

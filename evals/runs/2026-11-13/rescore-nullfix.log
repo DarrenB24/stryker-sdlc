@@ -1,0 +1,15 @@
+servicedesk alone: code 0.493 B7 17/21 delivered 12/16
+servicedesk with-spec: code 0.726 B7 19/21 delivered 14/16
+servicedesk single: code 0.726 B7 19/21 delivered 14/16
+traintrack alone: code 0.211 B7 12/21 delivered 8/15
+Traceback (most recent call last):
+  File "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/rescore_nullfix.py", line 30, in <module>
+    shutil.copy(src / 'adapter.json', out / 'adapter.json')
+  File "/Users/simrankheterpal/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/shutil.py", line 435, in copy
+    copyfile(src, dst, follow_symlinks=follow_symlinks)
+  File "/Users/simrankheterpal/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/shutil.py", line 260, in copyfile
+    with open(src, 'rb') as fsrc:
+         ^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/baseline-with-spec-traintrack/adapter.json'
+traintrack single: code 0.0 B7 0/21 delivered 0/15
+traintrack parallel: code 0.041 B7 6/21 delivered 4/15

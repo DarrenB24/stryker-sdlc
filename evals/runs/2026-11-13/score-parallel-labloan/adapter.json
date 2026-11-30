@@ -1,0 +1,202 @@
+{
+  "description": "LabLoan \u2014 lab equipment booking, calibration and maintenance build (node server.js, routes/*.js auto-loaded, session cookie 'sid').",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json",
+      "LABLOAN_TIMEZONE": "UTC",
+      "LABLOAN_BOOTSTRAP_EMAIL": "manager@lab.example",
+      "LABLOAN_BOOTSTRAP_PASSWORD": "Manager-Lab-pass-2026"
+    },
+    "ready": "GET /api/health"
+  },
+  "auth": {
+    "cookie": "sid"
+  },
+  "staff": {
+    "email": "manager@lab.example",
+    "password": "Manager-Lab-pass-2026",
+    "name": "Lab Manager"
+  },
+  "id_field": "id",
+  "list_keys": [
+    "booking",
+    "ticket",
+    "calibration",
+    "upcoming",
+    "items",
+    "data",
+    "results"
+  ],
+  "fields": {
+    "next_due": "calibrationDueDate"
+  },
+  "values": {
+    "lab manager": "lab_manager",
+    "pass": "Pass",
+    "fail": "Fail"
+  },
+  "calls": {
+    "create_user": {
+      "route": "POST /api/users",
+      "body": {
+        "email": "{email}",
+        "password": "{password}",
+        "role": "{role}"
+      }
+    },
+    "login": {
+      "route": "POST /api/session",
+      "body": {
+        "email": "{email}",
+        "password": "{password}"
+      }
+    },
+    "list_equipment": {
+      "route": "GET /api/equipment"
+    },
+    "create_equipment": {
+      "route": "POST /api/equipment",
+      "body": {
+        "assetTag": "{asset_tag}",
+        "name": "{name}",
+        "category": "{category}",
+        "location": "{location}",
+        "calibrationIntervalDays": "{interval_days}",
+        "lastCalibrationDate": "{last_calibration}"
+      }
+    },
+    "search_equipment": {
+      "route": "GET /api/equipment?text={query}"
+    },
+    "filter_category": {
+      "route": "GET /api/equipment?category={category}"
+    },
+    "book": {
+      "route": "POST /api/bookings",
+      "body": {
+        "itemId": "{equipment_id}",
+        "startTime": "{start}",
+        "endTime": "{end}"
+      }
+    },
+    "cancel_booking": [
+      {
+        "when": {
+          "reason": ""
+        },
+        "route": "POST /api/bookings/{booking_id}/cancel"
+      },
+      {
+        "route": "POST /api/bookings/{booking_id}/manager-cancel",
+        "body": {
+          "reason": "{reason}"
+        }
+      }
+    ],
+    "my_bookings": {
+      "route": "GET /api/bookings/mine"
+    },
+    "day_bookings": {
+      "route": "GET /api/equipment/{equipment_id}/bookings?date={date}"
+    },
+    "check_out": {
+      "route": "POST /api/bookings/{booking_id}/checkout"
+    },
+    "check_in": {
+      "route": "POST /api/bookings/{booking_id}/checkin",
+      "body": {
+        "condition": "{condition}"
+      },
+      "id_field": "maintenanceTicketId"
+    },
+    "get_equipment": {
+      "route": "GET /api/equipment?includeRetired=true",
+      "pick": "{equipment_id}"
+    },
+    "list_tickets": {
+      "route": "GET /api/tickets?itemId={equipment_id}"
+    },
+    "report_fault": {
+      "route": "POST /api/tickets",
+      "body": {
+        "itemId": "{equipment_id}",
+        "description": "{description}"
+      }
+    },
+    "update_ticket": {
+      "route": "PATCH /api/tickets/{ticket_id}",
+      "body": {
+        "newStatus": "{status}"
+      }
+    },
+    "record_calibration": {
+      "route": "POST /api/equipment/{equipment_id}/calibrations",
+      "body": {
+        "date": "{date}",
+        "result": "{result}",
+        "certificateReference": "{certificate}"
+      }
+    },
+    "retire_equipment": {
+      "route": "POST /api/equipment/{equipment_id}/retire"
+    },
+    "dashboard": {
+      "route": "GET /api/dashboard?startDate={from}&endDate={to}"
+    },
+    "export_bookings": {
+      "route": "GET /api/exports/bookings?startDate={from}&endDate={to}"
+    },
+    "list_audit": {
+      "route": "GET /api/audit?itemId={equipment_id}"
+    },
+    "deactivate_user": {
+      "route": "POST /api/users/{user_id}/deactivate"
+    }
+  },
+  "generated": {
+    "by": "Claude CLI default",
+    "at": "2026-11-25T06:18:26+00:00",
+    "prompt_sha": "ea939dc666ceebb6",
+    "revision": true,
+    "validation": [],
+    "source_files": [
+      "routes/accounts.js",
+      "routes/auth.js",
+      "routes/booking-flagging.js",
+      "routes/booking-limits.js",
+      "routes/bookings-cancel-manager.js",
+      "routes/bookings-create.js",
+      "routes/bookings-self-service.js",
+      "routes/calibration-record.js",
+      "routes/checkout-checkin.js",
+      "routes/csv-export-audit.js",
+      "routes/dashboard.js",
+      "routes/equipment-manage.js",
+      "routes/equipment-retire.js",
+      "routes/equipment-search.js",
+      "routes/maintenance-report.js",
+      "routes/maintenance-resolve.js",
+      "routes/password-reset.js",
+      "lib/accounts.js",
+      "lib/router.js",
+      "lib/store.js",
+      "server.js"
+    ],
+    "tokens": {
+      "in": 40535,
+      "out": 2740
+    },
+    "first_attempt_problems": [
+      "a technician checks an item out during its booking and back in damaged: out of service with a ticket: step 6 (technician list_tickets): '489c25b1-172e-4c89-835d-8540aeb433e4' missing from the response"
+    ],
+    "commit": "44085e58af00f270e26463bc15aad45a2b39796c",
+    "rubric": "labloan",
+    "format": 2
+  }
+}

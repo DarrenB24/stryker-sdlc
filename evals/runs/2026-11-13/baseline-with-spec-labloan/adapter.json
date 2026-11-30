@@ -1,0 +1,228 @@
+{
+  "description": "LabLoan \u2014 lab equipment catalog, bookings, check-in/out, calibration, maintenance tickets, dashboard, CSV export and audit trail (node server.js, routes/*.js, 'sid' session cookie, bootstrap lab manager from env).",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json",
+      "LABLOAN_TIMEZONE": "UTC",
+      "LABLOAN_BOOTSTRAP_EMAIL": "manager@lab.example",
+      "LABLOAN_BOOTSTRAP_PASSWORD": "Manager-pass-2026"
+    },
+    "ready": "GET /api/health"
+  },
+  "auth": {
+    "cookie": "sid"
+  },
+  "staff": {
+    "email": "manager@lab.example",
+    "password": "Manager-pass-2026",
+    "name": "Lab Manager"
+  },
+  "id_field": "id",
+  "list_keys": [
+    "items",
+    "upcoming",
+    "past",
+    "data",
+    "results"
+  ],
+  "fields": {
+    "next_due": "calibrationDueDate"
+  },
+  "values": {
+    "lab manager": "lab_manager",
+    "lab_manager": "lab_manager",
+    "researcher": "researcher",
+    "technician": "technician",
+    "auditor": "auditor",
+    "pass": "Pass",
+    "fail": "Fail",
+    "open": "Open",
+    "in_progress": "In progress",
+    "resolved": "Resolved",
+    "ok": "OK",
+    "damaged": "Damaged"
+  },
+  "calls": {
+    "create_user": {
+      "route": "POST /api/users",
+      "body": {
+        "email": "{email}",
+        "password": "{password}",
+        "role": "{role}"
+      }
+    },
+    "login": {
+      "route": "POST /api/sign-in",
+      "body": {
+        "email": "{email}",
+        "password": "{password}"
+      }
+    },
+    "list_equipment": {
+      "route": "GET /api/equipment"
+    },
+    "create_equipment": {
+      "route": "POST /api/equipment",
+      "body": {
+        "assetTag": "{asset_tag}",
+        "name": "{name}",
+        "category": "{category}",
+        "location": "{location}",
+        "calibrationIntervalDays": "{interval_days}",
+        "lastCalibrationDate": "{last_calibration}"
+      }
+    },
+    "search_equipment": {
+      "route": "GET /api/equipment?q={query}"
+    },
+    "filter_category": {
+      "route": "GET /api/equipment?category={category}"
+    },
+    "book": {
+      "route": "POST /api/bookings",
+      "body": {
+        "itemId": "{equipment_id}",
+        "startTime": "{start}",
+        "endTime": "{end}"
+      },
+      "values": {
+        "{day2}T13:00:00Z": "{day2}T13:00",
+        "{day2}T14:00:00Z": "{day2}T14:00",
+        "{day2}T15:00:00Z": "{day2}T15:00",
+        "{day2}T16:00:00Z": "{day2}T16:00",
+        "{day3}T13:10:00Z": "{day3}T13:10",
+        "{day3}T14:00:00Z": "{day3}T14:00",
+        "{day3}T15:00:00Z": "{day3}T15:00",
+        "{day4}T12:00:00Z": "{day4}T12:00",
+        "{day4}T20:00:00Z": "{day4}T20:00",
+        "{day4}T20:15:00Z": "{day4}T20:15",
+        "{day35}T14:00:00Z": "{day35}T14:00"
+      }
+    },
+    "cancel_booking": {
+      "route": "POST /api/bookings/{booking_id}/cancel"
+    },
+    "my_bookings": {
+      "route": "GET /api/bookings/mine"
+    },
+    "day_bookings": {
+      "route": "GET /api/bookings?itemId={equipment_id}&date={date}"
+    },
+    "check_out": {
+      "route": "POST /api/equipment/{eq2}/check-out",
+      "body": {
+        "bookingId": "{booking_id}"
+      }
+    },
+    "check_in": {
+      "lookup": {
+        "call": "list_equipment",
+        "match": {
+          "currentBookingId": "{booking_id}"
+        },
+        "save": "equipment_id"
+      },
+      "route": "POST /api/equipment/{equipment_id}/check-in",
+      "body": {
+        "condition": "{condition}"
+      }
+    },
+    "get_equipment": {
+      "route": "GET /api/equipment/{equipment_id}"
+    },
+    "list_tickets": {
+      "route": "GET /api/equipment/{equipment_id}/open-ticket"
+    },
+    "report_fault": {
+      "route": "POST /api/equipment/{equipment_id}/faults",
+      "body": {
+        "description": "{description}"
+      }
+    },
+    "update_ticket": {
+      "route": "PATCH /api/tickets/{ticket_id}/advance",
+      "body": {
+        "status": "{status}"
+      },
+      "values": {
+        "open": "Open",
+        "in_progress": "In progress",
+        "resolved": "Resolved"
+      }
+    },
+    "record_calibration": {
+      "route": "POST /api/equipment/{equipment_id}/calibrations",
+      "body": {
+        "date": "{date}",
+        "result": "{result}",
+        "certificateReference": "{certificate}"
+      },
+      "values": {
+        "pass": "Pass",
+        "fail": "Fail"
+      }
+    },
+    "retire_equipment": {
+      "route": "POST /api/equipment/{equipment_id}/retire"
+    },
+    "dashboard": {
+      "route": "GET /api/dashboard?start={from}&end={to}"
+    },
+    "export_bookings": {
+      "route": "GET /api/export/bookings.csv?start={from}&end={to}"
+    },
+    "list_audit": {
+      "route": "GET /api/audit?item={equipment_id}"
+    },
+    "deactivate_user": {
+      "route": "POST /api/users/{user_id}/deactivate"
+    }
+  },
+  "generated": {
+    "by": "Claude CLI default",
+    "at": "2026-11-20T20:53:38+00:00",
+    "prompt_sha": "ab862a618d120b93",
+    "revision": true,
+    "validation": [],
+    "source_files": [
+      "routes/accounts.js",
+      "routes/auth.js",
+      "routes/bookings.js",
+      "routes/calibration.js",
+      "routes/catalog.js",
+      "routes/checkinout.js",
+      "routes/dashboard.js",
+      "routes/records.js",
+      "routes/tickets.js",
+      "lib/access.js",
+      "lib/accounts.js",
+      "lib/bookingRules.js",
+      "lib/csv.js",
+      "lib/equipment.js",
+      "lib/router.js",
+      "lib/store.js",
+      "lib/time.js",
+      "server.js"
+    ],
+    "tokens": {
+      "in": 35655,
+      "out": 13666
+    },
+    "first_attempt_problems": [
+      "overlapping bookings are refused with a message; back-to-back is allowed: step 1 (researcher_a book): got 400, expected 2xx {\"error\": \"startTime: must be a valid date and time\"}",
+      "researchers: at most 8 hours, 30 days ahead and 3 open bookings; technicians are not limited: step 2 (researcher_a book): got 400, expected 2xx {\"error\": \"startTime: must be a valid date and time\"}",
+      "researchers cancel only their own bookings; the manager cancels any with a reason the booker sees: step 1 (cancel_booking): needs {b1}, which an earlier step did not produce",
+      "my bookings and an item's day: step 1 (my_bookings) check: needs {b3}, which an earlier step did not produce",
+      "a technician checks an item out during its booking and back in damaged: out of service with a ticket: step 1 (researcher_b book): got 400, expected 2xx {\"error\": \"startTime: must be a valid date and time\"}",
+      "a passing calibration moves the due date; a failing one takes the item out of service: step 4 (researcher_b book): got 400, expected 2xx {\"error\": \"startTime: must be a valid date and time\"}"
+    ],
+    "commit": "91f94052e2f5226f56f79869770866c0869f8221",
+    "rubric": "labloan"
+  }
+}

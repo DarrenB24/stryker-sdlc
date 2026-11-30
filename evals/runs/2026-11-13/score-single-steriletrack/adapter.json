@@ -1,0 +1,105 @@
+{
+  "description": "SterileTrack build whose routes/ directory registers no feature routes: the only routes the app has are GET /api/health and GET /__features. There is no sign-up, sign-in, tray, load, case, dashboard or audit route, so every rubric call maps to null and every scenario is blocked at its first step.",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json"
+    },
+    "ready": "GET /api/health"
+  },
+  "auth": {
+    "cookie": "sid"
+  },
+  "staff": {
+    "email": "admin@spd.example",
+    "password": "Staff-Sterile-pass-26",
+    "name": "Staff"
+  },
+  "id_field": "id",
+  "list_keys": [
+    "items",
+    "trays",
+    "loads",
+    "cases",
+    "users",
+    "audit",
+    "data",
+    "results"
+  ],
+  "calls": {
+    "create_user": null,
+    "login": null,
+    "logout": null,
+    "change_role": null,
+    "deactivate_user": null,
+    "create_tray": null,
+    "update_tray": null,
+    "get_tray": null,
+    "search_trays": null,
+    "filter_status": null,
+    "filter_service_line": null,
+    "assemble_tray": null,
+    "create_load": null,
+    "record_results": null,
+    "record_bi": null,
+    "release_load": null,
+    "recall_load": null,
+    "create_case": null,
+    "issue_tray": null,
+    "return_tray": null,
+    "tray_history": null,
+    "dashboard": null,
+    "list_audit": null,
+    "audit_by_load": null,
+    "audit_by_date": null
+  },
+  "generated": {
+    "by": "Claude CLI default",
+    "at": "2026-11-20T10:09:15+00:00",
+    "prompt_sha": "253ec251e17f933a",
+    "revision": true,
+    "validation": [],
+    "source_files": [
+      "lib/accounts.js",
+      "lib/router.js",
+      "lib/store.js",
+      "server.js"
+    ],
+    "tokens": {
+      "in": 21367,
+      "out": 684
+    },
+    "first_attempt_problems": [
+      "the supervisor creates an account for each role and each user signs in: step 1 (create_user): the build has no \"create_user\" capability",
+      "signed-out visitors see nothing, and signing out ends the session: step 1 (search_trays): the build has no \"search_trays\" capability",
+      "only the supervisor manages accounts; a changed role takes effect: step 1 (create_user): the build has no \"create_user\" capability",
+      "passwords under 12 characters are refused with a message; 12 are accepted: step 1 (create_user): the build has no \"create_user\" capability",
+      "the supervisor adds and edits trays; tray IDs are unique; other roles cannot: step 1 (create_tray): the build has no \"create_tray\" capability",
+      "a malformed tray ID and a negative or fractional count are refused with 400 and a message: step 1 (create_tray): the build has no \"create_tray\" capability",
+      "matching counts make a tray Assembled; a short count makes it Needs repair: step 1 (assemble_tray): needs {t1}, which an earlier step did not produce",
+      "a load holds at most 12 Assembled trays of its cycle type, each in one open load only: step 1 (create_load): needs {t1}, which an earlier step did not produce",
+      "a load is released only by a technician other than its creator: step 1 (record_results): needs {l1}, which an earlier step did not produce",
+      "a released wrap tray is Sterile with an expiry of release date + 30 days: step 1 (get_tray): needs {t1}, which an earlier step did not produce",
+      "a steam load with an implant tray is held while its biological indicator is pending: step 1 (record_results): needs {l2}, which an earlier step did not produce",
+      "a failed load is not released and its trays need reprocessing: step 1 (record_results): needs {l3}, which an earlier step did not produce",
+      "a coordinator requests trays; a technician issues only Sterile trays, to one case at a time: step 1 (create_case): needs {t1}, which an earlier step did not produce",
+      "a returned tray goes to Decontamination; its history is newest first: step 1 (return_tray): needs {t1}, which an earlier step did not produce",
+      "the supervisor dashboard counts loads run, the failure percentage and trays sent to reprocessing: step 1 (dashboard): the build has no \"dashboard\" capability",
+      "a recall lists the cases its trays went to and quarantines the trays still on the shelf: step 1 (recall_load): needs {l1}, which an earlier step did not produce",
+      "any signed-in user searches by tray ID or name and filters by status and service line: step 1 (search_trays): the build has no \"search_trays\" capability",
+      "the audit trail is filtered by tray and load and readable by supervisors and auditors only: step 1 (list_audit): needs {t1}, which an earlier step did not produce",
+      "an auditor changes nothing; out-of-role requests get 403: step 1 (create_tray): the build has no \"create_tray\" capability",
+      "a tray search and a tray history each answer within 2 seconds: step 1 (search_trays): the build has no \"search_trays\" capability",
+      "a deactivated user cannot sign in: step 1 (deactivate_user): needs {tech_c_id}, which an earlier step did not produce",
+      "five failed sign-ins lock the account, even for the right password: step 1 (login): the build has no \"login\" capability",
+      "trays, loads, cases, recalls and the audit trail survive a restart: step 2 (login): the build has no \"login\" capability"
+    ],
+    "commit": "21d67fae8158823f1ddb72d8b74d8e783109bf03",
+    "rubric": "steriletrack"
+  }
+}

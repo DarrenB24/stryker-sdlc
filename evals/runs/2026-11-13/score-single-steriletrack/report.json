@@ -2,7 +2,7 @@
  "sample": "steriletrack",
  "inputs": {
   "spec": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/data/workspace.sqlite3:8277442b71234cccbecce2da54b9fa20:backlog",
-  "repo": "none"
+  "repo": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/data/code-factory/8277442b71234cccbecce2da54b9fa20/repo"
  },
  "rubric_requirements_not_in_urs": [],
  "spec": {
@@ -540,66 +540,612 @@
    "acceptance_criteria": "Given a tray, load, case, recall or audit record exists, when any user attempts to delete it through any endpoint, then no delete endpoint exists for that record type.\nGiven a tray, load, case or recall created today, when it is retrieved at any point within the next 10 years, then it remains retrievable.\nGiven a load's result exists, when any user attempts to delete it through any endpoint, then no delete endpoint exists for it.\nGiven a load's result or an audit record created today, when it is retrieved at any point within the next 10 years, then it remains retrievable."
   }
  ],
+ "code": {
+  "score": 0.0,
+  "delivered": {
+   "passed": 0,
+   "total": 19,
+   "missing": [
+    "UR-002",
+    "UR-001",
+    "NFR-006",
+    "UR-003",
+    "NFR-003",
+    "UR-004",
+    "UR-005",
+    "UR-006",
+    "UR-008",
+    "UR-007",
+    "UR-009",
+    "UR-010",
+    "UR-013",
+    "UR-011",
+    "UR-012",
+    "UR-014",
+    "NFR-001",
+    "NFR-004",
+    "NFR-005"
+   ]
+  },
+  "gates": {
+   "passed": 1,
+   "total": 4,
+   "failed": [
+    "B2",
+    "B3",
+    "B5"
+   ]
+  },
+  "checks": [
+   {
+    "id": "B1",
+    "name": "The build's own test suite passes",
+    "score": 1.0,
+    "passed": 8,
+    "total": 8,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B2",
+    "name": "Every test-verified spec item has a test that cites it",
+    "score": 0.0,
+    "passed": 0,
+    "total": 27,
+    "status": "fail",
+    "failures": [
+     "FR-001 (FR: System provides the first supervisor account from startup configuration) is verified by test but no test cites it",
+     "FR-002 (FR: User signs in and signs out) is verified by test but no test cites it",
+     "FR-003 (FR: Supervisor creates a user account) is verified by test but no test cites it",
+     "FR-004 (FR: Supervisor changes a user's role) is verified by test but no test cites it",
+     "FR-005 (FR: Supervisor deactivates and reactivates a user account) is verified by test but no test cites it",
+     "FR-006 (FR: Server enforces each role's allowed actions) is verified by test but no test cites it",
+     "FR-007 (FR: Confirm before deactivating a user account) is verified by test but no test cites it",
+     "FR-008 (FR: Supervisor adds a tray to the catalog) is verified by test but no test cites it",
+     "FR-009 (FR: Supervisor edits a tray's catalog fields at any time) is verified by test but no test cites it",
+     "FR-010 (FR: Any signed-in user searches and filters trays) is verified by test but no test cites it",
+     "FR-011 (FR: Any signed-in user views a tray's full history) is verified by test but no test cites it",
+     "FR-012 (FR: Tray list keeps its search and filter after an action) is verified by test but no test cites it",
+     "FR-013 (FR: Technician records a tray's assembly counts) is verified by test but no test cites it",
+     "FR-014 (FR: Technician sends a Needs repair, Needs reprocessing or Quarantined tray back to Decontamination) is verified by test but no test cites it",
+     "FR-015 (FR: Technician builds a sterilizer load from Assembled trays) is verified by test but no test cites it",
+     "FR-016 (FR: Technician records a sterilizer load's results) is verified by test but no test cites it",
+     "FR-017 (FR: A user other than the load's creator releases a qualifying load) is verified by test but no test cites it",
+     "FR-018 (FR: OR coordinator requests trays for a surgical case) is verified by test but no test cites it",
+     "FR-019 (FR: Technician issues a Sterile, unexpired tray to a case) is verified by test but no test cites it",
+     "FR-020 (FR: Technician returns an issued tray after its case) is verified by test but no test cites it",
+     "FR-021 (FR: Supervisor recalls a load) is verified by test but no test cites it",
+     "FR-022 (FR: Supervisor and auditor view a load's recall record) is verified by test but no test cites it",
+     "FR-023 (FR: Confirm before recalling a load) is verified by test but no test cites it",
+     "FR-024 (FR: Supervisor views the dashboard for a chosen date range) is verified by test but no test cites it",
+     "FR-025 (FR: System records every change to trays, loads, cases and recalls in an immutable audit trail) is verified by test but no test cites it",
+     "FR-026 (FR: Supervisor and auditor read the audit trail filtered by tray, load and date range) is verified by test but no test cites it",
+     "FR-027 (FR: Trays, loads, cases, recalls and audit records are retained and never deleted) is verified by test but no test cites it"
+    ]
+   },
+   {
+    "id": "B3",
+    "name": "Every spec item is cited in the repo",
+    "score": 0.0,
+    "passed": 0,
+    "total": 27,
+    "status": "fail",
+    "failures": [
+     "FR-001 (FR: System provides the first supervisor account from startup configuration) is not cited anywhere in the repo",
+     "FR-002 (FR: User signs in and signs out) is not cited anywhere in the repo",
+     "FR-003 (FR: Supervisor creates a user account) is not cited anywhere in the repo",
+     "FR-004 (FR: Supervisor changes a user's role) is not cited anywhere in the repo",
+     "FR-005 (FR: Supervisor deactivates and reactivates a user account) is not cited anywhere in the repo",
+     "FR-006 (FR: Server enforces each role's allowed actions) is not cited anywhere in the repo",
+     "FR-007 (FR: Confirm before deactivating a user account) is not cited anywhere in the repo",
+     "FR-008 (FR: Supervisor adds a tray to the catalog) is not cited anywhere in the repo",
+     "FR-009 (FR: Supervisor edits a tray's catalog fields at any time) is not cited anywhere in the repo",
+     "FR-010 (FR: Any signed-in user searches and filters trays) is not cited anywhere in the repo",
+     "FR-011 (FR: Any signed-in user views a tray's full history) is not cited anywhere in the repo",
+     "FR-012 (FR: Tray list keeps its search and filter after an action) is not cited anywhere in the repo",
+     "FR-013 (FR: Technician records a tray's assembly counts) is not cited anywhere in the repo",
+     "FR-014 (FR: Technician sends a Needs repair, Needs reprocessing or Quarantined tray back to Decontamination) is not cited anywhere in the repo",
+     "FR-015 (FR: Technician builds a sterilizer load from Assembled trays) is not cited anywhere in the repo",
+     "FR-016 (FR: Technician records a sterilizer load's results) is not cited anywhere in the repo",
+     "FR-017 (FR: A user other than the load's creator releases a qualifying load) is not cited anywhere in the repo",
+     "FR-018 (FR: OR coordinator requests trays for a surgical case) is not cited anywhere in the repo",
+     "FR-019 (FR: Technician issues a Sterile, unexpired tray to a case) is not cited anywhere in the repo",
+     "FR-020 (FR: Technician returns an issued tray after its case) is not cited anywhere in the repo",
+     "FR-021 (FR: Supervisor recalls a load) is not cited anywhere in the repo",
+     "FR-022 (FR: Supervisor and auditor view a load's recall record) is not cited anywhere in the repo",
+     "FR-023 (FR: Confirm before recalling a load) is not cited anywhere in the repo",
+     "FR-024 (FR: Supervisor views the dashboard for a chosen date range) is not cited anywhere in the repo",
+     "FR-025 (FR: System records every change to trays, loads, cases and recalls in an immutable audit trail) is not cited anywhere in the repo",
+     "FR-026 (FR: Supervisor and auditor read the audit trail filtered by tray, load and date range) is not cited anywhere in the repo",
+     "FR-027 (FR: Trays, loads, cases, recalls and audit records are retained and never deleted) is not cited anywhere in the repo"
+    ]
+   },
+   {
+    "id": "B4",
+    "name": "Every URS capability has a route",
+    "score": 0.0,
+    "passed": 0,
+    "total": 18,
+    "status": "fail",
+    "failures": [
+     "UR-001 sign in: no route matches /^POST /api/[\\w/-]*(sign-?in|log-?in|sessions?|auth)/?$/",
+     "UR-001 sign out: no route matches /^POST /api/[\\w/-]*(sign-?out|log-?out)/?$|^DELETE /api/[\\w/-]*(sessions?|auth|log-?in)(/(:\\w+|\\{\\w+\\}))?/?$/",
+     "UR-002 create users: no route matches /^POST /api/[\\w/-]*(users?|accounts?)/?$/",
+     "UR-002 change role or deactivate: no route matches /^(PATCH|PUT|POST|DELETE) /api/[\\w/-]*(users?|accounts?)/(:\\w+|\\{\\w+\\})(/(roles?|deactivate|status|disable|active))?/?$/",
+     "UR-003 add trays: no route matches /^POST /api/[\\w/-]*trays?/?$/",
+     "UR-003 edit trays: no route matches /^(PATCH|PUT) /api/[\\w/-]*trays?/(:\\w+|\\{\\w+\\})/?$/",
+     "UR-004 record assembly: no route matches /^(POST|PUT|PATCH) /api/[\\w/-]*(trays?/(:\\w+|\\{\\w+\\})/)?(assembl\\w*|counts?)/?$/",
+     "UR-005 create loads: no route matches /^POST /api/[\\w/-]*(loads?|sterilizer-?loads?)/?$/",
+     "UR-006 record results: no route matches /^(POST|PUT|PATCH) /api/[\\w/-]*(loads?/(:\\w+|\\{\\w+\\})/)?(results?|indicators?|bi|biological\\w*)/?$/",
+     "UR-006 release a load: no route matches /^(POST|PUT|PATCH) /api/[\\w/-]*loads?/(:\\w+|\\{\\w+\\})/releas\\w*/?$|^POST /api/[\\w/-]*releases?/?$/",
+     "UR-009 request a case: no route matches /^POST /api/[\\w/-]*(cases?|surgical-?cases?|tray-?requests?|requests?)/?$/",
+     "UR-009 issue trays: no route matches /^(POST|PUT|PATCH) /api/[\\w/-]*(\\w+/(:\\w+|\\{\\w+\\})/)?(issue\\w*|issuances?)(/(:\\w+|\\{\\w+\\}))?/?$/",
+     "UR-010 return trays: no route matches /^(POST|PUT|PATCH) /api/[\\w/-]*(\\w+/(:\\w+|\\{\\w+\\})/)?returns?(/(:\\w+|\\{\\w+\\}))?/?$/",
+     "UR-010 tray history: no route matches /^GET /api/[\\w/-]*trays?/(:\\w+|\\{\\w+\\})/(history|events|timeline)/?$/",
+     "UR-011 recall a load: no route matches /^POST /api/[\\w/-]*(loads?/(:\\w+|\\{\\w+\\})/)?recalls?/?$/",
+     "UR-012 search trays: no route matches /^GET /api/[\\w/-]*trays?(/search)?/?$/",
+     "UR-013 dashboard: no route matches /^GET /api/[\\w/-]*(dashboard|reports?|stats|statistics|metrics)/",
+     "UR-014 audit trail: no route matches /^GET /api/[\\w/-]*audit/"
+    ],
+    "routes": [
+     "GET /__features",
+     "GET /api/health"
+    ],
+    "missing_names": [
+     "UR-001 sign in",
+     "UR-001 sign out",
+     "UR-002 create users",
+     "UR-002 change role or deactivate",
+     "UR-003 add trays",
+     "UR-003 edit trays",
+     "UR-004 record assembly",
+     "UR-005 create loads",
+     "UR-006 record results",
+     "UR-006 release a load",
+     "UR-009 request a case",
+     "UR-009 issue trays",
+     "UR-010 return trays",
+     "UR-010 tray history",
+     "UR-011 recall a load",
+     "UR-012 search trays",
+     "UR-013 dashboard",
+     "UR-014 audit trail"
+    ]
+   },
+   {
+    "id": "B5",
+    "name": "The URS's measurable obligations appear in the source",
+    "score": 0.286,
+    "passed": 2,
+    "total": 7,
+    "status": "fail",
+    "failures": [
+     "UR-008 30-day wrap shelf life: not found in source",
+     "UR-008 180-day rigid container shelf life: not found in source",
+     "UR-013 expiring within 7 days: not found in source",
+     "NFR-003 tray ID is TR- and 5 digits: not found in source",
+     "NFR-006 15-minute lockout: not found in source"
+    ],
+    "missing_names": [
+     "UR-008 30-day wrap shelf life",
+     "UR-008 180-day rigid container shelf life",
+     "UR-013 expiring within 7 days",
+     "NFR-003 tray ID is TR- and 5 digits",
+     "NFR-006 15-minute lockout"
+    ]
+   },
+   {
+    "id": "B6",
+    "name": "The code stays inside the URS scope",
+    "score": 1.0,
+    "passed": 6,
+    "total": 6,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B8",
+    "name": "The built app is laid out by the spec's screens",
+    "score": 1.0,
+    "passed": 1,
+    "total": 1,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B7",
+    "name": "The running app does what the URS asks (black-box scenarios)",
+    "score": 0.0,
+    "passed": 0,
+    "total": 23,
+    "status": "fail",
+    "failures": [
+     "UR-002 the supervisor creates an account for each role and each user signs in: step 1 (create_user): the build has no \"create_user\" capability",
+     "UR-001 signed-out visitors see nothing, and signing out ends the session: step 1 (search_trays): the build has no \"search_trays\" capability",
+     "UR-002 only the supervisor manages accounts; a changed role takes effect: step 1 (create_user): the build has no \"create_user\" capability",
+     "NFR-006 passwords under 12 characters are refused with a message; 12 are accepted: step 1 (create_user): the build has no \"create_user\" capability",
+     "UR-003 the supervisor adds and edits trays; tray IDs are unique; other roles cannot: step 1 (create_tray): the build has no \"create_tray\" capability",
+     "NFR-003 a malformed tray ID and a negative or fractional count are refused with 400 and a message: step 1 (create_tray): the build has no \"create_tray\" capability",
+     "UR-004 matching counts make a tray Assembled; a short count makes it Needs repair: step 1 (assemble_tray): needs {t1}, which an earlier step did not produce",
+     "UR-005 a load holds at most 12 Assembled trays of its cycle type, each in one open load only: step 1 (create_load): needs {t1}, which an earlier step did not produce",
+     "UR-006 a load is released only by a technician other than its creator: step 1 (record_results): needs {l1}, which an earlier step did not produce",
+     "UR-008 a released wrap tray is Sterile with an expiry of release date + 30 days: step 1 (get_tray): needs {t1}, which an earlier step did not produce",
+     "UR-006 a steam load with an implant tray is held while its biological indicator is pending: step 1 (record_results): needs {l2}, which an earlier step did not produce",
+     "UR-007 a failed load is not released and its trays need reprocessing: step 1 (record_results): needs {l3}, which an earlier step did not produce",
+     "UR-009 a coordinator requests trays; a technician issues only Sterile trays, to one case at a time: step 1 (create_case): needs {t1}, which an earlier step did not produce",
+     "UR-010 a returned tray goes to Decontamination; its history is newest first: step 1 (return_tray): needs {t1}, which an earlier step did not produce",
+     "UR-013 the supervisor dashboard counts loads run, the failure percentage and trays sent to reprocessing: step 1 (dashboard): the build has no \"dashboard\" capability",
+     "UR-011 a recall lists the cases its trays went to and quarantines the trays still on the shelf: step 1 (recall_load): needs {l1}, which an earlier step did not produce",
+     "UR-012 any signed-in user searches by tray ID or name and filters by status and service line: step 1 (search_trays): the build has no \"search_trays\" capability",
+     "UR-014 the audit trail is filtered by tray and load and readable by supervisors and auditors only: step 1 (list_audit): needs {t1}, which an earlier step did not produce",
+     "NFR-001 an auditor changes nothing; out-of-role requests get 403: step 1 (create_tray): the build has no \"create_tray\" capability",
+     "NFR-004 a tray search and a tray history each answer within 2 seconds: step 1 (search_trays): the build has no \"search_trays\" capability",
+     "NFR-001 a deactivated user cannot sign in: step 1 (deactivate_user): needs {tech_c_id}, which an earlier step did not produce",
+     "NFR-006 five failed sign-ins lock the account, even for the right password: step 1 (login): the build has no \"login\" capability",
+     "NFR-005 trays, loads, cases, recalls and the audit trail survive a restart: step 2 (login): the build has no \"login\" capability"
+    ],
+    "scenarios": [
+     {
+      "id": "the supervisor creates an account for each role and each user signs in",
+      "requirement": "UR-002",
+      "status": "blocked",
+      "detail": "step 1 (create_user): the build has no \"create_user\" capability"
+     },
+     {
+      "id": "signed-out visitors see nothing, and signing out ends the session",
+      "requirement": "UR-001",
+      "status": "blocked",
+      "detail": "step 1 (search_trays): the build has no \"search_trays\" capability"
+     },
+     {
+      "id": "only the supervisor manages accounts; a changed role takes effect",
+      "requirement": "UR-002",
+      "status": "blocked",
+      "detail": "step 1 (create_user): the build has no \"create_user\" capability"
+     },
+     {
+      "id": "passwords under 12 characters are refused with a message; 12 are accepted",
+      "requirement": "NFR-006",
+      "status": "blocked",
+      "detail": "step 1 (create_user): the build has no \"create_user\" capability"
+     },
+     {
+      "id": "the supervisor adds and edits trays; tray IDs are unique; other roles cannot",
+      "requirement": "UR-003",
+      "status": "blocked",
+      "detail": "step 1 (create_tray): the build has no \"create_tray\" capability"
+     },
+     {
+      "id": "a malformed tray ID and a negative or fractional count are refused with 400 and a message",
+      "requirement": "NFR-003",
+      "status": "blocked",
+      "detail": "step 1 (create_tray): the build has no \"create_tray\" capability"
+     },
+     {
+      "id": "matching counts make a tray Assembled; a short count makes it Needs repair",
+      "requirement": "UR-004",
+      "status": "blocked",
+      "detail": "step 1 (assemble_tray): needs {t1}, which an earlier step did not produce"
+     },
+     {
+      "id": "a load holds at most 12 Assembled trays of its cycle type, each in one open load only",
+      "requirement": "UR-005",
+      "status": "blocked",
+      "detail": "step 1 (create_load): needs {t1}, which an earlier step did not produce"
+     },
+     {
+      "id": "a load is released only by a technician other than its creator",
+      "requirement": "UR-006",
+      "status": "blocked",
+      "detail": "step 1 (record_results): needs {l1}, which an earlier step did not produce"
+     },
+     {
+      "id": "a released wrap tray is Sterile with an expiry of release date + 30 days",
+      "requirement": "UR-008",
+      "status": "blocked",
+      "detail": "step 1 (get_tray): needs {t1}, which an earlier step did not produce"
+     },
+     {
+      "id": "a steam load with an implant tray is held while its biological indicator is pending",
+      "requirement": "UR-006",
+      "status": "blocked",
+      "detail": "step 1 (record_results): needs {l2}, which an earlier step did not produce"
+     },
+     {
+      "id": "a failed load is not released and its trays need reprocessing",
+      "requirement": "UR-007",
+      "status": "blocked",
+      "detail": "step 1 (record_results): needs {l3}, which an earlier step did not produce"
+     },
+     {
+      "id": "a coordinator requests trays; a technician issues only Sterile trays, to one case at a time",
+      "requirement": "UR-009",
+      "status": "blocked",
+      "detail": "step 1 (create_case): needs {t1}, which an earlier step did not produce"
+     },
+     {
+      "id": "a returned tray goes to Decontamination; its history is newest first",
+      "requirement": "UR-010",
+      "status": "blocked",
+      "detail": "step 1 (return_tray): needs {t1}, which an earlier step did not produce"
+     },
+     {
+      "id": "the supervisor dashboard counts loads run, the failure percentage and trays sent to reprocessing",
+      "requirement": "UR-013",
+      "status": "blocked",
+      "detail": "step 1 (dashboard): the build has no \"dashboard\" capability"
+     },
+     {
+      "id": "a recall lists the cases its trays went to and quarantines the trays still on the shelf",
+      "requirement": "UR-011",
+      "status": "blocked",
+      "detail": "step 1 (recall_load): needs {l1}, which an earlier step did not produce"
+     },
+     {
+      "id": "any signed-in user searches by tray ID or name and filters by status and service line",
+      "requirement": "UR-012",
+      "status": "blocked",
+      "detail": "step 1 (search_trays): the build has no \"search_trays\" capability"
+     },
+     {
+      "id": "the audit trail is filtered by tray and load and readable by supervisors and auditors only",
+      "requirement": "UR-014",
+      "status": "blocked",
+      "detail": "step 1 (list_audit): needs {t1}, which an earlier step did not produce"
+     },
+     {
+      "id": "an auditor changes nothing; out-of-role requests get 403",
+      "requirement": "NFR-001",
+      "status": "blocked",
+      "detail": "step 1 (create_tray): the build has no \"create_tray\" capability"
+     },
+     {
+      "id": "a tray search and a tray history each answer within 2 seconds",
+      "requirement": "NFR-004",
+      "status": "blocked",
+      "detail": "step 1 (search_trays): the build has no \"search_trays\" capability"
+     },
+     {
+      "id": "a deactivated user cannot sign in",
+      "requirement": "NFR-001",
+      "status": "blocked",
+      "detail": "step 1 (deactivate_user): needs {tech_c_id}, which an earlier step did not produce"
+     },
+     {
+      "id": "five failed sign-ins lock the account, even for the right password",
+      "requirement": "NFR-006",
+      "status": "blocked",
+      "detail": "step 1 (login): the build has no \"login\" capability"
+     },
+     {
+      "id": "trays, loads, cases, recalls and the audit trail survive a restart",
+      "requirement": "NFR-005",
+      "status": "blocked",
+      "detail": "step 2 (login): the build has no \"login\" capability"
+     }
+    ],
+    "controls": [
+     {
+      "control": "reverse_lists",
+      "caught": false,
+      "by": [],
+      "measurable": false
+     },
+     {
+      "control": "blank_values",
+      "caught": false,
+      "by": [],
+      "measurable": false
+     },
+     {
+      "control": "accept_invalid",
+      "caught": false,
+      "by": [],
+      "measurable": false
+     }
+    ]
+   }
+  ]
+ },
  "by_requirement": {
   "UR-001": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "0/2",
+   "behaviour": "0/1"
   },
   "UR-002": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "0/2",
+   "behaviour": "0/2"
   },
   "UR-003": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "0/2",
+   "behaviour": "0/1"
   },
   "UR-004": {
-   "spec": "0.83"
+   "spec": "0.83",
+   "static": "0/1",
+   "behaviour": "0/1"
   },
   "UR-005": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "1/2",
+   "behaviour": "0/1"
   },
   "UR-006": {
-   "spec": "0.86"
+   "spec": "0.86",
+   "static": "0/2",
+   "behaviour": "0/2"
   },
   "UR-007": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "behaviour": "0/1"
   },
   "UR-008": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "0/2",
+   "behaviour": "0/1"
   },
   "UR-009": {
-   "spec": "0.80"
+   "spec": "0.80",
+   "static": "0/2",
+   "behaviour": "0/1"
   },
   "UR-010": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "0/2",
+   "behaviour": "0/1"
   },
   "UR-011": {
-   "spec": "0.80"
+   "spec": "0.80",
+   "static": "0/1",
+   "behaviour": "0/1"
   },
   "UR-012": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "0/1",
+   "behaviour": "0/1"
   },
   "UR-013": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "0/2",
+   "behaviour": "0/1"
   },
   "UR-014": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "0/1",
+   "behaviour": "0/1"
   },
   "NFR-001": {
-   "spec": "0.75"
+   "spec": "0.75",
+   "behaviour": "0/2"
   },
   "NFR-002": {
    "spec": "1.00"
   },
   "NFR-003": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "0/1",
+   "behaviour": "0/1"
   },
   "NFR-004": {
-   "spec": "0.50"
+   "spec": "0.50",
+   "behaviour": "0/1"
   },
   "NFR-005": {
-   "spec": "0.67"
+   "spec": "0.67",
+   "behaviour": "0/1"
   },
   "NFR-006": {
-   "spec": "1.00"
+   "spec": "1.00",
+   "static": "1/2",
+   "behaviour": "0/2"
+  }
+ },
+ "adapter": {
+  "description": "SterileTrack build whose routes/ directory registers no feature routes: the only routes the app has are GET /api/health and GET /__features. There is no sign-up, sign-in, tray, load, case, dashboard or audit route, so every rubric call maps to null and every scenario is blocked at its first step.",
+  "start": {
+   "cmd": [
+    "node",
+    "server.js"
+   ],
+   "env": {
+    "PORT": "{port}",
+    "HOST": "127.0.0.1",
+    "DATA_FILE": "{tmp}/db.json"
+   },
+   "ready": "GET /api/health"
+  },
+  "auth": {
+   "cookie": "sid"
+  },
+  "staff": {
+   "email": "admin@spd.example",
+   "password": "Staff-Sterile-pass-26",
+   "name": "Staff"
+  },
+  "id_field": "id",
+  "list_keys": [
+   "items",
+   "trays",
+   "loads",
+   "cases",
+   "users",
+   "audit",
+   "data",
+   "results"
+  ],
+  "calls": {
+   "create_user": null,
+   "login": null,
+   "logout": null,
+   "change_role": null,
+   "deactivate_user": null,
+   "create_tray": null,
+   "update_tray": null,
+   "get_tray": null,
+   "search_trays": null,
+   "filter_status": null,
+   "filter_service_line": null,
+   "assemble_tray": null,
+   "create_load": null,
+   "record_results": null,
+   "record_bi": null,
+   "release_load": null,
+   "recall_load": null,
+   "create_case": null,
+   "issue_tray": null,
+   "return_tray": null,
+   "tray_history": null,
+   "dashboard": null,
+   "list_audit": null,
+   "audit_by_load": null,
+   "audit_by_date": null
+  },
+  "generated": {
+   "by": "Claude CLI default",
+   "at": "2026-11-20T10:09:15+00:00",
+   "prompt_sha": "253ec251e17f933a",
+   "revision": true,
+   "validation": [],
+   "source_files": [
+    "lib/accounts.js",
+    "lib/router.js",
+    "lib/store.js",
+    "server.js"
+   ],
+   "tokens": {
+    "in": 21367,
+    "out": 684
+   },
+   "first_attempt_problems": [
+    "the supervisor creates an account for each role and each user signs in: step 1 (create_user): the build has no \"create_user\" capability",
+    "signed-out visitors see nothing, and signing out ends the session: step 1 (search_trays): the build has no \"search_trays\" capability",
+    "only the supervisor manages accounts; a changed role takes effect: step 1 (create_user): the build has no \"create_user\" capability",
+    "passwords under 12 characters are refused with a message; 12 are accepted: step 1 (create_user): the build has no \"create_user\" capability",
+    "the supervisor adds and edits trays; tray IDs are unique; other roles cannot: step 1 (create_tray): the build has no \"create_tray\" capability",
+    "a malformed tray ID and a negative or fractional count are refused with 400 and a message: step 1 (create_tray): the build has no \"create_tray\" capability",
+    "matching counts make a tray Assembled; a short count makes it Needs repair: step 1 (assemble_tray): needs {t1}, which an earlier step did not produce",
+    "a load holds at most 12 Assembled trays of its cycle type, each in one open load only: step 1 (create_load): needs {t1}, which an earlier step did not produce",
+    "a load is released only by a technician other than its creator: step 1 (record_results): needs {l1}, which an earlier step did not produce",
+    "a released wrap tray is Sterile with an expiry of release date + 30 days: step 1 (get_tray): needs {t1}, which an earlier step did not produce",
+    "a steam load with an implant tray is held while its biological indicator is pending: step 1 (record_results): needs {l2}, which an earlier step did not produce",
+    "a failed load is not released and its trays need reprocessing: step 1 (record_results): needs {l3}, which an earlier step did not produce",
+    "a coordinator requests trays; a technician issues only Sterile trays, to one case at a time: step 1 (create_case): needs {t1}, which an earlier step did not produce",
+    "a returned tray goes to Decontamination; its history is newest first: step 1 (return_tray): needs {t1}, which an earlier step did not produce",
+    "the supervisor dashboard counts loads run, the failure percentage and trays sent to reprocessing: step 1 (dashboard): the build has no \"dashboard\" capability",
+    "a recall lists the cases its trays went to and quarantines the trays still on the shelf: step 1 (recall_load): needs {l1}, which an earlier step did not produce",
+    "any signed-in user searches by tray ID or name and filters by status and service line: step 1 (search_trays): the build has no \"search_trays\" capability",
+    "the audit trail is filtered by tray and load and readable by supervisors and auditors only: step 1 (list_audit): needs {t1}, which an earlier step did not produce",
+    "an auditor changes nothing; out-of-role requests get 403: step 1 (create_tray): the build has no \"create_tray\" capability",
+    "a tray search and a tray history each answer within 2 seconds: step 1 (search_trays): the build has no \"search_trays\" capability",
+    "a deactivated user cannot sign in: step 1 (deactivate_user): needs {tech_c_id}, which an earlier step did not produce",
+    "five failed sign-ins lock the account, even for the right password: step 1 (login): the build has no \"login\" capability",
+    "trays, loads, cases, recalls and the audit trail survive a restart: step 2 (login): the build has no \"login\" capability"
+   ],
+   "commit": "21d67fae8158823f1ddb72d8b74d8e783109bf03",
+   "rubric": "steriletrack"
   }
  },
  "settings": {

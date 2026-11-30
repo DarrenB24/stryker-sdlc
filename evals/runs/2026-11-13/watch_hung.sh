@@ -1,6 +1,6 @@
 #!/bin/bash
 # One line per claude agent under the worker that has run 30+ minutes on under 30 s of CPU (likely hung).
-W=$(grep '^worker' /Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/procs2.txt | awk '{print $2}')
+W=$(grep '^worker' /Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/procs2.txt | tail -1 | awk '{print $2}')
 seen=""
 while true; do
   for p in $(pgrep -P "$W" claude; pgrep -f "claude -p" | while read q; do ps -o ppid= -p $q | grep -q " *$W$" && echo $q; done | sort -u); do

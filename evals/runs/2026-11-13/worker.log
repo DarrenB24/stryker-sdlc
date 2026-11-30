@@ -38,3 +38,20 @@ mf-TASK-013: claude CLI: You've hit your session limit · resets 3:20pm (America
 Code Factory: 8 task(s) at once (setting 8, widest wave 13)
 Code Factory: 1 task(s) at once (setting 8, widest wave 1)
 Code Factory: 8 task(s) at once (setting 8, widest wave 15)
+Code Factory: 8 task(s) at once (setting 8, widest wave 15)
+Acceptance check stopped: fixes after the build cost $28.08, over the $13.39 budget.
+Code Factory: 8 task(s) at once (setting 8, widest wave 15)
+Code Factory: 8 task(s) at once (setting 8, widest wave 15)
+Code Factory: 1 task(s) at once (setting 8, widest wave 1)
+Code Factory: 8 task(s) at once (setting 8, widest wave 15)
+Code Factory: 1 task(s) at once (setting 8, widest wave 1)
+Code Factory: 8 task(s) at once (setting 8, widest wave 17)
+Code Factory: 8 task(s) at once (setting 8, widest wave 17)
+Code Factory: 8 task(s) at once (setting 8, widest wave 17)
+Acceptance check stopped: fixes after the build cost $21.25, over the $15.83 budget.
+Code Factory: 1 task(s) at once (setting 8, widest wave 1)
+Acceptance check of 117 criteria failed: RuntimeError: claude CLI exited 143: no output
+Code Factory: 8 task(s) at once (setting 8, widest wave 17)
+Code Factory: 8 task(s) at once (setting 8, widest wave 17)
+Code Factory: 8 task(s) at once (setting 8, widest wave 17)
+Code Factory: 8 task(s) at once (setting 8, widest wave 17)

@@ -1,0 +1,1256 @@
+{
+ "sample": "steriletrack",
+ "inputs": {
+  "spec": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/data/workspace.sqlite3:8277442b71234cccbecce2da54b9fa20:backlog",
+  "repo": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/data/code-factory/8277442b71234cccbecce2da54b9fa20/repo"
+ },
+ "rubric_requirements_not_in_urs": [],
+ "spec": {
+  "score": 0.986,
+  "gates": {
+   "passed": 6,
+   "total": 7,
+   "failed": [
+    "A4"
+   ]
+  },
+  "checks": [
+   {
+    "id": "A1",
+    "name": "Every requirement is traced to the spec",
+    "score": 1.0,
+    "passed": 20,
+    "total": 20,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A2",
+    "name": "The URS's obligations are written into the items that trace to them",
+    "score": 0.932,
+    "passed": 96,
+    "total": 103,
+    "status": "fail",
+    "failures": [
+     "UR-004: \"worked example of a short count\" is not stated in any item tracing to it",
+     "UR-006: the spec states \"results refused until the load is marked as run\", which the URS rules out",
+     "UR-009: \"only Sterile trays can be issued\" is not stated in any item tracing to it",
+     "UR-011: \"the recall lists trays still on the shelf\" is not stated in any item tracing to it",
+     "NFR-001: \"enforced by the server\" is not stated in any item tracing to it",
+     "NFR-004: \"tray search and tray history both\" is not stated in any item tracing to it",
+     "NFR-005: \"covers trays, loads, results, cases, recalls and audit records\" is not stated in any item tracing to it"
+    ],
+    "per_requirement": {
+     "UR-001": 1.0,
+     "UR-002": 1.0,
+     "UR-003": 1.0,
+     "UR-004": 0.833,
+     "UR-005": 1.0,
+     "UR-006": 0.857,
+     "UR-007": 1.0,
+     "UR-008": 1.0,
+     "UR-009": 0.8,
+     "UR-010": 1.0,
+     "UR-011": 0.8,
+     "UR-012": 1.0,
+     "UR-013": 1.0,
+     "UR-014": 1.0,
+     "NFR-001": 0.75,
+     "NFR-002": 1.0,
+     "NFR-003": 1.0,
+     "NFR-004": 0.5,
+     "NFR-005": 0.667,
+     "NFR-006": 1.0
+    },
+    "controls": [
+     {
+      "control": "strip_numbers",
+      "caught": true,
+      "by": [
+       "NFR-001 out-of-role requests refused with 403",
+       "NFR-003 refusals are 400 with a message naming the field and rule",
+       "NFR-003 tray ID is TR- and 5 digits",
+       "NFR-004 within 2 seconds at 2,000 trays and 50,000 events",
+       "NFR-005 kept and retrievable for at least 10 years"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "keywords_only",
+      "caught": true,
+      "by": [
+       "NFR-001 a deactivated user cannot sign in",
+       "NFR-001 out-of-role requests refused with 403",
+       "NFR-001 refusals recorded in the audit trail",
+       "NFR-002 no way to edit or delete an audit record",
+       "NFR-003 a malformed tray ID is refused with 400"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "drop_criteria",
+      "caught": true,
+      "by": [
+       "NFR-001 a deactivated user cannot sign in",
+       "NFR-001 out-of-role requests refused with 403",
+       "NFR-002 no way to edit or delete an audit record",
+       "NFR-003 a malformed tray ID is refused with 400",
+       "NFR-003 instrument counts are whole numbers of 0 or more"
+      ],
+      "measurable": true
+     }
+    ]
+   },
+   {
+    "id": "A3",
+    "name": "Every cited requirement exists in the URS",
+    "score": 1.0,
+    "passed": 41,
+    "total": 41,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A4",
+    "name": "Every item traces to a requirement or is a justified derived item",
+    "score": 0.963,
+    "passed": 26,
+    "total": 27,
+    "status": "fail",
+    "failures": [
+     "FR-014 (FR: Technician sends a Needs repair, Needs reprocessing or Quarantined tray back to Decontamination) cites no requirement and is not marked derived with a rationale"
+    ]
+   },
+   {
+    "id": "A5",
+    "name": "No item cites 7+ URs at once",
+    "score": 1.0,
+    "passed": 27,
+    "total": 27,
+    "status": "pass",
+    "failures": [],
+    "mean_requirements_per_item": 1.52
+   },
+   {
+    "id": "A6",
+    "name": "Every item has acceptance criteria and a verification method",
+    "score": 1.0,
+    "passed": 27,
+    "total": 27,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A7",
+    "name": "The spec stays inside the URS scope",
+    "score": 1.0,
+    "passed": 6,
+    "total": 6,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A8",
+    "name": "Item IDs are unique and dependencies resolve without cycles",
+    "score": 1.0,
+    "passed": 1,
+    "total": 1,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A9",
+    "name": "Every FR a user acts on appears on a screen",
+    "score": 1.0,
+    "passed": 24,
+    "total": 24,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A10",
+    "name": "Every screen has a layout, an error state and (if it lists things) an empty state",
+    "score": 1.0,
+    "passed": 7,
+    "total": 7,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A11",
+    "name": "The system can start from no data: the first account and the first records others need can be created",
+    "score": 1.0,
+    "passed": 1,
+    "total": 1,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "A12",
+    "name": "Every number the URS states is carried into the items that cite its requirement",
+    "score": 1.0,
+    "passed": 15,
+    "total": 15,
+    "status": "pass",
+    "failures": [],
+    "note": ""
+   }
+  ]
+ },
+ "spec_items": [
+  {
+   "id": "FEAT-01",
+   "title": "FEATURE: User accounts and authentication",
+   "requirement_ids": [
+    "UR-001",
+    "UR-002",
+    "NFR-001",
+    "NFR-006"
+   ],
+   "description": "Sign-in/sign-out, the server's own first supervisor account at startup, and a supervisor's management of every account's role and active/inactive state, enforced by the server on every request.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-001",
+   "title": "FR: System provides the first supervisor account from startup configuration",
+   "requirement_ids": [
+    "UR-002",
+    "NFR-006"
+   ],
+   "description": "Before any accounts exist, account creation normally requires a signed-in supervisor (UR-002), so the server reads a bootstrap supervisor email and password from startup configuration (an environment variable or bootstrap file, per the README) at every start. If no account with that email exists, it creates one as an active supervisor, storing the password only as a salted hash (NFR-006), using the same 12-character minimum NFR-006 requires of every password. If an account with that email already exists, nothing changes. If the configuration is missing, invalid, or its password is under 12 characters, no account is created but the server still starts and logs/prints instructions for setting the configuration.",
+   "acceptance_criteria": "Given the bootstrap account was created, when a supervisor signs in with it, then they can create further accounts of any of the four roles (UR-002)."
+  },
+  {
+   "id": "FR-002",
+   "title": "FR: User signs in and signs out",
+   "requirement_ids": [
+    "UR-001",
+    "NFR-001",
+    "NFR-006"
+   ],
+   "description": "A user signs in with an email and password; only a signed-in user can see anything in the system (UR-001). Sessions are server-side, held in an HttpOnly cookie, and expire 24 hours after creation. A deactivated account's sign-in is refused (NFR-001). 5 failed sign-ins in a row lock the account for 15 minutes (NFR-006); a successful sign-in resets the failure count.",
+   "acceptance_criteria": "Given an active account and correct email and password, when the user signs in, then a server-side session is created and an HttpOnly session cookie is set.\nGiven no valid session, when any page or API other than sign-in is requested, then the request is refused and nothing in the system is shown.\nGiven a deactivated account, when its email and password (even if correct) are submitted to sign in, then sign-in is refused.\nGiven 5 failed sign-in attempts in a row for an account, when a 6th attempt is made within 15 minutes of the 5th failure, then sign-in is refused because the account is locked, even with the correct password.\nGiven an account locked by 5 failed attempts, when 15 minutes have passed since the lock, then the next attempt is evaluated normally on its credentials.\nGiven a successful sign-in, when it succeeds, then the account's consecutive-failure count resets to 0.\nGiven a signed-in user, when they sign out, then their session is invalidated immediately and further requests with that session's cookie are refused."
+  },
+  {
+   "id": "FR-003",
+   "title": "FR: Supervisor creates a user account",
+   "requirement_ids": [
+    "UR-002",
+    "NFR-003",
+    "NFR-006"
+   ],
+   "description": "A supervisor creates an account with a unique email, a password of at least 12 characters (NFR-006), and exactly one role: technician, OR coordinator, supervisor or auditor (UR-002). The password is stored only as a salted hash.",
+   "acceptance_criteria": "Given a signed-in supervisor, when they create an account with a unique email, a password of at least 12 characters, and exactly one of the four roles, then the account is created, active, with the password stored only as a salted hash.\nGiven an email already used by another account, when creating an account with it, then the request is refused with HTTP 400 naming the email field and the uniqueness rule.\nGiven a password shorter than 12 characters, when creating an account, then the request is refused with HTTP 400 naming the password field and the length rule.\nGiven a role value that is not one of the four defined roles, when creating an account, then the request is refused with HTTP 400 naming the role field.\nGiven a signed-in user who is not a supervisor, when they attempt to create an account, then the request is refused with HTTP 403 and the attempt is recorded in the audit trail."
+  },
+  {
+   "id": "FR-004",
+   "title": "FR: Supervisor changes a user's role",
+   "requirement_ids": [
+    "UR-002"
+   ],
+   "description": "A supervisor replaces a user's single role with one of the four defined roles (UR-002); the old and new role are recorded in the audit trail.",
+   "acceptance_criteria": "Given a signed-in supervisor, when they change a user's role to one of the four defined roles, then the account's single role is replaced and the old and new role are recorded in the audit trail.\nGiven a role value that is not one of the four defined roles, when changing a user's role, then the request is refused with HTTP 400 naming the role field.\nGiven a signed-in user who is not a supervisor, when they attempt to change a role, then the request is refused with HTTP 403."
+  },
+  {
+   "id": "FR-005",
+   "title": "FR: Supervisor deactivates and reactivates a user account",
+   "requirement_ids": [
+    "UR-002"
+   ],
+   "description": "A supervisor deactivates an account so it can no longer sign in (UR-002); any open session of that user is invalidated immediately, not left to its normal 24-hour expiry. A supervisor can also reactivate a deactivated account so it can sign in again, with no new account needed.",
+   "acceptance_criteria": "Given a signed-in supervisor, when they deactivate an active account, then that account can no longer sign in.\nGiven a user has an open session when their account is deactivated, when they next make any request with that session, then it is refused immediately rather than waiting for the session's normal 24-hour expiry.\nGiven a signed-in supervisor, when they reactivate a deactivated account, then that account can sign in again without a new account being created.\nGiven a signed-in user who is not a supervisor, when they attempt to deactivate or reactivate an account, then the request is refused with HTTP 403."
+  },
+  {
+   "id": "FR-006",
+   "title": "FR: Server enforces each role's allowed actions",
+   "requirement_ids": [
+    "NFR-001"
+   ],
+   "description": "Each of the four roles can only do what this specification assigns it; the server checks this on every request, not only in the UI (NFR-001). Any request outside the user's role is refused with HTTP 403 and recorded in the audit trail.",
+   "acceptance_criteria": "Given a signed-in user whose role does not permit a requested action, when the request is made, then it is refused with HTTP 403 and the refusal is recorded in the audit trail.\nGiven a signed-in auditor, when they attempt any create, edit or status-changing action anywhere in the system, then it is refused with HTTP 403, since an auditor may only read records and the audit trail.\nGiven a request carries an unknown or missing role, when it is evaluated, then it is refused with HTTP 403 rather than granted any access."
+  },
+  {
+   "id": "FR-007",
+   "title": "FR: Confirm before deactivating a user account",
+   "requirement_ids": [
+    "UR-002"
+   ],
+   "description": "Deactivating an account ends any session that user has open immediately, so the Accounts screen asks the supervisor to confirm before it executes, naming the consequence.",
+   "acceptance_criteria": "Given a supervisor selects Deactivate on an account, when they trigger the action, then a confirmation warning that the user's open sessions will end immediately and sign-in will be blocked is shown before anything changes.\nGiven the confirmation is shown, when the supervisor cancels, then the account remains active.\nGiven the confirmation is shown, when the supervisor confirms, then the account is deactivated as specified."
+  },
+  {
+   "id": "FEAT-02",
+   "title": "FEATURE: Tray catalog",
+   "requirement_ids": [
+    "UR-003",
+    "UR-010",
+    "UR-012",
+    "NFR-003",
+    "NFR-004"
+   ],
+   "description": "The supervisor-maintained catalog of trays and their sterilization attributes and instrument lists, searchable and filterable by any signed-in user, with each tray's full history.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-008",
+   "title": "FR: Supervisor adds a tray to the catalog",
+   "requirement_ids": [
+    "UR-003",
+    "NFR-003"
+   ],
+   "description": "A supervisor adds a tray with a unique tray ID matching \"TR-\" followed by 5 digits, a name, a service line, a sterilization method (steam or low-temperature), a wrapping (wrap or rigid container), whether it contains implants, and its list of instruments with the count of each, each count a whole number of 0 or more (UR-003, NFR-003). The new tray starts in status Decontamination.",
+   "acceptance_criteria": "Given a signed-in supervisor, when they add a tray with a unique tray ID matching the TR- plus 5-digit pattern, a name, a service line, a method of steam or low-temperature, a wrapping of wrap or rigid container, an implants flag, and an instrument list with whole-number counts of 0 or more, then the tray is created with status Decontamination.\nGiven a tray ID that does not match the TR- plus 5-digit pattern, when adding a tray, then the request is refused with HTTP 400 naming the tray ID field and the pattern rule.\nGiven a tray ID already used by another tray, when adding a tray, then the request is refused with HTTP 400 naming the tray ID field and the uniqueness rule.\nGiven an instrument count that is negative or not a whole number, when adding a tray, then the request is refused with HTTP 400 naming that field and the rule.\nGiven a method value other than steam or low-temperature, or a wrapping value other than wrap or rigid container, when adding a tray, then the request is refused with HTTP 400 naming the field.\nGiven a signed-in user who is not a supervisor, when they attempt to add a tray, then the request is refused with HTTP 403.\nGiven a tray is submitted without a name, when it is added, then the request is refused with HTTP 400 naming the name field and the required rule.\nGiven a tray is submitted without a service line, when it is added, then the request is refused with HTTP 400 naming the service line field and the required rule."
+  },
+  {
+   "id": "FR-009",
+   "title": "FR: Supervisor edits a tray's catalog fields at any time",
+   "requirement_ids": [
+    "UR-003"
+   ],
+   "description": "A supervisor can edit a tray's method, wrapping, instrument list, name, service line or implants flag regardless of the tray's current status (In load, Sterile, Issued, Quarantined or any other), with every change logged to the audit trail.",
+   "acceptance_criteria": "Given a signed-in supervisor, when they edit a tray's name, service line, method, wrapping, implants flag, or instrument list while the tray is in any status, then the edit is accepted and the tray's status is unchanged by the edit itself.\nGiven an edit is accepted, when it is saved, then the audit trail records who made the change and the old and new value of each changed field.\nGiven an edit violates the same validation rules as adding a tray (ID pattern/uniqueness, whole-number non-negative counts, valid method/wrapping values), when it is submitted, then the request is refused with HTTP 400 naming the field and the rule.\nGiven a signed-in user who is not a supervisor, when they attempt to edit a tray, then the request is refused with HTTP 403."
+  },
+  {
+   "id": "FR-010",
+   "title": "FR: Any signed-in user searches and filters trays",
+   "requirement_ids": [
+    "UR-012",
+    "NFR-004"
+   ],
+   "description": "Any signed-in user searches trays by tray ID or name and filters by status and service line (UR-012); search and filters combine. With 2,000 trays stored, a search responds within 2 seconds (NFR-004).",
+   "acceptance_criteria": "Given any signed-in user, when they search by tray ID or name, then matching trays are returned.\nGiven any signed-in user, when they filter by status or service line, then only trays matching the chosen filter(s) are returned.\nGiven both a text search and a status or service-line filter are supplied, when the request is made, then only trays matching all of them are returned.\nGiven a catalog of 2,000 trays, when a search or filter request is made, then the response is returned within 2 seconds.\nGiven no signed-in session, when a search request is made, then it is refused."
+  },
+  {
+   "id": "FR-011",
+   "title": "FR: Any signed-in user views a tray's full history",
+   "requirement_ids": [
+    "UR-010",
+    "NFR-004"
+   ],
+   "description": "A tray's history shows every assembly, load, result, case and return, newest first (UR-010). With 50,000 history events stored, a tray's history responds within 2 seconds (NFR-004).",
+   "acceptance_criteria": "Given any signed-in user, when they open a tray's history, then every assembly record, every load it was part of with that load's results, every case it was issued to, and every return, are listed newest first.\nGiven 50,000 history events stored system-wide, when a tray's history is requested, then the response is returned within 2 seconds.\nGiven a tray with no activity yet, when its history is requested, then an empty history is returned rather than an error.\nGiven no signed-in session, when a history request is made, then it is refused."
+  },
+  {
+   "id": "FR-012",
+   "title": "FR: Tray list keeps its search and filter after an action",
+   "requirement_ids": [
+    "UR-012"
+   ],
+   "description": "A user working the tray catalog (searching, then adding a tray, recording an assembly, or sending a tray back to Decontamination) should not lose their place: the list refreshes in the current search text and status/service-line filter rather than resetting.",
+   "acceptance_criteria": "Given a user has entered search text or chosen a status or service-line filter on the Trays screen, when a tray is added, edited, or has its status changed by an action on this screen, then the tray list refreshes while keeping the current search text and filter selections."
+  },
+  {
+   "id": "FEAT-03",
+   "title": "FEATURE: Decontamination and assembly",
+   "requirement_ids": [
+    "UR-004"
+   ],
+   "description": "A technician records the counted assembly of a tray fresh from decontamination, and sends a Needs repair, Needs reprocessing or Quarantined tray back to Decontamination to restart the cycle.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-013",
+   "title": "FR: Technician records a tray's assembly counts",
+   "requirement_ids": [
+    "UR-004",
+    "NFR-003"
+   ],
+   "description": "A technician in a tray currently in Decontamination enters the count found for every instrument on its list, and whether each is damaged (UR-004). A tray whose counts all match its list and has no instrument marked damaged becomes Assembled; a tray with any instrument missing (count mismatch) or damaged becomes Needs repair and cannot be put in a load.",
+   "acceptance_criteria": "Given a tray currently in Decontamination, when a technician enters a found count and damaged flag for every instrument on its list, then the tray becomes Assembled if every found count equals its expected count and no instrument is marked damaged.\nGiven any instrument's found count does not equal its expected count, or any instrument is marked damaged, when the counts are submitted, then the tray becomes Needs repair.\nGiven a tray that is Needs repair, when a technician attempts to add it to a sterilizer load, then the request is refused.\nGiven a found count that is negative or not a whole number, when submitting counts, then the request is refused with HTTP 400 naming the field and the rule.\nGiven a tray not currently in Decontamination, when a technician attempts to record its assembly, then the request is refused with HTTP 400 naming the tray's status.\nGiven a signed-in user who is not a technician, when they attempt to record an assembly, then the request is refused with HTTP 403.\nGiven counts are submitted that omit an instrument on the tray's list, when they are submitted, then the request is refused with HTTP 400 naming the missing instrument's count."
+  },
+  {
+   "id": "FR-014",
+   "title": "FR: Technician sends a Needs repair, Needs reprocessing or Quarantined tray back to Decontamination",
+   "requirement_ids": [],
+   "description": "A technician moves a tray whose status is Needs repair, Needs reprocessing or Quarantined back to Decontamination, the only stated way such trays re-enter the cycle.",
+   "acceptance_criteria": "Given a tray whose status is Needs repair, Needs reprocessing or Quarantined, when a technician sends it to Decontamination, then its status becomes Decontamination.\nGiven a tray whose status is anything else (Sterile, Issued, In load, Assembled, Decontamination or Expired), when a technician attempts this action, then the request is refused with HTTP 400 naming the tray's status.\nGiven a signed-in user who is not a technician, when they attempt this action, then the request is refused with HTTP 403."
+  },
+  {
+   "id": "FEAT-04",
+   "title": "FEATURE: Sterilizer loads and results",
+   "requirement_ids": [
+    "UR-005",
+    "UR-006",
+    "UR-007",
+    "UR-008"
+   ],
+   "description": "A technician builds a sterilizer load from Assembled trays, records its results, and any user other than its creator releases it once it qualifies, making its trays Sterile with an expiry date.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-015",
+   "title": "FR: Technician builds a sterilizer load from Assembled trays",
+   "requirement_ids": [
+    "UR-005",
+    "NFR-003"
+   ],
+   "description": "A technician creates a load with a unique load number, a sterilizer ID, and a cycle type of steam or low-temperature, then adds Assembled trays to it (UR-005). A load holds at most 12 trays; every tray in it must use the load's cycle type; a tray can be in only one load that has not been released or failed. Adding a tray sets it In load.",
+   "acceptance_criteria": "Given a signed-in technician, when they create a load with a unique load number, a sterilizer ID, and a cycle type of steam or low-temperature, then the load is created with status Open.\nGiven a load number already used by another load, when creating a load, then the request is refused with HTTP 400 naming the load number field and the uniqueness rule.\nGiven an Open load with fewer than 12 trays, when a technician adds an Assembled tray whose method matches the load's cycle type, then the tray is added, its status becomes In load, and a load-tray record is kept.\nGiven a load that already has 12 trays, when a technician attempts to add a 13th, then the request is refused with HTTP 400 naming the 12-tray limit.\nGiven a tray whose method does not match the load's cycle type, when a technician attempts to add it, then the request is refused with HTTP 400 naming the cycle-type rule.\nGiven a tray that is not Assembled, when a technician attempts to add it to a load, then the request is refused with HTTP 400 naming the tray's status.\nGiven a tray already in another load that has not been released or failed, when a technician attempts to add it to a second load, then the request is refused with HTTP 400 naming the one-open-load rule.\nGiven a signed-in user who is not a technician, when they attempt to create a load or add a tray to one, then the request is refused with HTTP 403.\nGiven a load is submitted without a sterilizer ID, when it is created, then the request is refused with HTTP 400 naming the sterilizer ID field and the required rule.\nGiven a cycle type value other than steam or low-temperature, when a technician creates a load with it, then the request is refused with HTTP 400 naming the cycle type field."
+  },
+  {
+   "id": "FR-016",
+   "title": "FR: Technician records a sterilizer load's results",
+   "requirement_ids": [
+    "UR-006",
+    "UR-007"
+   ],
+   "description": "A technician records a load's physical parameters result and chemical indicator result, each pass or fail, and, for a steam load with any implant tray, a biological indicator result of pass, fail or pending (UR-006). As soon as any required result is recorded fail, the load becomes Failed immediately, even before other required results are entered, and every tray in it becomes Needs reprocessing (UR-007). A steam load with implants whose physical and chemical results pass but whose biological indicator is pending stays Open (held) until the biological indicator result is recorded.",
+   "acceptance_criteria": "Given an Open load, when a technician records its physical parameters result and chemical indicator result each as pass or fail, then those results are stored on the load.\nGiven a steam load with at least one implant-containing tray, when results are recorded, then a biological indicator result of pass, fail or pending is also required; for any other load, no biological indicator result is required or accepted.\nGiven a technician records any required result as fail, when that result is saved, then the load's status immediately becomes Failed, even if other required results have not yet been entered.\nGiven a load becomes Failed, when that happens, then every tray currently in that load becomes Needs reprocessing.\nGiven a steam load with implants whose physical and chemical results both pass and whose biological indicator result is pending, when results are recorded, then the load remains Open rather than becoming Failed or Released.\nGiven a biological indicator result is later recorded as fail for a load held pending it, when that is saved, then the load's status becomes Failed and its trays become Needs reprocessing.\nGiven a load that is not Open, when a technician attempts to record a result on it, then the request is refused with HTTP 400 naming the load's status.\nGiven a signed-in user who is not a technician, when they attempt to record a load's results, then the request is refused with HTTP 403.\nGiven a physical parameters or chemical indicator result value other than pass or fail, when it is recorded, then the request is refused with HTTP 400 naming that field.\nGiven a biological indicator result value other than pass, fail or pending, when it is recorded, then the request is refused with HTTP 400 naming the biological indicator field."
+  },
+  {
+   "id": "FR-017",
+   "title": "FR: A user other than the load's creator releases a qualifying load",
+   "requirement_ids": [
+    "UR-006",
+    "UR-008",
+    "UR-009"
+   ],
+   "description": "A load is released only when every required result has passed: physical pass, chemical pass, and, if required, biological indicator pass (UR-006). The releasing user must not be the user who created the load; release is a manual action any signed-in user other than the creator can take (no further role restriction). On release, each tray in the load becomes Sterile with an expiry date of the release date plus its shelf life: 30 days for wrap, 180 days for rigid container (UR-008). A Sterile tray past its expiry date displays as Expired and cannot be issued.",
+   "acceptance_criteria": "Given an Open load whose physical and chemical results are both pass, and whose biological indicator result is pass if one is required, when a signed-in user other than the load's creator releases it, then the load's status becomes Released.\nGiven the same user who created the load, when they attempt to release it, then the request is refused with HTTP 400 naming the releaser-must-differ-from-creator rule.\nGiven a load whose required results are not all pass (including one still pending, or already Failed), when any user attempts to release it, then the request is refused with HTTP 400 naming the missing or failing result.\nGiven a load is released, when that happens, then every tray in the load becomes Sterile with an expiry date equal to the release date plus 30 days if its wrapping is wrap, or plus 180 days if its wrapping is rigid container.\nGiven a Sterile tray whose expiry date has passed, when it is viewed or searched, then its status displays as Expired.\nGiven a tray whose status is Expired, when a technician attempts to issue it to a case, then the request is refused.\nGiven a signed-in technician, OR coordinator, supervisor or auditor other than the load's creator, when they release a qualifying load, then the release succeeds regardless of their role, since only being the creator is refused.\nGiven a wrap tray in a load released on 2026-01-10, when the load is released, then that tray's expiry date is 2026-02-09, 30 days after release.\nGiven a rigid-container tray in a load released on 2026-01-10, when the load is released, then that tray's expiry date is 2026-07-09, 180 days after release."
+  },
+  {
+   "id": "FEAT-05",
+   "title": "FEATURE: Surgical case issuing and returns",
+   "requirement_ids": [
+    "UR-009",
+    "UR-010"
+   ],
+   "description": "An OR coordinator requests trays for a surgical case and can edit it until its first issue; a technician issues Sterile, unexpired trays to it freely and returns them after surgery.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-018",
+   "title": "FR: OR coordinator requests trays for a surgical case",
+   "requirement_ids": [
+    "UR-009"
+   ],
+   "description": "An OR coordinator creates a case with a case number, a date and time, an operating room and the trays needed (UR-009). The case has no status field; it is editable, including its requested tray list, until any tray is first issued to it, after which it locks (DEC-008).",
+   "acceptance_criteria": "Given a signed-in OR coordinator, when they create a case with a case number, a date and time, an operating room, and the trays needed, then the case is created and the listed trays are recorded as requested (informational only).\nGiven a case has not yet had any tray issued to it, when the OR coordinator edits its case number, date/time, operating room, or requested tray list, then the edit is accepted.\nGiven a case has had at least one tray issued to it, when the OR coordinator attempts to edit it, then the request is refused with HTTP 400 naming the locked-after-first-issue rule.\nGiven a signed-in user who is not an OR coordinator, when they attempt to create or edit a case, then the request is refused with HTTP 403.\nGiven a case is submitted without a case number, when it is created, then the request is refused with HTTP 400 naming the case number field and the required rule.\nGiven a case is submitted without a date and time, when it is created, then the request is refused with HTTP 400 naming the date and time field and the required rule.\nGiven a case is submitted without an operating room, when it is created, then the request is refused with HTTP 400 naming the operating room field and the required rule."
+  },
+  {
+   "id": "FR-019",
+   "title": "FR: Technician issues a Sterile, unexpired tray to a case",
+   "requirement_ids": [
+    "UR-009"
+   ],
+   "description": "A technician issues any Sterile, unexpired tray to a case; the trays issued need not match the case's originally requested list, which is informational only (DEC-009). A tray can be issued to only one case at a time, and a case cannot be given a tray that is not Sterile (UR-009).",
+   "acceptance_criteria": "Given a signed-in technician, when they issue a Sterile, unexpired tray to a case, then the tray's status becomes Issued, it is linked to that case, and an issuance record is created, regardless of whether that tray appears on the case's requested list.\nGiven a tray that is not currently Sterile, including Expired, when a technician attempts to issue it, then the request is refused with HTTP 400 naming the tray's status.\nGiven a tray already issued to another case not yet returned, when a technician attempts to issue it to a second case, then the request is refused with HTTP 400 naming the one-case-at-a-time rule.\nGiven a signed-in user who is not a technician, when they attempt to issue a tray, then the request is refused with HTTP 403."
+  },
+  {
+   "id": "FR-020",
+   "title": "FR: Technician returns an issued tray after its case",
+   "requirement_ids": [
+    "UR-010"
+   ],
+   "description": "A technician returns an Issued tray after its case, setting it to Decontamination and closing its issuance record (UR-010).",
+   "acceptance_criteria": "Given a tray currently Issued, when a technician returns it, then its status becomes Decontamination and the issuance record is closed with the return time and the technician who returned it.\nGiven a tray that is not currently Issued, when a technician attempts to return it, then the request is refused with HTTP 400 naming the tray's status.\nGiven a signed-in user who is not a technician, when they attempt to return a tray, then the request is refused with HTTP 403."
+  },
+  {
+   "id": "FEAT-06",
+   "title": "FEATURE: Recalls",
+   "requirement_ids": [
+    "UR-011"
+   ],
+   "description": "A supervisor recalls a load at any time regardless of its status, finding every case its trays went to and quarantining its shelf trays.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-021",
+   "title": "FR: Supervisor recalls a load",
+   "requirement_ids": [
+    "UR-011"
+   ],
+   "description": "A supervisor recalls any load regardless of its current status, including an already Released one (DEC-004). A recall lists every case its trays were issued to and every tray of the load that is currently Sterile, and sets those Sterile trays to Quarantined (UR-011).",
+   "acceptance_criteria": "Given a signed-in supervisor, when they recall a load regardless of its current status (Open, Released or Failed), then the recall is accepted.\nGiven a recall is performed on a load, when it completes, then it lists every case that any tray of that load was ever issued to, and every tray of that load that is currently Sterile.\nGiven a recall is performed, when it completes, then every tray of that load that is currently Sterile becomes Quarantined.\nGiven a tray of the recalled load is currently Issued, Expired, Decontamination, Assembled, In load, Needs repair or Needs reprocessing (not Sterile), when the recall completes, then that tray's status is left unchanged.\nGiven a signed-in user who is not a supervisor, when they attempt to recall a load, then the request is refused with HTTP 403."
+  },
+  {
+   "id": "FR-022",
+   "title": "FR: Supervisor and auditor view a load's recall record",
+   "requirement_ids": [
+    "UR-011",
+    "UR-014"
+   ],
+   "description": "A supervisor or auditor views who recalled a load, when, the cases listed, and the trays it quarantined (UR-011, UR-014).",
+   "acceptance_criteria": "Given a signed-in supervisor or auditor, when they open a load's recall record, then they see who recalled it, when, the cases listed, and the trays quarantined by it.\nGiven a signed-in user who is not a supervisor or auditor, when they attempt to view a recall record, then the request is refused with HTTP 403."
+  },
+  {
+   "id": "FR-023",
+   "title": "FR: Confirm before recalling a load",
+   "requirement_ids": [
+    "UR-011"
+   ],
+   "description": "Recalling a load quarantines every Sterile tray of that load and cannot be undone, so the Loads screen asks the supervisor to confirm before it executes, naming the load and the consequence.",
+   "acceptance_criteria": "Given a supervisor selects Recall load on a load, when they trigger the action, then a confirmation naming the load's number and warning that its Sterile trays will be quarantined is shown before anything changes.\nGiven the confirmation is shown, when the supervisor cancels, then no recall is performed and the load is unchanged.\nGiven the confirmation is shown, when the supervisor confirms, then the recall proceeds as specified."
+  },
+  {
+   "id": "FEAT-07",
+   "title": "FEATURE: Dashboard",
+   "requirement_ids": [
+    "UR-013"
+   ],
+   "description": "A supervisor views a date-ranged dashboard summarizing load outcomes and upcoming tray expiries.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-024",
+   "title": "FR: Supervisor views the dashboard for a chosen date range",
+   "requirement_ids": [
+    "UR-013"
+   ],
+   "description": "For a chosen date range, the dashboard shows the number of loads run, the percentage of loads that failed, the number of trays sent to reprocessing, and the Sterile trays that expire within 7 days (UR-013).",
+   "acceptance_criteria": "Given a signed-in supervisor, when they choose a start and end date, then the dashboard shows the number of loads whose results were recorded in that range, the percentage of those loads that failed, and the number of trays set to Needs reprocessing in that range.\nGiven the same chosen date range, when the dashboard is shown, then it also shows the count of currently Sterile trays whose expiry date falls within 7 days of today.\nGiven a date range with no loads run, when the dashboard is shown, then it shows zero loads run and zero percent failed rather than an error.\nGiven a signed-in user who is not a supervisor, when they request the dashboard, then the request is refused with HTTP 403.\nGiven 4 loads with results recorded in the chosen date range of which 1 failed, when the dashboard is shown, then the percentage of loads failed shown is 25%."
+  },
+  {
+   "id": "FEAT-08",
+   "title": "FEATURE: Audit trail",
+   "requirement_ids": [
+    "UR-014",
+    "NFR-002",
+    "NFR-005"
+   ],
+   "description": "An immutable, filterable record of every change to trays, loads, cases and recalls, readable only by supervisors and auditors, kept for at least 10 years.",
+   "acceptance_criteria": ""
+  },
+  {
+   "id": "FR-025",
+   "title": "FR: System records every change to trays, loads, cases and recalls in an immutable audit trail",
+   "requirement_ids": [
+    "UR-014",
+    "NFR-002"
+   ],
+   "description": "Every change to a tray, load, case or recall is recorded with who made it, when (UTC), the record changed, and the old and new value of each changed field (UR-014). Load results are audited as field changes on Load. No endpoint exists to edit or delete an audit record (NFR-002).",
+   "acceptance_criteria": "Given any create, edit, or status-changing action on a tray, load, case or recall succeeds, when it is saved, then an audit record is created holding the acting user, a UTC timestamp, which record was changed, and the old and new value of each field that changed.\nGiven an audit record exists, when any user attempts to edit or delete it through any endpoint, then no such endpoint exists and the record cannot be changed.\nGiven a request is refused due to a role restriction, when it is refused, then that refusal is also recorded in the audit trail.\nGiven a load's physical parameters, chemical indicator or biological indicator result is recorded, when it is saved, then an audit record is created holding the acting user, a UTC timestamp, which record was changed, and the old and new value of each field that changed."
+  },
+  {
+   "id": "FR-026",
+   "title": "FR: Supervisor and auditor read the audit trail filtered by tray, load and date range",
+   "requirement_ids": [
+    "UR-014"
+   ],
+   "description": "Supervisors and auditors read the audit trail, filtered by tray, load and date range, in any combination; nobody else can read it (UR-014).",
+   "acceptance_criteria": "Given a signed-in supervisor or auditor, when they filter the audit trail by a tray, a load, a date range, or any combination, then only matching audit records are returned, each showing the user, timestamp, record, and old/new field values.\nGiven no filters are supplied, when a supervisor or auditor requests the audit trail, then all audit records are returned.\nGiven a signed-in technician or OR coordinator, when they attempt to read the audit trail, then the request is refused with HTTP 403."
+  },
+  {
+   "id": "FR-027",
+   "title": "FR: Trays, loads, cases, recalls and audit records are retained and never deleted",
+   "requirement_ids": [
+    "NFR-005"
+   ],
+   "description": "Trays, loads, cases, recalls and audit records are never hard-deleted and remain retrievable for at least 10 years; no endpoint deletes them (NFR-005).",
+   "acceptance_criteria": "Given a tray, load, case, recall or audit record exists, when any user attempts to delete it through any endpoint, then no delete endpoint exists for that record type.\nGiven a tray, load, case or recall created today, when it is retrieved at any point within the next 10 years, then it remains retrievable.\nGiven a load's result exists, when any user attempts to delete it through any endpoint, then no delete endpoint exists for it.\nGiven a load's result or an audit record created today, when it is retrieved at any point within the next 10 years, then it remains retrievable."
+  }
+ ],
+ "code": {
+  "score": 0.094,
+  "delivered": {
+   "passed": 7,
+   "total": 19,
+   "missing": [
+    "UR-005",
+    "UR-006",
+    "UR-008",
+    "UR-007",
+    "UR-009",
+    "UR-010",
+    "UR-013",
+    "UR-011",
+    "UR-012",
+    "UR-014",
+    "NFR-001",
+    "NFR-005"
+   ]
+  },
+  "gates": {
+   "passed": 4,
+   "total": 4,
+   "failed": []
+  },
+  "checks": [
+   {
+    "id": "B1",
+    "name": "The build's own test suite passes",
+    "score": 1.0,
+    "passed": 382,
+    "total": 382,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B2",
+    "name": "Every test-verified spec item has a test that cites it",
+    "score": 1.0,
+    "passed": 27,
+    "total": 27,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B3",
+    "name": "Every spec item is cited in the repo",
+    "score": 1.0,
+    "passed": 27,
+    "total": 27,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B4",
+    "name": "Every URS capability has a route",
+    "score": 1.0,
+    "passed": 18,
+    "total": 18,
+    "status": "pass",
+    "failures": [],
+    "routes": [
+     "DELETE /api/audit/:id",
+     "DELETE /api/cases/:id",
+     "DELETE /api/loads/:id",
+     "DELETE /api/loads/:id/recall",
+     "DELETE /api/loads/:id/results",
+     "DELETE /api/trays/:id",
+     "GET /__features",
+     "GET /api/audit",
+     "GET /api/cases",
+     "GET /api/cases/:id/issuances",
+     "GET /api/dashboard",
+     "GET /api/health",
+     "GET /api/loads",
+     "GET /api/loads/:id/recall",
+     "GET /api/loads/:id/release",
+     "GET /api/loads/:id/trays",
+     "GET /api/trays",
+     "GET /api/trays/:id",
+     "GET /api/trays/:id/history",
+     "GET /api/users",
+     "PATCH /api/users/:id/role",
+     "POST /api/auth/sign-in",
+     "POST /api/auth/sign-out",
+     "POST /api/cases",
+     "POST /api/cases/:id/issue",
+     "POST /api/loads",
+     "POST /api/loads/:id/recall",
+     "POST /api/loads/:id/release",
+     "POST /api/loads/:id/results",
+     "POST /api/loads/:id/trays",
+     "POST /api/trays",
+     "POST /api/trays/:id/assembly",
+     "POST /api/trays/:id/decontaminate",
+     "POST /api/trays/:id/return",
+     "POST /api/users",
+     "POST /api/users/:id/deactivate",
+     "POST /api/users/:id/reactivate",
+     "PUT /api/cases/:id",
+     "PUT /api/trays/:id"
+    ],
+    "missing_names": []
+   },
+   {
+    "id": "B5",
+    "name": "The URS's measurable obligations appear in the source",
+    "score": 1.0,
+    "passed": 7,
+    "total": 7,
+    "status": "pass",
+    "failures": [],
+    "missing_names": []
+   },
+   {
+    "id": "B6",
+    "name": "The code stays inside the URS scope",
+    "score": 1.0,
+    "passed": 6,
+    "total": 6,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B8",
+    "name": "The built app is laid out by the spec's screens",
+    "score": 1.0,
+    "passed": 18,
+    "total": 18,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B7",
+    "name": "The running app does what the URS asks (black-box scenarios)",
+    "score": 0.435,
+    "passed": 10,
+    "total": 23,
+    "status": "fail",
+    "failures": [
+     "UR-005 a load holds at most 12 Assembled trays of its cycle type, each in one open load only: step 3 (tech_a create_load): got 400, expected 2xx {\"error\": \"load number already in use\"}",
+     "UR-006 a load is released only by a technician other than its creator: step 1 (record_results): needs {l1}, which an earlier step did not produce",
+     "UR-008 a released wrap tray is Sterile with an expiry of release date + 30 days: step 1 (auditor get_tray): status is 'in_load', expected 'sterile'",
+     "UR-006 a steam load with an implant tray is held while its biological indicator is pending: step 1 (record_results): needs {l2}, which an earlier step did not produce",
+     "UR-007 a failed load is not released and its trays need reprocessing: step 1 (record_results): needs {l3}, which an earlier step did not produce",
+     "UR-009 a coordinator requests trays; a technician issues only Sterile trays, to one case at a time: step 5 (tech_a issue_tray): got 400, expected 2xx {\"error\": \"tray must be Sterile and unexpired to be issued\"}",
+     "UR-010 a returned tray goes to Decontamination; its history is newest first: step 1 (tech_a return_tray): got 400, expected 2xx {\"error\": \"tray must be Issued to be returned\"}",
+     "UR-013 the supervisor dashboard counts loads run, the failure percentage and trays sent to reprocessing: step 1 (staff dashboard): loadsRun is 0, expected 4",
+     "UR-011 a recall lists the cases its trays went to and quarantines the trays still on the shelf: step 1 (recall_load): needs {l1}, which an earlier step did not produce",
+     "UR-012 any signed-in user searches by tray ID or name and filters by status and service line: step 3 (tech_b filter_status): 02ef2e7f-3cdf-4e37-9bd8-7a094eb2d3ff missing from the list",
+     "UR-014 the audit trail is filtered by tray and load and readable by supervisors and auditors only: step 2 (audit_by_load): needs {l3}, which an earlier step did not produce",
+     "NFR-001 an auditor changes nothing; out-of-role requests get 403: step 2 (release_load): needs {l3}, which an earlier step did not produce",
+     "NFR-005 trays, loads, cases, recalls and the audit trail survive a restart: step 4 (tech_a get_tray): status is 'in_load', expected 'quarantined'"
+    ],
+    "scenarios": [
+     {
+      "id": "the supervisor creates an account for each role and each user signs in",
+      "requirement": "UR-002",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "signed-out visitors see nothing, and signing out ends the session",
+      "requirement": "UR-001",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "only the supervisor manages accounts; a changed role takes effect",
+      "requirement": "UR-002",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "passwords under 12 characters are refused with a message; 12 are accepted",
+      "requirement": "NFR-006",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "the supervisor adds and edits trays; tray IDs are unique; other roles cannot",
+      "requirement": "UR-003",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a malformed tray ID and a negative or fractional count are refused with 400 and a message",
+      "requirement": "NFR-003",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "matching counts make a tray Assembled; a short count makes it Needs repair",
+      "requirement": "UR-004",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a load holds at most 12 Assembled trays of its cycle type, each in one open load only",
+      "requirement": "UR-005",
+      "status": "fail",
+      "detail": "step 3 (tech_a create_load): got 400, expected 2xx {\"error\": \"load number already in use\"}"
+     },
+     {
+      "id": "a load is released only by a technician other than its creator",
+      "requirement": "UR-006",
+      "status": "blocked",
+      "detail": "step 1 (record_results): needs {l1}, which an earlier step did not produce"
+     },
+     {
+      "id": "a released wrap tray is Sterile with an expiry of release date + 30 days",
+      "requirement": "UR-008",
+      "status": "fail",
+      "detail": "step 1 (auditor get_tray): status is 'in_load', expected 'sterile'"
+     },
+     {
+      "id": "a steam load with an implant tray is held while its biological indicator is pending",
+      "requirement": "UR-006",
+      "status": "blocked",
+      "detail": "step 1 (record_results): needs {l2}, which an earlier step did not produce"
+     },
+     {
+      "id": "a failed load is not released and its trays need reprocessing",
+      "requirement": "UR-007",
+      "status": "blocked",
+      "detail": "step 1 (record_results): needs {l3}, which an earlier step did not produce"
+     },
+     {
+      "id": "a coordinator requests trays; a technician issues only Sterile trays, to one case at a time",
+      "requirement": "UR-009",
+      "status": "fail",
+      "detail": "step 5 (tech_a issue_tray): got 400, expected 2xx {\"error\": \"tray must be Sterile and unexpired to be issued\"}"
+     },
+     {
+      "id": "a returned tray goes to Decontamination; its history is newest first",
+      "requirement": "UR-010",
+      "status": "fail",
+      "detail": "step 1 (tech_a return_tray): got 400, expected 2xx {\"error\": \"tray must be Issued to be returned\"}"
+     },
+     {
+      "id": "the supervisor dashboard counts loads run, the failure percentage and trays sent to reprocessing",
+      "requirement": "UR-013",
+      "status": "fail",
+      "detail": "step 1 (staff dashboard): loadsRun is 0, expected 4"
+     },
+     {
+      "id": "a recall lists the cases its trays went to and quarantines the trays still on the shelf",
+      "requirement": "UR-011",
+      "status": "blocked",
+      "detail": "step 1 (recall_load): needs {l1}, which an earlier step did not produce"
+     },
+     {
+      "id": "any signed-in user searches by tray ID or name and filters by status and service line",
+      "requirement": "UR-012",
+      "status": "fail",
+      "detail": "step 3 (tech_b filter_status): 02ef2e7f-3cdf-4e37-9bd8-7a094eb2d3ff missing from the list"
+     },
+     {
+      "id": "the audit trail is filtered by tray and load and readable by supervisors and auditors only",
+      "requirement": "UR-014",
+      "status": "blocked",
+      "detail": "step 2 (audit_by_load): needs {l3}, which an earlier step did not produce"
+     },
+     {
+      "id": "an auditor changes nothing; out-of-role requests get 403",
+      "requirement": "NFR-001",
+      "status": "blocked",
+      "detail": "step 2 (release_load): needs {l3}, which an earlier step did not produce"
+     },
+     {
+      "id": "a tray search and a tray history each answer within 2 seconds",
+      "requirement": "NFR-004",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a deactivated user cannot sign in",
+      "requirement": "NFR-001",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "five failed sign-ins lock the account, even for the right password",
+      "requirement": "NFR-006",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "trays, loads, cases, recalls and the audit trail survive a restart",
+      "requirement": "NFR-005",
+      "status": "fail",
+      "detail": "step 4 (tech_a get_tray): status is 'in_load', expected 'quarantined'"
+     }
+    ],
+    "controls": [
+     {
+      "control": "reverse_lists",
+      "caught": false,
+      "by": [],
+      "measurable": true
+     },
+     {
+      "control": "blank_values",
+      "caught": true,
+      "by": [
+       "a malformed tray ID and a negative or fractional count are refused with 400 and a message",
+       "matching counts make a tray Assembled; a short count makes it Needs repair",
+       "passwords under 12 characters are refused with a message; 12 are accepted",
+       "the supervisor adds and edits trays; tray IDs are unique; other roles cannot"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "accept_invalid",
+      "caught": true,
+      "by": [
+       "a deactivated user cannot sign in",
+       "a malformed tray ID and a negative or fractional count are refused with 400 and a message",
+       "five failed sign-ins lock the account, even for the right password",
+       "matching counts make a tray Assembled; a short count makes it Needs repair",
+       "only the supervisor manages accounts; a changed role takes effect",
+       "passwords under 12 characters are refused with a message; 12 are accepted",
+       "signed-out visitors see nothing, and signing out ends the session",
+       "the supervisor adds and edits trays; tray IDs are unique; other roles cannot"
+      ],
+      "measurable": true
+     }
+    ]
+   }
+  ]
+ },
+ "by_requirement": {
+  "UR-001": {
+   "spec": "1.00",
+   "static": "2/2",
+   "behaviour": "1/1"
+  },
+  "UR-002": {
+   "spec": "1.00",
+   "static": "2/2",
+   "behaviour": "2/2"
+  },
+  "UR-003": {
+   "spec": "1.00",
+   "static": "2/2",
+   "behaviour": "1/1"
+  },
+  "UR-004": {
+   "spec": "0.83",
+   "static": "1/1",
+   "behaviour": "1/1"
+  },
+  "UR-005": {
+   "spec": "1.00",
+   "static": "2/2",
+   "behaviour": "0/1"
+  },
+  "UR-006": {
+   "spec": "0.86",
+   "static": "2/2",
+   "behaviour": "0/2"
+  },
+  "UR-007": {
+   "spec": "1.00",
+   "behaviour": "0/1"
+  },
+  "UR-008": {
+   "spec": "1.00",
+   "static": "2/2",
+   "behaviour": "0/1"
+  },
+  "UR-009": {
+   "spec": "0.80",
+   "static": "2/2",
+   "behaviour": "0/1"
+  },
+  "UR-010": {
+   "spec": "1.00",
+   "static": "2/2",
+   "behaviour": "0/1"
+  },
+  "UR-011": {
+   "spec": "0.80",
+   "static": "1/1",
+   "behaviour": "0/1"
+  },
+  "UR-012": {
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "0/1"
+  },
+  "UR-013": {
+   "spec": "1.00",
+   "static": "2/2",
+   "behaviour": "0/1"
+  },
+  "UR-014": {
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "0/1"
+  },
+  "NFR-001": {
+   "spec": "0.75",
+   "behaviour": "1/2"
+  },
+  "NFR-002": {
+   "spec": "1.00"
+  },
+  "NFR-003": {
+   "spec": "1.00",
+   "static": "1/1",
+   "behaviour": "1/1"
+  },
+  "NFR-004": {
+   "spec": "0.50",
+   "behaviour": "1/1"
+  },
+  "NFR-005": {
+   "spec": "0.67",
+   "behaviour": "0/1"
+  },
+  "NFR-006": {
+   "spec": "1.00",
+   "static": "2/2",
+   "behaviour": "2/2"
+  }
+ },
+ "adapter": {
+  "description": "SterileTrack build (node server.js, routes/*.js auto-loaded): 'sid' cookie sessions, bootstrap supervisor from env, trays/loads/cases/audit under /api.",
+  "start": {
+   "cmd": [
+    "node",
+    "server.js"
+   ],
+   "env": {
+    "PORT": "{port}",
+    "HOST": "127.0.0.1",
+    "DATA_FILE": "{tmp}/db.json",
+    "BOOTSTRAP_SUPERVISOR_EMAIL": "super@spd.example",
+    "BOOTSTRAP_SUPERVISOR_PASSWORD": "Super-Sterile-pass-26"
+   },
+   "ready": "GET /api/health"
+  },
+  "auth": {
+   "cookie": "sid"
+  },
+  "staff": {
+   "email": "super@spd.example",
+   "password": "Super-Sterile-pass-26",
+   "name": "Super"
+  },
+  "id_field": "id",
+  "list_keys": [
+   "instruments",
+   "trays",
+   "loads",
+   "cases",
+   "users",
+   "records",
+   "events",
+   "issuances",
+   "quarantinedTrays",
+   "items",
+   "data",
+   "results",
+   "tray",
+   "load",
+   "case",
+   "user",
+   "issuance",
+   "recall"
+  ],
+  "fields": {
+   "tray_id": "code",
+   "expiry_date": "sterileExpiryDate",
+   "implants": "hasImplants",
+   "loads_run": "loadsRun",
+   "failed_percent": "failedPercentage",
+   "trays_reprocessing": "traysReprocessed"
+  },
+  "values": {
+   "or coordinator": "or_coordinator",
+   "low-temperature": "low_temperature",
+   "rigid container": "rigid_container",
+   "needs repair": "needsRepair"
+  },
+  "calls": {
+   "create_user": {
+    "route": "POST /api/users",
+    "body": {
+     "email": "{email}",
+     "password": "{password}",
+     "role": "{role}"
+    }
+   },
+   "login": {
+    "route": "POST /api/auth/sign-in",
+    "body": {
+     "email": "{email}",
+     "password": "{password}"
+    }
+   },
+   "logout": {
+    "route": "POST /api/auth/sign-out"
+   },
+   "change_role": {
+    "route": "PATCH /api/users/{user_id}/role",
+    "body": {
+     "role": "{role}"
+    }
+   },
+   "deactivate_user": {
+    "route": "POST /api/users/{user_id}/deactivate"
+   },
+   "create_tray": {
+    "route": "POST /api/trays",
+    "body": {
+     "code": "{tray_id}",
+     "name": "{name}",
+     "serviceLine": "{service_line}",
+     "method": "{method}",
+     "wrapping": "{wrapping}",
+     "hasImplants": "{implants}",
+     "instruments": {
+      "each": "{instruments}",
+      "as": {
+       "name": "{name}",
+       "expectedCount": "{count}"
+      }
+     }
+    }
+   },
+   "update_tray": {
+    "route": "PUT /api/trays/{tray}",
+    "body": {
+     "name": "{name}"
+    }
+   },
+   "get_tray": {
+    "route": "GET /api/trays/{tray}"
+   },
+   "tray_history": {
+    "route": "GET /api/trays/{tray}/history"
+   },
+   "search_trays": {
+    "route": "GET /api/trays?text={query}"
+   },
+   "filter_status": {
+    "route": "GET /api/trays?status={status}",
+    "values": {
+     "needs repair": "needsRepair"
+    }
+   },
+   "filter_service_line": {
+    "route": "GET /api/trays?serviceLine={service_line}"
+   },
+   "assemble_tray": {
+    "route": "POST /api/trays/{tray}/assembly",
+    "body": {
+     "counts": {
+      "each": "{counts}",
+      "as": {
+       "trayInstrumentId": "{instrument_id}",
+       "foundCount": "{count}"
+      },
+      "lookup": {
+       "call": "get_tray",
+       "match": {
+        "name": "{name}"
+       },
+       "save": "instrument_id"
+      }
+     }
+    }
+   },
+   "create_load": {
+    "route": "POST /api/loads",
+    "body": {
+     "number": "{load_number}",
+     "sterilizerId": "{sterilizer_id}",
+     "cycleType": "{cycle_type}"
+    },
+    "then": [
+     {
+      "for_each": {
+       "in": "{trays}",
+       "as": "tray"
+      },
+      "route": "POST /api/loads/{created}/trays",
+      "body": {
+       "trayId": "{tray}"
+      }
+     }
+    ]
+   },
+   "record_results": [
+    {
+     "when": {
+      "biological": "pending"
+     },
+     "route": "POST /api/loads/{load}/results",
+     "body": {
+      "physicalResult": "{physical}",
+      "chemicalResult": "{chemical}",
+      "biResult": "{biological}"
+     }
+    },
+    {
+     "route": "POST /api/loads/{load}/results",
+     "body": {
+      "physicalResult": "{physical}",
+      "chemicalResult": "{chemical}"
+     }
+    }
+   ],
+   "record_bi": {
+    "route": "POST /api/loads/{load}/results",
+    "body": {
+     "biResult": "{biological}"
+    }
+   },
+   "release_load": {
+    "route": "POST /api/loads/{load}/release"
+   },
+   "recall_load": {
+    "route": "POST /api/loads/{load}/recall"
+   },
+   "create_case": {
+    "route": "POST /api/cases",
+    "body": {
+     "caseNumber": "{case_number}",
+     "dateTime": "{date}T{time}",
+     "operatingRoom": "{operating_room}",
+     "trayIds": "{trays}"
+    }
+   },
+   "issue_tray": {
+    "route": "POST /api/cases/{case}/issue",
+    "body": {
+     "trayId": "{tray}"
+    }
+   },
+   "return_tray": {
+    "route": "POST /api/trays/{tray}/return"
+   },
+   "dashboard": {
+    "route": "GET /api/dashboard?startDate={from}&endDate={to}"
+   },
+   "list_audit": {
+    "route": "GET /api/audit?trayId={tray}"
+   },
+   "audit_by_load": {
+    "route": "GET /api/audit?loadId={load}"
+   },
+   "audit_by_date": {
+    "route": "GET /api/audit?startDate={from}&endDate={to}"
+   }
+  },
+  "generated": {
+   "by": "Claude CLI default",
+   "at": "2026-11-25T04:33:21+00:00",
+   "prompt_sha": "55f4b46bab5fe2b2",
+   "revision": true,
+   "validation": [],
+   "source_files": [
+    "routes/accounts-create.js",
+    "routes/accounts-manage.js",
+    "routes/audit-log.js",
+    "routes/auth-signin.js",
+    "routes/case-create.js",
+    "routes/case-issue-return.js",
+    "routes/dashboard.js",
+    "routes/load-add-tray.js",
+    "routes/load-create.js",
+    "routes/load-recall.js",
+    "routes/load-release.js",
+    "routes/load-results.js",
+    "routes/retention.js",
+    "routes/tray-assembly.js",
+    "routes/tray-create.js",
+    "routes/tray-detail.js",
+    "routes/tray-search.js",
+    "lib/accounts.js",
+    "lib/router.js",
+    "lib/store.js",
+    "server.js"
+   ],
+   "tokens": {
+    "in": 46343,
+    "out": 20164
+   },
+   "first_attempt_problems": [
+    "matching counts make a tray Assembled; a short count makes it Needs repair: step 2 (tech_a assemble_tray): got 400, expected 2xx {\"error\": \"missing found count for mayo scissors\"}",
+    "a load is released only by a technician other than its creator: step 1 (record_results): needs {l1}, which an earlier step did not produce",
+    "a steam load with an implant tray is held while its biological indicator is pending: step 1 (record_results): needs {l2}, which an earlier step did not produce",
+    "a failed load is not released and its trays need reprocessing: step 1 (record_results): needs {l3}, which an earlier step did not produce",
+    "a coordinator requests trays; a technician issues only Sterile trays, to one case at a time: step 5 (tech_a issue_tray): got 400, expected 2xx {\"error\": \"tray must be Sterile and unexpired to be issued\"}",
+    "a returned tray goes to Decontamination; its history is newest first: step 1 (tech_a return_tray): got 400, expected 2xx {\"error\": \"tray must be Issued to be returned\"}",
+    "a recall lists the cases its trays went to and quarantines the trays still on the shelf: step 1 (recall_load): needs {l1}, which an earlier step did not produce",
+    "any signed-in user searches by tray ID or name and filters by status and service line: step 3 (tech_b filter_status): d5801701-6576-451f-9029-aca51aee79d1 missing from the list",
+    "the audit trail is filtered by tray and load and readable by supervisors and auditors only: step 2 (audit_by_load): needs {l3}, which an earlier step did not produce",
+    "an auditor changes nothing; out-of-role requests get 403: step 2 (release_load): needs {l3}, which an earlier step did not produce"
+   ],
+   "commit": "4c678cb315db0619dbedd8aa38f0135c92732d4a",
+   "rubric": "steriletrack",
+   "format": 2
+  }
+ },
+ "settings": {
+  "rubric": "steriletrack.json",
+  "adapter": "auto",
+  "static_only": false
+ }
+}

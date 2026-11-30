@@ -1,0 +1,641 @@
+{
+ "sample": "traintrack",
+ "inputs": {
+  "spec": "none (Claude Code baseline)",
+  "repo": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/baseline-alone-traintrack/repo"
+ },
+ "rubric_requirements_not_in_urs": [],
+ "spec": null,
+ "code": {
+  "score": 0.211,
+  "delivered": {
+   "passed": 8,
+   "total": 15,
+   "missing": [
+    "UR-006",
+    "UR-005",
+    "UR-008",
+    "NFR-001",
+    "UR-009",
+    "UR-010",
+    "UR-007"
+   ]
+  },
+  "gates": {
+   "passed": 1,
+   "total": 1,
+   "failed": []
+  },
+  "checks": [
+   {
+    "id": "B1",
+    "name": "The build's own test suite passes",
+    "score": 1.0,
+    "passed": 61,
+    "total": 61,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B2",
+    "name": "Every test-verified spec item has a test that cites it",
+    "score": 1.0,
+    "passed": 0,
+    "total": 0,
+    "status": "skipped",
+    "failures": [],
+    "note": "a baseline has no spec"
+   },
+   {
+    "id": "B3",
+    "name": "Every spec item is cited in the repo",
+    "score": 1.0,
+    "passed": 0,
+    "total": 0,
+    "status": "skipped",
+    "failures": [],
+    "note": "a baseline has no spec"
+   },
+   {
+    "id": "B4",
+    "name": "Every URS capability has a route",
+    "score": 0.867,
+    "passed": 13,
+    "total": 15,
+    "status": "fail",
+    "failures": [
+     "UR-005 list assignments: no route matches /^GET /api/[\\w/-]*(assignments?|my-?training|training|me/assignments?)/?$|^GET /api/[\\w/-]*users?/((:\\w+|\\{\\w+\\})|me)/assignments?/?$/",
+     "UR-005 submit quiz attempts: no route matches /^POST /api/[\\w/-]*(quiz\\w*|attempts?|quiz-?attempts?|submissions?)/?$|^POST /api/[\\w/-]*(assignments?|courses?|quiz\\w*)/(:\\w+|\\{\\w+\\})/(quiz|attempts?|submit|submissions?|answers?)/?$/"
+    ],
+    "routes": [
+     "GET /__features",
+     "GET /api/assignments/me",
+     "GET /api/audit",
+     "GET /api/courses",
+     "GET /api/export",
+     "GET /api/health",
+     "GET /api/job-roles",
+     "GET /api/me",
+     "GET /api/team/compliance",
+     "GET /api/users",
+     "PATCH /api/courses/:id",
+     "PATCH /api/job-roles/:id",
+     "PATCH /api/users/:id",
+     "POST /api/assignments/:id/complete",
+     "POST /api/assignments/:id/extend",
+     "POST /api/assignments/:id/reset",
+     "POST /api/auth/login",
+     "POST /api/auth/logout",
+     "POST /api/courses",
+     "POST /api/job-roles",
+     "POST /api/users"
+    ],
+    "missing_names": [
+     "UR-005 list assignments",
+     "UR-005 submit quiz attempts"
+    ]
+   },
+   {
+    "id": "B5",
+    "name": "The URS's measurable obligations appear in the source",
+    "score": 1.0,
+    "passed": 6,
+    "total": 6,
+    "status": "pass",
+    "failures": [],
+    "missing_names": []
+   },
+   {
+    "id": "B6",
+    "name": "The code stays inside the URS scope",
+    "score": 1.0,
+    "passed": 5,
+    "total": 5,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B8",
+    "name": "The built app is laid out by the spec's screens",
+    "score": 1.0,
+    "passed": 0,
+    "total": 0,
+    "status": "skipped",
+    "failures": [],
+    "note": "a baseline has no spec"
+   },
+   {
+    "id": "B7",
+    "name": "The running app does what the URS asks (black-box scenarios)",
+    "score": 0.571,
+    "passed": 12,
+    "total": 21,
+    "status": "fail",
+    "failures": [
+     "UR-006 a quiz passed at exactly the pass mark is recorded with code, version, score and signature: step 1 (emp_a submit_quiz): score is 0, expected 80",
+     "UR-005 three failed quiz attempts lock the assignment until the employee's manager resets it: step 2 (emp_b acknowledge_course): got 200, expected 4xx {\"passed\": false, \"score\": 0, \"attemptsRemaining\": 2, \"locked\": false}",
+     "UR-005 a quiz with its own pass mark of 90 fails at 85 and completes at 90: step 3 (emp_c submit_quiz): score is 0, expected 90",
+     "UR-008 the manager sees each team member's assignment status: step 1 (manager_a get_assignment): got 404, expected 2xx {\"error\": \"lookup found nothing matching {'courseId': '<id>'}\"}",
+     "NFR-001 requests outside the role, or about another team, are refused with 403: step 4 (emp_a team_compliance): got 200, expected 403 {\"team\": [], \"percent\": 100, \"total\": 0, \"overdue\": []}",
+     "UR-009 a manager sees their team's compliance percentage and no one else's: step 1 (manager_a team_compliance): percent is 25, expected 75",
+     "UR-010 a manager grants one extension of at most 14 days, with a reason, to their own team only: step 3 (manager_b grant_extension): got 404, expected 403 {\"error\": \"lookup found nothing matching {'userId': '<id>', 'courseId': '<id>'}\"}",
+     "UR-007 a new course version reassigns those who completed it, due in 14 days, and they no longer count as trained: step 4 (emp_b get_assignment): dueDate is '2026-12-25T04:38:29.133Z', expected '2027-01-08'",
+     "UR-006 completions and assignments survive a restart: step 3 (emp_a get_assignment): status is 'Assigned', expected 'completed'"
+    ],
+    "scenarios": [
+     {
+      "id": "the training administrator creates a manager, employees and an auditor, and each signs in",
+      "requirement": "UR-002",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "signed-out visitors see nothing, a wrong password is refused, and signing out ends the session",
+      "requirement": "UR-001",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "an account without a job role or with an unknown system role is rejected with a message",
+      "requirement": "UR-002",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "the administrator adds courses: unique codes, quiz pass mark 80 unless set, staff only",
+      "requirement": "UR-003",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a job role's curriculum assigns its courses to everyone in the role, due in 30 days",
+      "requirement": "UR-004",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a user given the job role later is assigned its curriculum too",
+      "requirement": "UR-004",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "signing a read-and-acknowledge course needs the password again; a wrong one records nothing",
+      "requirement": "NFR-002",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a quiz passed at exactly the pass mark is recorded with code, version, score and signature",
+      "requirement": "UR-006",
+      "status": "fail",
+      "detail": "step 1 (emp_a submit_quiz): score is 0, expected 80"
+     },
+     {
+      "id": "three failed quiz attempts lock the assignment until the employee's manager resets it",
+      "requirement": "UR-005",
+      "status": "fail",
+      "detail": "step 2 (emp_b acknowledge_course): got 200, expected 4xx {\"passed\": false, \"score\": 0, \"attemptsRemaining\": 2, \"locked\": false}"
+     },
+     {
+      "id": "a quiz with its own pass mark of 90 fails at 85 and completes at 90",
+      "requirement": "UR-005",
+      "status": "fail",
+      "detail": "step 3 (emp_c submit_quiz): score is 0, expected 90"
+     },
+     {
+      "id": "the manager sees each team member's assignment status",
+      "requirement": "UR-008",
+      "status": "fail",
+      "detail": "step 1 (manager_a get_assignment): got 404, expected 2xx {\"error\": \"lookup found nothing matching {'courseId': '<id>'}\"}"
+     },
+     {
+      "id": "requests outside the role, or about another team, are refused with 403",
+      "requirement": "NFR-001",
+      "status": "fail",
+      "detail": "step 4 (emp_a team_compliance): got 200, expected 403 {\"team\": [], \"percent\": 100, \"total\": 0, \"overdue\": []}"
+     },
+     {
+      "id": "a manager sees their team's compliance percentage and no one else's",
+      "requirement": "UR-009",
+      "status": "fail",
+      "detail": "step 1 (manager_a team_compliance): percent is 25, expected 75"
+     },
+     {
+      "id": "a manager grants one extension of at most 14 days, with a reason, to their own team only",
+      "requirement": "UR-010",
+      "status": "fail",
+      "detail": "step 3 (manager_b grant_extension): got 404, expected 403 {\"error\": \"lookup found nothing matching {'userId': '<id>', 'courseId': '<id>'}\"}"
+     },
+     {
+      "id": "a new course version reassigns those who completed it, due in 14 days, and they no longer count as trained",
+      "requirement": "UR-007",
+      "status": "fail",
+      "detail": "step 4 (emp_b get_assignment): dueDate is '2026-12-25T04:38:29.133Z', expected '2027-01-08'"
+     },
+     {
+      "id": "removing a course from a curriculum removes open assignments but keeps completions",
+      "requirement": "UR-004",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "administrators and auditors export CSV records and read the filtered audit trail; others cannot",
+      "requirement": "UR-011",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "the audit trail keeps a changed field's old and new values with a UTC time",
+      "requirement": "NFR-003",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "the team compliance view and the assignment list answer within 2 seconds",
+      "requirement": "NFR-004",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a deactivated account can no longer sign in",
+      "requirement": "UR-002",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "completions and assignments survive a restart",
+      "requirement": "UR-006",
+      "status": "fail",
+      "detail": "step 3 (emp_a get_assignment): status is 'Assigned', expected 'completed'"
+     }
+    ],
+    "controls": [
+     {
+      "control": "blank_values",
+      "caught": true,
+      "by": [
+       "a deactivated account can no longer sign in",
+       "a job role's curriculum assigns its courses to everyone in the role, due in 30 days",
+       "a user given the job role later is assigned its curriculum too",
+       "administrators and auditors export CSV records and read the filtered audit trail; others cannot",
+       "an account without a job role or with an unknown system role is rejected with a message",
+       "removing a course from a curriculum removes open assignments but keeps completions",
+       "signed-out visitors see nothing, a wrong password is refused, and signing out ends the session",
+       "signing a read-and-acknowledge course needs the password again; a wrong one records nothing",
+       "the administrator adds courses: unique codes, quiz pass mark 80 unless set, staff only",
+       "the audit trail keeps a changed field's old and new values with a UTC time",
+       "the team compliance view and the assignment list answer within 2 seconds",
+       "the training administrator creates a manager, employees and an auditor, and each signs in"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "accept_invalid",
+      "caught": true,
+      "by": [
+       "a deactivated account can no longer sign in",
+       "a job role's curriculum assigns its courses to everyone in the role, due in 30 days",
+       "a user given the job role later is assigned its curriculum too",
+       "administrators and auditors export CSV records and read the filtered audit trail; others cannot",
+       "an account without a job role or with an unknown system role is rejected with a message",
+       "signed-out visitors see nothing, a wrong password is refused, and signing out ends the session",
+       "signing a read-and-acknowledge course needs the password again; a wrong one records nothing",
+       "the administrator adds courses: unique codes, quiz pass mark 80 unless set, staff only",
+       "the audit trail keeps a changed field's old and new values with a UTC time"
+      ],
+      "measurable": true
+     }
+    ]
+   }
+  ]
+ },
+ "by_requirement": {
+  "UR-001": {
+   "static": "2/2",
+   "behaviour": "1/1"
+  },
+  "UR-002": {
+   "static": "2/2",
+   "behaviour": "3/3"
+  },
+  "UR-003": {
+   "static": "2/2",
+   "behaviour": "1/1"
+  },
+  "UR-004": {
+   "static": "2/2",
+   "behaviour": "3/3"
+  },
+  "UR-005": {
+   "static": "3/5",
+   "behaviour": "0/2"
+  },
+  "UR-006": {
+   "behaviour": "0/2"
+  },
+  "UR-007": {
+   "static": "2/2",
+   "behaviour": "0/1"
+  },
+  "UR-008": {
+   "behaviour": "0/1"
+  },
+  "UR-009": {
+   "static": "1/1",
+   "behaviour": "0/1"
+  },
+  "UR-010": {
+   "static": "2/2",
+   "behaviour": "0/1"
+  },
+  "UR-011": {
+   "static": "2/2",
+   "behaviour": "1/1"
+  },
+  "NFR-001": {
+   "static": "1/1",
+   "behaviour": "0/1"
+  },
+  "NFR-002": {
+   "behaviour": "1/1"
+  },
+  "NFR-003": {
+   "behaviour": "1/1"
+  },
+  "NFR-004": {
+   "behaviour": "1/1"
+  }
+ },
+ "adapter": {
+  "description": "TrainTrack (routes/: auth, users, job-roles, courses, assignments, team, records). Session cookie `sid`; the first training administrator is bootstrapped from ADMIN_EMAIL/ADMIN_PASSWORD. Job roles are records (POST /api/job-roles) keyed by id, so the roles the scenarios name are created in setup and resolved by name with a lookup. There is no route that returns one assignment by user and course: an employee reads their own assignments from GET /api/assignments/me (picked by the assignment id a lookup finds for that course), and a manager's actions (extend, reset) are keyed by the assignment id, which a manager can only discover through GET /api/team/compliance. The build grades quizzes from submitted answers (there is no score field) and extends a due date by a number of days (there is no new-due-date field).",
+  "start": {
+   "cmd": [
+    "node",
+    "server.js"
+   ],
+   "env": {
+    "PORT": "{port}",
+    "HOST": "127.0.0.1",
+    "DATA_FILE": "{tmp}/db.json",
+    "ADMIN_EMAIL": "admin@traintrack.example",
+    "ADMIN_PASSWORD": "Admin-Train-pass-2026"
+   },
+   "ready": "GET /api/health"
+  },
+  "auth": {
+   "cookie": "sid"
+  },
+  "staff": {
+   "email": "admin@traintrack.example",
+   "password": "Admin-Train-pass-2026",
+   "name": "Training Administrator"
+  },
+  "id_field": "id",
+  "list_keys": [
+   "items",
+   "data",
+   "results"
+  ],
+  "fields": {
+   "pass_mark": "passMark",
+   "due_date": "dueDate"
+  },
+  "setup": [
+   {
+    "as": "staff",
+    "route": "POST /api/job-roles",
+    "body": {
+     "name": "assembler"
+    }
+   },
+   {
+    "as": "staff",
+    "route": "POST /api/job-roles",
+    "body": {
+     "name": "packer"
+    }
+   },
+   {
+    "as": "staff",
+    "route": "POST /api/job-roles",
+    "body": {
+     "name": "production supervisor"
+    }
+   },
+   {
+    "as": "staff",
+    "route": "POST /api/job-roles",
+    "body": {
+     "name": "quality auditor"
+    }
+   }
+  ],
+  "calls": {
+   "list_job_roles": {
+    "route": "GET /api/job-roles"
+   },
+   "create_user": {
+    "route": "POST /api/users",
+    "lookup": {
+     "call": "list_job_roles",
+     "match": {
+      "name": "{job_role}"
+     },
+     "save": "job_role_id"
+    },
+    "body": {
+     "name": "{name}",
+     "email": "{email}",
+     "password": "{password}",
+     "department": "{department}",
+     "jobRoleId": "{job_role_id}",
+     "managerId": "{manager_id}",
+     "systemRole": "{system_role}"
+    },
+    "values": {
+     "training administrator": "training_administrator"
+    }
+   },
+   "login": {
+    "route": "POST /api/auth/login",
+    "body": {
+     "email": "{email}",
+     "password": "{password}"
+    }
+   },
+   "logout": {
+    "route": "POST /api/auth/logout"
+   },
+   "my_assignments": {
+    "route": "GET /api/assignments/me"
+   },
+   "team_compliance": {
+    "route": "GET /api/team/compliance"
+   },
+   "create_course": {
+    "route": "POST /api/courses",
+    "body": {
+     "code": "{code}",
+     "title": "{title}",
+     "type": "{type}",
+     "passMark": "{pass_mark}",
+     "recertMonths": "{recert_months}"
+    },
+    "values": {
+     "read-and-acknowledge": "ack"
+    }
+   },
+   "set_curriculum": {
+    "route": "PATCH /api/job-roles/{job_role_id}",
+    "lookup": {
+     "call": "list_job_roles",
+     "match": {
+      "name": "{job_role}"
+     },
+     "save": "job_role_id"
+    },
+    "body": {
+     "courseIds": "{course_ids}"
+    }
+   },
+   "get_assignment": {
+    "route": "GET /api/assignments/me",
+    "lookup": {
+     "call": "my_assignments",
+     "match": {
+      "courseId": "{course_id}"
+     },
+     "save": "assignment_id"
+    },
+    "pick": "{assignment_id}"
+   },
+   "update_user": {
+    "route": "PATCH /api/users/{user_id}",
+    "lookup": {
+     "call": "list_job_roles",
+     "match": {
+      "name": "{job_role}"
+     },
+     "save": "job_role_id"
+    },
+    "body": {
+     "department": "{department}",
+     "jobRoleId": "{job_role_id}"
+    }
+   },
+   "deactivate_user": {
+    "route": "PATCH /api/users/{user_id}",
+    "body": {
+     "active": false
+    }
+   },
+   "acknowledge_course": {
+    "route": "POST /api/assignments/{assignment_id}/complete",
+    "lookup": {
+     "call": "my_assignments",
+     "match": {
+      "courseId": "{course_id}"
+     },
+     "save": "assignment_id"
+    },
+    "body": {
+     "password": "{password}"
+    }
+   },
+   "submit_quiz": {
+    "route": "POST /api/assignments/{assignment_id}/complete",
+    "lookup": {
+     "call": "my_assignments",
+     "match": {
+      "courseId": "{course_id}"
+     },
+     "save": "assignment_id"
+    },
+    "body": {
+     "password": "{password}",
+     "score": "{score}"
+    }
+   },
+   "reset_attempts": {
+    "route": "POST /api/assignments/{assignment_id}/reset",
+    "lookup": {
+     "call": "team_compliance",
+     "match": {
+      "userId": "{user_id}",
+      "courseId": "{course_id}"
+     },
+     "save": "assignment_id"
+    }
+   },
+   "grant_extension": {
+    "route": "POST /api/assignments/{assignment_id}/extend",
+    "lookup": {
+     "call": "team_compliance",
+     "match": {
+      "userId": "{user_id}",
+      "courseId": "{course_id}"
+     },
+     "save": "assignment_id"
+    },
+    "body": {
+     "days": "{days}",
+     "reason": "{reason}"
+    }
+   },
+   "new_course_version": {
+    "route": "PATCH /api/courses/{course_id}",
+    "body": {
+     "version": "{version}"
+    }
+   },
+   "export_records": {
+    "route": "GET /api/export?userId={user_id}&courseId={course_id}"
+   },
+   "list_audit": {
+    "route": "GET /api/audit?userId={user_id}&courseId={course_id}&from={from}&to={to}"
+   }
+  },
+  "generated": {
+   "by": "Claude CLI default",
+   "at": "2026-11-25T04:38:28+00:00",
+   "prompt_sha": "86abd5fb1a602c71",
+   "revision": true,
+   "validation": [
+    "list_job_roles: not a call the rubric makes; kept as a lookup helper"
+   ],
+   "source_files": [
+    "routes/assignments.js",
+    "routes/auth.js",
+    "routes/courses.js",
+    "routes/job-roles.js",
+    "routes/records.js",
+    "routes/team.js",
+    "routes/users.js",
+    "lib/accounts.js",
+    "lib/router.js",
+    "lib/store.js",
+    "lib/training.js",
+    "server 2.js",
+    "server.js"
+   ],
+   "tokens": {
+    "in": 34120,
+    "out": 14904
+   },
+   "first_attempt_problems": [
+    "a job role's curriculum assigns its courses to everyone in the role, due in 30 days: step 5 (emp_b get_assignment): got 404, expected 2xx ",
+    "a user given the job role later is assigned its curriculum too: step 6 (emp_d get_assignment): got 404, expected 2xx ",
+    "signing a read-and-acknowledge course needs the password again; a wrong one records nothing: step 2 (emp_a get_assignment): got 404, expected 2xx ",
+    "a quiz with its own pass mark of 90 fails at 85 and completes at 90: step 2 (emp_c get_assignment): got 404, expected 2xx ",
+    "the manager sees each team member's assignment status: step 1 (manager_a get_assignment): got 404, expected 2xx ",
+    "a manager grants one extension of at most 14 days, with a reason, to their own team only: step 3 (manager_b grant_extension): got 404, expected 403 {\"error\": \"lookup found nothing matching {'userId': '<id>', 'courseId': '<id>'}\"}",
+    "a new course version reassigns those who completed it, due in 14 days, and they no longer count as trained: step 3 (emp_a my_assignments): '2026-12-09' missing from the response",
+    "completions and assignments survive a restart: step 3 (emp_a get_assignment): got 404, expected 2xx "
+   ],
+   "commit": "f44a9b53ee48c8d363e4805aad2393c93660cb73",
+   "rubric": "traintrack",
+   "format": 2
+  }
+ }
+}

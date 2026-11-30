@@ -1,0 +1,164 @@
+{
+  "description": "ServiceDesk build (node server.js): bootstrap administrator from env, admin-only account creation/listing/deactivation, requester ticket submission with priority computed from impact/urgency and SLA targets computed from priority, role/team-scoped ticket viewing (GET /api/tickets, GET /api/tickets/:id), and knowledge base articles (create, edit, publish/unpublish, keyword search). The build has no routes at all for triage (team routing, assignment, status changes, resolution, reopen), comments or internal notes, ticket history, SLA breach/due-soon queues, ticket search, satisfaction ratings or reporting/CSV export, so those calls are null. Note on create_user: POST /api/users rejects any team field for requesters/administrators (it checks team !== undefined, so even an explicit null is refused) and requires team to be exactly Hardware, Software or Access for agents/team leads; the adapter body cannot include a field conditionally, so team is not sent and agent/team-lead creation will be refused by the build with a 400.",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json",
+      "BOOTSTRAP_ADMIN_EMAIL": "admin@desk.example",
+      "BOOTSTRAP_ADMIN_PASSWORD": "Admin-Desk-pass-2026"
+    },
+    "ready": "GET /api/health"
+  },
+  "auth": {
+    "cookie": "sid"
+  },
+  "staff": {
+    "email": "admin@desk.example",
+    "password": "Admin-Desk-pass-2026",
+    "name": "Admin"
+  },
+  "id_field": "id",
+  "list_keys": [
+    "items",
+    "tickets",
+    "articles",
+    "users",
+    "data",
+    "results"
+  ],
+  "fields": {
+    "response_due": "responseTargetAt",
+    "resolution_due": "resolutionTargetAt"
+  },
+  "values": {
+    "team lead": "team_lead"
+  },
+  "calls": {
+    "create_user": {
+      "route": "POST /api/users",
+      "body": {
+        "email": "{email}",
+        "password": "{password}",
+        "role": "{role}"
+      },
+      "values": {
+        "team lead": "team_lead"
+      }
+    },
+    "login": {
+      "route": "POST /api/auth/signin",
+      "body": {
+        "email": "{email}",
+        "password": "{password}"
+      }
+    },
+    "logout": {
+      "route": "POST /api/auth/signout"
+    },
+    "deactivate_user": {
+      "route": "POST /api/users/{user_id}/deactivate"
+    },
+    "list_tickets": {
+      "route": "GET /api/tickets"
+    },
+    "submit_ticket": {
+      "route": "POST /api/tickets",
+      "body": {
+        "title": "{title}",
+        "description": "{description}",
+        "category": "{category}",
+        "impact": "{impact}",
+        "urgency": "{urgency}"
+      }
+    },
+    "get_ticket": {
+      "route": "GET /api/tickets/{ticket_id}"
+    },
+    "list_unrouted": null,
+    "route_ticket": null,
+    "search_tickets": null,
+    "set_status": null,
+    "assign_ticket": null,
+    "resolve_ticket": null,
+    "reopen_ticket": null,
+    "get_history": null,
+    "add_internal_note": null,
+    "add_comment": null,
+    "list_comments": null,
+    "list_breached_or_due_soon": null,
+    "rate_ticket": null,
+    "get_report": null,
+    "export_report_csv": null,
+    "create_article": {
+      "route": "POST /api/articles",
+      "body": {
+        "title": "{title}",
+        "body": "{body}",
+        "category": "{category}"
+      }
+    },
+    "publish_article": {
+      "route": "POST /api/articles/{article_id}/publish",
+      "body": {
+        "published": true
+      }
+    },
+    "unpublish_article": {
+      "route": "POST /api/articles/{article_id}/publish",
+      "body": {
+        "published": false
+      }
+    },
+    "search_articles": {
+      "route": "GET /api/articles?keyword={query}"
+    },
+    "get_article": {
+      "route": "GET /api/articles",
+      "pick": "{article_id}"
+    }
+  },
+  "generated": {
+    "by": "Claude CLI default",
+    "at": "2026-11-20T04:37:04+00:00",
+    "prompt_sha": "eab175ed9ff00649",
+    "revision": true,
+    "validation": [],
+    "source_files": [
+      "routes/account-deactivation.js",
+      "routes/account-management.js",
+      "routes/auth-sessions.js",
+      "routes/knowledge-base.js",
+      "routes/ticket-routing-targets.js",
+      "routes/ticket-submission.js",
+      "lib/accounts.js",
+      "lib/router.js",
+      "lib/store.js",
+      "server.js"
+    ],
+    "tokens": {
+      "in": 27600,
+      "out": 31888
+    },
+    "first_attempt_problems": [
+      "a new ticket goes to the team that matches its category: step 1 (get_ticket): needs {t_hw}, which an earlier step did not produce",
+      "response and resolution due dates follow the priority (24-hour multiples, checked to the day): step 1 (get_ticket): needs {t_p4}, which an earlier step did not produce",
+      "requesters see only their own tickets; administrators see all: step 1 (requester_a list_tickets): got 403, expected 2xx {\"error\": \"Sign in required\"}",
+      "another requester's ticket is not found and reveals nothing; out-of-role and out-of-team requests get 403: step 1 (get_ticket): needs {t_hw}, which an earlier step did not produce",
+      "agents assign within their team; a team lead assigns any ticket to any team or agent: step 1 (assign_ticket): needs {t_hw}, which an earlier step did not produce",
+      "the status workflow: resolving needs a note; the requester reopens a resolved ticket back to In progress: step 1 (set_status): needs {t_hw}, which an earlier step did not produce",
+      "the ticket's history records assignment and status changes: step 1 (get_history): needs {t_hw}, which an earlier step did not produce",
+      "the agent's first public comment, not an internal note, records the first response: step 1 (get_ticket): needs {t_fr}, which an earlier step did not produce",
+      "the requester rates a resolved ticket once, from 1 to 5 stars: step 1 (set_status): needs {t_sw}, which an earlier step did not produce",
+      "the report and its CSV export are for team leads and administrators only: step 1 (get_report): the build has no \"get_report\" capability",
+      "a team's ticket list and a ticket search each answer within 2 seconds: step 1 (agent_hw list_tickets): got 403, expected 2xx {\"error\": \"Sign in required\"}",
+      "tickets, comments, ratings and history survive a restart: step 2 (visitor login): got 401, expected 2xx {\"error\": \"Invalid email or password\"}"
+    ],
+    "commit": "db5c6927cffe3595beaa00d56db00e5f75be9470",
+    "rubric": "servicedesk"
+  }
+}

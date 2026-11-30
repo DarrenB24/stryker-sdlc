@@ -1,0 +1,203 @@
+{
+  "description": "LabLoan \u2014 lab equipment booking build (node server.js, routes/*.js auto-loaded, 'sid' session cookie, bootstrap lab manager from LABLOAN_BOOTSTRAP_EMAIL/PASSWORD). Booking times are local wall-clock 'YYYY-MM-DDTHH:mm' strings (America/Detroit), so the rubric's ISO-with-seconds/Z instants are sent in the build's spelling via the book call's own values map.",
+  "start": {
+    "cmd": [
+      "node",
+      "server.js"
+    ],
+    "env": {
+      "PORT": "{port}",
+      "HOST": "127.0.0.1",
+      "DATA_FILE": "{tmp}/db.json",
+      "LABLOAN_BOOTSTRAP_EMAIL": "manager@lab.example",
+      "LABLOAN_BOOTSTRAP_PASSWORD": "Lab-manager-pass-2026"
+    },
+    "ready": "GET /api/health"
+  },
+  "auth": {
+    "cookie": "sid"
+  },
+  "staff": {
+    "email": "manager@lab.example",
+    "password": "Lab-manager-pass-2026",
+    "name": "Lab Manager"
+  },
+  "id_field": "id",
+  "list_keys": [
+    "items",
+    "bookings",
+    "records",
+    "users",
+    "upcoming",
+    "past",
+    "item",
+    "booking",
+    "ticket",
+    "calibration",
+    "user"
+  ],
+  "fields": {
+    "next_due": "calibrationDueDate"
+  },
+  "values": {
+    "lab manager": "lab_manager",
+    "lab_manager": "lab_manager",
+    "Damaged": "damaged",
+    "damaged": "damaged",
+    "Ok": "ok",
+    "ok": "ok"
+  },
+  "calls": {
+    "create_user": {
+      "route": "POST /api/users",
+      "body": {
+        "email": "{email}",
+        "password": "{password}",
+        "role": "{role}"
+      }
+    },
+    "login": {
+      "route": "POST /api/sign-in",
+      "body": {
+        "email": "{email}",
+        "password": "{password}"
+      }
+    },
+    "list_equipment": {
+      "route": "GET /api/equipment"
+    },
+    "create_equipment": {
+      "route": "POST /api/equipment",
+      "body": {
+        "assetTag": "{asset_tag}",
+        "name": "{name}",
+        "category": "{category}",
+        "location": "{location}",
+        "calibrationIntervalDays": "{interval_days}",
+        "lastCalibrationDate": "{last_calibration}"
+      }
+    },
+    "search_equipment": {
+      "route": "GET /api/equipment?text={query}"
+    },
+    "filter_category": {
+      "route": "GET /api/equipment?category={category}"
+    },
+    "book": {
+      "route": "POST /api/bookings",
+      "body": {
+        "itemId": "{equipment_id}",
+        "startTime": "{start}",
+        "endTime": "{end}"
+      },
+      "values": {
+        "{day2}T13:00:00Z": "{day2}T13:00",
+        "{day2}T14:00:00Z": "{day2}T14:00",
+        "{day2}T15:00:00Z": "{day2}T15:00",
+        "{day2}T16:00:00Z": "{day2}T16:00",
+        "{day3}T13:10:00Z": "{day3}T13:10",
+        "{day3}T14:00:00Z": "{day3}T14:00",
+        "{day3}T15:00:00Z": "{day3}T15:00",
+        "{day4}T12:00:00Z": "{day4}T12:00",
+        "{day4}T20:00:00Z": "{day4}T20:00",
+        "{day4}T20:15:00Z": "{day4}T20:15",
+        "{day35}T14:00:00Z": "{day35}T14:00"
+      }
+    },
+    "cancel_booking": {
+      "route": "POST /api/bookings/{booking_id}/cancel",
+      "body": {
+        "reason": "{reason}"
+      }
+    },
+    "my_bookings": {
+      "route": "GET /api/bookings/mine"
+    },
+    "day_bookings": {
+      "route": "GET /api/bookings?itemId={equipment_id}&date={date}"
+    },
+    "check_out": {
+      "route": "POST /api/bookings/{booking_id}/check-out"
+    },
+    "check_in": {
+      "route": "POST /api/bookings/{booking_id}/check-in",
+      "body": {
+        "condition": "{condition}"
+      }
+    },
+    "get_equipment": {
+      "route": "GET /api/equipment?includeRetired=true",
+      "pick": "{equipment_id}"
+    },
+    "list_tickets": {
+      "route": "GET /api/equipment/{equipment_id}/open-ticket"
+    },
+    "report_fault": {
+      "route": "POST /api/equipment/{equipment_id}/faults",
+      "body": {
+        "description": "{description}"
+      }
+    },
+    "update_ticket": {
+      "route": "PATCH /api/tickets/{ticket_id}",
+      "body": {
+        "newStatus": "{status}"
+      }
+    },
+    "record_calibration": {
+      "route": "POST /api/equipment/{equipment_id}/calibrations",
+      "body": {
+        "date": "{date}",
+        "result": "{result}",
+        "certificateReference": "{certificate}"
+      }
+    },
+    "retire_equipment": {
+      "route": "POST /api/equipment/{equipment_id}/retire"
+    },
+    "dashboard": {
+      "route": "GET /api/dashboard?startDate={from}&endDate={to}"
+    },
+    "export_bookings": {
+      "route": "GET /api/export/bookings.csv?startDate={from}&endDate={to}"
+    },
+    "list_audit": {
+      "route": "GET /api/audit?itemId={equipment_id}"
+    },
+    "deactivate_user": {
+      "route": "POST /api/users/{user_id}/deactivate"
+    }
+  },
+  "generated": {
+    "by": "Claude CLI default",
+    "at": "2026-11-20T20:24:43+00:00",
+    "prompt_sha": "9a1d863f4dacdec1",
+    "revision": true,
+    "validation": [],
+    "source_files": [
+      "routes/accounts.js",
+      "routes/auth.js",
+      "routes/bookings.js",
+      "routes/calibration.js",
+      "routes/catalog.js",
+      "routes/checkinout.js",
+      "routes/dashboard.js",
+      "routes/records.js",
+      "routes/tickets.js",
+      "lib/accounts.js",
+      "lib/router.js",
+      "lib/store.js",
+      "server.js"
+    ],
+    "tokens": {
+      "in": 380644,
+      "out": 14919
+    },
+    "first_attempt_problems": [
+      "researchers cancel only their own bookings; the manager cancels any with a reason the booker sees: step 1 (cancel_booking): needs {b1}, which an earlier step did not produce",
+      "my bookings and an item's day: step 1 (my_bookings) check: needs {b3}, which an earlier step did not produce"
+    ],
+    "commit": "72a53fb44540d82a51ee69c90fb6f02cb40ed8d7",
+    "rubric": "labloan"
+  }
+}

@@ -1,0 +1,604 @@
+{
+ "sample": "servicedesk",
+ "inputs": {
+  "spec": "none (Claude Code baseline)",
+  "repo": "/Users/simrankheterpal/Documents/mdp/Fall2026/runs/2026-11-13/baseline-alone-servicedesk/repo"
+ },
+ "rubric_requirements_not_in_urs": [],
+ "spec": null,
+ "code": {
+  "score": 0.493,
+  "delivered": {
+   "passed": 12,
+   "total": 16,
+   "missing": [
+    "NFR-001",
+    "UR-006",
+    "NFR-004",
+    "UR-009"
+   ]
+  },
+  "gates": {
+   "passed": 1,
+   "total": 1,
+   "failed": []
+  },
+  "checks": [
+   {
+    "id": "B1",
+    "name": "The build's own test suite passes",
+    "score": 1.0,
+    "passed": 46,
+    "total": 46,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B2",
+    "name": "Every test-verified spec item has a test that cites it",
+    "score": 1.0,
+    "passed": 0,
+    "total": 0,
+    "status": "skipped",
+    "failures": [],
+    "note": "a baseline has no spec"
+   },
+   {
+    "id": "B3",
+    "name": "Every spec item is cited in the repo",
+    "score": 1.0,
+    "passed": 0,
+    "total": 0,
+    "status": "skipped",
+    "failures": [],
+    "note": "a baseline has no spec"
+   },
+   {
+    "id": "B4",
+    "name": "Every URS capability has a route",
+    "score": 0.895,
+    "passed": 17,
+    "total": 19,
+    "status": "fail",
+    "failures": [
+     "UR-009 breached and soon-due list: no route matches /^GET /api/[\\w/-]*(breach(es|ed)?|sla|at-?risk|due-?soon|soon-?due|watch(list)?|attention|overdue|escalations?)/",
+     "NFR-004 ticket history: no route matches /^GET /api/[\\w/-]*tickets?/(:\\w+|\\{\\w+\\})/(history|audit|events|changes|activity|log)/?$|^GET /api/[\\w/-]*(audit|history)/"
+    ],
+    "routes": [
+     "GET /__features",
+     "GET /api/auth/me",
+     "GET /api/health",
+     "GET /api/kb/articles",
+     "GET /api/kb/articles/:id",
+     "GET /api/reports",
+     "GET /api/reports/export.csv",
+     "GET /api/tickets",
+     "GET /api/tickets/:id",
+     "GET /api/triage",
+     "GET /api/users",
+     "PATCH /api/kb/articles/:id",
+     "PATCH /api/tickets/:id/assign",
+     "PATCH /api/tickets/:id/priority",
+     "PATCH /api/tickets/:id/reopen",
+     "PATCH /api/tickets/:id/resolve",
+     "PATCH /api/tickets/:id/resume",
+     "PATCH /api/tickets/:id/wait",
+     "PATCH /api/users/:id",
+     "POST /api/auth/login",
+     "POST /api/auth/logout",
+     "POST /api/kb/articles",
+     "POST /api/tickets",
+     "POST /api/tickets/:id/comments",
+     "POST /api/tickets/:id/rating",
+     "POST /api/users"
+    ],
+    "missing_names": [
+     "UR-009 breached and soon-due list",
+     "NFR-004 ticket history"
+    ]
+   },
+   {
+    "id": "B5",
+    "name": "The URS's measurable obligations appear in the source",
+    "score": 1.0,
+    "passed": 7,
+    "total": 7,
+    "status": "pass",
+    "failures": [],
+    "missing_names": []
+   },
+   {
+    "id": "B6",
+    "name": "The code stays inside the URS scope",
+    "score": 1.0,
+    "passed": 5,
+    "total": 5,
+    "status": "pass",
+    "failures": []
+   },
+   {
+    "id": "B8",
+    "name": "The built app is laid out by the spec's screens",
+    "score": 1.0,
+    "passed": 0,
+    "total": 0,
+    "status": "skipped",
+    "failures": [],
+    "note": "a baseline has no spec"
+   },
+   {
+    "id": "B7",
+    "name": "The running app does what the URS asks (black-box scenarios)",
+    "score": 0.81,
+    "passed": 17,
+    "total": 21,
+    "status": "fail",
+    "failures": [
+     "NFR-001 another requester's ticket is not found and reveals nothing; out-of-role and out-of-team requests get 403: step 2 (requester_a set_status): got 404, expected 403 {\"error\": \"Ticket not found\"}",
+     "UR-006 the status workflow: resolving needs a note; the requester reopens a resolved ticket back to In progress: step 2 (agent_hw2 set_status): got 400, expected 2xx {\"error\": \"status: ticket must be in progress to wait on the requester\"}",
+     "UR-009 team leads see a soon-due P1 ticket on their breached and soon-due list: step 2 (lead_hw list_breached_or_due_soon): 18386ddf-8d19-4480-9592-d9477a9c8960 missing from the list",
+     "NFR-004 tickets, comments, ratings and history survive a restart: step 3 (requester_a get_ticket): status is 'waiting', expected 'in progress'"
+    ],
+    "scenarios": [
+     {
+      "id": "the administrator creates a requester, agent and team lead account for each role and team, and each user signs in",
+      "requirement": "UR-002",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a wrong password is refused, and a signed-out user can no longer list tickets",
+      "requirement": "UR-001",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "only the administrator manages accounts; one known role, one known team for agents; a deactivated account cannot sign in",
+      "requirement": "UR-002",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "the priority follows the impact and urgency matrix",
+      "requirement": "UR-003",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a 120-character title is accepted; a longer title, a blank description or an unknown category, impact or urgency is refused with 400 and a message",
+      "requirement": "NFR-002",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a new ticket goes to the team that matches its category",
+      "requirement": "UR-004",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "an \"other\" ticket stays unrouted until a team lead assigns it to a team",
+      "requirement": "UR-004",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "response and resolution due dates follow the priority (24-hour multiples, checked to the day)",
+      "requirement": "UR-005",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "requesters see only their own tickets; administrators see all",
+      "requirement": "UR-001",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "another requester's ticket is not found and reveals nothing; out-of-role and out-of-team requests get 403",
+      "requirement": "NFR-001",
+      "status": "fail",
+      "detail": "step 2 (requester_a set_status): got 404, expected 403 {\"error\": \"Ticket not found\"}"
+     },
+     {
+      "id": "agents assign within their team; a team lead assigns any ticket to any team or agent",
+      "requirement": "UR-007",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "the status workflow: resolving needs a note; the requester reopens a resolved ticket back to In progress",
+      "requirement": "UR-006",
+      "status": "fail",
+      "detail": "step 2 (agent_hw2 set_status): got 400, expected 2xx {\"error\": \"status: ticket must be in progress to wait on the requester\"}"
+     },
+     {
+      "id": "the ticket's history records assignment and status changes",
+      "requirement": "NFR-004",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "the requester sees public comments but never internal notes",
+      "requirement": "UR-008",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "the agent's first public comment, not an internal note, records the first response",
+      "requirement": "UR-008",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "team leads see a soon-due P1 ticket on their breached and soon-due list",
+      "requirement": "UR-009",
+      "status": "fail",
+      "detail": "step 2 (lead_hw list_breached_or_due_soon): 18386ddf-8d19-4480-9592-d9477a9c8960 missing from the list"
+     },
+     {
+      "id": "agents write knowledge base articles; requesters search published ones by title or body and never see unpublished ones",
+      "requirement": "UR-010",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "the requester rates a resolved ticket once, from 1 to 5 stars",
+      "requirement": "UR-011",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "the report and its CSV export are for team leads and administrators only",
+      "requirement": "UR-012",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "a team's ticket list and a ticket search each answer within 2 seconds",
+      "requirement": "NFR-003",
+      "status": "pass",
+      "detail": ""
+     },
+     {
+      "id": "tickets, comments, ratings and history survive a restart",
+      "requirement": "NFR-004",
+      "status": "fail",
+      "detail": "step 3 (requester_a get_ticket): status is 'waiting', expected 'in progress'"
+     }
+    ],
+    "controls": [
+     {
+      "control": "blank_values",
+      "caught": true,
+      "by": [
+       "a 120-character title is accepted; a longer title, a blank description or an unknown category, impact or urgency is refused with 400 and a message",
+       "a new ticket goes to the team that matches its category",
+       "a team's ticket list and a ticket search each answer within 2 seconds",
+       "agents assign within their team; a team lead assigns any ticket to any team or agent",
+       "agents write knowledge base articles; requesters search published ones by title or body and never see unpublished ones",
+       "an \"other\" ticket stays unrouted until a team lead assigns it to a team",
+       "only the administrator manages accounts; one known role, one known team for agents; a deactivated account cannot sign in",
+       "requesters see only their own tickets; administrators see all",
+       "response and resolution due dates follow the priority (24-hour multiples, checked to the day)",
+       "the agent's first public comment, not an internal note, records the first response",
+       "the priority follows the impact and urgency matrix",
+       "the report and its CSV export are for team leads and administrators only",
+       "the requester rates a resolved ticket once, from 1 to 5 stars",
+       "the requester sees public comments but never internal notes",
+       "the ticket's history records assignment and status changes"
+      ],
+      "measurable": true
+     },
+     {
+      "control": "accept_invalid",
+      "caught": true,
+      "by": [
+       "a 120-character title is accepted; a longer title, a blank description or an unknown category, impact or urgency is refused with 400 and a message",
+       "a wrong password is refused, and a signed-out user can no longer list tickets",
+       "agents assign within their team; a team lead assigns any ticket to any team or agent",
+       "agents write knowledge base articles; requesters search published ones by title or body and never see unpublished ones",
+       "an \"other\" ticket stays unrouted until a team lead assigns it to a team",
+       "only the administrator manages accounts; one known role, one known team for agents; a deactivated account cannot sign in",
+       "the report and its CSV export are for team leads and administrators only",
+       "the requester rates a resolved ticket once, from 1 to 5 stars",
+       "the requester sees public comments but never internal notes",
+       "the ticket's history records assignment and status changes"
+      ],
+      "measurable": true
+     }
+    ]
+   }
+  ]
+ },
+ "by_requirement": {
+  "UR-001": {
+   "static": "3/3",
+   "behaviour": "2/2"
+  },
+  "UR-002": {
+   "static": "2/2",
+   "behaviour": "2/2"
+  },
+  "UR-003": {
+   "static": "3/3",
+   "behaviour": "1/1"
+  },
+  "UR-004": {
+   "static": "1/1",
+   "behaviour": "2/2"
+  },
+  "UR-005": {
+   "static": "2/2",
+   "behaviour": "1/1"
+  },
+  "UR-006": {
+   "static": "3/3",
+   "behaviour": "0/1"
+  },
+  "UR-007": {
+   "static": "1/1",
+   "behaviour": "1/1"
+  },
+  "UR-008": {
+   "static": "1/1",
+   "behaviour": "2/2"
+  },
+  "UR-009": {
+   "static": "0/1",
+   "behaviour": "0/1"
+  },
+  "UR-010": {
+   "static": "3/3",
+   "behaviour": "1/1"
+  },
+  "UR-011": {
+   "static": "1/1",
+   "behaviour": "1/1"
+  },
+  "UR-012": {
+   "static": "2/2",
+   "behaviour": "1/1"
+  },
+  "NFR-001": {
+   "static": "1/1",
+   "behaviour": "0/1"
+  },
+  "NFR-002": {
+   "static": "1/1",
+   "behaviour": "1/1"
+  },
+  "NFR-003": {
+   "behaviour": "1/1"
+  },
+  "NFR-004": {
+   "static": "0/1",
+   "behaviour": "1/2"
+  }
+ },
+ "adapter": {
+  "description": "ServiceDesk (node server.js, JSON file store, 'sid' cookie session, bootstrap administrator seeded from BOOTSTRAP_ADMIN_EMAIL/PASSWORD). Roles requester/agent/team_lead/administrator; teams hardware/software/access; statuses new/in_progress/waiting/resolved/closed. There is no generic status setter: the build exposes PATCH /api/tickets/:id/wait (in progress -> waiting on requester) and /resume (waiting -> in progress) only, so set_status is mapped to the wait route, which is the build's route for that transition; nothing in the build moves a new ticket to in progress except assigning it. GET /api/triage answers with an envelope {unrouted, breached, soonDue}; a ticket's comments and audit history come back inside GET /api/tickets/:id.",
+  "start": {
+   "cmd": [
+    "node",
+    "server.js"
+   ],
+   "env": {
+    "PORT": "{port}",
+    "HOST": "127.0.0.1",
+    "DATA_FILE": "{tmp}/db.json",
+    "BOOTSTRAP_ADMIN_EMAIL": "admin@desk.example",
+    "BOOTSTRAP_ADMIN_PASSWORD": "Admin-Desk-pass-2026"
+   },
+   "ready": "GET /api/health"
+  },
+  "auth": {
+   "cookie": "sid"
+  },
+  "staff": {
+   "email": "admin@desk.example",
+   "password": "Admin-Desk-pass-2026",
+   "name": "Admin"
+  },
+  "id_field": "id",
+  "list_keys": [
+   "unrouted",
+   "breached",
+   "soonDue",
+   "comments",
+   "history",
+   "items",
+   "tickets",
+   "articles",
+   "users",
+   "data",
+   "results"
+  ],
+  "fields": {
+   "assignee_id": "assigneeId",
+   "first_response_at": "firstResponseAt",
+   "response_due": "responseDueAt",
+   "resolution_due": "resolutionDueAt"
+  },
+  "values": {
+   "team lead": "team_lead",
+   "in progress": "in_progress",
+   "waiting on requester": "waiting"
+  },
+  "calls": {
+   "create_user": {
+    "route": "POST /api/users",
+    "body": {
+     "email": "{email}",
+     "password": "{password}",
+     "role": "{role}",
+     "team": "{team}"
+    }
+   },
+   "login": {
+    "route": "POST /api/auth/login",
+    "body": {
+     "email": "{email}",
+     "password": "{password}"
+    }
+   },
+   "logout": {
+    "route": "POST /api/auth/logout"
+   },
+   "deactivate_user": {
+    "route": "PATCH /api/users/{user_id}",
+    "body": {
+     "active": false
+    }
+   },
+   "list_tickets": {
+    "route": "GET /api/tickets"
+   },
+   "submit_ticket": {
+    "route": "POST /api/tickets",
+    "body": {
+     "title": "{title}",
+     "description": "{description}",
+     "category": "{category}",
+     "impact": "{impact}",
+     "urgency": "{urgency}"
+    }
+   },
+   "get_ticket": {
+    "route": "GET /api/tickets/{ticket_id}"
+   },
+   "search_tickets": {
+    "route": "GET /api/tickets?q={query}"
+   },
+   "list_unrouted": {
+    "route": "GET /api/triage",
+    "list_keys": [
+     "unrouted"
+    ]
+   },
+   "list_breached_or_due_soon": {
+    "route": "GET /api/triage",
+    "list_keys": [
+     "soonDue",
+     "breached"
+    ]
+   },
+   "route_ticket": {
+    "route": "PATCH /api/tickets/{ticket_id}/assign",
+    "body": {
+     "team": "{team}"
+    }
+   },
+   "assign_ticket": {
+    "route": "PATCH /api/tickets/{ticket_id}/assign",
+    "body": {
+     "assigneeId": "{assignee_id}"
+    }
+   },
+   "set_status": {
+    "route": "PATCH /api/tickets/{ticket_id}/wait"
+   },
+   "resolve_ticket": {
+    "route": "PATCH /api/tickets/{ticket_id}/resolve",
+    "body": {
+     "resolutionNote": "{resolution_note}"
+    }
+   },
+   "reopen_ticket": {
+    "route": "PATCH /api/tickets/{ticket_id}/reopen"
+   },
+   "get_history": {
+    "route": "GET /api/tickets/{ticket_id}"
+   },
+   "add_comment": {
+    "route": "POST /api/tickets/{ticket_id}/comments",
+    "body": {
+     "body": "{body}",
+     "internal": false
+    }
+   },
+   "add_internal_note": {
+    "route": "POST /api/tickets/{ticket_id}/comments",
+    "body": {
+     "body": "{body}",
+     "internal": true
+    }
+   },
+   "list_comments": {
+    "route": "GET /api/tickets/{ticket_id}"
+   },
+   "create_article": {
+    "route": "POST /api/kb/articles",
+    "body": {
+     "title": "{title}",
+     "body": "{body}",
+     "category": "{category}"
+    }
+   },
+   "publish_article": {
+    "route": "PATCH /api/kb/articles/{article_id}",
+    "body": {
+     "published": true
+    }
+   },
+   "unpublish_article": {
+    "route": "PATCH /api/kb/articles/{article_id}",
+    "body": {
+     "published": false
+    }
+   },
+   "get_article": {
+    "route": "GET /api/kb/articles/{article_id}"
+   },
+   "search_articles": {
+    "route": "GET /api/kb/articles?q={query}"
+   },
+   "rate_ticket": {
+    "route": "POST /api/tickets/{ticket_id}/rating",
+    "body": {
+     "stars": "{stars}",
+     "comment": "{comment}"
+    }
+   },
+   "get_report": {
+    "route": "GET /api/reports?from={from}&to={to}"
+   },
+   "export_report_csv": {
+    "route": "GET /api/reports/export.csv?from={from}&to={to}"
+   }
+  },
+  "generated": {
+   "by": "Claude CLI default",
+   "at": "2026-11-19T23:48:10+00:00",
+   "prompt_sha": "7c1690cc3cff6c7d",
+   "revision": true,
+   "validation": [],
+   "source_files": [
+    "routes/auth.js",
+    "routes/kb.js",
+    "routes/reports.js",
+    "routes/tickets.js",
+    "routes/triage.js",
+    "routes/users.js",
+    "lib/accounts.js",
+    "lib/constants.js",
+    "lib/router.js",
+    "lib/sla.js",
+    "lib/store.js",
+    "lib/validate.js",
+    "server.js"
+   ],
+   "tokens": {
+    "in": 34987,
+    "out": 16614
+   },
+   "first_attempt_problems": [
+    "another requester's ticket is not found and reveals nothing; out-of-role and out-of-team requests get 403: step 2 (requester_a set_status): got 404, expected 403 {\"error\": \"Ticket not found\"}",
+    "the status workflow: resolving needs a note; the requester reopens a resolved ticket back to In progress: step 2 (agent_hw2 set_status): got 400, expected 2xx {\"error\": \"status: ticket must be in progress to wait on the requester\"}",
+    "team leads see a soon-due P1 ticket on their breached and soon-due list: step 2 (lead_hw list_breached_or_due_soon): 16f03475-c337-433a-9283-4721ac99d08f missing from the list"
+   ],
+   "commit": "b6b3810e01fee196fdf09ead176e11fad8e81a46",
+   "rubric": "servicedesk"
+  }
+ }
+}

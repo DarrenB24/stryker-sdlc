@@ -191,3 +191,81 @@ RuntimeError: claude CLI failed (1): You've hit your session limit · resets 3:2
 19:49:38 servicedesk single BUILD completed 
 19:50:46 servicedesk single SCORED code 0.726 B7 19/21 delivered 14/16 gates ['B2', 'B3']
 19:50:51 servicedesk single registered 86.8 21.11
+20:46:14 servicedesk BASELINE with-spec | Code score (scenarios) | 0.73 (19/21) | 0.73 (19/21) |
+22:44:24 servicedesk parallel WAITING FOR ANSWERS 1 question(s): mf-TASK-006
+23:28:22 servicedesk parallel settled completed (rerun5: resumed after moving data out of iCloud)
+23:37:06 servicedesk parallel SCORED code 0.0 B7 1/21 delivered 0/16 gates ['B2', 'B3', 'B5']
+23:37:11 servicedesk DONE
+23:37:33 servicedesk parallel RESUME finished; questions open: 0
+23:37:35 servicedesk parallel (rescore after resume) SCORED code 0.0 B7 1/21 delivered 0/16 gates ['B2', 'B3', 'B5']
+23:38:18 servicedesk parallel MANUAL: lifted the merge pause left by cancelled fix-811587cb (its routes come from mf-TASK-006, which was waiting at 'queued' behind that pause)
+00:08:59 steriletrack BASELINE alone | Code score (scenarios) | 0.03 (7/23) | – |
+03:09:51 servicedesk parallel settled completed (rerun6: resumed after two pauses; merge pause lifted by hand)
+03:22:51 servicedesk parallel SCORED code 0.0 B7 0/21 delivered 0/16 gates ['B2', 'B3']
+03:22:55 servicedesk DONE
+04:48:56 steriletrack single WAITING FOR ANSWERS 1 question(s): mf-TASK-001
+05:08:58 steriletrack single questions left unanswered: 1
+05:08:58 steriletrack single settled completed (rerun6: resumed after the pause)
+05:09:16 steriletrack single SCORED code 0.0 B7 0/23 delivered 0/19 gates ['B2', 'B3', 'B5']
+05:09:21 steriletrack single registered 99.0 22.17
+05:27:57 STOPPED by hand at 83% of the 5-hour limit (rising ~14 points / 10 min), before it could reach 100%
+08:15:08 RESUMED by hand after the 06:40 reset (5-hour 0%, weekly 10%): worker restarted, rerun7.py
+08:20:46 STOPPED by hand at the user's request, to fix pipeline bugs first (merge pause on cancel, reset after an answer, evaluator null fields). SterileTrack parallel interrupted with 6/17 merged; SterileTrack with-spec interrupted
+08:24:46 servicedesk parallel RE-SCORED with the null-field evaluator fix (same adapter, score-parallel-servicedesk-nullfix/): code 0.596 B7 18/21 delivered 13/16 gates ['B2', 'B3'] (was 0.0 at 03:22: every scenario stopped at creating a requester with team: null)
+08:38:40 RE-SCORED (null-field fix, same adapter) servicedesk alone: code 0.493 B7 17/21 delivered 12/16
+08:38:49 RE-SCORED (null-field fix, same adapter) servicedesk with-spec: code 0.726 B7 19/21 delivered 14/16
+08:38:53 RE-SCORED (null-field fix, same adapter) servicedesk single: code 0.726 B7 19/21 delivered 14/16
+08:38:56 RE-SCORED (null-field fix, same adapter) traintrack alone: code 0.211 B7 12/21 delivered 8/15
+08:39:16 RE-SCORED (null-field fix, same adapter) traintrack single: code 0.0 B7 0/21 delivered 0/15
+08:39:20 RE-SCORED (null-field fix, same adapter) traintrack parallel: code 0.041 B7 6/21 delivered 4/15
+08:40:34 RESUMED on the fixed code (checkpoints, continued sessions, merge pause lifted when no fix is coming, evaluator null fix): API and worker restarted, rerun8.py. 5-hour 13%, weekly 11%
+09:06:13 steriletrack BASELINE with-spec | Code score (scenarios) | 0.13 (11/23) | 0.00 (0/23) |
+10:08:07 steriletrack parallel ANSWERED accept-6d0d074b2d (change request: fix needs shared lib/accounts.js): no file exception; remove the deactivated user's sessions in routes/accounts-manage.js so the shared lookup refuses them; keep FR-005
+11:46:59 steriletrack parallel BUILD completed 
+11:50:47 steriletrack parallel SCORED code 0.067 B7 9/23 delivered 6/19 gates []
+11:50:51 steriletrack DONE
+11:51:28 NOTE steriletrack parallel 0.067 is mostly a scorer gap: 24/24 tasks merged, but assemble_tray sends instrument names as trayInstrumentId (the build takes the instrument record id), so no tray reaches Assembled and loads, release, issue, recall and dashboard scenarios cascade. Needs a per-item lookup inside an 'each' body; to be re-scored
+12:13:08 labloan BASELINE alone | Code score (scenarios) | 1.00 (21/21) | – |
+13:09:34 MANUAL labloan single: stopped acceptance-checker agent 21902 (50 min, 9 s CPU; stranded by machine sleep ~12:20-12:44)
+13:09:50 labloan single BUILD completed 
+15:24:47 labloan single SCORED code 0.166 B7 11/21 delivered 9/19 gates ['B2', 'B3']
+15:24:52 labloan single registered 30.3 5.45
+15:53:48 labloan BASELINE with-spec | Code score (scenarios) | 0.26 (13/21) | 0.17 (11/21) |
+17:08:45 ANSWERED labloan parallel mf-TASK-003: shared requireRole message; audit test should read {from,to} from the shared audit helper
+17:23:21 ANSWERED labloan parallel mf-TASK-003 again: my first answer wrongly sent it into routes/accounts.js (another unit); told it to stay in its 3 files, drop the POST /api/users assertion, fix the audit assertion
+17:34:51 MANUAL labloan parallel accept-033d21871a: added unit path:tests/bookings-self-service.test.js to the task (the FR-014 test pins the exact /mine field list; the fix adds cancelReason). ANSWERED: add cancelReason to that key list only
+17:35:14 STOPPED by hand: 5-hour window at 83% (resets 18:10 EST), rising ~15 points per 10 min; user rule is to stop before it fills. Killed driver 45362, worker 45347, agents 88825 89899. API 45346 stays up. LabLoan parallel: 19 merged, mf-TASK-003 + 2 acceptance fixes pending (checkpoints saved on restart). Still to run: LabLoan parallel finish + score, TrainTrack with-spec baseline.
+14:25:39 RESUMED rerun9.py: LabLoan parallel (replan false), then TrainTrack with-spec baseline
+14:48:37 ANSWERED labloan parallel accept-4a27278701: code fix right (338 pass); its own new test called .catch on the synchronous store get(); remove it, keep one of the two duplicate test files
+15:06:57 MANUAL+ANSWERED labloan parallel mf-TASK-003: task text requires the POST /api/users 403+audit test; routes/accounts.js has a local requireRole ('Not authorized', no audit) = real FR-005 defect. Added unit path:routes/accounts.js; told it to switch accounts.js to the shared requireRole. Replaces my Nov 20 answers
+16:02:15 ANSWERED labloan parallel accept-60a7da09bf: keep the dashboard union of tickets + maintenanceTickets; its new test omitted the required startDate/endDate query (400)
+16:12:42 ANSWERED labloan parallel accept-0e6e6481bb: fix the test helper (await startSession); API code already right
+16:23:03 STOPPED by hand: weekly usage reached 32% (user rule: stop at 1/3 of weekly; 5-hour 43%). Killed driver rerun9 58878, worker 58872, agent 11317 (an integration fix), log copy 61415. API 45346 stays up. LabLoan parallel: 26 merged, 3 waiting (acceptance and integration fixes, code kept). Not run: LabLoan parallel score, TrainTrack with-spec baseline.
+23:00:01 RESUMED Nov 24 22:5x: user raised the weekly ceiling to 75% (weekly 33%, 5-hour 7%); API restarted on commit 868a538; rescore_nov24.py running
+23:00:01 RESUMED rerun9.py: LabLoan parallel (replan false), then TrainTrack with-spec baseline
+23:10:01 RE-SCORED (fresh adapter, Nov 24 evaluator) traintrack parallel: code 0.108 B7 10/21 delivered 6/15 gates []
+23:18:11 RE-SCORED (fresh adapter, Nov 24 evaluator) steriletrack parallel: code 0.094 B7 10/23 delivered 7/19 gates []
+23:18:51 STOPPED rescore_nov24.py (47370, adapter writer 51465) to fix two evaluator issues found on SterileTrack; will re-run all cells on the same code
+23:19:31 RE-RUN rescore_nov24.py after the evaluator fixes (a missed per-item lookup leaves the field out; camelCase values match); first-pass outputs kept in rescore-nov24-first/
+23:19:35 RE-SCORED (fresh adapter, Nov 24 evaluator) traintrack parallel: code 0.108 B7 10/21 delivered 6/15 gates []
+23:26:13 RE-SCORED (fresh adapter, Nov 24 evaluator) steriletrack parallel: code 0.094 B7 10/23 delivered 7/19 gates []
+23:27:27 RE-RUN rescore_nov24.py again: evaluator gained 'then' follow-up requests (SterileTrack creates a load, then adds each tray); SterileTrack parallel's second adapter kept in rescore-nov24-first/parallel-steriletrack-2
+23:33:26 RE-SCORED (fresh adapter, Nov 24 evaluator) steriletrack parallel: code 0.094 B7 10/23 delivered 7/19 gates []
+23:38:02 ANSWERED labloan parallel fix-d526ba470aca: audit refusals against the user like the shared requireRole; switch maintenance-resolve to the shared check
+23:38:30 RE-SCORED (fresh adapter, Nov 24 evaluator) traintrack alone: code 0.211 B7 12/21 delivered 8/15 gates []
+23:39:06 ANSWERED labloan parallel accept-0e6e6481bb: integration check wants the field named in the error text; prefix messages with the field, keep the field key
+23:45:29 RE-SCORED (fresh adapter, Nov 24 evaluator) steriletrack alone: code 0.027 B7 7/23 delivered 4/19 gates []
+23:51:53 RE-SCORED (fresh adapter, Nov 24 evaluator) steriletrack with-spec: code 0.127 B7 11/23 delivered 8/19 gates []
+23:52:15 RE-SCORED (fresh adapter, Nov 24 evaluator) traintrack single: code 0.0 B7 0/21 delivered 0/15 gates ['B2', 'B3', 'B5']
+23:52:27 RE-SCORED (fresh adapter, Nov 24 evaluator) ledger alone: code 0.172 B7 3/7 delivered 3/6 gates []
+23:52:27 RE-SCORED (fresh adapter, Nov 24 evaluator) rescore_nov24 DONE
+00:12:58 CANCELLED labloan parallel fix-e40bf38b (as a person): integration check said PATCH /api/tickets/:id was missing, but the merged app registers it (routes/maintenance-resolve.js:85) and all 398 tests pass on factory-integration
+00:32:30 ANSWERED labloan parallel accept-0e6e6481bb again: its attempt only added a comment; gave the exact three returns
+01:05:44 labloan parallel BUILD failed UNIQUE constraint failed: merges.task_id
+01:05:44 labloan parallel WAITING FOR ANSWERS 1 question(s): fix-d863caa6e7984c0588203fc5581a206a
+01:08:50 MANUAL labloan parallel: build failed on 'UNIQUE constraint failed: merges.task_id' (accept-0e6 merging a second time). Fixed: merge row upserts, integration coverage by time, planned-route parser reads <id> and skips routes ending in '/'. The PATCH /api/tickets/ fix loop was that parser bug. Restarted API 95567 + worker 95570, queued build (replan false), CANCELLED fix-d863 (phantom route).
+01:09:14 labloan parallel RESUMED after an answer
+01:18:30 labloan parallel SCORED code 0.759 B7 19/21 delivered 17/19 gates []
+01:18:34 labloan DONE
+01:44:38 traintrack BASELINE with-spec | Code score (scenarios) | 0.16 (13/21) | 0.00 (0/21) |
+01:45:04 ALL DONE
