@@ -1,0 +1,32 @@
+[
+  {
+    "id": "sign-in",
+    "title": "Sign in",
+    "purpose": "Let a person sign in to reach the app, or see clearly why they can't."
+  },
+  {
+    "id": "catalog",
+    "title": "Equipment catalog",
+    "purpose": "Search and filter equipment, view an item's status, schedule and ticket, book it, check it out or in, record calibrations, report faults, and (for lab managers) add, edit or retire it."
+  },
+  {
+    "id": "my-bookings",
+    "title": "My bookings",
+    "purpose": "See your own upcoming and past bookings, including any flagged by a calibration change, and cancel ones that haven't started yet."
+  },
+  {
+    "id": "accounts",
+    "title": "User accounts",
+    "purpose": "Create accounts, assign or change roles, reset passwords, and deactivate accounts."
+  },
+  {
+    "id": "dashboard",
+    "title": "Manager dashboard",
+    "purpose": "Review equipment utilisation, upcoming or overdue calibrations, and open maintenance tickets for a chosen date range."
+  },
+  {
+    "id": "records",
+    "title": "Records & audit trail",
+    "purpose": "Read the full audit trail of changes and export bookings or calibration history as CSV for a chosen date range."
+  }
+]

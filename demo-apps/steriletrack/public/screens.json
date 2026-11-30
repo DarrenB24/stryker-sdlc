@@ -1,0 +1,37 @@
+[
+  {
+    "id": "sign-in",
+    "title": "Sign in",
+    "purpose": "Let a user sign in to reach anything in the system, and surface the server's own bootstrap supervisor account as the first way in."
+  },
+  {
+    "id": "trays",
+    "title": "Tray catalog",
+    "purpose": "Search and filter every tray, see a tray's full detail and history, let a supervisor add or edit catalog entries, and let a technician record assembly counts or send a held tray back to Decontamination."
+  },
+  {
+    "id": "loads",
+    "title": "Sterilizer loads",
+    "purpose": "Build a load from Assembled trays, record its cycle results, let any user other than its creator release it, and let a supervisor recall it and see its recall record."
+  },
+  {
+    "id": "cases",
+    "title": "Surgical cases",
+    "purpose": "Let an OR coordinator request and edit a case's trays before any issue, and let a technician issue Sterile, unexpired trays to it and return them after surgery."
+  },
+  {
+    "id": "dashboard",
+    "title": "Dashboard",
+    "purpose": "Give a supervisor a date-ranged summary of load outcomes and upcoming tray expiries."
+  },
+  {
+    "id": "accounts",
+    "title": "User accounts",
+    "purpose": "Let a supervisor create accounts, change a user's role, and deactivate or reactivate an account."
+  },
+  {
+    "id": "audit",
+    "title": "Audit trail",
+    "purpose": "Let a supervisor or auditor read the immutable record of every change to trays, loads, cases and recalls, filtered by tray, load and date range."
+  }
+]

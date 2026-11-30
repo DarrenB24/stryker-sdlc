@@ -1,0 +1,17 @@
+[
+  {
+    "id": "catalog",
+    "title": "Flavor Catalog",
+    "purpose": "Let any visitor browse, search, filter and sort the flavor catalog, and let signed-in staff add, edit and remove flavors in the same place."
+  },
+  {
+    "id": "flavor-detail",
+    "title": "Flavor Detail",
+    "purpose": "Show one flavor's description, average rating and reviews; let a signed-in member write, edit or delete their own review; let staff hide or remove reviews that break the guidelines."
+  },
+  {
+    "id": "account",
+    "title": "Account",
+    "purpose": "Let a visitor create an account or sign in, and let a signed-in account holder sign out."
+  }
+]

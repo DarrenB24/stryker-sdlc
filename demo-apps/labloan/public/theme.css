@@ -1,0 +1,28 @@
+/* This app's look, chosen with its screens: A calm, precise console for a shared lab, where compact tables and clear status badges reassure researchers, technicians, managers and auditors that broken or uncalibrated equipment can never be booked or handed out.
+   Generated from the functional spec (theme.py); features use these variables, never their own colours. */
+:root {
+  --accent: #0f766e; --accent-ink: #ffffff;
+  --bg: #f3f6f6; --surface: #ffffff; --text: #1f2937;
+  --muted: color-mix(in srgb, var(--text) 62%, var(--surface));
+  --line: color-mix(in srgb, var(--text) 13%, var(--surface));
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  --radius: 10px; --radius-sm: 8px; --pad: 12px; --gap: 10px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --font-head: ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, Consolas, monospace;
+  font-size: 14px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: color-mix(in srgb, var(--accent) 7%, #0d0f14); --surface: color-mix(in srgb, var(--accent) 9%, #161a22);
+    --text: #e9ebf0; --accent: color-mix(in srgb, #0f766e 70%, #ffffff);
+    --accent-ink: #0d0f14; color-scheme: dark;
+  }
+}
+/* Side navigation: for many pages, or a tool someone keeps open all day. */
+@media (min-width: 900px) {
+  body { display: grid; grid-template-columns: 232px 1fr; }
+  .app-header { position: sticky; top: 0; height: 100vh; flex-direction: column; align-items: stretch; gap: 20px;
+    padding: 20px 14px; border-bottom: 0; border-right: 1px solid var(--line); }
+  .tabs { flex-direction: column; }
+  .tabs a { padding: 9px 12px; }
+  .view { margin: 0; width: 100%; max-width: 1180px; padding: calc(var(--gap) * 2); }
+}

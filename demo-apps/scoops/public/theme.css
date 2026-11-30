@@ -1,0 +1,19 @@
+/* This app's look, chosen with its screens: A warm, appetite-inducing, friendly design for ice-cream lovers casually browsing and chatting about flavors, kept just as simple for the shop staff who tidy up the menu in the same space.
+   Generated from the functional spec (theme.py); features use these variables, never their own colours. */
+:root {
+  --accent: #c13566; --accent-ink: #ffffff;
+  --bg: #fff8f0; --surface: #ffffff; --text: #3b2a24;
+  --muted: color-mix(in srgb, var(--text) 62%, var(--surface));
+  --line: color-mix(in srgb, var(--text) 13%, var(--surface));
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  --radius: 18px; --radius-sm: 12px; --pad: 18px; --gap: 16px;
+  --font: ui-rounded, "Hiragino Maru Gothic ProN", Quicksand, Comfortaa, Manjari, "Arial Rounded MT", Calibri, sans-serif; --font-head: ui-rounded, "Hiragino Maru Gothic ProN", Quicksand, Comfortaa, Manjari, "Arial Rounded MT", Calibri, sans-serif;
+  font-size: 15px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: color-mix(in srgb, var(--accent) 7%, #0d0f14); --surface: color-mix(in srgb, var(--accent) 9%, #161a22);
+    --text: #e9ebf0; --accent: color-mix(in srgb, #c13566 70%, #ffffff);
+    --accent-ink: #0d0f14; color-scheme: dark;
+  }
+}

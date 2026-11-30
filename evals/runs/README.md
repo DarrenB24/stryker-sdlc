@@ -26,4 +26,4 @@ Every evaluation batch since Nov 12, one folder per batch. Start with the summar
 - The drivers and helper scripts that ran the batch, so a run can be repeated.
 
 Not in git: each batch's `data/` (workspace and factory databases with every agent call, ~35–60 MB a batch) and the
-built apps' code. They stay on the machine that ran the batch.
+built apps' code. They stay on the machine that ran the batch, except three Nov 13 builds kept runnable for walkthroughs in `../../demo-apps/` (Scoops, LabLoan, SterileTrack).
