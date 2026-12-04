@@ -1,0 +1,1663 @@
+{
+ "rows": [
+  {
+   "key": "taskboard",
+   "name": "Taskboard",
+   "req": 5,
+   "tasks": [
+    3,
+    0,
+    1,
+    0
+   ],
+   "single": {
+    "src": "score-single-taskboard",
+    "score": 1.0,
+    "pass": 6,
+    "n": 6,
+    "deliv": [
+     5,
+     5
+    ],
+    "gates": [
+     4,
+     4,
+     []
+    ],
+    "min": 15,
+    "tok_m": 1.74,
+    "cost": 1.95
+   },
+   "parallel": {
+    "src": "score-parallel-taskboard",
+    "score": 1.0,
+    "pass": 6,
+    "n": 6,
+    "deliv": [
+     5,
+     5
+    ],
+    "gates": [
+     4,
+     4,
+     []
+    ],
+    "min": 78,
+    "tok_m": 9.43,
+    "cost": 9.68
+   },
+   "spec": {
+    "score": 1.0,
+    "gates": {
+     "passed": 6,
+     "total": 6,
+     "failed": []
+    },
+    "checks": {
+     "A1": [
+      5,
+      5,
+      "pass"
+     ],
+     "A2": [
+      12,
+      12,
+      "pass"
+     ],
+     "A3": [
+      11,
+      11,
+      "pass"
+     ],
+     "A4": [
+      9,
+      9,
+      "pass"
+     ],
+     "A5": [
+      9,
+      9,
+      "pass"
+     ],
+     "A6": [
+      9,
+      9,
+      "pass"
+     ],
+     "A7": [
+      2,
+      2,
+      "pass"
+     ],
+     "A8": [
+      1,
+      1,
+      "pass"
+     ],
+     "A9": [
+      9,
+      9,
+      "pass"
+     ],
+     "A10": [
+      1,
+      1,
+      "pass"
+     ],
+     "A11": [
+      0,
+      0,
+      "skipped"
+     ],
+     "A12": [
+      1,
+      1,
+      "pass"
+     ]
+    }
+   },
+   "alone": {
+    "src": "baseline-alone-taskboard",
+    "score": 1.0,
+    "pass": 6,
+    "n": 6,
+    "deliv": [
+     5,
+     5
+    ],
+    "gates": [
+     1,
+     1,
+     []
+    ],
+    "min": 5,
+    "tok_m": 2.06,
+    "cost": 1.07
+   },
+   "with-spec": {
+    "src": "baseline-with-spec-taskboard",
+    "score": 1.0,
+    "pass": 6,
+    "n": 6,
+    "deliv": [
+     5,
+     5
+    ],
+    "gates": [
+     1,
+     1,
+     []
+    ],
+    "min": 12,
+    "tok_m": 1.83,
+    "cost": 1.07
+   }
+  },
+  {
+   "key": "recipe-box",
+   "name": "Recipe Box",
+   "req": 5,
+   "tasks": [
+    4,
+    0,
+    0,
+    0
+   ],
+   "single": {
+    "src": "score-single-recipe-box",
+    "score": 1.0,
+    "pass": 6,
+    "n": 6,
+    "deliv": [
+     4,
+     4
+    ],
+    "gates": [
+     4,
+     4,
+     []
+    ],
+    "min": 13,
+    "tok_m": 2.38,
+    "cost": 1.84
+   },
+   "parallel": {
+    "src": "score-parallel-recipe-box",
+    "score": 1.0,
+    "pass": 6,
+    "n": 6,
+    "deliv": [
+     4,
+     4
+    ],
+    "gates": [
+     4,
+     4,
+     []
+    ],
+    "min": 36,
+    "tok_m": 4.98,
+    "cost": 4.65
+   },
+   "spec": {
+    "score": 1.0,
+    "gates": {
+     "passed": 6,
+     "total": 6,
+     "failed": []
+    },
+    "checks": {
+     "A1": [
+      5,
+      5,
+      "pass"
+     ],
+     "A2": [
+      9,
+      9,
+      "pass"
+     ],
+     "A3": [
+      11,
+      11,
+      "pass"
+     ],
+     "A4": [
+      7,
+      7,
+      "pass"
+     ],
+     "A5": [
+      7,
+      7,
+      "pass"
+     ],
+     "A6": [
+      7,
+      7,
+      "pass"
+     ],
+     "A7": [
+      3,
+      3,
+      "pass"
+     ],
+     "A8": [
+      1,
+      1,
+      "pass"
+     ],
+     "A9": [
+      7,
+      7,
+      "pass"
+     ],
+     "A10": [
+      2,
+      2,
+      "pass"
+     ],
+     "A11": [
+      0,
+      0,
+      "skipped"
+     ],
+     "A12": [
+      5,
+      5,
+      "pass"
+     ]
+    }
+   },
+   "alone": {
+    "src": "baseline-alone-recipe-box",
+    "score": 1.0,
+    "pass": 6,
+    "n": 6,
+    "deliv": [
+     4,
+     4
+    ],
+    "gates": [
+     1,
+     1,
+     []
+    ],
+    "min": 6,
+    "tok_m": 2.17,
+    "cost": 1.18
+   },
+   "with-spec": {
+    "src": "baseline-with-spec-recipe-box",
+    "score": 1.0,
+    "pass": 6,
+    "n": 6,
+    "deliv": [
+     4,
+     4
+    ],
+    "gates": [
+     1,
+     1,
+     []
+    ],
+    "min": 15,
+    "tok_m": 2.26,
+    "cost": 1.12
+   }
+  },
+  {
+   "key": "gather",
+   "name": "Gather",
+   "req": 6,
+   "tasks": [
+    5,
+    0,
+    0,
+    0
+   ],
+   "single": {
+    "src": "score-single-gather",
+    "score": 0.0,
+    "pass": 0,
+    "n": 6,
+    "deliv": [
+     0,
+     6
+    ],
+    "gates": [
+     4,
+     4,
+     []
+    ],
+    "min": 24,
+    "tok_m": 4.02,
+    "cost": 3.41
+   },
+   "parallel": {
+    "src": "score-parallel-gather",
+    "score": 1.0,
+    "pass": 6,
+    "n": 6,
+    "deliv": [
+     6,
+     6
+    ],
+    "gates": [
+     3,
+     4,
+     [
+      "B2"
+     ]
+    ],
+    "min": 42,
+    "tok_m": 5.83,
+    "cost": 4.79
+   },
+   "spec": {
+    "score": 0.96,
+    "gates": {
+     "passed": 6,
+     "total": 6,
+     "failed": []
+    },
+    "checks": {
+     "A1": [
+      6,
+      6,
+      "pass"
+     ],
+     "A2": [
+      8,
+      10,
+      "fail"
+     ],
+     "A3": [
+      12,
+      12,
+      "pass"
+     ],
+     "A4": [
+      8,
+      8,
+      "pass"
+     ],
+     "A5": [
+      8,
+      8,
+      "pass"
+     ],
+     "A6": [
+      8,
+      8,
+      "pass"
+     ],
+     "A7": [
+      2,
+      2,
+      "pass"
+     ],
+     "A8": [
+      1,
+      1,
+      "pass"
+     ],
+     "A9": [
+      8,
+      8,
+      "pass"
+     ],
+     "A10": [
+      2,
+      2,
+      "pass"
+     ],
+     "A11": [
+      0,
+      0,
+      "skipped"
+     ],
+     "A12": [
+      2,
+      2,
+      "pass"
+     ]
+    }
+   },
+   "alone": {
+    "src": "baseline-alone-gather",
+    "score": 1.0,
+    "pass": 6,
+    "n": 6,
+    "deliv": [
+     6,
+     6
+    ],
+    "gates": [
+     1,
+     1,
+     []
+    ],
+    "min": 6,
+    "tok_m": 1.71,
+    "cost": 0.94
+   },
+   "with-spec": {
+    "src": "baseline-with-spec-gather",
+    "score": 1.0,
+    "pass": 6,
+    "n": 6,
+    "deliv": [
+     6,
+     6
+    ],
+    "gates": [
+     1,
+     1,
+     []
+    ],
+    "min": 17,
+    "tok_m": 2.36,
+    "cost": 1.21
+   }
+  },
+  {
+   "key": "ledger",
+   "name": "Ledger",
+   "req": 6,
+   "tasks": [
+    8,
+    1,
+    0,
+    1
+   ],
+   "single": {
+    "src": "score-single-ledger",
+    "score": 1.0,
+    "pass": 7,
+    "n": 7,
+    "deliv": [
+     6,
+     6
+    ],
+    "gates": [
+     2,
+     4,
+     [
+      "B2",
+      "B3"
+     ]
+    ],
+    "min": 14,
+    "tok_m": 3.89,
+    "cost": 2.24
+   },
+   "parallel": {
+    "src": "score-parallel-ledger",
+    "score": 1.0,
+    "pass": 7,
+    "n": 7,
+    "deliv": [
+     6,
+     6
+    ],
+    "gates": [
+     3,
+     4,
+     [
+      "B8"
+     ]
+    ],
+    "min": 88,
+    "tok_m": 10.03,
+    "cost": 9.89
+   },
+   "spec": {
+    "score": 0.986,
+    "gates": {
+     "passed": 6,
+     "total": 6,
+     "failed": []
+    },
+    "checks": {
+     "A1": [
+      6,
+      6,
+      "pass"
+     ],
+     "A2": [
+      13,
+      14,
+      "fail"
+     ],
+     "A3": [
+      14,
+      14,
+      "pass"
+     ],
+     "A4": [
+      8,
+      8,
+      "pass"
+     ],
+     "A5": [
+      8,
+      8,
+      "pass"
+     ],
+     "A6": [
+      8,
+      8,
+      "pass"
+     ],
+     "A7": [
+      3,
+      3,
+      "pass"
+     ],
+     "A8": [
+      1,
+      1,
+      "pass"
+     ],
+     "A9": [
+      8,
+      8,
+      "pass"
+     ],
+     "A10": [
+      1,
+      1,
+      "pass"
+     ],
+     "A11": [
+      0,
+      0,
+      "skipped"
+     ],
+     "A12": [
+      2,
+      2,
+      "pass"
+     ]
+    }
+   },
+   "alone": {
+    "src": "rescore-nov24/alone-ledger",
+    "score": 0.172,
+    "pass": 3,
+    "n": 7,
+    "deliv": [
+     3,
+     6
+    ],
+    "gates": [
+     1,
+     1,
+     []
+    ],
+    "min": 5,
+    "tok_m": 1.83,
+    "cost": 0.89
+   },
+   "with-spec": {
+    "src": "baseline-with-spec-ledger",
+    "score": 1.0,
+    "pass": 7,
+    "n": 7,
+    "deliv": [
+     6,
+     6
+    ],
+    "gates": [
+     1,
+     1,
+     []
+    ],
+    "min": 14,
+    "tok_m": 4.13,
+    "cost": 1.47
+   }
+  },
+  {
+   "key": "roomly",
+   "name": "Roomly",
+   "req": 6,
+   "tasks": [
+    10,
+    1,
+    0,
+    1
+   ],
+   "single": {
+    "src": "score-single-roomly",
+    "score": 1.0,
+    "pass": 6,
+    "n": 6,
+    "deliv": [
+     5,
+     5
+    ],
+    "gates": [
+     3,
+     4,
+     [
+      "B2"
+     ]
+    ],
+    "min": 75,
+    "tok_m": 8.78,
+    "cost": 7.55
+   },
+   "parallel": {
+    "src": "score-parallel-roomly",
+    "score": 1.0,
+    "pass": 6,
+    "n": 6,
+    "deliv": [
+     5,
+     5
+    ],
+    "gates": [
+     4,
+     4,
+     []
+    ],
+    "min": 114,
+    "tok_m": 13.3,
+    "cost": 11.99
+   },
+   "spec": {
+    "score": 1.0,
+    "gates": {
+     "passed": 5,
+     "total": 6,
+     "failed": [
+      "A5"
+     ]
+    },
+    "checks": {
+     "A1": [
+      6,
+      6,
+      "pass"
+     ],
+     "A2": [
+      12,
+      12,
+      "pass"
+     ],
+     "A3": [
+      15,
+      15,
+      "pass"
+     ],
+     "A4": [
+      8,
+      8,
+      "pass"
+     ],
+     "A5": [
+      7,
+      8,
+      "fail"
+     ],
+     "A6": [
+      8,
+      8,
+      "pass"
+     ],
+     "A7": [
+      2,
+      2,
+      "pass"
+     ],
+     "A8": [
+      1,
+      1,
+      "pass"
+     ],
+     "A9": [
+      8,
+      8,
+      "pass"
+     ],
+     "A10": [
+      2,
+      2,
+      "pass"
+     ],
+     "A11": [
+      0,
+      0,
+      "skipped"
+     ],
+     "A12": [
+      1,
+      1,
+      "pass"
+     ]
+    }
+   },
+   "alone": {
+    "src": "baseline-alone-roomly",
+    "score": 1.0,
+    "pass": 6,
+    "n": 6,
+    "deliv": [
+     5,
+     5
+    ],
+    "gates": [
+     1,
+     1,
+     []
+    ],
+    "min": 5,
+    "tok_m": 1.46,
+    "cost": 0.96
+   },
+   "with-spec": {
+    "src": "baseline-with-spec-roomly",
+    "score": 1.0,
+    "pass": 6,
+    "n": 6,
+    "deliv": [
+     5,
+     5
+    ],
+    "gates": [
+     1,
+     1,
+     []
+    ],
+    "min": 18,
+    "tok_m": 3.52,
+    "cost": 1.54
+   }
+  },
+  {
+   "key": "scoops-reviews",
+   "name": "Scoops",
+   "req": 11,
+   "tasks": [
+    10,
+    0,
+    2,
+    1
+   ],
+   "single": {
+    "src": "score-single-scoops-reviews",
+    "score": 0.005,
+    "pass": 2,
+    "n": 17,
+    "deliv": [
+     1,
+     10
+    ],
+    "gates": [
+     2,
+     4,
+     [
+      "B2",
+      "B3"
+     ]
+    ],
+    "min": 88,
+    "tok_m": 17.44,
+    "cost": 12.2
+   },
+   "parallel": {
+    "src": "score-parallel-scoops-reviews",
+    "score": 1.0,
+    "pass": 17,
+    "n": 17,
+    "deliv": [
+     10,
+     10
+    ],
+    "gates": [
+     4,
+     4,
+     []
+    ],
+    "min": 215,
+    "tok_m": 34.92,
+    "cost": 29.32
+   },
+   "spec": {
+    "score": 0.97,
+    "gates": {
+     "passed": 6,
+     "total": 7,
+     "failed": [
+      "A11"
+     ]
+    },
+    "checks": {
+     "A1": [
+      11,
+      11,
+      "pass"
+     ],
+     "A2": [
+      28,
+      33,
+      "fail"
+     ],
+     "A3": [
+      28,
+      28,
+      "pass"
+     ],
+     "A4": [
+      19,
+      19,
+      "pass"
+     ],
+     "A5": [
+      19,
+      19,
+      "pass"
+     ],
+     "A6": [
+      19,
+      19,
+      "pass"
+     ],
+     "A7": [
+      6,
+      6,
+      "pass"
+     ],
+     "A8": [
+      1,
+      1,
+      "pass"
+     ],
+     "A9": [
+      19,
+      19,
+      "pass"
+     ],
+     "A10": [
+      3,
+      3,
+      "pass"
+     ],
+     "A11": [
+      0,
+      1,
+      "fail"
+     ],
+     "A12": [
+      6,
+      6,
+      "pass"
+     ]
+    }
+   },
+   "alone": {
+    "src": "baseline-alone-scoops-reviews",
+    "score": 0.005,
+    "pass": 2,
+    "n": 17,
+    "deliv": [
+     1,
+     10
+    ],
+    "gates": [
+     1,
+     1,
+     []
+    ],
+    "min": 18,
+    "tok_m": 4.58,
+    "cost": 1.9
+   },
+   "with-spec": {
+    "src": "baseline-with-spec-scoops-reviews",
+    "score": 1.0,
+    "pass": 17,
+    "n": 17,
+    "deliv": [
+     10,
+     10
+    ],
+    "gates": [
+     0,
+     1,
+     [
+      "B5"
+     ]
+    ],
+    "min": 27,
+    "tok_m": 3.67,
+    "cost": 1.92
+   }
+  },
+  {
+   "key": "traintrack",
+   "name": "TrainTrack",
+   "req": 15,
+   "tasks": [
+    13,
+    4,
+    1,
+    0
+   ],
+   "single": {
+    "src": "rescore-nov24/single-traintrack",
+    "score": 0.0,
+    "pass": 0,
+    "n": 21,
+    "deliv": [
+     0,
+     15
+    ],
+    "gates": [
+     1,
+     4,
+     [
+      "B2",
+      "B3",
+      "B5"
+     ]
+    ],
+    "min": 64,
+    "tok_m": 9.52,
+    "cost": 9.07
+   },
+   "parallel": {
+    "src": "rescore-nov24/parallel-traintrack",
+    "score": 0.108,
+    "pass": 10,
+    "n": 21,
+    "deliv": [
+     6,
+     15
+    ],
+    "gates": [
+     4,
+     4,
+     []
+    ],
+    "min": 411,
+    "tok_m": 62.93,
+    "cost": 54.8
+   },
+   "spec": {
+    "score": 0.982,
+    "gates": {
+     "passed": 6,
+     "total": 7,
+     "failed": [
+      "A11"
+     ]
+    },
+    "checks": {
+     "A1": [
+      15,
+      15,
+      "pass"
+     ],
+     "A2": [
+      72,
+      79,
+      "fail"
+     ],
+     "A3": [
+      44,
+      44,
+      "pass"
+     ],
+     "A4": [
+      24,
+      24,
+      "pass"
+     ],
+     "A5": [
+      24,
+      24,
+      "pass"
+     ],
+     "A6": [
+      24,
+      24,
+      "pass"
+     ],
+     "A7": [
+      5,
+      5,
+      "pass"
+     ],
+     "A8": [
+      1,
+      1,
+      "pass"
+     ],
+     "A9": [
+      23,
+      23,
+      "pass"
+     ],
+     "A10": [
+      6,
+      6,
+      "pass"
+     ],
+     "A11": [
+      1,
+      2,
+      "fail"
+     ],
+     "A12": [
+      13,
+      13,
+      "pass"
+     ]
+    }
+   },
+   "alone": {
+    "src": "rescore-nov24/alone-traintrack",
+    "score": 0.211,
+    "pass": 12,
+    "n": 21,
+    "deliv": [
+     8,
+     15
+    ],
+    "gates": [
+     1,
+     1,
+     []
+    ],
+    "min": 18,
+    "tok_m": 9.4,
+    "cost": 3.51
+   },
+   "with-spec": {
+    "src": "baseline-with-spec-traintrack",
+    "score": 0.162,
+    "pass": 13,
+    "n": 21,
+    "deliv": [
+     7,
+     15
+    ],
+    "gates": [
+     1,
+     1,
+     []
+    ],
+    "min": 58,
+    "tok_m": 9.98,
+    "cost": 3.87
+   }
+  },
+  {
+   "key": "servicedesk",
+   "name": "ServiceDesk",
+   "req": 16,
+   "tasks": [
+    15,
+    1,
+    1,
+    2
+   ],
+   "single": {
+    "src": "rescore-nullfix/single-servicedesk",
+    "score": 0.726,
+    "pass": 19,
+    "n": 21,
+    "deliv": [
+     14,
+     16
+    ],
+    "gates": [
+     2,
+     4,
+     [
+      "B2",
+      "B3"
+     ]
+    ],
+    "min": 109,
+    "tok_m": 37.58,
+    "cost": 21.11
+   },
+   "parallel": {
+    "src": "score-parallel-servicedesk-nullfix",
+    "score": 0.596,
+    "pass": 18,
+    "n": 21,
+    "deliv": [
+     13,
+     16
+    ],
+    "gates": [
+     2,
+     4,
+     [
+      "B2",
+      "B3"
+     ]
+    ],
+    "min": 669,
+    "tok_m": 130.85,
+    "cost": 99.63
+   },
+   "spec": {
+    "score": 0.996,
+    "gates": {
+     "passed": 7,
+     "total": 7,
+     "failed": []
+    },
+    "checks": {
+     "A1": [
+      16,
+      16,
+      "pass"
+     ],
+     "A2": [
+      95,
+      97,
+      "fail"
+     ],
+     "A3": [
+      44,
+      44,
+      "pass"
+     ],
+     "A4": [
+      24,
+      24,
+      "pass"
+     ],
+     "A5": [
+      24,
+      24,
+      "pass"
+     ],
+     "A6": [
+      24,
+      24,
+      "pass"
+     ],
+     "A7": [
+      5,
+      5,
+      "pass"
+     ],
+     "A8": [
+      1,
+      1,
+      "pass"
+     ],
+     "A9": [
+      23,
+      23,
+      "pass"
+     ],
+     "A10": [
+      6,
+      6,
+      "pass"
+     ],
+     "A11": [
+      1,
+      1,
+      "pass"
+     ],
+     "A12": [
+      17,
+      17,
+      "pass"
+     ]
+    }
+   },
+   "alone": {
+    "src": "rescore-nullfix/alone-servicedesk",
+    "score": 0.493,
+    "pass": 17,
+    "n": 21,
+    "deliv": [
+     12,
+     16
+    ],
+    "gates": [
+     1,
+     1,
+     []
+    ],
+    "min": 20,
+    "tok_m": 17.97,
+    "cost": 5.52
+   },
+   "with-spec": {
+    "src": "rescore-nullfix/with-spec-servicedesk",
+    "score": 0.726,
+    "pass": 19,
+    "n": 21,
+    "deliv": [
+     14,
+     16
+    ],
+    "gates": [
+     1,
+     1,
+     []
+    ],
+    "min": 43,
+    "tok_m": 17.73,
+    "cost": 5.45
+   }
+  },
+  {
+   "key": "steriletrack",
+   "name": "SterileTrack",
+   "req": 20,
+   "tasks": [
+    19,
+    5,
+    1,
+    0
+   ],
+   "single": {
+    "src": "score-single-steriletrack",
+    "score": 0.0,
+    "pass": 0,
+    "n": 23,
+    "deliv": [
+     0,
+     19
+    ],
+    "gates": [
+     1,
+     4,
+     [
+      "B2",
+      "B3",
+      "B5"
+     ]
+    ],
+    "min": 120,
+    "tok_m": 38.83,
+    "cost": 22.17
+   },
+   "parallel": {
+    "src": "rescore-nov24/parallel-steriletrack",
+    "score": 0.094,
+    "pass": 10,
+    "n": 23,
+    "deliv": [
+     7,
+     19
+    ],
+    "gates": [
+     4,
+     4,
+     []
+    ],
+    "min": 410,
+    "tok_m": 54.95,
+    "cost": 52.91
+   },
+   "spec": {
+    "score": 0.986,
+    "gates": {
+     "passed": 6,
+     "total": 7,
+     "failed": [
+      "A4"
+     ]
+    },
+    "checks": {
+     "A1": [
+      20,
+      20,
+      "pass"
+     ],
+     "A2": [
+      96,
+      103,
+      "fail"
+     ],
+     "A3": [
+      41,
+      41,
+      "pass"
+     ],
+     "A4": [
+      26,
+      27,
+      "fail"
+     ],
+     "A5": [
+      27,
+      27,
+      "pass"
+     ],
+     "A6": [
+      27,
+      27,
+      "pass"
+     ],
+     "A7": [
+      6,
+      6,
+      "pass"
+     ],
+     "A8": [
+      1,
+      1,
+      "pass"
+     ],
+     "A9": [
+      24,
+      24,
+      "pass"
+     ],
+     "A10": [
+      7,
+      7,
+      "pass"
+     ],
+     "A11": [
+      1,
+      1,
+      "pass"
+     ],
+     "A12": [
+      15,
+      15,
+      "pass"
+     ]
+    }
+   },
+   "alone": {
+    "src": "rescore-nov24/alone-steriletrack",
+    "score": 0.027,
+    "pass": 7,
+    "n": 23,
+    "deliv": [
+     4,
+     19
+    ],
+    "gates": [
+     1,
+     1,
+     []
+    ],
+    "min": 27,
+    "tok_m": 19.65,
+    "cost": 6.25
+   },
+   "with-spec": {
+    "src": "rescore-nov24/with-spec-steriletrack",
+    "score": 0.127,
+    "pass": 11,
+    "n": 23,
+    "deliv": [
+     8,
+     19
+    ],
+    "gates": [
+     1,
+     1,
+     []
+    ],
+    "min": 48,
+    "tok_m": 23.64,
+    "cost": 6.77
+   }
+  },
+  {
+   "key": "labloan",
+   "name": "LabLoan",
+   "req": 24,
+   "tasks": [
+    21,
+    4,
+    6,
+    2
+   ],
+   "single": {
+    "src": "score-single-labloan",
+    "score": 0.166,
+    "pass": 11,
+    "n": 21,
+    "deliv": [
+     9,
+     19
+    ],
+    "gates": [
+     2,
+     4,
+     [
+      "B2",
+      "B3"
+     ]
+    ],
+    "min": 35,
+    "tok_m": 8.57,
+    "cost": 5.45
+   },
+   "parallel": {
+    "src": "score-parallel-labloan",
+    "score": 0.759,
+    "pass": 19,
+    "n": 21,
+    "deliv": [
+     17,
+     19
+    ],
+    "gates": [
+     4,
+     4,
+     []
+    ],
+    "min": 967,
+    "tok_m": 139.73,
+    "cost": 123.93
+   },
+   "spec": {
+    "score": 0.986,
+    "gates": {
+     "passed": 7,
+     "total": 7,
+     "failed": []
+    },
+    "checks": {
+     "A1": [
+      24,
+      24,
+      "pass"
+     ],
+     "A2": [
+      54,
+      58,
+      "fail"
+     ],
+     "A3": [
+      46,
+      46,
+      "pass"
+     ],
+     "A4": [
+      24,
+      24,
+      "pass"
+     ],
+     "A5": [
+      24,
+      24,
+      "pass"
+     ],
+     "A6": [
+      24,
+      24,
+      "pass"
+     ],
+     "A7": [
+      5,
+      5,
+      "pass"
+     ],
+     "A8": [
+      1,
+      1,
+      "pass"
+     ],
+     "A9": [
+      23,
+      23,
+      "pass"
+     ],
+     "A10": [
+      6,
+      6,
+      "pass"
+     ],
+     "A11": [
+      1,
+      1,
+      "pass"
+     ],
+     "A12": [
+      18,
+      18,
+      "pass"
+     ]
+    }
+   },
+   "alone": {
+    "src": "baseline-alone-labloan",
+    "score": 1.0,
+    "pass": 21,
+    "n": 21,
+    "deliv": [
+     19,
+     19
+    ],
+    "gates": [
+     1,
+     1,
+     []
+    ],
+    "min": 21,
+    "tok_m": 11.55,
+    "cost": 4.36
+   },
+   "with-spec": {
+    "src": "baseline-with-spec-labloan",
+    "score": 0.259,
+    "pass": 13,
+    "n": 21,
+    "deliv": [
+     11,
+     19
+    ],
+    "gates": [
+     1,
+     1,
+     []
+    ],
+    "min": 46,
+    "tok_m": 23.89,
+    "cost": 7.14
+   }
+  }
+ ],
+ "totals": {
+  "single": {
+   "label": "One-agent pipeline",
+   "pass": 57,
+   "n": 134,
+   "mean": 0.49,
+   "cost": 86.99,
+   "tok_m": 132.8,
+   "min": 557,
+   "cost_per_pass": 1.53,
+   "tok_per_req": 1164.0,
+   "small_pass": [
+    27,
+    48
+   ],
+   "big_pass": [
+    30,
+    86
+   ],
+   "small_cost": 29.19,
+   "big_cost": 57.8,
+   "perfect": 4
+  },
+  "parallel": {
+   "label": "Parallel pipeline",
+   "pass": 105,
+   "n": 134,
+   "mean": 0.756,
+   "cost": 401.59,
+   "tok_m": 466.9,
+   "min": 3030,
+   "cost_per_pass": 3.82,
+   "tok_per_req": 4096.0,
+   "small_pass": [
+    48,
+    48
+   ],
+   "big_pass": [
+    57,
+    86
+   ],
+   "small_cost": 70.32,
+   "big_cost": 331.27,
+   "perfect": 6
+  },
+  "alone": {
+   "label": "Claude Code alone",
+   "pass": 86,
+   "n": 134,
+   "mean": 0.591,
+   "cost": 26.58,
+   "tok_m": 72.4,
+   "min": 131,
+   "cost_per_pass": 0.31,
+   "tok_per_req": 635.0,
+   "small_pass": [
+    29,
+    48
+   ],
+   "big_pass": [
+    57,
+    86
+   ],
+   "small_cost": 6.94,
+   "big_cost": 19.64,
+   "perfect": 5
+  },
+  "with-spec": {
+   "label": "Claude Code + our spec",
+   "pass": 104,
+   "n": 134,
+   "mean": 0.727,
+   "cost": 31.56,
+   "tok_m": 93.0,
+   "min": 298,
+   "cost_per_pass": 0.3,
+   "tok_per_req": 816.0,
+   "small_pass": [
+    48,
+    48
+   ],
+   "big_pass": [
+    56,
+    86
+   ],
+   "small_cost": 8.33,
+   "big_cost": 23.23,
+   "perfect": 6
+  }
+ }
+}
